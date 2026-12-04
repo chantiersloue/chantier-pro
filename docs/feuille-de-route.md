@@ -22,13 +22,13 @@ Pour chacune : **un envoi sur TEST, une séance d'essais, une mise en production
 | # | Quoi | Où | Temps |
 |---|---|---|---|
 | 1 | **Fusionner le lot 8** avec le lien que je t'ai donné, si ce n'est pas fait. Après : « À propos » affiche **10.1** | navigateur | 5 min |
-| 2 | **Groupe A sur TEST** : PowerShell dans `chantier-pro-lot14`, `node outils\envoyer-test.js --avec-porte`. Attends `✅ Envoi réussi`, version **v11.4**, empreinte **7c3ca6ad65** (elle a changé le 04/12 avec le lot 15 : celle-ci est la bonne). Dis-moi « envoi fait » | PC | 5 min |
+| 2 | **Groupe A sur TEST** : PowerShell dans `chantier-pro-lot14`, `node outils\envoyer-test.js --avec-porte`. Attends `✅ Envoi réussi`, version **v11.4**, empreinte **27700e00a0** (elle a changé le 04/12 au soir, avec la saisie rapide du relevé : celle-ci est la bonne). Dis-moi « envoi fait » | PC | 5 min |
 | 3 | Moi : installation des lots 8d, 12 et 14 sur TEST, essais automatiques (**3 mails d'essai** pour toi, plus **2 mails pour le relevé d'huisseries** — et une alerte si Google ne sait pas faire le PDF de 75 photos), copie d'essai en 10.5. Je te dis « à toi » | — | 10 min |
 | 4 | **La séance du groupe A** : `docs/essais-groupes.md` (branche `lot-14`), parties 3 et 4, dont le bloc **D bis** (le relevé des huisseries, 10 minutes, avec **3 vraies photos** : le télémètre doit rester lisible sur le PDF). Avec des gants pour l'accueil et les brouillons, Outlook pour les boutons du mail d'absence. Dis-moi « essais faits », avec une capture d'Outlook et une du PDF du relevé | téléphone, puis PC | 55 min |
-| 5 | **Groupe A en production** : partie « Production » de `docs/essais-groupes.md`. Un envoi sans la porte (empreinte **9badfda8a4**), un collage, trois fonctions (`installerLot8dProduction`, `installerLot12Production`, `installerLot14Production`), un nouveau déploiement « Groupe A — production ». Tu me donnes l'adresse, je te donne le lien de fusion | éditeur Apps Script | 20 min |
+| 5 | **Groupe A en production** : partie « Production » de `docs/essais-groupes.md`. Un envoi sans la porte (empreinte **e6d3d85120**), un collage, trois fonctions (`installerLot8dProduction`, `installerLot12Production`, `installerLot14Production`), un nouveau déploiement « Groupe A — production ». Tu me donnes l'adresse, je te donne le lien de fusion | éditeur Apps Script | 20 min |
 | 6 | Le programme du PC pour le récapitulatif des notes : étape C de `docs/lot8d-procedure.md` | PC | 5 min |
-| 7 | **Groupe B**, un jour après au moins : `docs/essais-groupe-b.md` (dossier `chantier-pro-lot10a2`). Envoi sur TEST avec la porte (empreinte **eab35c02b3**), séance, production (empreinte **be05bfa0a7** ; `installerLot10Production`, `demarrerPointDuVendredi`) | PC, téléphone | 40 min |
-| 8 | **Mail unique**, un jour après au moins : `docs/lot5b-procedure.md` (dossier `chantier-pro-lot5b`). Ses cinq essais se font dans l'éditeur de TEST, avec tes deux adresses. Envoi avec la porte (empreinte **d02384b9a3**), puis production sans la porte (empreinte **03cab057cc**). Il arrive éteint | PC | 30 min |
+| 7 | **Groupe B**, un jour après au moins : `docs/essais-groupe-b.md` (dossier `chantier-pro-lot10a2`). Envoi sur TEST avec la porte (empreinte **9b088ecb52**), séance, production (empreinte **6b9773e115** ; `installerLot10Production`, `demarrerPointDuVendredi`) | PC, téléphone | 40 min |
+| 8 | **Mail unique**, un jour après au moins : `docs/lot5b-procedure.md` (dossier `chantier-pro-lot5b`). Ses cinq essais se font dans l'éditeur de TEST, avec tes deux adresses. Envoi avec la porte (empreinte **5fc6553805**), puis production sans la porte (empreinte **c3ae1d3002**). Il arrive éteint | PC | 30 min |
 | 9 | **Planning (11.1)** : quand tu as 30 minutes, l'étape 0 de `docs/lot11-procedure.md` (branche `lot-14`) : les essais que seul Google peut trancher, sur un Sheet d'essai | PC | 30 min |
 
 **Quand tu le décides, après la production** (5 minutes chacun) :
@@ -40,11 +40,13 @@ Pour chacune : **un envoi sur TEST, une séance d'essais, une mise en production
 
 ## 2 bis. Le relevé des huisseries banche (lot 15, ta demande du 04/12)
 
-Dans **Réception support**, un cinquième bouton **« Huisseries banche (relevé des cotes) »** : jusqu'à 25 huisseries sur la même fiche, l'avis calculé par l'appli, le tableau récapitulatif puis les photos dans le PDF. Mode d'emploi et essais : `docs/lot15-procedure.md` (branche `lot-14`). **Rien à installer, aucun envoi de plus.**
+Dans **Réception support**, un cinquième bouton **« Huisseries banche (relevé des cotes) »** : jusqu'à 25 huisseries sur la même fiche, le tableau récapitulatif puis les photos dans le PDF.
 
-**Deux règles à me confirmer** (elles se changent en une ligne) :
-1. la plage proposée **« théorique → théorique + 4 mm »** (933 → 933 à 937) : est-ce ta tolérance habituelle ?
-2. **l'aplomb n'est pas exigé pour dire « conforme »** : trois largeurs bonnes suffisent, même si l'aplomb n'est pas noté (« Pas bon », lui, rend non conforme).
+**Saisie rapide (ta demande du 04/12 au soir)** : pour la largeur et pour la hauteur, deux gros boutons **Conforme / Non conforme**. « Conforme » : un appui, aucune cote. « Non conforme » : la cote relevée est **obligatoire**, tapée dans la case de sa position (Haut / Milieu / Pied). Le PDF écrit « Conforme » à la place des cotes non tapées (aucune cote inventée). La saisie des trois cotes reste, par le bouton « Saisir les 3 cotes (l'appli calcule) ». La huisserie suivante propose le repère d'après (B101 → B102). **Une seule hauteur** : sous traverse, depuis le trait de niveau. Mode d'emploi et essais : `docs/lot15-procedure.md` (branche `lot-14`). **Rien à installer, aucun envoi de plus.**
+
+**Deux règles confirmées par toi le 04/12** : la plage proposée **« théorique → théorique + 4 mm »** ; **l'aplomb n'est pas exigé pour dire « conforme »** (« Pas bon », lui, rend non conforme).
+
+**À savoir** : en saisie rapide, c'est celui qui mesure qui juge ; l'appli ne peut pas vérifier un « Conforme » donné sans cote.
 
 ## 3. Tes réponses du 20/11 : ce qui est fait
 
