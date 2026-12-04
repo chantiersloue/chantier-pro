@@ -168,6 +168,7 @@ http.createServer((req, res) => {
     return res.end(JSON.stringify({ mode, mails: google.mails.map(m => ({ to: m.to, sujet: m.sujet, bcc: m.opts.bcc || '' })),
       envois: (google.feuilles['Envois'] || { lignes: [] }).lignes, quota: google.etat.quota,
       signalements: (google.feuilles['Signalements'] || { lignes: [] }).lignes,   // lot 7
+      receptions: (google.feuilles['Réceptions Support'] || { lignes: [] }).lignes.slice(1).map(l => l.slice(1)),   // lot 15
       // lot 14 : le suivi des absences, et les liens « accepter » / « refuser » du dernier mail à la direction
       absences: (google.feuilles['Absences suivi'] || { lignes: [] }).lignes.slice(1).map(l => [l[0], l[2], l[3], l[4], l[7], l[8], l[9], l[11]]),
       liensAbsence: (google.mails.filter(m => /Demande d'absence/.test(m.sujet)).slice(-1)[0] || { texte: '' }).texte.match(/https:\/\/\S+absence-reponse\.html\?\S+/g) || [],

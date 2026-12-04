@@ -4,14 +4,14 @@
 // ne pas les modifier à la main. En cas de gros problème : remplacer ce fichier par outils/sw-secours.js.
 // Les échanges avec Apps Script ne passent JAMAIS par ce cache (fiches, listes : gérés par commun/api.js).
 // ═══════════════════════════════════════════════════════════════
-const VERSION = 'loue-da1c66bf9e';
+const VERSION = 'loue-c0c71bbea8';
 const A_GARDER = [
   './', 'index.html', 'quitus.html', 'bordereau.html',
   'cotes.html', 'fiche-fabrication.html', 'note-reunion.html', 'bordereau-orga.html', 'bordereau-materiaux.html',
-  'attestation.html', 'reception-support.html', 'absence.html', 'signaler.html', 'signalements.html', 'notes.html', 'carnet.html', 'recap-notes.html', 'mes-notes.html',
+  'attestation.html', 'reception-support.html', 'reception-huisseries.html', 'absence.html', 'signaler.html', 'signalements.html', 'notes.html', 'carnet.html', 'recap-notes.html', 'mes-notes.html',
   'manifest.json', 'logo.png', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png', 'icone-512-maskable.png',
   // Fichiers communs et modèles, avec leur numéro de version (liste fabriquée par outils/construire.js)
-  /*COMMUNS*/ 'commun/adresses.js?v=da1c66bf9e', 'commun/api.js?v=da1c66bf9e', 'commun/brouillon.js?v=da1c66bf9e', 'commun/carnet.js?v=da1c66bf9e', 'commun/config.js?v=da1c66bf9e', 'commun/destinataires.js?v=da1c66bf9e', 'commun/favoris.js?v=da1c66bf9e', 'commun/hors-ligne.js?v=da1c66bf9e', 'commun/notes.js?v=da1c66bf9e', 'commun/photos.js?v=da1c66bf9e', 'commun/signature.js?v=da1c66bf9e', 'commun/ui.js?v=da1c66bf9e', 'commun/fiche.css?v=da1c66bf9e', 'commun/style.css?v=da1c66bf9e', 'modeles/absence.js?v=da1c66bf9e', 'modeles/attestation.js?v=da1c66bf9e', 'modeles/bordereau.js?v=da1c66bf9e', 'modeles/cotes.js?v=da1c66bf9e', 'modeles/fabrication.js?v=da1c66bf9e', 'modeles/mise-en-page.js?v=da1c66bf9e', 'modeles/note.js?v=da1c66bf9e', 'modeles/quitus.js?v=da1c66bf9e', 'modeles/reception.js?v=da1c66bf9e', 'modeles/signalement.js?v=da1c66bf9e',
+  /*COMMUNS*/ 'commun/adresses.js?v=c0c71bbea8', 'commun/api.js?v=c0c71bbea8', 'commun/brouillon.js?v=c0c71bbea8', 'commun/carnet.js?v=c0c71bbea8', 'commun/config.js?v=c0c71bbea8', 'commun/destinataires.js?v=c0c71bbea8', 'commun/favoris.js?v=c0c71bbea8', 'commun/hors-ligne.js?v=c0c71bbea8', 'commun/notes.js?v=c0c71bbea8', 'commun/photos.js?v=c0c71bbea8', 'commun/signature.js?v=c0c71bbea8', 'commun/ui.js?v=c0c71bbea8', 'commun/fiche.css?v=c0c71bbea8', 'commun/style.css?v=c0c71bbea8', 'modeles/absence.js?v=c0c71bbea8', 'modeles/attestation.js?v=c0c71bbea8', 'modeles/bordereau.js?v=c0c71bbea8', 'modeles/cotes.js?v=c0c71bbea8', 'modeles/fabrication.js?v=c0c71bbea8', 'modeles/huisseries.js?v=c0c71bbea8', 'modeles/mise-en-page.js?v=c0c71bbea8', 'modeles/note.js?v=c0c71bbea8', 'modeles/quitus.js?v=c0c71bbea8', 'modeles/reception.js?v=c0c71bbea8', 'modeles/signalement.js?v=c0c71bbea8',
 ];
 
 // Nom du cache : version + portée. Deux sites installés sur le même téléphone ont chacun le leur,

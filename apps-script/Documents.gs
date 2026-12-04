@@ -348,7 +348,9 @@ function traiterAbsence(data, brut, contexte) {
 // ══════════════════════════════════════════════════════════
 // RÉCEPTION SUPPORT
 // ══════════════════════════════════════════════════════════
-function traiterReceptionSupport(data, brut) {
+function traiterReceptionSupport(data, brut, contexte) {
+  // Lot 15 : le relevé des huisseries banche est une réception support (même dossier, même onglet), avec son propre PDF
+  if (brut.lot === 'huisseries') return traiterReleveHuisseries_(brut, contexte);
   const pts   = Array.isArray(brut.points) ? brut.points.filter(p => p) : [];
   const nbOk  = pts.filter(p=>p.state==='ok').length;
   const nbNok = pts.filter(p=>p.state==='nok').length;
@@ -383,6 +385,96 @@ function traiterReceptionSupport(data, brut) {
 
   const sujet = `[Loué App] Réception Support — ${brut.chantier||'?'} — ${brut.lotLabel||'?'}`;
   const corps = `Bonjour,\n\nVeuillez trouver ci-joint la fiche de réception support.\n\nChantier : ${brut.chantier||'?'}\nLot : ${brut.lotLabel||'?'}\nBilan : ${nbOk} conforme(s) / ${nbNok} non conforme(s)\n\nLoué App`;
+
+  distribuer_({
+    fiche: 'reception-support', chantier: brut.chantier, adresses: destinataires,
+    sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
+    faireBlob: () => blobPDF,
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// RÉCEPTION SUPPORT — RELEVÉ DES HUISSERIES BANCHE (lot 15)
+// Les règles de l'avis (conforme / non conforme) et le PDF sont dans modeles/huisseries.js (copié dans Modeles.gs) :
+// la page et le serveur calculent avec les MÊMES fonctions. Les données du téléphone sont bornées par hb_normaliser.
+// contexte.essaiAvant : « en cours » = l'essai précédent de cette fiche a été tué en route (PDF trop long à fabriquer) ;
+// « erreur » = il a échoué. Dans ces cas seulement, le PDF part SANS ses photos, qui sont gardées dans Drive.
+// ══════════════════════════════════════════════════════════
+function traiterReleveHuisseries_(brut, contexte) {
+  contexte = contexte || {};
+  const d = validerImages_(brut);
+  const b = hb_bilan(d);
+  const LOT = 'Huisseries banche';
+  const precision = String(brut.precision || '').trim().slice(0, 80);
+  const nbPhotos = b.n.huisseries.concat(b.n.remarques).reduce((s, x) => s + x.photos.length, 0);
+
+  // 1. PDF d'abord (c'est l'étape lourde : si elle échoue, rien n'est encore écrit, et le nouvel essai ne double rien).
+  // Sans photo, ou au premier essai : le PDF complet (un échec est renvoyé au téléphone, qui réessaiera).
+  const nomFichier = nomFichier_('Reception_' + String(brut.chantier || '').replace(/ /g, '_') + '_Huisseries_banche.pdf');
+  const faire = o => pdfDuModele_((x, e) => modele_huisseries(x, e, o), d, nomFichier);
+  let blobPDF = null;
+  if (!(nbPhotos && contexte.essaiAvant === 'en cours')) {
+    try { blobPDF = faire({}); }
+    catch (err) {
+      if (!(nbPhotos && contexte.essaiAvant === 'erreur')) throw err;
+      console.error('Relevé des huisseries : PDF complet impossible une seconde fois (' + err.message + ') → sans les photos');
+    }
+  }
+  const sansPhotos = !blobPDF;
+  if (sansPhotos) blobPDF = faire({ sansPhotos: nbPhotos });
+
+  // 2. Sheet — onglet des réceptions support, mêmes colonnes (Nb OK / Nb NOK : huisseries conformes / non conformes)
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const SHEET_REC = 'Réceptions Support';
+    let sheet = ss.getSheetByName(SHEET_REC);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_REC);
+      sheet.appendRow(['Horodatage','Chantier','Précision','Signataire','Date','Lot','Nb OK','Nb NOK','Nb SO','Observations']);
+      sheet.getRange(1,1,1,10).setFontWeight('bold').setBackground('#0D7A6B').setFontColor('white');
+    }
+    const obs = String(brut.observations || '').trim();
+    sheet.appendRow([new Date(), brut.chantier || '', precision, brut.signataire || '', brut.date || '', LOT, b.ok, b.nok, 0,
+      '[' + hb_compte(b) + ']' + (obs ? ' ' + obs : '')].map(cellule_));
+  } catch (err) { console.error('Sheet relevé des huisseries :', err.message); }
+
+  // 3. Drive (même dossier que les réceptions support)
+  const fichier = classerDocument_('reception-support', blobPDF, brut.chantier, brut.date, 'HUISSERIES BANCHE' + (precision ? ' ' + precision : ''));
+  if (sansPhotos) {
+    // Les photos ne sont pas dans le PDF : leur dossier n'est pas mis à la corbeille ; il est rangé à côté du PDF
+    contexte.photosGardees = true;
+    let deplace = false;
+    try {
+      if (fichier && contexte.dossierPhotos) { contexte.dossierPhotos.moveTo(fichier.getParents().next()); deplace = true; }
+    } catch (err) { console.error('Relevé des huisseries : dossier des photos pas déplacé :', err.message); }
+    let ou;
+    if (deplace) {
+      let nom = String(contexte.id || '');
+      try { nom = 'PHOTOS - ' + fichier.getName().replace(/\.pdf$/i, ''); contexte.dossierPhotos.setName(nom); }
+      catch (err) { try { nom = contexte.dossierPhotos.getName(); } catch (e) {} }
+      ou = 'le dossier « ' + nom + ' », à côté du PDF dans le Drive du chantier';
+    } else {
+      // Resté dans « _PHOTOS EN COURS » : ce dossier est nettoyé au bout de 7 jours (corbeille), il faut le dire
+      ou = 'le dossier « _PHOTOS EN COURS » du Drive, sous le numéro ' + String(contexte.id || '?')
+        + ' (à déplacer dans les 7 jours : ce dossier est vidé automatiquement ensuite)';
+    }
+    alerte_('Le relevé d’huisseries du chantier « ' + String(brut.chantier || '—').slice(0, 80) + ' » est parti SANS ses ' + nbPhotos
+      + ' photo(s) : Google n’a pas réussi à fabriquer le PDF avec elles. Les photos sont dans ' + ou
+      + '. Pour la suite : moins d’huisseries par relevé.', 'relevephotos');
+  }
+
+  // 4. Destinataires choisis dans la page et copie au conducteur du chantier (sinon Franck) — contrôlés par distribuer_
+  const destinataires = (Array.isArray(brut.destinataires) ? brut.destinataires : [])
+    .concat([emailConducteurChantier_(brut.chantier) || emailAdmin_()]);
+  // L'objet commence comme celui des autres réceptions support (les purges des mails envoyés le reconnaissent)
+  const sujet = '[Loué App] Réception Support — ' + (brut.chantier || '?') + ' — ' + LOT + (precision ? ' — ' + precision : '');
+  const reprises = b.reprises.map(r => '- ' + r.ou + ' : ' + r.quoi).join('\n');
+  const corps = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des huisseries banche (réception support).\n\n'
+    + 'Chantier : ' + (brut.chantier || '?') + (precision ? '\nLocalisation : ' + precision : '') + '\n'
+    + hb_verdict(b) + '\n' + hb_compte(b) + '\n'
+    + (reprises ? '\nReprises à effectuer :\n' + reprises + '\n' : '')
+    + (sansPhotos ? '\nLes photos n’ont pas pu être mises dans le PDF : elles sont gardées à part dans le Drive.\n' : '')
+    + '\nLoué App';
 
   distribuer_({
     fiche: 'reception-support', chantier: brut.chantier, adresses: destinataires,

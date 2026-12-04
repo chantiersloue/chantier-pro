@@ -331,6 +331,25 @@ function idValide_(id) {
 const MAX_PHOTO_OCTETS = 1.5 * 1024 * 1024; // 1,5 Mo par photo (une photo compressée fait 200 à 400 Ko)
 const MAX_PHOTOS_PAR_FICHE = 15;
 const MAX_PHOTOS_PAR_JOUR = 400;            // 600 Mo par jour au pire (temporaires, à la corbeille après usage) : protège les 15 Go
+// Lot 15 (relevé des huisseries : jusqu'à 80 petites photos) : au-delà de 15 photos, une fiche n'en reçoit d'autres
+// que si elle reste LÉGÈRE (8 Mo en tout). Jusqu'à 15 photos, rien ne change.
+const MAX_PHOTOS_FICHE_LEGERE = 80;
+const MAX_OCTETS_FICHE_LEGERE = 8 * 1024 * 1024;
+const PHOTO_PETITE_OCTETS = 300 * 1024;     // une photo de 300 Ko au plus compte pour un quart dans le plafond du jour
+// Nombre et poids des photos déjà reçues pour une fiche. Gardés 6 h en mémoire (cache) : le dossier n'est pas relu à
+// chaque photo ; sans mémoire (ou avant un refus : exact = true), il est recompté.
+function comptePhotos_(dossier, idFiche, exact) {
+  const cache = CacheService.getScriptCache();
+  const m = exact ? null : /^(\d+)\|(\d+)$/.exec(String(cache.get('PHF_' + idFiche) || ''));
+  if (m) return { n: Number(m[1]), octets: Number(m[2]) };
+  let n = 0, octets = 0;
+  const it = dossier.getFiles();
+  while (it.hasNext()) { const f = it.next(); n++; try { octets += Number(f.getSize()) || 0; } catch (e) {} }
+  return { n: n, octets: octets };
+}
+function noterComptePhotos_(idFiche, n, octets) {
+  try { CacheService.getScriptCache().put('PHF_' + idFiche, n + '|' + Math.round(octets), 21600); } catch (e) {}
+}
 // Dossier « _PHOTOS EN COURS » : créé une seule fois (sous verrou), son identifiant est gardé
 function dossierPhotosEnCours_(creer) {
   const props = PropertiesService.getScriptProperties();
@@ -369,10 +388,14 @@ function recevoirPhoto_(corps) {
   try {
     dossier = dossierPhotosFiche_(corps.fiche);
     if (dossier.getFilesByName(nom).hasNext()) return { ok: true, code: 'PHOTO_RECUE', message: 'Photo reçue', data: { id: corps.id } };
-    let n = 0;
-    const it = dossier.getFiles();
-    while (it.hasNext()) { it.next(); n++; }
-    if (n >= MAX_PHOTOS_PAR_FICHE) return { ok: false, code: 'LIMITE', message: MAX_PHOTOS_PAR_FICHE + ' photos au maximum par fiche' };
+    const poids = Math.round(b64.length * 0.75);
+    const trop = c => c.n >= MAX_PHOTOS_PAR_FICHE && (c.n >= MAX_PHOTOS_FICHE_LEGERE || c.octets + poids > MAX_OCTETS_FICHE_LEGERE);
+    let compte = comptePhotos_(dossier, corps.fiche, false);
+    if (trop(compte)) compte = comptePhotos_(dossier, corps.fiche, true);   // avant de refuser : le vrai compte, relu dans le dossier
+    if (trop(compte)) {
+      noterComptePhotos_(corps.fiche, compte.n, compte.octets);
+      return { ok: false, code: 'LIMITE', message: (compte.n >= MAX_PHOTOS_FICHE_LEGERE ? MAX_PHOTOS_FICHE_LEGERE : MAX_PHOTOS_PAR_FICHE) + ' photos au maximum par fiche' };
+    }
     const props = PropertiesService.getScriptProperties();
     const cle = 'PHOTOS_' + jour_();
     const jour = Number(props.getProperty(cle) || 0);
@@ -380,7 +403,8 @@ function recevoirPhoto_(corps) {
       alerte_('Plafond de ' + MAX_PHOTOS_PAR_JOUR + " photos par jour atteint : photos refusées jusqu'à demain.", 'photos');
       return { ok: false, code: 'SERVEUR_OCCUPE', message: "Trop de photos aujourd'hui, nouvel essai plus tard" };
     }
-    props.setProperty(cle, String(jour + 1));
+    props.setProperty(cle, String(jour + (poids <= PHOTO_PETITE_OCTETS ? 0.25 : 1)));
+    noterComptePhotos_(corps.fiche, compte.n + 1, compte.octets + poids);
   } finally {
     verrou.releaseLock();
   }
@@ -389,23 +413,30 @@ function recevoirPhoto_(corps) {
 }
 
 // Remplace chaque { photoRef: 'id', … } des données par la photo elle-même (base64), lue dans Drive
-function joindrePhotos_(valeur, dossier, manquantes) {
-  if (Array.isArray(valeur)) return valeur.map(v => joindrePhotos_(v, dossier, manquantes));
+// Lot 15 : le dossier est lu UNE fois (index), et chaque photo UNE fois, même citée plusieurs fois (un relevé a
+// jusqu'à 80 photos : relire le dossier pour chacune prenait trop de temps).
+function joindrePhotos_(valeur, dossier, manquantes, index) {
+  if (!index) index = { fichiers: null, lues: Object.create(null) };
+  if (Array.isArray(valeur)) return valeur.map(v => joindrePhotos_(v, dossier, manquantes, index));
   if (!valeur || typeof valeur !== 'object') return valeur;
   if (valeur.photoRef) {
     const ref = String(valeur.photoRef);
-    const it = idValide_(ref) && dossier ? dossier.getFiles() : null;
-    let fichier = null;
-    while (it && it.hasNext()) { const f = it.next(); if (f.getName().split('.')[0] === ref) { fichier = f; break; } }
+    if (!index.fichiers) {
+      index.fichiers = Object.create(null);
+      const it = dossier ? dossier.getFiles() : null;
+      while (it && it.hasNext()) { const f = it.next(), cle = f.getName().split('.')[0]; if (!index.fichiers[cle]) index.fichiers[cle] = f; }
+    }
+    const fichier = idValide_(ref) ? index.fichiers[ref] : null;
     if (!fichier) { manquantes.push(ref); return null; }
+    if (!index.lues[ref]) index.lues[ref] = { data: Utilities.base64Encode(fichier.getBlob().getBytes()), mime: fichier.getMimeType() };
     const o = Object.assign({}, valeur);
     delete o.photoRef;
-    o.data = Utilities.base64Encode(fichier.getBlob().getBytes());
-    o.mimeType = o.mime = fichier.getMimeType();
+    o.data = index.lues[ref].data;
+    o.mimeType = o.mime = index.lues[ref].mime;
     return o;
   }
   const o = {};
-  Object.keys(valeur).forEach(k => { o[k] = joindrePhotos_(valeur[k], dossier, manquantes); });
+  Object.keys(valeur).forEach(k => { o[k] = joindrePhotos_(valeur[k], dossier, manquantes, index); });
   return o;
 }
 
@@ -446,11 +477,13 @@ function recevoirFiche_(corps, compte) {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) return { ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé, nouvel essai automatique' };
   let ligne;
+  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (« en cours » : tué par Google ; « erreur »)
   try {
     const sh = feuille_(SHEET_ENVOIS, ['Numéro', 'Reçu le', 'Type', 'Chantier', 'Statut', 'Détail']);
     const trouve = chercherEnvoi_(sh, corps.id);
     if (trouve) {
       const statut = String(sh.getRange(trouve, 5).getValue());
+      avant = statut;
       const recu = sh.getRange(trouve, 2).getValue();
       if (statut.indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Fiche déjà reçue', data: { id: corps.id } };   // « traité » ou « traité (incomplet) »
       if (statut === 'en cours' && recu instanceof Date && Date.now() - recu.getTime() < 7 * 60 * 1000) {
@@ -484,10 +517,14 @@ function recevoirFiche_(corps, compte) {
 
   // 3. PDF, classement, mails
   RAPPORT_ = {};
+  // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte).
+  // Lot 15 : essaiAvant (« en cours » = l'essai précédent a été tué en route, « erreur » = il a échoué) et le dossier
+  // des photos ; un traitement qui met photosGardees à true garde ce dossier (ses photos ne sont pas dans le PDF).
+  const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
+    auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
+    essaiAvant: avant === 'en cours' || avant === 'erreur' ? avant : '', dossierPhotos: dossierPhotos, photosGardees: false };
   try {
-    // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte)
-    traiterFiche_(brut, { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
-      auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null });
+    traiterFiche_(brut, contexte);
   } catch (err) {
     // Lot 3 (notes) : « occupé » → le téléphone réessaie ; « refus » → définitif. Ni l'un ni l'autre ne prévient Franck
     // par mail (une seule alerte « fiche non traitée » part par jour : elle doit rester pour les vraies fiches).
@@ -520,7 +557,7 @@ function recevoirFiche_(corps, compte) {
   sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
   if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
-  if (dossierPhotos) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
+  if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
 
   return {
     ok: true, code: 'ENREGISTRE',

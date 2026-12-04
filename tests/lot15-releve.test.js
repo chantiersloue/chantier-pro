@@ -1,0 +1,409 @@
+// Tests du lot 15 (réception support : relevé des huisseries banche) : node tests/lot15-releve.test.js
+// Règles de l'avis (modeles/huisseries.js), PDF, Sheet, rangement, mail, bornes, photos nombreuses, repli « sans photos ».
+// Tout tourne sur un faux Google (tests/gas-harness.js) : jamais la copie TEST, jamais la production, aucun vrai mail.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { creerGoogle, chargerScript } = require('./gas-harness');
+
+const FRANCK = 'franck@loue.test', SEB = 'seb@loue.test';
+const SIG_PNG = 'data:image/png;base64,' + Buffer.from('signature').toString('base64');
+// « JPEG » = en-tête réaliste (APP0, tables, SOF0 avec la taille) suivi d'un texte qui rend chaque photo unique
+function jpeg(w, h, marque, poids) {
+  const app0 = Buffer.from([0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+  const dqt = Buffer.concat([Buffer.from([0xFF, 0xDB, 0x00, 0x43, 0x00]), Buffer.alloc(64, 1)]);
+  const sof = Buffer.from([0xFF, 0xC0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+  const corps = Buffer.concat([Buffer.from([0xFF, 0xD8]), app0, dqt, sof, Buffer.from([0xFF, 0xDA, 0x00, 0x02]), Buffer.from('photo-' + (marque || ''))]);
+  return (poids ? Buffer.concat([corps, Buffer.alloc(Math.max(0, poids - corps.length), 7)]) : corps).toString('base64');
+}
+
+function environnement(options = {}) {
+  const google = creerGoogle(Object.assign({
+    proprietes: { DRIVE_ROOT_ID: 'RACINE', DRIVE_PLANNING_ID: 'PLANNING' },
+    feuilles: {
+      'Contacts': [['Nom', 'Role', 'Email', 'ChefEquipe', 'Destinataire', 'ConducteurDefaut', 'ChefAtelier', 'absenceNotif'],
+        ['Franck PAVAGEAU', 'Conducteur de travaux', FRANCK, 'O', 'N', 'O', 'N', 'O'],
+        ['Sébastien', 'Conducteur de travaux', SEB, 'O', 'N', 'N', 'N', 'N']],
+      'Contacts notes': [['Nom', 'Email']],
+      'Chantiers': [['Nom', 'Référence', 'Statut', 'Conducteur'], ['CHANTIER TEST 1', 'LIEU', 'En cours', 'Sébastien']],
+    },
+  }, options));
+  google.racine = google.creerElement('dossier', 'Loué Menuiserie - Chantiers', null, { id: 'RACINE' });
+  google.creerElement('dossier', 'Planning', null, { id: 'PLANNING' });
+  google.ctx = chargerScript(google);
+  return google;
+}
+const poster = (g, corps) => JSON.parse(g.ctx.doPost({ postData: { contents: JSON.stringify(corps) } }).contenu);
+const mailsPdf = g => g.mails.filter(m => m.opts && m.opts.attachments);
+const pdfDe = g => (mailsPdf(g)[0] || { opts: { attachments: [{ contenu: '' }] } }).opts.attachments[0].contenu;
+const dossierOpr = g => g.racine.enfants.find(e => e.nom === 'CHANTIER TEST 1').enfants.find(e => e.nom === '05 - CHANTIER').enfants.find(e => e.nom === 'OPR - RESERVES - QUITUS');
+const dossierTemp = (g, id) => { const t = g.racine.enfants.find(e => e.nom === '_PHOTOS EN COURS'); return t ? t.enfants.find(e => e.nom === id) : null; };
+
+// Un relevé comme celui d'un palier : un type de porte (théorique 933, admis 933 à 937), trois huisseries
+const PORTE = { id: 'p1', nom: 'palière BP 1.2', theo: '933', min: '933', max: '937', hTheo: '', hMin: '', hMax: '' };
+const H = (repere, haut, milieu, pied, extra) => Object.assign({ repere: repere, porte: 'p1', haut: haut, milieu: milieu, pied: pied, hauteur: '',
+  aplomb: '', aplombMm: '', aplombNote: '', force: '', note: '', photos: [] }, extra || {});
+const releve = extra => Object.assign({ type: 'reception-support', lot: 'huisseries', lotLabel: 'Huisseries banche', chantier: 'CHANTIER TEST 1',
+  precision: 'Bât. B – R+1', signataire: 'Franck PAVAGEAU', date: '04/12/2026', observations: 'Paliers encombrés', signature: SIG_PNG, destinataires: [],
+  portes: [PORTE], huisseries: [H('B101', '934', '935', '936'), H('B102', '934', '940', '936'), H('B103', '0,935', '', '')], remarques: [] }, extra || {});
+
+// Le modèle chargé seul (comme dans la page) : mêmes fonctions que celles du serveur
+const M = vm.createContext({});
+['mise-en-page.js', 'huisseries.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'modeles', f), 'utf8'), M, { filename: f }));
+const esc = s => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const avis = (h, porte) => { const b = M.hb_bilan({ portes: [porte || PORTE], huisseries: [h] }); return Object.assign({ texte: M.hb_avis(b.lignes[0].h, b.lignes[0].e) }, b.lignes[0].e); };
+
+let reussis = 0;
+function test(nom, fn) {
+  try { fn(); reussis++; console.log('  ✓ ' + nom); }
+  catch (e) { console.log('  ✗ ' + nom + '\n    ' + e.message); process.exitCode = 1; }
+}
+
+console.log('Lot 15 — règles de l’avis');
+
+test('cotes lues en millimètres ; une cote tapée en mètres (0,934) est convertie ; le reste est refusé', () => {
+  const cas = [['934', 934], ['934,4', 934], ['0,934', 934], ['2.045', 2045], [' 9 34 ', 934], [934, 934], ['abc', null], ['', null], ['0', null], ['-5', null],
+    ['9e9', null], ['1234567', null], [null, null], [undefined, null]];
+  cas.forEach(c => assert.strictEqual(M.hb_nombre(c[0]), c[1], JSON.stringify(c[0])));
+  assert.strictEqual(M.hb_ecartMm('4,5'), 4.5);
+  assert.strictEqual(M.hb_ecartMm('abc'), null);
+});
+
+test('conforme : il faut les TROIS largeurs dans la plage admise', () => {
+  const a = avis(H('A', '934', '935', '936'));
+  assert.strictEqual(a.etat, 'ok'); assert.strictEqual(a.texte, 'Conforme');
+  assert.deepStrictEqual(Array.from(a.ecarts), [1, 2, 3]);
+  assert.strictEqual(avis(H('A', '933', '937', '933')).etat, 'ok', 'les bornes sont admises');
+});
+
+test('non conforme : trop de jeu, pas assez de jeu, avec la cote fautive', () => {
+  const a = avis(H('A', '934', '940', '936'));
+  assert.strictEqual(a.etat, 'nok');
+  assert.strictEqual(a.texte, 'Non conforme : trop de jeu au milieu (940)');
+  assert.deepStrictEqual(Object.assign({}, a.hors), { haut: false, milieu: true, pied: false, hauteur: false });
+  const b = avis(H('A', '930', '938', '931'));
+  assert.strictEqual(b.texte, 'Non conforme : trop de jeu au milieu (938) ; pas assez de jeu en haut (930) et en pied (931)');
+});
+
+test('jamais « conforme » par défaut : cotes incomplètes ou plage admise absente → non évalué, avec la raison', () => {
+  const a = avis(H('A', '934', '', ''));
+  assert.strictEqual(a.etat, ''); assert.strictEqual(a.texte, 'Non évalué (cotes de largeur incomplètes)');
+  const b = avis(H('A', '934', '935', '936'), Object.assign({}, PORTE, { min: '', max: '' }));
+  assert.strictEqual(b.etat, ''); assert.strictEqual(b.texte, 'Non évalué (aucune plage admise saisie pour ce type de porte)');
+  assert.strictEqual(avis(H('A', '', '', '')).etat, '', 'rien de saisi');
+  // Une seule cote, mais hors plage : c'est déjà non conforme
+  assert.strictEqual(avis(H('A', '', '941', '')).etat, 'nok');
+});
+
+test('aplomb et hauteur : un faux aplomb ou une traverse hors plage rend l’huisserie non conforme', () => {
+  const a = avis(H('A', '934', '935', '936', { aplomb: 'nok', aplombMm: '4,5', aplombNote: 'montant gauche' }));
+  assert.strictEqual(a.texte, 'Non conforme : faux aplomb de 4,5 mm (montant gauche)');
+  assert.strictEqual(avis(H('A', '934', '935', '936', { aplomb: 'ok' })).etat, 'ok');
+  const porteH = Object.assign({}, PORTE, { hTheo: '1040', hMin: '1038', hMax: '1045' });
+  const b = avis(H('A', '934', '935', '936', { hauteur: '1,050' }), porteH);
+  assert.strictEqual(b.texte, 'Non conforme : traverse trop haute (1050)');
+  assert.strictEqual(b.ecartH, 10);
+  assert.strictEqual(avis(H('A', '934', '935', '936', { hauteur: '1030' }), porteH).texte, 'Non conforme : traverse trop basse (1030)');
+  assert.strictEqual(avis(H('A', '934', '935', '936', { hauteur: '1040' }), porteH).etat, 'ok');
+  // Sans aucune largeur : un aplomb noté ou une hauteur jugée suffisent à donner un avis
+  assert.strictEqual(avis(H('A', '', '', '', { aplomb: 'ok' })).etat, 'ok');
+  assert.strictEqual(avis(H('A', '', '', '', { hauteur: '1040' }), porteH).etat, 'ok');
+  assert.strictEqual(avis(H('A', '', '', '', { hauteur: '1040' })).etat, '', 'hauteur sans plage : pas d’avis');
+});
+
+test('avis corrigé à la main : il l’emporte, et le PDF le dit', () => {
+  const a = avis(H('A', '934', '940', '936', { force: 'ok', note: 'accepté par le conducteur' }));
+  assert.strictEqual(a.etat, 'ok'); assert.strictEqual(a.corrige, true);
+  assert.strictEqual(a.texte, 'Conforme malgré : trop de jeu au milieu (940) (avis corrigé à la main) — accepté par le conducteur');
+  const b = avis(H('A', '934', '935', '936', { force: 'nok' }));
+  assert.strictEqual(b.texte, 'Non conforme (avis corrigé à la main)');
+  assert.strictEqual(avis(H('A', '934', '935', '936', { force: 'ok' })).corrige, false, 'même avis que le calcul : rien à signaler');
+});
+
+test('bilan : avec réserves, sans réserve, incomplet, vide ; une remarque « réserve » compte', () => {
+  const b = d => M.hb_bilan(Object.assign({ portes: [PORTE] }, d));
+  assert.strictEqual(b({ huisseries: [H('A', '934', '935', '936')] }).verdict, 'sans');
+  assert.strictEqual(b({ huisseries: [H('A', '934', '935', '936'), H('B', '934', '940', '936')] }).verdict, 'avec');
+  assert.strictEqual(b({ huisseries: [H('A', '934', '935', '936'), H('B', '934', '', '')] }).verdict, 'incomplet');
+  assert.strictEqual(b({ huisseries: [] }).verdict, 'vide');
+  const r = b({ huisseries: [H('A', '934', '935', '936')], remarques: [{ lieu: 'Palier', texte: 'Pied de feuillure non rebouché', reserve: true }] });
+  assert.strictEqual(r.verdict, 'avec');
+  assert.deepStrictEqual(Array.from(r.reprises).map(x => [x.ou, x.quoi]), [['Palier', 'Pied de feuillure non rebouché']]);
+  assert.strictEqual(b({ huisseries: [H('A', '934', '935', '936')], remarques: [{ lieu: 'Palier', texte: 'RAS', reserve: false }] }).verdict, 'sans');
+  const c = b({ huisseries: [H('B102', '934', '940', '936')] });
+  assert.strictEqual(M.hb_compte(c), '1 huisserie(s) : 0 conforme(s) · 1 non conforme(s)');
+  assert.strictEqual(c.reprises[0].ou, 'B102 — palière BP 1.2');
+  assert.strictEqual(c.reprises[0].quoi, 'Fond de feuillure 934 / 940 / 936 mm (haut / milieu / pied), admis de 933 à 937 mm : trop de jeu au milieu (940)');
+});
+
+test('plusieurs types de porte : chaque huisserie est jugée sur les cotes de SON type', () => {
+  const b = M.hb_bilan({ portes: [PORTE, { id: 'p2', nom: 'porte de 830', theo: '833', min: '833', max: '837' }],
+    huisseries: [H('A', '834', '835', '836', { porte: 'p2' }), H('B', '834', '835', '836'), H('C', '934', '935', '936', { porte: 'inconnu' })] });
+  assert.deepStrictEqual(b.lignes.map(l => l.e.etat), ['ok', 'nok', 'ok'], 'type inconnu → premier type');
+});
+
+console.log('Lot 15 — PDF (modèle seul)');
+
+test('PDF : tableau (localisation, cotes, écarts, avis), bilan, reprises, photos par huisserie ; aucune colonne inutile', () => {
+  const html = M.modele_huisseries(releve({ huisseries: [H('B101', '934', '935', '936', { photos: [{ data: jpeg(640, 480, 'a'), mimeType: 'image/jpeg' }] }), H('B102', '934', '940', '936')],
+    remarques: [{ lieu: 'Palier R+1', texte: 'Barre d’écartement tordue', reserve: true, photos: [{ data: jpeg(480, 640, 'b'), mimeType: 'image/jpeg' }] },
+      { lieu: '', texte: 'Accès par l’escalier B', reserve: false, photos: [] }] }), esc);
+  ['RÉCEPTION SUPPORT', 'Relevé des huisseries banche', 'CHANTIER TEST 1', 'Bât. B – R+1', 'palière BP 1.2', 'théorique 933 mm, admis de 933 à 937 mm',
+    'data-hb="tableau"', '>Localisation</th>', '>Écarts</th>', 'Non conforme : trop de jeu au milieu (940)', 'SUPPORTS RÉCEPTIONNÉS AVEC RÉSERVES',
+    '2 huisserie(s) : 1 conforme(s) · 1 non conforme(s) · 1 autre(s) réserve(s)', 'data-hb="reprises"', 'Barre d’écartement tordue', 'Accès par l’escalier B',
+    'Photos justificatives', 'B101 — palière BP 1.2 : 934 / 935 / 936 mm', 'Paliers encombrés', SIG_PNG].forEach(t => assert.ok(html.indexOf(t) > -1, t));
+  assert.ok(html.indexOf('>Hauteur</th>') < 0 && html.indexOf('>Aplomb</th>') < 0 && html.indexOf('>Porte</th>') < 0, 'colonnes vides non affichées');
+  assert.ok(html.indexOf('data-mep=') < 0, 'pas de contrôle des pages pour ce modèle');
+  assert.strictEqual((html.match(/data-hb="photos"/g) || []).length, 2, 'un bloc de photos par huisserie ou remarque qui en a');
+  assert.ok(html.indexOf('width:56mm') > -1, 'photo en largeur : 56 mm de large');
+  assert.ok(html.indexOf('width:46.5mm') > -1, 'photo en hauteur : limitée à 62 mm de haut');
+  assert.ok(/color:#B32E2E;font-weight:700">940</.test(html), 'cote hors plage en rouge');
+});
+
+test('aperçu de la page : les photos sont montrées par leur adresse « blob: » ; le serveur, lui, les ignore', () => {
+  const d = releve({ huisseries: [H('B101', '934', '935', '936', { photos: [{ url: 'blob:http://127.0.0.1/abc', mepTaille: { w: 640, h: 480 } }, { url: 'javascript:alert(1)' }, { url: 'https://exemple.test/x.jpg' }] })] });
+  const apercu = M.modele_huisseries(d, esc, { apercu: true });
+  assert.ok(apercu.indexOf('<img src="blob:http://127.0.0.1/abc" style="width:56mm') > -1, 'photo par son adresse, à la taille du PDF');
+  assert.ok(apercu.indexOf('javascript:') < 0 && apercu.indexOf('exemple.test') < 0, 'seules les adresses « blob: » passent');
+  const serveur = M.modele_huisseries(d, esc);
+  assert.ok(serveur.indexOf('blob:') < 0 && serveur.indexOf('Photos justificatives') < 0, 'sans le mot « aperçu » : aucune adresse dans le PDF');
+});
+
+console.log('Lot 15 — serveur');
+
+test('relevé enregistré : PDF, Sheet (mêmes colonnes que les réceptions), Drive (même dossier), conducteur + destinataires', () => {
+  const g = environnement();
+  const r = poster(g, { action: 'fiche', id: 'fiche-1500-abcd', donnees: releve({ destinataires: [FRANCK] }) });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  const html = pdfDe(g);
+  ['Relevé des huisseries banche', 'B101', 'B102', 'Non conforme : trop de jeu au milieu (940)', 'Non évalué (cotes de largeur incomplètes)',
+    '3 huisserie(s) : 1 conforme(s) · 1 non conforme(s) · 1 non évaluée(s)', SIG_PNG].forEach(t => assert.ok(html.indexOf(t) > -1, t));
+  assert.ok(/>935<\/td><td[^>]*>—<\/td>/.test(html), 'la cote tapée « 0,935 » est écrite 935');
+  assert.deepStrictEqual(mailsPdf(g).map(m => m.to).sort(), [FRANCK, SEB].sort());
+  const m = mailsPdf(g)[0];
+  assert.strictEqual(m.sujet, '[Loué App] Réception Support — CHANTIER TEST 1 — Huisseries banche — Bât. B – R+1');
+  ['SUPPORTS RÉCEPTIONNÉS AVEC RÉSERVES', 'Reprises à effectuer :', '- B102 — palière BP 1.2 : Fond de feuillure 934 / 940 / 936 mm'].forEach(t => assert.ok(m.texte.indexOf(t) > -1, t));
+  assert.ok(/^Reception_CHANTIER_TEST_1_Huisseries_banche.*\.pdf$/.test(m.opts.attachments[0].nom), m.opts.attachments[0].nom);
+  const f = g.feuilles['Réceptions Support'].lignes;
+  assert.deepStrictEqual(Array.from(f[0]), ['Horodatage', 'Chantier', 'Précision', 'Signataire', 'Date', 'Lot', 'Nb OK', 'Nb NOK', 'Nb SO', 'Observations']);
+  assert.deepStrictEqual(Array.from(f[1]).slice(1), ['CHANTIER TEST 1', 'Bât. B – R+1', 'Franck PAVAGEAU', '04/12/2026', 'Huisseries banche', 1, 1, 0,
+    '[3 huisserie(s) : 1 conforme(s) · 1 non conforme(s) · 1 non évaluée(s)] Paliers encombrés']);
+  const rangement = dossierOpr(g);
+  assert.strictEqual(rangement.enfants.length, 1, 'PDF rangé dans OPR - RESERVES - QUITUS');
+  assert.ok(/HUISSERIES BANCHE/.test(rangement.enfants[0].nom), rangement.enfants[0].nom);
+  assert.strictEqual(g.feuilles['Envois'].lignes[1][4], 'traité');
+});
+
+test('la réception support « classique » n’a pas changé (même PDF qu’avant, même objet)', () => {
+  const g = environnement();
+  const r = poster(g, { action: 'fiche', id: 'fiche-1501-abcd', donnees: { type: 'reception-support', chantier: 'CHANTIER TEST 1', precision: 'Bât. B',
+    signataire: 'Franck PAVAGEAU', date: '04/12/2026', lot: 'men-int', lotLabel: 'Menuiserie Intérieure', observations: '', signature: SIG_PNG, destinataires: [],
+    points: [{ label: 'Aplomb', state: 'ok', comment: '', photos: [] }, { label: 'Planéité', state: 'nok', comment: 'Bosse', photos: [] }] } });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  const html = pdfDe(g);
+  assert.ok(html.indexOf('Menuiserie Intérieure') > -1 && html.indexOf('1 conforme(s) · 1 non conforme(s)') > -1);
+  assert.ok(html.indexOf('Relevé des huisseries banche') < 0);
+  assert.strictEqual(mailsPdf(g)[0].sujet, '[Loué App] Réception Support — CHANTIER TEST 1 — Menuiserie Intérieure');
+});
+
+test('textes piégés échappés partout (PDF) ; aucune formule dans le Sheet ; données hors format ignorées sans erreur', () => {
+  const g = environnement();
+  const piege = '<script>alert(1)</script>';
+  const r = poster(g, { action: 'fiche', id: 'fiche-1502-abcd', donnees: releve({ observations: '=HYPERLINK("x")', precision: '<b>R+1</b>',
+    portes: [Object.assign({}, PORTE, { nom: 'Vis 4" <90' })],
+    huisseries: [H(piege, '934', '940', '936', { note: piege, aplomb: 'nok', aplombNote: '"><img src=x>', photos: [{ data: '"><script>', mimeType: 'text/html' }] }),
+      null, 'texte', 42, { haut: { a: 1 }, milieu: ['x'], pied: true, photos: 'non' }],
+    remarques: [{ lieu: piege, texte: piege, reserve: true, photos: [{ url: 'blob:x' }] }, 'x', null] }) });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  const html = pdfDe(g);
+  assert.ok(html.indexOf('<script>') < 0 && html.indexOf('<img src=x>') < 0 && html.indexOf('<b>R+1</b>') < 0, 'rien n’est interprété');
+  assert.ok(html.indexOf('&lt;script&gt;alert(1)&lt;/script&gt;') > -1 && html.indexOf('Vis 4&quot; &lt;90') > -1);
+  assert.ok(html.indexOf('blob:') < 0, 'adresse de photo refusée côté serveur');
+  const cellule = String(g.feuilles['Réceptions Support'].lignes[1][9]);
+  assert.ok(cellule.charAt(0) === '[' || cellule.charAt(0) === '\'', cellule);
+  assert.strictEqual(g.feuilles['Réceptions Support'].lignes[1][2].charAt(0), '<', 'le texte reste un texte');
+});
+
+test('bornes : 25 huisseries, 10 remarques, 6 types de porte, 3 photos par huisserie au plus', () => {
+  const d = releve({ portes: Array.from({ length: 9 }, (_, i) => Object.assign({}, PORTE, { id: 'p' + (i + 1), nom: 'type-' + (i + 1) })),
+    huisseries: Array.from({ length: 40 }, (_, i) => H('REP-' + (i + 1), '934', '935', '936', i === 0 ? { photos: Array.from({ length: 6 }, (_, k) => ({ data: jpeg(640, 480, 'k' + k), mimeType: 'image/jpeg' })) } : {})),
+    remarques: Array.from({ length: 14 }, (_, i) => ({ lieu: 'LIEU-' + (i + 1), texte: 'x', reserve: false })) });
+  const b = M.hb_bilan(d);
+  assert.strictEqual(b.lignes.length, 25); assert.strictEqual(b.n.remarques.length, 10); assert.strictEqual(b.n.portes.length, 6);
+  assert.strictEqual(b.n.huisseries[0].photos.length, 3);
+  const html = M.modele_huisseries(d, esc);
+  assert.ok(html.indexOf('REP-25<') > -1 && html.indexOf('REP-26<') < 0);
+  assert.ok(html.indexOf(jpeg(640, 480, 'k2')) > -1 && html.indexOf(jpeg(640, 480, 'k3')) < 0);
+});
+
+console.log('Lot 15 — photos nombreuses');
+
+const envoyerPhotos = (g, fiche, n, poids, debut) => {
+  const reps = [];
+  for (let i = debut || 0; i < (debut || 0) + n; i++) {
+    reps.push(poster(g, { action: 'photo', id: 'photo-' + String(1000 + i) + '-abcd', fiche: fiche, mime: 'image/jpeg', data: jpeg(640, 480, 'n' + i, poids) }));
+  }
+  return reps;
+};
+// 25 huisseries × 3 photos = 75 photos, envoyées une par une avant la fiche
+const releve75 = () => releve({ huisseries: Array.from({ length: 25 }, (_, i) => H('B' + (101 + i), '934', '935', '936',
+  { photos: [0, 1, 2].map(k => ({ photoRef: 'photo-' + String(1000 + i * 3 + k) + '-abcd' })) })) });
+
+test('75 photos légères (25 huisseries × 3) : toutes reçues, toutes dans le PDF, le dossier temporaire part à la corbeille', () => {
+  const g = environnement();
+  const reps = envoyerPhotos(g, 'fiche-1510-abcd', 75, 90000);
+  assert.ok(reps.every(x => x.code === 'PHOTO_RECUE'), JSON.stringify(reps.filter(x => x.code !== 'PHOTO_RECUE')[0]));
+  const lectures = g.etat.lecturesBlob;   // (si le faux Google les compte)
+  const r = poster(g, { action: 'fiche', id: 'fiche-1510-abcd', donnees: releve75() });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  const html = pdfDe(g);
+  assert.strictEqual((html.match(/data-hb="photos"/g) || []).length, 25);
+  assert.strictEqual((html.match(/<img src="data:image\/jpeg;base64,/g) || []).length, 75);
+  [0, 37, 74].forEach(i => assert.ok(html.indexOf(jpeg(640, 480, 'n' + i, 90000)) > -1, 'photo ' + i));
+  assert.strictEqual(dossierTemp(g, 'fiche-1510-abcd').corbeille, true);
+  assert.strictEqual(lectures, undefined);
+  // Compteur du jour : une photo légère compte pour un quart (75 photos ≈ 19, pas 75 sur les 400 du jour)
+  const cle = Object.keys(g.proprietes).find(k => /^PHOTOS_\d/.test(k));
+  assert.strictEqual(Number(g.proprietes[cle]), 18.75);
+});
+
+test('plafonds : 80 photos légères au plus par fiche ; au-delà de 15, pas plus de 8 Mo en tout', () => {
+  const g = environnement();
+  const reps = envoyerPhotos(g, 'fiche-1511-abcd', 81, 2000);
+  assert.ok(reps.slice(0, 80).every(x => x.code === 'PHOTO_RECUE'));
+  assert.strictEqual(reps[80].code, 'LIMITE'); assert.ok(/80 photos/.test(reps[80].message), reps[80].message);
+  // Photos lourdes (600 Ko) : les 15 premières passent toujours (comme avant), la 16e est refusée (9 Mo déjà reçus)
+  const lourdes = envoyerPhotos(g, 'fiche-1512-abcd', 16, 600000);
+  assert.ok(lourdes.slice(0, 15).every(x => x.code === 'PHOTO_RECUE'));
+  assert.strictEqual(lourdes[15].code, 'LIMITE'); assert.ok(/15 photos/.test(lourdes[15].message), lourdes[15].message);
+  // Photos moyennes (300 Ko) : 26 passent (7,8 Mo), la 27e dépasserait 8 Mo
+  const moyennes = envoyerPhotos(g, 'fiche-1513-abcd', 28, 300000);
+  assert.deepStrictEqual(moyennes.map(x => x.code === 'PHOTO_RECUE').lastIndexOf(true), 26);
+  assert.strictEqual(moyennes[27].code, 'LIMITE');
+  // Une photo déjà reçue et renvoyée (réponse perdue) est toujours acceptée, même au plafond
+  assert.strictEqual(envoyerPhotos(g, 'fiche-1511-abcd', 1, 2000, 5)[0].code, 'PHOTO_RECUE');
+});
+
+test('le compte des photos d’une fiche survit à la perte du cache (il est relu dans le dossier)', () => {
+  const g = environnement();
+  envoyerPhotos(g, 'fiche-1514-abcd', 80, 2000);
+  Object.keys(g.cache || {}).forEach(k => { delete g.cache[k]; });
+  assert.strictEqual(envoyerPhotos(g, 'fiche-1514-abcd', 1, 2000, 200)[0].code, 'LIMITE');
+});
+
+console.log('Lot 15 — repli « sans photos » (PDF trop lourd à fabriquer)');
+
+// Google refuse de fabriquer un PDF qui contient des photos, les n premières fois
+const panneAvecPhotos = (g, n) => {
+  const vrai = g.contexte.HtmlService.createHtmlOutput;
+  const appels = { complets: 0, sansPhotos: 0 };
+  g.contexte.HtmlService.createHtmlOutput = html => {
+    const avecPhotos = html.indexOf('<img src="data:image/jpeg') > -1;
+    appels[avecPhotos ? 'complets' : 'sansPhotos']++;
+    if (avecPhotos && n-- > 0) throw new Error('Exceeded maximum execution time');
+    return vrai(html);
+  };
+  return appels;
+};
+const releve3 = () => releve({ huisseries: [H('B101', '934', '935', '936', { photos: [0, 1, 2].map(k => ({ photoRef: 'photo-' + (1000 + k) + '-abcd' })) })] });
+
+test('1er échec : rien n’est écrit, le téléphone réessaiera ; 2e échec : le PDF part SANS les photos, gardées à côté de lui', () => {
+  const g = environnement();
+  envoyerPhotos(g, 'fiche-1520-abcd', 3, 90000);
+  const appels = panneAvecPhotos(g, 99);
+  const r1 = poster(g, { action: 'fiche', id: 'fiche-1520-abcd', donnees: releve3() });
+  assert.strictEqual(r1.code, 'ERREUR', JSON.stringify(r1));
+  assert.strictEqual(mailsPdf(g).length, 0, 'aucun PDF envoyé');
+  assert.ok(!g.feuilles['Réceptions Support'], 'aucune ligne écrite avant que le PDF existe');
+  assert.strictEqual(dossierTemp(g, 'fiche-1520-abcd').corbeille, false, 'photos gardées pour le nouvel essai');
+  assert.strictEqual(g.feuilles['Envois'].lignes[1][4], 'erreur');
+  const r2 = poster(g, { action: 'fiche', id: 'fiche-1520-abcd', donnees: releve3() });
+  assert.strictEqual(r2.code, 'ENREGISTRE', JSON.stringify(r2));
+  assert.deepStrictEqual(appels, { complets: 2, sansPhotos: 1 });
+  const html = pdfDe(g);
+  assert.ok(html.indexOf('data-hb="sans-photos"') > -1 && html.indexOf('Les 3 photo(s) de ce relevé') > -1);
+  assert.ok(html.indexOf('<img src="data:image/jpeg') < 0 && html.indexOf('data-hb="tableau"') > -1, 'le tableau est là, pas les photos');
+  assert.strictEqual(g.feuilles['Réceptions Support'].lignes.length, 2, 'une seule ligne dans le Sheet');
+  // Le dossier des photos est rangé à côté du PDF, sous un nom parlant, et n'est PAS à la corbeille
+  const rangement = dossierOpr(g);
+  const pdf = rangement.enfants.find(e => e.type === 'fichier'), photos = rangement.enfants.find(e => e.type === 'dossier');
+  assert.ok(pdf && photos, 'PDF et dossier de photos côte à côte');
+  assert.strictEqual(photos.nom, 'PHOTOS - ' + pdf.nom.replace(/\.pdf$/i, ''));
+  assert.strictEqual(photos.corbeille, false); assert.strictEqual(photos.enfants.length, 3);
+  assert.ok(!dossierTemp(g, 'fiche-1520-abcd'), 'plus rien dans « _PHOTOS EN COURS »');
+  // Franck est prévenu, et le mail du relevé le dit aussi
+  const alerte = g.mails.find(m => /parti sans ses photos/.test(m.sujet));
+  assert.ok(alerte && alerte.to === FRANCK && alerte.texte.indexOf(photos.nom) > -1, 'alerte avec le nom du dossier');
+  assert.ok(mailsPdf(g)[0].texte.indexOf('Les photos n’ont pas pu être mises dans le PDF') > -1);
+  assert.strictEqual(g.feuilles['Envois'].lignes[1][4], 'traité');
+});
+
+test('1er échec passager puis 2e essai réussi : PDF complet, avec ses photos', () => {
+  const g = environnement();
+  envoyerPhotos(g, 'fiche-1521-abcd', 3, 90000);
+  panneAvecPhotos(g, 1);
+  assert.strictEqual(poster(g, { action: 'fiche', id: 'fiche-1521-abcd', donnees: releve3() }).code, 'ERREUR');
+  const r = poster(g, { action: 'fiche', id: 'fiche-1521-abcd', donnees: releve3() });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  assert.strictEqual((pdfDe(g).match(/<img src="data:image\/jpeg/g) || []).length, 3);
+  assert.strictEqual(dossierTemp(g, 'fiche-1521-abcd').corbeille, true);
+  assert.ok(!g.mails.some(m => /parti sans ses photos/.test(m.sujet)));
+});
+
+test('essai précédent tué par Google (resté « en cours ») : le PDF complet n’est PAS retenté, il part sans les photos', () => {
+  const g = environnement();
+  poster(g, { action: 'fiche', id: 'fiche-1529-abcd', donnees: releve() });   // crée l'onglet Envois
+  envoyerPhotos(g, 'fiche-1522-abcd', 3, 90000);
+  // Les dates sont fabriquées dans le monde du serveur simulé (sinon il ne les reconnaît pas comme des dates)
+  const dateServeur = ms => vm.runInContext('new Date(' + ms + ')', g.ctx);
+  const ancien = dateServeur(Date.now() - 10 * 60 * 1000);
+  g.feuilles['Envois'].lignes.push(['fiche-1522-abcd', ancien, 'reception-support', 'CHANTIER TEST 1', 'en cours', '', '']);
+  const appels = panneAvecPhotos(g, 99);
+  const r = poster(g, { action: 'fiche', id: 'fiche-1522-abcd', donnees: releve3() });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  assert.deepStrictEqual(appels, { complets: 0, sansPhotos: 1 });
+  assert.ok(g.mails.some(m => /parti sans ses photos/.test(m.sujet)));
+  // Moins de 7 minutes : la fiche est peut-être encore en cours de traitement → on attend, rien n'est refait
+  g.feuilles['Envois'].lignes.push(['fiche-1523-abcd', dateServeur(Date.now()), 'reception-support', 'CHANTIER TEST 1', 'en cours', '', '']);
+  assert.strictEqual(poster(g, { action: 'fiche', id: 'fiche-1523-abcd', donnees: releve3() }).code, 'EN_COURS');
+});
+
+test('relevé sans photo : pas de repli (une panne reste une erreur que le téléphone réessaie)', () => {
+  const g = environnement();
+  g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Service error'); };
+  assert.strictEqual(poster(g, { action: 'fiche', id: 'fiche-1524-abcd', donnees: releve() }).code, 'ERREUR');
+  assert.strictEqual(poster(g, { action: 'fiche', id: 'fiche-1524-abcd', donnees: releve() }).code, 'ERREUR');
+  assert.ok(!g.mails.some(m => /parti sans ses photos/.test(m.sujet)));
+});
+
+test('repli : même si le dossier des photos ne peut pas être déplacé, le relevé part et les photos ne sont pas jetées', () => {
+  const g = environnement();
+  envoyerPhotos(g, 'fiche-1525-abcd', 3, 90000);
+  panneAvecPhotos(g, 99);
+  poster(g, { action: 'fiche', id: 'fiche-1525-abcd', donnees: releve3() });
+  dossierTemp(g, 'fiche-1525-abcd').api.moveTo = () => { throw new Error('Drive indisponible'); };
+  const r = poster(g, { action: 'fiche', id: 'fiche-1525-abcd', donnees: releve3() });
+  assert.strictEqual(r.code, 'ENREGISTRE', JSON.stringify(r));
+  const temp = dossierTemp(g, 'fiche-1525-abcd');
+  assert.ok(temp && temp.corbeille === false, 'photos toujours dans « _PHOTOS EN COURS », pas à la corbeille');
+  const alerte = g.mails.find(m => /parti sans ses photos/.test(m.sujet));
+  assert.ok(alerte && alerte.texte.indexOf('fiche-1525-abcd') > -1, 'l’alerte dit où sont les photos');
+});
+
+console.log('Lot 15 — livraison');
+
+test('le modèle du relevé est copié à l’identique dans Modeles.gs ; la page est gardée pour le hors-réseau', () => {
+  const lf = s => s.replace(/\r\n/g, '\n');
+  const modele = lf(fs.readFileSync(path.join(__dirname, '..', 'modeles', 'huisseries.js'), 'utf8')).trim();
+  assert.ok(lf(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Modeles.gs'), 'utf8')).indexOf(modele) > -1, 'lancer « node outils/construire.js »');
+  assert.ok(lf(fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-DANS-APPS-SCRIPT', 'Code.gs'), 'utf8')).indexOf('function traiterReleveHuisseries_(') > -1);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.ok(sw.indexOf("'reception-huisseries.html'") > -1 && /modeles\/huisseries\.js\?v=/.test(sw));
+  const page = fs.readFileSync(path.join(__dirname, '..', 'reception-huisseries.html'), 'utf8');
+  assert.ok(/modeles\/huisseries\.js\?v=[0-9a-f]+/.test(page) && page.indexOf("cle: 'reception-huisseries'") > -1);
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'reception-support.html'), 'utf8').indexOf('reception-huisseries.html') > -1, 'bouton d’accès');
+});
+
+console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
