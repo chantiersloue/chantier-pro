@@ -549,7 +549,10 @@ function hb_normaliser(d, apercu) {
       hTheo: hb_nombre(p.hTheo), hMin: hb_nombre(p.hMin), hMax: hb_nombre(p.hMax) };
   });
   var huisseries = hb_objets(d.huisseries, HB_MAX_HUISSERIES).map(function (h) {
+    // largeur, hauteurAvis (saisie rapide) : ce que celui qui mesure a jugé sur place, sans forcément taper de cote
     return { repere: hb_texte(h.repere, 60).trim(), porte: hb_texte(h.porte, 20),
+      largeur: h.largeur === 'ok' || h.largeur === 'nok' ? h.largeur : '',
+      hauteurAvis: h.hauteurAvis === 'ok' || h.hauteurAvis === 'nok' ? h.hauteurAvis : '',
       haut: hb_nombre(h.haut), milieu: hb_nombre(h.milieu), pied: hb_nombre(h.pied), hauteur: hb_nombre(h.hauteur),
       aplomb: h.aplomb === 'ok' || h.aplomb === 'nok' ? h.aplomb : '',
       aplombMm: hb_ecartMm(h.aplombMm), aplombNote: hb_texte(h.aplombNote, 200).trim(),
@@ -580,36 +583,52 @@ function hb_signe(n) { return (n > 0 ? '+' : '') + n; }
 function hb_evaluer(h, p) {
   var est = function (x) { return typeof x === 'number'; };
   var motifs = [], ecarts = [], hors = { haut: false, milieu: false, pied: false, hauteur: false };
-  var trop = [], pasAssez = [];
+  var trop = [], pasAssez = [], donnees = [];
   [['haut', 'en haut'], ['milieu', 'au milieu'], ['pied', 'en pied']].forEach(function (c) {
     var v = h[c[0]];
     ecarts.push(est(v) && est(p.theo) ? v - p.theo : null);
     if (!est(v)) return;
+    donnees.push([c[0], c[1] + ' (' + v + ')']);
     if (est(p.max) && v > p.max) { hors[c[0]] = true; trop.push(c[1] + ' (' + v + ')'); }
     else if (est(p.min) && v < p.min) { hors[c[0]] = true; pasAssez.push(c[1] + ' (' + v + ')'); }
   });
   if (trop.length) motifs.push('trop de jeu ' + hb_liste(trop));
   if (pasAssez.length) motifs.push('pas assez de jeu ' + hb_liste(pasAssez));
+  // Saisie rapide : largeur jugée « non conforme » sur place. Si une cote hors plage le dit déjà, rien à ajouter ;
+  // sinon (pas de plage saisie, ou cote dans la plage) l'avis de celui qui a mesuré l'emporte, avec la cote donnée
+  if (h.largeur === 'nok' && !trop.length && !pasAssez.length) {
+    donnees.forEach(function (x) { hors[x[0]] = true; });
+    motifs.push('largeur non conforme ' + (donnees.length ? hb_liste(donnees.map(function (x) { return x[1]; })) : '(cote non précisée)'));
+  }
   if (est(h.hauteur)) {
     if (est(p.hMax) && h.hauteur > p.hMax) { hors.hauteur = true; motifs.push('traverse trop haute (' + h.hauteur + ')'); }
     else if (est(p.hMin) && h.hauteur < p.hMin) { hors.hauteur = true; motifs.push('traverse trop basse (' + h.hauteur + ')'); }
   }
+  if (h.hauteurAvis === 'nok' && !hors.hauteur) {
+    if (est(h.hauteur)) hors.hauteur = true;
+    motifs.push('hauteur non conforme (' + (est(h.hauteur) ? h.hauteur : 'cote non précisée') + ')');
+  }
   if (h.aplomb === 'nok') {
     motifs.push('faux aplomb' + (est(h.aplombMm) && h.aplombMm > 0 ? ' de ' + hb_fr(h.aplombMm) + ' mm' : '') + (h.aplombNote ? ' (' + h.aplombNote + ')' : ''));
   }
-  // « Conforme » ne se dit JAMAIS par défaut. Pour le dire, il faut : les TROIS largeurs relevées, une plage admise
-  // complète (le mini ET le maxi) et, si une plage de hauteur est saisie pour ce type de porte, la hauteur relevée
-  // (avec son mini ET son maxi). L'aplomb n'est pas exigé : « Bon » ne suffit jamais à lui seul, « Pas bon » rend non
-  // conforme. Une cote hors plage rend non conforme même si le reste manque. Sinon : « non évaluée », avec ce qui manque.
+  // « Conforme » ne se dit JAMAIS par défaut. Pour le dire, il faut la LARGEUR : soit jugée « conforme » sur place
+  // (saisie rapide, sans cote), soit les TROIS largeurs relevées avec une plage admise complète (le mini ET le maxi).
+  // Et, si une plage de hauteur est saisie pour ce type de porte, la HAUTEUR : jugée « conforme » sur place, ou relevée
+  // (avec son mini ET son maxi). L'aplomb n'est pas exigé (règle confirmée par Franck le 04/12/2026) : « Bon » ne suffit
+  // jamais à lui seul, « Pas bon » rend non conforme. Une cote hors plage ou un « non conforme » jugé sur place rend
+  // non conforme même si le reste manque. Sinon : « non évaluée », avec ce qui manque.
   var nbLargeurs = (est(h.haut) ? 1 : 0) + (est(h.milieu) ? 1 : 0) + (est(h.pied) ? 1 : 0);
   var plageH = est(p.hMin) || est(p.hMax);
-  var manque = !nbLargeurs ? 'largeurs non relevées'
+  var manque = h.largeur === 'ok' ? ''
+    : !nbLargeurs ? 'largeur non contrôlée'
     : nbLargeurs < 3 ? 'cotes de largeur incomplètes'
     : !est(p.min) && !est(p.max) ? 'aucune plage admise saisie pour ce type de porte'
     : !(est(p.min) && est(p.max)) ? 'plage admise incomplète : il faut le mini et le maxi'
-    : plageH && !est(h.hauteur) ? 'hauteur non relevée'
-    : plageH && !(est(p.hMin) && est(p.hMax)) ? 'plage de hauteur incomplète : il faut le mini et le maxi'
     : '';
+  if (!manque && plageH && h.hauteurAvis !== 'ok') {
+    manque = !est(h.hauteur) ? 'hauteur non contrôlée'
+      : !(est(p.hMin) && est(p.hMax)) ? 'plage de hauteur incomplète : il faut le mini et le maxi' : '';
+  }
   var auto = motifs.length ? 'nok' : manque ? '' : 'ok';
   var etat = h.force || auto;
   return { etat: etat, auto: auto, corrige: !!h.force && h.force !== auto, motifs: motifs, ecarts: ecarts,
@@ -637,8 +656,11 @@ function hb_reprise(h, p, e) {
   var est = function (x) { return typeof x === 'number'; };
   var t = [];
   var cotes = hb_cotes(h);
+  // Les trois cotes : « 934 / 940 / 936 mm (haut / milieu / pied) » ; une ou deux seulement : « 940 mm au milieu »
+  var donnees = [['haut', 'en haut'], ['milieu', 'au milieu'], ['pied', 'en pied']].filter(function (c) { return est(h[c[0]]); });
   if (cotes) {
-    t.push('Fond de feuillure ' + cotes + ' mm (haut / milieu / pied)'
+    t.push('Fond de feuillure ' + (donnees.length === 3 ? cotes + ' mm (haut / milieu / pied)'
+      : hb_liste(donnees.map(function (c) { return h[c[0]] + ' mm ' + c[1]; })))
       + (est(p.min) && est(p.max) ? ', admis de ' + p.min + ' à ' + p.max + ' mm' : est(p.max) ? ', admis jusqu’à ' + p.max + ' mm' : est(p.min) ? ', admis à partir de ' + p.min + ' mm' : ''));
   }
   if (est(h.hauteur) && e.hors.hauteur) {
@@ -709,11 +731,19 @@ function modele_huisseries(d, esc, o) {
   var TH = 'padding:5px;background:#1A2B4A;color:white;font-size:8px;text-align:center;';
   var avecPorte = n.portes.length > 1;
   var avecEcarts = b.lignes.some(function (l) { return l.e.ecarts.some(est); });
-  var avecHauteur = b.lignes.some(function (l) { return est(l.h.hauteur); });
+  var aCotes = function (h) { return est(h.haut) || est(h.milieu) || est(h.pied); };
+  var avecCotes = b.lignes.some(function (l) { return aCotes(l.h); });
+  var avecHauteur = b.lignes.some(function (l) { return est(l.h.hauteur) || l.h.hauteurAvis; });
   var avecAplomb = b.lignes.some(function (l) { return l.h.aplomb; });
 
   var cote = function (v, hors) {
     return '<td style="' + CASE + 'font-size:10px;text-align:center' + (hors ? ';color:' + ROUGE + ';font-weight:700' : '') + '">' + (est(v) ? v : '—') + '</td>';
+  };
+  // Un avis donné sur place, sans cote (saisie rapide) : jamais de cote inventée, le mot seulement
+  var juge = function (avis, colonnes) {
+    return '<td' + (colonnes > 1 ? ' colspan="' + colonnes + '"' : '') + ' style="' + CASE + 'font-size:9px;text-align:center'
+      + (avis === 'ok' ? ';color:' + VERT + ';font-weight:700' : avis === 'nok' ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
+      + (avis === 'ok' ? 'Conforme' : avis === 'nok' ? 'Non conforme' : '—') + '</td>';
   };
   var lignes = b.lignes.map(function (l, i) {
     var h = l.h, e = l.e;
@@ -722,11 +752,12 @@ function modele_huisseries(d, esc, o) {
       + '<td style="' + CASE + 'font-size:9px;text-align:center;color:' + GRIS + '">' + (i + 1) + '</td>'
       + '<td style="' + CASE + 'font-size:10px;font-weight:700;' + TEXTE + '">' + esc(h.repere || '—') + '</td>'
       + (avecPorte ? '<td style="' + CASE + 'font-size:9px;' + TEXTE + '">' + esc(l.p.nom || '—') + '</td>' : '')
-      + cote(h.haut, e.hors.haut) + cote(h.milieu, e.hors.milieu) + cote(h.pied, e.hors.pied)
+      + (aCotes(h) ? cote(h.haut, e.hors.haut) + cote(h.milieu, e.hors.milieu) + cote(h.pied, e.hors.pied) : juge(h.largeur, avecCotes ? 3 : 1))
       + (avecEcarts ? '<td style="' + CASE + 'font-size:9px;text-align:center;color:' + GRIS + '">'
-        + e.ecarts.map(function (x) { return est(x) ? hb_signe(x) : '—'; }).join(' &nbsp;') + '</td>' : '')
-      + (avecHauteur ? '<td style="' + CASE + 'font-size:10px;text-align:center' + (e.hors.hauteur ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
-        + (est(h.hauteur) ? h.hauteur + (est(e.ecartH) ? ' <span style="font-size:8px;font-weight:400;color:' + GRIS + '">(' + hb_signe(e.ecartH) + ')</span>' : '') : '—') + '</td>' : '')
+        + (e.ecarts.some(est) ? e.ecarts.map(function (x) { return est(x) ? hb_signe(x) : '—'; }).join(' &nbsp;') : '—') + '</td>' : '')
+      + (!avecHauteur ? '' : !est(h.hauteur) ? juge(h.hauteurAvis, 1)
+        : '<td style="' + CASE + 'font-size:10px;text-align:center' + (e.hors.hauteur ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
+        + h.hauteur + (est(e.ecartH) ? ' <span style="font-size:8px;font-weight:400;color:' + GRIS + '">(' + hb_signe(e.ecartH) + ')</span>' : '') + '</td>')
       + (avecAplomb ? '<td style="' + CASE + 'font-size:9px;text-align:center' + (h.aplomb === 'nok' ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
         + (h.aplomb === 'ok' ? 'Bon' : h.aplomb === 'nok' ? 'Pas bon' + (est(h.aplombMm) && h.aplombMm > 0 ? '<br>' + esc(hb_fr(h.aplombMm)) + ' mm' : '') : '—') + '</td>' : '')
       + '<td style="' + CASE + 'font-size:9px;font-weight:700;color:' + couleur + ';' + TEXTE + '">' + esc(hb_avis(h, e)) + '</td></tr>';
@@ -805,13 +836,15 @@ function modele_huisseries(d, esc, o) {
     + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(T.date || '—') + ' par ' + esc(T.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
     + '</table>'
     + (types ? '<div style="font-size:10px;margin-bottom:4px">' + types + '</div>' : '')
-    + (b.lignes.length ? '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Mesure : largeur entre montants en fond de feuillure, relevée en haut, au milieu et en pied'
-      + (avecHauteur ? ' ; hauteur du trait de niveau au dessous de la traverse haute' : '') + '. Cotes en mm'
+    + (b.lignes.length ? '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Contrôle : largeur entre montants en fond de feuillure, en haut, au milieu et en pied'
+      + (avecHauteur ? ' ; hauteur du trait de niveau au dessous de la traverse haute' : '') + '. « Conforme » : dans les cotes admises pour le type de porte'
+      + (avecCotes || b.lignes.some(function (l) { return est(l.h.hauteur); }) ? ' ; les cotes relevées sont écrites, en mm' : '')
       + (avecEcarts ? ' ; écarts par rapport à la cote théorique' : '') + '.</div>'
       + '<table data-hb="tableau" style="width:100%;border-collapse:collapse;margin-bottom:8px"><thead><tr>'
       + '<th style="' + TH + 'width:5%">N°</th><th style="' + TH + 'text-align:left;width:14%">Localisation</th>'
       + (avecPorte ? '<th style="' + TH + 'text-align:left;width:13%">Porte</th>' : '')
-      + '<th style="' + TH + 'width:7%">Haut</th><th style="' + TH + 'width:7%">Milieu</th><th style="' + TH + 'width:7%">Pied</th>'
+      + (avecCotes ? '<th style="' + TH + 'width:7%">Haut</th><th style="' + TH + 'width:7%">Milieu</th><th style="' + TH + 'width:7%">Pied</th>'
+        : '<th style="' + TH + 'width:14%">Largeur</th>')
       + (avecEcarts ? '<th style="' + TH + 'width:11%">Écarts</th>' : '')
       + (avecHauteur ? '<th style="' + TH + 'width:10%">Hauteur</th>' : '')
       + (avecAplomb ? '<th style="' + TH + 'width:9%">Aplomb</th>' : '')

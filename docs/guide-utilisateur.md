@@ -47,10 +47,13 @@ Remplis la fiche, signe, touche **Envoyer**.
 
 1. Ouvre le chantier, **Réception support**, puis le bouton **Huisseries banche (relevé des cotes)**.
 2. **Type de porte** (une seule fois) : son nom, la cote théorique en fond de feuillure, le mini et le maxi admis. L'appli propose « théorique + 4 mm » : corrige si besoin.
-3. **+ Ajouter une huisserie** : sa localisation (B101…), puis les trois cotes du télémètre — **haut, milieu, pied**. Tu peux taper « 0,934 » comme sur l'écran : l'appli écrit 934.
-4. L'appli répond tout de suite : **Conforme** (vert), **Non conforme** (rouge, avec la cote fautive) ou **Non évaluée** (il manque une cote, ou la plage admise : l'appli dit quoi). Elle ne dit « Conforme » qu'avec les **trois** cotes.
-5. Si besoin : la hauteur depuis le trait de niveau, l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
-6. Huisserie suivante : **+ Ajouter une huisserie**. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
+3. **+ Ajouter une huisserie** : sa localisation (B101…). Mesure la largeur au télémètre **en haut, au milieu et en pied**, puis :
+   - c'est bon partout : touche **✓ Conforme**. C'est fini pour cette huisserie ;
+   - ça ne va pas : touche **✗ Non conforme**, puis tape la cote relevée **dans la case de sa position** (Haut, Milieu ou Pied). Tu peux taper « 0,940 » comme sur l'écran : l'appli écrit 940. **Sans la cote, le relevé ne part pas.**
+4. La **hauteur** (du trait de niveau au dessous de la traverse) : pareil, **Conforme** ou **Non conforme** + la cote. Elle est facultative.
+5. Si besoin : l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
+6. Huisserie suivante : **+ Ajouter une huisserie**. Le repère d'après est proposé (B101 → B102) : corrige-le s'il n'est pas bon. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
+   - Tu veux noter toutes les cotes ? Touche **Saisir les 3 cotes** : l'appli compare elle-même aux cotes admises et donne l'avis.
 7. **Autres remarques** : ce qui ne va pas ailleurs (pied de feuillure non rebouché…), avec des photos.
 8. **Aperçu** pour relire, signe, **Envoyer**. Le PDF part au conducteur : le tableau d'abord, les photos ensuite.
 9. Après l'envoi, le type de porte reste : tu peux enchaîner sur le niveau suivant.
