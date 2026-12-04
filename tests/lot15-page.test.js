@@ -22,6 +22,7 @@ function scenario() {
   return `async page => {
   const BASE = ${JSON.stringify(SITE)}, SERVEUR = ${JSON.stringify(SERVEUR)}, q = 'api=${API}&sw=1', MDP = 'Essai-' + '2026';
   const HB = BASE + 'reception-huisseries.html?' + q;
+  const CAPTURE = ${JSON.stringify(process.env.LOUE_CAPTURE || '')};   // LOUE_CAPTURE=chemin.png : garde une image de la carte en saisie rapide
   const ctx = page.context(), r = { versGoogle: 0 };
   await ctx.route(/script\\.google\\.com/, route => { r.versGoogle++; route.abort(); });
   await page.addInitScript(() => { window.__questions = []; window.confirm = m => { window.__questions.push(String(m)); return true; }; });
@@ -33,7 +34,10 @@ function scenario() {
   // Ce que le poseur voit de la carte ouverte, des cartes repliées et du bilan
   const vue = () => page.evaluate(() => { const c = document.querySelector('#huisseries-liste .carte'), a = c && c.querySelector('.h-avis');
     return { avis: a ? a.textContent : '', classe: a ? a.className : '', rouges: c ? Array.from(c.querySelectorAll('.cote-input.hors')).map(e => e.dataset.champ) : [],
-      valeurs: c ? ['haut', 'milieu', 'pied'].map(k => c.querySelector('[data-champ="' + k + '"]').value) : [],
+      valeurs: c ? ['haut', 'milieu', 'pied'].map(k => (c.querySelector('[data-champ="' + k + '"]') || { value: null }).value) : [],
+      repere: c ? c.querySelector('[data-champ="repere"]').value : '', cases: c ? c.querySelectorAll('.cote-input').length : -1,
+      choix: c ? Array.from(c.querySelectorAll('[data-largeur].active,[data-hauteur].active')).map(e => (e.dataset.largeur ? 'l:' + e.dataset.largeur : 'h:' + e.dataset.hauteur)) : [],
+      corriger: c ? c.querySelectorAll('[data-force]').length : -1,
       repliees: Array.from(document.querySelectorAll('#huisseries-liste .h-resume')).map(b => b.textContent.replace(/\\s+/g, ' ').trim()),
       bilan: document.getElementById('bilan').textContent, bilanClasse: document.getElementById('bilan').className,
       actif: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.champ || '' : '',
@@ -95,7 +99,10 @@ function scenario() {
   // ── 4. Première huisserie : l'avis se calcule pendant la frappe, le clavier ne se ferme pas ──
   await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
   await page.keyboard.type('B101');   // le curseur est déjà dans « Localisation / repère »
-  await taper('haut', '934'); r.pendant = await vue();
+  r.neuve = await vue();   // carte neuve : les boutons seulement, aucune case de cote
+  await page.click('#huisseries-liste .carte [data-largeur="cotes"]'); await page.waitForTimeout(300);   // « 3 cotes » : tout noter, l'appli calcule
+  r.troisCotes = await vue();
+  await page.keyboard.type('934'); r.pendant = await vue();   // le curseur est déjà dans « Haut »
   await taper('milieu', '0,935'); await page.keyboard.press('Tab');   // tapé en mètres, comme sur l'écran du télémètre
   await page.keyboard.type('936');
   r.h1 = await vue();
@@ -104,14 +111,15 @@ function scenario() {
 
   // ── 5. Deuxième huisserie : la première se replie ; cote hors plage → non conforme, case rouge, bilan avec réserves ──
   await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
-  await page.keyboard.type('B102');
+  r.suivante = await vue();   // le repère « B102 » est proposé (pas de clavier), la façon de saisir « 3 cotes » est reprise
   await taper('haut', '934'); await taper('milieu', '940'); await taper('pied', '936');
   r.h2 = await vue();
   // Aplomb « pas bon » : la case des millimètres s'ouvre, le curseur y va
-  await page.click('#huisseries-liste .carte .state-btn.nok'); await page.waitForTimeout(300);
+  const PAS_BON = '#huisseries-liste .carte .state-btn.nok[onclick*="choisirAplomb"]';
+  await page.click(PAS_BON); await page.waitForTimeout(300);
   r.aplombActif = await page.evaluate(() => (document.activeElement.dataset || {}).champ || '');
   await page.keyboard.type('4'); r.aplomb = await vue();
-  await page.click('#huisseries-liste .carte .state-btn.nok'); await page.waitForTimeout(300);   // second appui : on retire le choix
+  await page.click(PAS_BON); await page.waitForTimeout(300);   // second appui : on retire le choix
   r.sansAplomb = await vue();
   // Avis corrigé à la main, puis retour à l'avis calculé
   await page.evaluate(() => forcer(huisseries[1].id, 'ok')); r.force = await vue();
@@ -187,6 +195,42 @@ function scenario() {
   r.serveurPetit = { receptions: e.receptions, sujets: e.mails.map(m => m.sujet).filter(s => /Huisseries banche/.test(s)), pdf: e.pdfs.filter(p => /Huisseries banche/.test(p.sujet)).slice(-1)[0],
     envois: e.envois.slice(1).filter(l => l[2] === 'reception-support').map(l => l[4]) };
 
+  // ── 10 bis. Saisie rapide (04/12) : « Conforme » en un appui ; « Non conforme » : la cote relevée est obligatoire ──
+  await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
+  await page.keyboard.type('A001');
+  await page.click('#huisseries-liste .carte [data-largeur="ok"]'); await page.waitForTimeout(300);
+  r.rapideOk = await vue();
+  await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
+  r.rapideSuivante = await vue();
+  await page.click('#huisseries-liste .carte [data-largeur="nok"]'); await page.waitForTimeout(300);
+  r.rapideNok = await vue();
+  await page.click('#btn-envoyer'); await page.waitForTimeout(500);
+  r.rapideRefus = await page.evaluate(() => ({ texte: document.getElementById('valBanner').textContent, file: 0 }));
+  r.rapideRefus.file = await file();
+  await taper('milieu', '0,940'); await page.keyboard.press('Tab');
+  r.rapideCote = await vue();
+  await page.click('#huisseries-liste .carte [data-hauteur="nok"]'); await page.waitForTimeout(300);
+  r.hauteurActif = await page.evaluate(() => (document.activeElement.dataset || {}).champ || '');
+  await page.keyboard.type('1052'); r.rapideHauteur = await vue();
+  if (CAPTURE) await page.locator('#huisseries-liste').screenshot({ path: CAPTURE });
+  r.rapideBoutons = await page.evaluate(() => Array.from(document.querySelectorAll('#huisseries-liste .carte [data-largeur],#huisseries-liste .carte [data-hauteur]')).map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }));
+  // Une troisième carte, seulement proposée (repère « A003 ») : restée vide, elle ne part pas
+  await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
+  // « Conforme » après avoir tapé une cote : la page demande avant d'effacer
+  r.effacer = await page.evaluate(() => { const h = huisseries[2]; choisirLargeur(h.id, 'nok'); h.haut = '950'; choisirLargeur(h.id, 'ok');
+    const vu = { largeur: h.largeur, haut: h.haut, question: window.__questions.slice(-1)[0] }; choisirLargeur(h.id, 'ok'); return Object.assign(vu, { apres: h.largeur, vide: huisserieVide(h) }); });
+  // Brouillon : les choix de la saisie rapide reviennent
+  await page.evaluate(() => prevenir()); await page.waitForTimeout(1800);
+  await page.goto(HB); await page.waitForTimeout(2500);
+  r.rapideRestaure = await restaurer();
+  r.rapideBrouillon = await page.evaluate(() => huisseries.map(h => [h.repere, h.repereAuto, h.largeur, h.haut, h.milieu, h.pied, h.hauteurAvis, h.hauteur]));
+  r.rapideApercu = await apercu();
+  await page.click('#btn-envoyer');
+  r.partiRapide = await attendreFileVide(80); await page.waitForTimeout(1500);
+  e = await etat();
+  r.serveurRapide = { receptions: e.receptions.length, derniere: e.receptions.slice(-1)[0], pdf: e.pdfs.filter(p => /Huisseries banche/.test(p.sujet)).slice(-1)[0] };
+  if (r.serveurRapide.pdf) r.serveurRapide.pdf.texte = r.serveurRapide.pdf.texte.slice(0, 1500);
+
   // ── 11. Relevé complet : 25 huisseries, 3 photos chacune (75 photos) ──
   await page.evaluate(() => { for (let i = 0; i < 25; i++) { ajouterHuisserie(); Object.assign(huisseries[i], { repere: 'B' + (101 + i), haut: '934', milieu: String(934 + i % 5), pied: '936' }); } afficherHuisseries(); prevenir(); });
   r.limite = await page.evaluate(() => ({ cache: document.getElementById('btn-ajout-h').hidden, info: document.getElementById('huisseries-info').textContent, n: huisseries.length }));
@@ -226,7 +270,7 @@ function scenario() {
     await page.fill('#meta-chantier', 'CHANTIER TEST 1'); await page.fill('#meta-signataire', 'Kévin ESSAI');
     await page.click('#portes-liste [data-champ="theo"]'); await page.keyboard.press('Control+a'); await page.keyboard.type('933');
     await page.click('#btn-ajout-h'); await page.waitForTimeout(300); await page.keyboard.type('C201');
-    await taper('haut', '934'); await taper('milieu', '935'); await taper('pied', '936');
+    await page.click('#huisseries-liste .carte [data-largeur="ok"]'); await page.waitForTimeout(300);   // saisie rapide, sans réseau
     await page.click('#btn-envoyer'); await page.waitForTimeout(2500);
     r.horsReseau.refus = await page.evaluate(() => document.getElementById('valBanner').classList.contains('show') ? document.getElementById('valBanner').textContent : '');
     r.horsReseau.enFile = await file(); r.horsReseau.message = await message();
@@ -269,6 +313,11 @@ setTimeout(() => {
       && r.passage.chantier === 'CHANTIER TEST 1' && r.passage.env === 'local' && r.passage.largeur && /Aucune huisserie/.test(r.passage.bilan), j([r.connexion, r.bouton, r.passage]));
     verifier('envoi refusé tant qu’il manque le signataire et une huisserie', /signataire manquant/.test(r.refus) && /relevez au moins une huisserie/.test(r.refus), r.refus);
     verifier('type de porte : cote théorique 933 → plage proposée 933 à 937', j(r.plage) === j(['933', '937']), j(r.plage));
+    verifier('carte neuve : les boutons seulement, aucune case de cote ; « 3 cotes » ouvre les trois cases et la hauteur, le curseur va dans « Haut »',
+      r.neuve.cases === 0 && r.neuve.corriger === 0 && /largeur non contrôlée/.test(r.neuve.avis) && r.troisCotes.cases === 4 && r.troisCotes.actif === 'haut'
+      && j(r.troisCotes.choix) === j(['l:cotes']) && r.troisCotes.corriger === 3 && r.troisCotes.largeur, j([r.neuve, r.troisCotes]));
+    verifier('huisserie suivante : le repère d’après est proposé (B101 → B102) sans ouvrir le clavier, « 3 cotes » est repris',
+      r.suivante.repere === 'B102' && r.suivante.actif !== 'repere' && r.suivante.cases === 4 && j(r.suivante.choix) === j(['l:cotes']), j(r.suivante));
     verifier('pendant la frappe : pas d’avis « conforme » trop tôt, et le curseur reste dans la case',
       /Non évaluée \(cotes de largeur incomplètes\)/.test(r.pendant.avis) && r.pendant.actif === 'haut', j(r.pendant));
     verifier('trois cotes dans la plage : « Conforme » ; « 0,935 » tapé en mètres devient 935', r.h1.avis === 'Conforme' && / ok$/.test(r.h1.classe) && j(r.h1.valeurs) === j(['934', '935', '936'])
@@ -307,6 +356,28 @@ setTimeout(() => {
     verifier('après l’envoi : huisseries, remarques et photos vidées ; chantier, signataire et type de porte gardés pour le niveau suivant',
       r.apresEnvoi.huisseries === 0 && r.apresEnvoi.remarques === 0 && r.apresEnvoi.photos === 0 && r.apresEnvoi.chantier === 'CHANTIER TEST 1'
       && r.apresEnvoi.signataire === 'Kévin ESSAI' && r.apresEnvoi.portes[0] === 'palière BP 1.2 933 933 937', j(r.apresEnvoi));
+    console.log(' Saisie rapide');
+    verifier('« Conforme » en un appui : aucune cote à taper, avis « Conforme », bilan sans réserve',
+      r.rapideOk.cases === 0 && r.rapideOk.avis === 'Conforme' && j(r.rapideOk.choix) === j(['l:ok']) && /SANS RÉSERVE/.test(r.rapideOk.bilan) && r.rapideOk.corriger === 0 && r.rapideOk.largeur, j(r.rapideOk));
+    verifier('huisserie suivante : repère « A002 » proposé, carte en saisie rapide (aucune case)', r.rapideSuivante.repere === 'A002' && r.rapideSuivante.cases === 0 && r.rapideSuivante.actif !== 'repere', j(r.rapideSuivante));
+    verifier('« Non conforme » : les trois cases de position s’ouvrent ; sans cote, l’envoi est refusé et le dit',
+      r.rapideNok.cases === 3 && j(r.rapideNok.choix) === j(['l:nok']) && /largeur non conforme \(cote non précisée\)/.test(r.rapideNok.avis) && /AVEC RÉSERVES/.test(r.rapideNok.bilan)
+      && /huisserie 2 \(A002\) : largeur non conforme, tapez la cote relevée/.test(r.rapideRefus.texte) && r.rapideRefus.file === 0, j([r.rapideNok, r.rapideRefus]));
+    verifier('la cote tapée dans la case de sa position (0,940 → 940) : « trop de jeu au milieu (940) », case rouge',
+      r.rapideCote.avis === 'Non conforme : trop de jeu au milieu (940)' && j(r.rapideCote.valeurs) === j(['', '940', '']) && j(r.rapideCote.rouges) === j(['milieu']), j(r.rapideCote));
+    verifier('hauteur « non conforme » : la case s’ouvre, le curseur y va, la cote est dans l’avis ; gros boutons (48 px au moins)',
+      r.hauteurActif === 'hauteur' && /hauteur non conforme \(1052\)/.test(r.rapideHauteur.avis) && j(r.rapideHauteur.choix) === j(['l:nok', 'h:nok']) && r.rapideHauteur.largeur
+      && r.rapideBoutons.length === 5 && r.rapideBoutons.every(b => b[0] >= 60 && b[1] >= 48), j([r.hauteurActif, r.rapideHauteur, r.rapideBoutons]));
+    verifier('« Conforme » après une cote tapée : la page demande avant d’effacer ; un second appui retire le choix (carte de nouveau vide)',
+      r.effacer.largeur === 'ok' && r.effacer.haut === '' && /efface les cotes/.test(r.effacer.question || '') && r.effacer.apres === '' && r.effacer.vide, j(r.effacer));
+    verifier('brouillon : les choix de la saisie rapide reviennent après rechargement',
+      r.rapideRestaure && j(r.rapideBrouillon) === j([['A001', false, 'ok', '', '', '', '', ''], ['A002', true, 'nok', '', '940', '', 'nok', '1052'], ['A003', true, '', '', '', '', '', '']]), j(r.rapideBrouillon));
+    verifier('aperçu : 2 lignes (la carte seulement proposée ne part pas), « Conforme » sans cote inventée, la cote 940 à sa position',
+      r.rapideApercu.lignes === 2 && /A001/.test(r.rapideApercu.texte) && !/A003/.test(r.rapideApercu.texte) && /Fond de feuillure 940 mm au milieu/.test(r.rapideApercu.texte)
+      && /Hauteur sous traverse 1052 mm/.test(r.rapideApercu.texte) && !/93[4-6]/.test(r.rapideApercu.texte), j(r.rapideApercu));
+    verifier('envoi : le serveur compte 1 conforme et 1 non conforme, le PDF dit la même chose',
+      r.partiRapide && r.serveurRapide.receptions === 2 && j(r.serveurRapide.derniere.slice(4, 8)) === j(['Huisseries banche', 1, 1, 0]) && r.serveurRapide.pdf
+      && /trop de jeu au milieu \(940\)/.test(r.serveurRapide.pdf.texte) && /hauteur non conforme \(1052\)/.test(r.serveurRapide.pdf.texte), j(r.serveurRapide));
     console.log(' Relevé complet : 25 huisseries, 75 photos');
     verifier('25 huisseries au plus : le bouton « Ajouter » disparaît, avec une explication', r.limite.n === 25 && r.limite.cache && /25 huisseries au plus/.test(r.limite.info), j(r.limite));
     verifier('75 photos : toutes acceptées, 640 points au plus, moins de 7,5 Mo en tout (' + (r.gros.poids / 1048576).toFixed(1) + ' Mo, la plus lourde ' + Math.round(r.gros.max / 1024) + ' Ko)',
@@ -318,14 +389,14 @@ setTimeout(() => {
     verifier('aperçu avec 75 photos : 25 lignes, 25 blocs, 75 photos chargées, document léger (' + Math.round(r.apercuGros.octets / 1024) + ' Ko, ouvert en ' + r.dureeApercu + ' ms)',
       r.apercuGros.lignes === 25 && r.apercuGros.blocs === 25 && r.apercuGros.images === 75 && r.apercuGros.chargees === 75 && r.apercuGros.parAdresse === 75 && r.apercuGros.octets < 200000, j([r.apercuGros.lignes, r.apercuGros.blocs, r.apercuGros.images, r.apercuGros.chargees, r.apercuGros.octets, r.dureeApercu]));
     verifier('envoi du relevé complet : les 75 photos sont dans le PDF, une seule ligne de plus dans le Sheet',
-      r.partiGros && r.serveurGros.receptions === 2 && j(r.serveurGros.derniere.slice(4, 8)) === j(['Huisseries banche', 20, 5, 0]) && r.serveurGros.pdf && r.serveurGros.pdf.images === 75
-      && j(r.serveurGros.envois) === j(['traité', 'traité']), j(r.serveurGros));
+      r.partiGros && r.serveurGros.receptions === 3 && j(r.serveurGros.derniere.slice(4, 8)) === j(['Huisseries banche', 20, 5, 0]) && r.serveurGros.pdf && r.serveurGros.pdf.images === 75
+      && j(r.serveurGros.envois) === j(['traité', 'traité', 'traité']), j(r.serveurGros));
     console.log(' Sans réseau');
     verifier('sans réseau : la page s’ouvre quand même (gardée dans le téléphone), avec son modèle de PDF', r.horsReseau.titre === 'Huisseries banche' && r.horsReseau.modele === 'function' && r.horsReseau.portes >= 1, j(r.horsReseau));
     verifier('… le relevé est rangé dans le téléphone, puis part tout seul au retour du réseau', r.horsReseau.refus === '' && r.horsReseau.enFile === 1 && /rangé dans le téléphone/.test(r.horsReseau.message)
-      && r.horsReseau.parti && r.horsReseau.receptions === 3, j(r.horsReseau));
+      && r.horsReseau.parti && r.horsReseau.receptions === 4, j(r.horsReseau));
     verifier('aucune demande vers le vrai serveur Google pendant tout le test', r.versGoogle === 0, r.versGoogle);
-    verifier('questions posées : seulement celles attendues (huisseries sans avis… aucune ici)', r.questions.every(t => /sans avis|hors liste|n’est pas dans la liste|Supprimer/.test(t)), j(r.questions));
+    verifier('questions posées : seulement celles attendues (huisseries sans avis… aucune ici)', r.questions.every(t => /sans avis|hors liste|n’est pas dans la liste|Supprimer|efface/.test(t)), j(r.questions));
   } catch (e) { echecs++; console.log('  ✗ ' + e.message); }
   spawnSync('playwright-cli', ['-s=loue-l15', 'close'], { shell: true });
   site.kill(); faux.kill();

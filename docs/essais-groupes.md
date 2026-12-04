@@ -45,8 +45,8 @@ Copie d'essai (icône « Loué ESSAI »), connecté avec un compte de **poseur**
 
 **D bis. Le relevé des huisseries banche (lot 15) — 10 minutes**
 - R1. Un chantier d'essai → **Réception support** → bouton **Huisseries banche** : la page s'ouvre, le chantier déjà rempli.
-- R2. Type de porte : un nom, cote théorique **933** → la plage proposée est **933 / 937** (dis-moi si ta tolérance habituelle est autre).
-- R3. **+ Ajouter une huisserie** : « B101 », **934 / 935 / 936** → « Conforme ». Une deuxième : « B102 », **934 / 940 / 936** → « Non conforme : trop de jeu au milieu (940) », case rouge ; la première s'est repliée.
+- R2. Type de porte : un nom, cote théorique **933** → la plage proposée est **933 / 937**.
+- R3. **+ Ajouter une huisserie** : « B101 », **✓ Conforme** → « Conforme », en un appui. Une deuxième (le repère « B102 » est proposé) : **✗ Non conforme**, tape **940** dans la case **Milieu** → « Non conforme : trop de jeu au milieu (940) », case rouge ; la première s'est repliée. Une troisième avec **Saisir les 3 cotes** : **934 / 935 / 936** → « Conforme ».
 - R4. Sur la deuxième : **Pas bon**, 4 mm, et **3 vraies photos** (un plan, l'écran du télémètre, un niveau). **Avec des gants** : les boutons vont-ils ?
 - R5. Une **remarque** avec une photo. Puis **Aperçu** : le tableau, et les photos en dessous.
 - R6. Ferme l'appli en pleine saisie, rouvre la page : **Restaurer** ramène tout, photos comprises.

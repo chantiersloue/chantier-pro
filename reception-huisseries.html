@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Huisseries">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=1ee31e464f">
-<link rel="stylesheet" href="commun/fiche.css?v=1ee31e464f">
+<link rel="stylesheet" href="commun/style.css?v=5738608f9e">
+<link rel="stylesheet" href="commun/fiche.css?v=5738608f9e">
 <style>
 .carte{background:var(--bg);border:1.5px solid var(--border);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
 .carte.nok{border-color:var(--red);}
@@ -115,7 +115,7 @@
   <div class="section">
     <div class="section-head" style="color:var(--teal)">Types de porte et cotes admises</div>
     <div class="section-body">
-      <div class="aide">À saisir une fois. L'appli compare ensuite chaque huisserie à ces cotes et dit « conforme » ou « non conforme ».</div>
+      <div class="aide">À saisir une fois : ce sont les cotes admises, celles qui disent ce qui est « conforme ». Elles sont écrites dans le PDF.</div>
       <div id="portes-liste"></div>
       <button class="btn btn-secondary btn-ajout" type="button" id="btn-ajout-p" onclick="ajouterPorte()">+ Ajouter un type de porte</button>
     </div>
@@ -125,7 +125,7 @@
   <div class="section">
     <div class="section-head" style="color:var(--teal)">Huisseries relevées</div>
     <div class="section-body">
-      <div class="aide">Trois cotes au télémètre, en fond de feuillure : en haut, au milieu et en pied. Vous pouvez taper la cote comme sur l'écran du télémètre (0,934) : l'appli la met en millimètres.</div>
+      <div class="aide">Mesurez au télémètre, en fond de feuillure, en haut, au milieu et en pied, puis touchez « Conforme » ou « Non conforme ». Non conforme : tapez la cote relevée dans la case de sa position (comme sur l'écran du télémètre : 0,940 devient 940). « Saisir les 3 cotes » : pour tout noter ; l'appli donne alors l'avis.</div>
       <div id="huisseries-liste"></div>
       <button class="btn btn-green btn-ajout" type="button" id="btn-ajout-h" onclick="ajouterHuisserie()">+ Ajouter une huisserie</button>
       <div class="listes-info" id="huisseries-info"></div>
@@ -193,17 +193,17 @@
   </div>
 </div>
 
-<script src="commun/config.js?v=1ee31e464f"></script>
-<script src="commun/api.js?v=1ee31e464f"></script>
-<script src="commun/ui.js?v=1ee31e464f"></script>
-<script src="commun/photos.js?v=1ee31e464f"></script>
-<script src="commun/signature.js?v=1ee31e464f"></script>
-<script src="commun/brouillon.js?v=1ee31e464f"></script>
-<script src="commun/hors-ligne.js?v=1ee31e464f"></script>
-<script src="commun/adresses.js?v=1ee31e464f"></script>
-<script src="commun/destinataires.js?v=1ee31e464f"></script>
-<script src="modeles/mise-en-page.js?v=1ee31e464f"></script>
-<script src="modeles/huisseries.js?v=1ee31e464f"></script>
+<script src="commun/config.js?v=5738608f9e"></script>
+<script src="commun/api.js?v=5738608f9e"></script>
+<script src="commun/ui.js?v=5738608f9e"></script>
+<script src="commun/photos.js?v=5738608f9e"></script>
+<script src="commun/signature.js?v=5738608f9e"></script>
+<script src="commun/brouillon.js?v=5738608f9e"></script>
+<script src="commun/hors-ligne.js?v=5738608f9e"></script>
+<script src="commun/adresses.js?v=5738608f9e"></script>
+<script src="commun/destinataires.js?v=5738608f9e"></script>
+<script src="modeles/mise-en-page.js?v=5738608f9e"></script>
+<script src="modeles/huisseries.js?v=5738608f9e"></script>
 <script>
 'use strict';
 // ── Lot 15 : relevé des huisseries banche. Les règles de l'avis et le PDF sont dans modeles/huisseries.js
@@ -216,7 +216,8 @@ const E = LOUE.esc;
 
 // ── État du relevé (les cotes sont gardées telles qu'elles sont tapées ; hb_normaliser les lit) ──
 let portes = [];       // [{ id, nom, theo, min, max, hTheo, hMin, hMax, plageAuto }]
-let huisseries = [];   // [{ id, repere, porte, haut, milieu, pied, hauteur, aplomb, aplombMm, aplombNote, force, note }]
+let huisseries = [];   // [{ id, repere, repereAuto, porte, largeur, haut, milieu, pied, hauteurAvis, hauteur, aplomb, aplombMm, aplombNote, force, note }]
+                       // largeur : '' | 'ok' | 'nok' (jugée sur place) | 'cotes' (les trois cotes, l'appli calcule) ; hauteurAvis : '' | 'ok' | 'nok'
 let remarques = [];    // [{ id, lieu, texte, reserve }]
 let photos = [];       // [{ id, blob, url, de: 'h' | 'r', ref, w, h }] : chaque photo est rattachée à une huisserie ou à une remarque
 let prochainId = 1;
@@ -279,6 +280,21 @@ function texteAdmis(p) {
   const n = hb_normaliser({ portes: [p] }).portes[0];
   const est = x => typeof x === 'number';
   return est(n.min) && est(n.max) ? 'admis de ' + n.min + ' à ' + n.max : est(n.max) ? 'admis jusqu’à ' + n.max : est(n.min) ? 'admis à partir de ' + n.min : 'aucune plage admise saisie';
+}
+function texteAdmisHauteur(p) {
+  const n = hb_normaliser({ portes: [p] }).portes[0];
+  const est = x => typeof x === 'number';
+  return est(n.hMin) && est(n.hMax) ? 'admis de ' + n.hMin + ' à ' + n.hMax : est(n.hMax) ? 'admis jusqu’à ' + n.hMax : est(n.hMin) ? 'admis à partir de ' + n.hMin : '';
+}
+const LARGEURS = ['haut', 'milieu', 'pied'];
+const aDesCotes = h => LARGEURS.some(c => String(h[c] || '').trim() !== '');
+// Le repère suivant, proposé à la nouvelle huisserie : « B001 » → « B002 », « Logt 12 » → « Logt 13 » (rien si le
+// repère précédent ne finit pas par un numéro)
+function repereSuivant(r) {
+  const m = /^(.*?)(\d{1,9})$/.exec(String(r || '').trim());
+  if (!m) return '';
+  const n = String(Number(m[2]) + 1);
+  return (m[1] + '0'.repeat(Math.max(0, m[2].length - n.length)) + n).slice(0, 60);
 }
 
 // ── Types de porte ──
@@ -352,16 +368,29 @@ function carteOuverte(h, i, l) {
   const bouton = (classe, actif, texte, action, attribut) => '<button type="button" class="state-btn ' + classe + (actif ? ' active' : '') + '"' + (attribut || '') + ' aria-pressed="' + actif + '" onclick="' + action + '">' + texte + '</button>';
   const types = portes.length > 1 ? '<div class="sous-titre">Type de porte</div><div class="etats">' + portes.map((p, n) =>
     bouton('neutre', h.porte === p.id, E(p.nom || 'Type ' + (n + 1)), 'choisirPorte(' + h.id + ',\'' + p.id + '\')')).join('') + '</div>' : '';
+  // Saisie rapide : un appui « Conforme » suffit ; les cases des cotes n'apparaissent que s'il y a une cote à écrire
+  // (« Non conforme » : la cote relevée, dans la case de sa position ; « 3 cotes » : tout noter, l'appli calcule)
+  const casesLargeur = h.largeur === 'nok' || h.largeur === 'cotes' || aDesCotes(h);
+  const caseHauteur = h.hauteurAvis === 'nok' || h.largeur === 'cotes' || String(h.hauteur || '').trim() !== '';
+  const admisH = texteAdmisHauteur(hb_porteBrute(h.porte));
   return '<div class="carte' + (e.etat === 'nok' ? ' nok' : '') + '" id="h-' + h.id + '">'
     + '<div class="carte-tete"><span class="carte-titre">Huisserie ' + (i + 1) + '</span>'
     + '<button class="btn btn-secondary btn-petit" type="button" onclick="replier()">Replier</button>'
     + '<button class="btn btn-secondary btn-petit" type="button" style="min-width:44px" aria-label="Supprimer l’huisserie ' + (i + 1) + '" onclick="retirerHuisserie(' + h.id + ')">✕</button></div>'
     + '<input class="meta-input" data-h="' + h.id + '" data-champ="repere" value="' + E(h.repere) + '" placeholder="Localisation / repère. Ex. : B001 – palière" autocomplete="off" aria-label="Localisation ou repère de l’huisserie ' + (i + 1) + '">'
+    + (h.repereAuto ? '<div class="listes-info" style="margin:0">Repère proposé à la suite du précédent : corrigez-le s’il le faut.</div>' : '')
     + types
     + '<div class="sous-titre">Largeur en fond de feuillure (mm) <span class="plage">— ' + E(texteAdmis(hb_porteBrute(h.porte))) + '</span></div>'
-    + '<div class="cotes-3">' + cote('haut', 'Haut', e.hors.haut) + cote('milieu', 'Milieu', e.hors.milieu) + cote('pied', 'Pied', e.hors.pied) + '</div>'
-    + '<div class="cotes-2">' + cote('hauteur', 'Hauteur', e.hors.hauteur)
-    + '<div class="cote"><label class="meta-label">&nbsp;</label><div class="listes-info" style="margin:0">Du trait de niveau au dessous de la traverse haute (facultatif).</div></div></div>'
+    + '<div class="etats">' + bouton('ok', h.largeur === 'ok', '✓ Conforme', 'choisirLargeur(' + h.id + ',\'ok\')', ' data-largeur="ok"')
+    + bouton('nok', h.largeur === 'nok', '✗ Non conforme', 'choisirLargeur(' + h.id + ',\'nok\')', ' data-largeur="nok"')
+    + bouton('neutre', h.largeur === 'cotes', 'Saisir les 3 cotes (l’appli calcule)', 'choisirLargeur(' + h.id + ',\'cotes\')', ' data-largeur="cotes" style="flex:1 1 100%;font-weight:400"') + '</div>'
+    + (casesLargeur ? (h.largeur === 'nok' ? '<div class="listes-info" style="margin:0">Tapez la cote relevée dans la case de sa position (une seule suffit).</div>' : '')
+      + '<div class="cotes-3">' + cote('haut', 'Haut', e.hors.haut) + cote('milieu', 'Milieu', e.hors.milieu) + cote('pied', 'Pied', e.hors.pied) + '</div>' : '')
+    + '<div class="sous-titre">Hauteur sous traverse, depuis le trait de niveau <span class="plage">— ' + E(admisH || 'facultatif') + '</span></div>'
+    + '<div class="etats">' + bouton('ok', h.hauteurAvis === 'ok', '✓ Conforme', 'choisirHauteur(' + h.id + ',\'ok\')', ' data-hauteur="ok"')
+    + bouton('nok', h.hauteurAvis === 'nok', '✗ Non conforme', 'choisirHauteur(' + h.id + ',\'nok\')', ' data-hauteur="nok"') + '</div>'
+    + (caseHauteur ? '<div class="cotes-2">' + cote('hauteur', 'Hauteur', e.hors.hauteur)
+      + '<div class="cote"><label class="meta-label">&nbsp;</label><div class="listes-info" style="margin:0">Du trait de niveau au dessous de la traverse haute, en mm.</div></div></div>' : '')
     + '<div class="sous-titre">Aplomb</div>'
     + '<div class="etats">' + bouton('ok', h.aplomb === 'ok', '✓ Bon', 'choisirAplomb(' + h.id + ',\'ok\')') + bouton('nok', h.aplomb === 'nok', '✗ Pas bon', 'choisirAplomb(' + h.id + ',\'nok\')') + '</div>'
     + (h.aplomb === 'nok' ? '<div class="cotes-2"><div class="cote"><label class="meta-label">Écart (mm)</label>'
@@ -369,8 +398,9 @@ function carteOuverte(h, i, l) {
       + '<div class="cote"><label class="meta-label">Quel montant, quel sens</label>'
       + '<input class="meta-input" style="min-height:56px" data-h="' + h.id + '" data-champ="aplombNote" value="' + E(h.aplombNote) + '" placeholder="Ex. : montant gauche, vers le couloir" autocomplete="off" aria-label="Précision sur le faux aplomb, huisserie ' + (i + 1) + '"></div></div>' : '')
     + '<div class="h-avis ' + classeEtat(e.etat) + '" id="h-avis-' + h.id + '">' + E(hb_avis(l.h, e)) + '</div>'
-    + '<div class="sous-titre">Corriger l’avis (facultatif)</div>'
-    + '<div class="etats">' + bouton('neutre', !h.force, 'Avis calculé', 'forcer(' + h.id + ',\'\')', ' data-force=""') + bouton('ok', h.force === 'ok', 'Conforme', 'forcer(' + h.id + ',\'ok\')', ' data-force="ok"') + bouton('nok', h.force === 'nok', 'Non conforme', 'forcer(' + h.id + ',\'nok\')', ' data-force="nok"') + '</div>'
+    // « Corriger l'avis » ne sert qu'avec les trois cotes (l'appli calcule) : en saisie rapide, c'est déjà vous qui jugez
+    + (h.largeur === 'cotes' || h.force || (aDesCotes(h) && h.largeur !== 'nok') ? '<div class="sous-titre">Corriger l’avis (facultatif)</div>'
+      + '<div class="etats">' + bouton('neutre', !h.force, 'Avis calculé', 'forcer(' + h.id + ',\'\')', ' data-force=""') + bouton('ok', h.force === 'ok', 'Conforme', 'forcer(' + h.id + ',\'ok\')', ' data-force="ok"') + bouton('nok', h.force === 'nok', 'Non conforme', 'forcer(' + h.id + ',\'nok\')', ' data-force="nok"') + '</div>' : '')
     + '<input class="meta-input" data-h="' + h.id + '" data-champ="note" value="' + E(h.note) + '" placeholder="Commentaire (écrit dans le PDF)" autocomplete="off" aria-label="Commentaire sur l’huisserie ' + (i + 1) + '">'
     + vignettes(ph) + boutonsPhoto('h', h.id, ph.length)
     + '</div>';
@@ -403,6 +433,7 @@ listeH.addEventListener('input', e => {
   const t = e.target, c = t.dataset.champ, h = huisseries.find(x => x.id === Number(t.dataset.h));
   if (!h || !c) return;
   h[c] = t.value;
+  if (c === 'repere') h.repereAuto = false;   // le repère proposé a été repris à la main : c'est le vôtre
   if (COTES_DE_L_AVIS.indexOf(c) > -1) retirerCorrection([h]);
   majOuverte(h);
 });
@@ -413,18 +444,27 @@ listeH.addEventListener('change', e => {
   const n = hb_nombre(t.value);
   if (n !== null && String(n) !== t.value) { t.value = h[c] = String(n); }
 });
+// Une carte ajoutée et restée vide (un repère seulement proposé par l'appli ne compte pas, « 3 cotes » sans cote non plus)
 function huisserieVide(h) {
-  return !['repere', 'haut', 'milieu', 'pied', 'hauteur', 'aplomb', 'aplombMm', 'aplombNote', 'force', 'note'].some(c => String(h[c] || '').trim()) && !photosDe('h', h.id).length;
+  return !['haut', 'milieu', 'pied', 'hauteur', 'aplomb', 'aplombMm', 'aplombNote', 'force', 'note'].some(c => String(h[c] || '').trim())
+    && !(String(h.repere || '').trim() && !h.repereAuto) && h.largeur !== 'ok' && h.largeur !== 'nok' && !h.hauteurAvis && !photosDe('h', h.id).length;
 }
 function ajouterHuisserie() {
   if (huisseries.length >= HB_MAX_HUISSERIES) return;
   const derniere = huisseries[huisseries.length - 1];
-  const h = { id: prochainId++, repere: '', porte: derniere ? derniere.porte : portes[0].id, haut: '', milieu: '', pied: '', hauteur: '',
+  // La suivante reprend le type de porte de la précédente, sa façon de saisir (« 3 cotes » ou rapide) et le repère d'après
+  const repere = derniere && !huisserieVide(derniere) ? repereSuivant(derniere.repere) : '';
+  const h = { id: prochainId++, repere: repere, repereAuto: !!repere, porte: derniere ? derniere.porte : portes[0].id,
+    largeur: derniere && derniere.largeur === 'cotes' ? 'cotes' : '', haut: '', milieu: '', pied: '', hauteurAvis: '', hauteur: '',
     aplomb: '', aplombMm: '', aplombNote: '', force: '', note: '' };
   huisseries.push(h); ouverte = h.id;
   afficherHuisseries(); prevenir();
   const carte = document.getElementById('h-' + h.id);
-  if (carte) { carte.scrollIntoView({ behavior: 'smooth', block: 'start' }); const champ = carte.querySelector('[data-champ="repere"]'); if (champ) champ.focus({ preventScroll: true }); }
+  if (!carte) return;
+  carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Repère proposé : pas de clavier (il cacherait les boutons « Conforme / Non conforme ») ; sinon le curseur va au repère
+  const champ = carte.querySelector('[data-champ="repere"]');
+  if (champ && !repere) champ.focus({ preventScroll: true });
 }
 function ouvrir(id) {
   ouverte = id; afficherHuisseries();
@@ -462,6 +502,40 @@ function forcer(id, etat) {
   const n = hb_normaliser({ portes: portes, huisseries: [Object.assign({}, h, { force: '' })] });
   const calcule = n.huisseries.length ? hb_evaluer(n.huisseries[0], hb_porte(n.portes, n.huisseries[0].porte)).auto : '';
   modifier(id, 'force', etat === calcule ? '' : etat);
+}
+// Saisie rapide de la largeur. « Conforme » : aucune cote à taper (celles déjà tapées sont effacées, après accord).
+// « Non conforme » : les trois cases s'ouvrent, la cote relevée se tape dans celle de sa position.
+// « 3 cotes » : les trois cases, et c'est l'appli qui calcule l'avis. Un second appui retire le choix.
+function choisirLargeur(id, etat) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  const nouveau = h.largeur === etat ? '' : etat;
+  if (nouveau === 'ok' && aDesCotes(h)) {
+    if (!confirm('« Conforme » efface les cotes de largeur déjà tapées pour cette huisserie. Continuer ?')) return;
+    LARGEURS.forEach(c => { h[c] = ''; });
+  }
+  retirerCorrection([h]);
+  modifier(id, 'largeur', nouveau, () => {
+    if (nouveau !== 'cotes') return;
+    const champ = document.querySelector('#h-' + id + ' [data-champ="haut"]');
+    if (champ) champ.focus();
+  });
+}
+// Saisie rapide de la hauteur : « Conforme » sans cote ; « Non conforme » ouvre la case de la cote relevée
+function choisirHauteur(id, etat) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  const nouveau = h.hauteurAvis === etat ? '' : etat;
+  if (nouveau === 'ok' && String(h.hauteur || '').trim()) {
+    if (!confirm('« Conforme » efface la hauteur déjà tapée pour cette huisserie. Continuer ?')) return;
+    h.hauteur = '';
+  }
+  retirerCorrection([h]);
+  modifier(id, 'hauteurAvis', nouveau, () => {
+    if (nouveau !== 'nok') return;
+    const champ = document.querySelector('#h-' + id + ' [data-champ="hauteur"]');
+    if (champ) champ.focus();
+  });
 }
 function choisirAplomb(id, etat) {
   const h = huisseries.find(x => x.id === id);
@@ -609,8 +683,11 @@ const BROUILLON = LOUE.brouillon({
       theo: texte(p.theo, 12), min: texte(p.min, 12), max: texte(p.max, 12), hTheo: texte(p.hTheo, 12), hMin: texte(p.hMin, 12), hMax: texte(p.hMax, 12),
       plageAuto: p.plageAuto !== false && !texte(p.min, 12) && !texte(p.max, 12) }));
     if (!portes.length) portes = [nouvellePorte()];
-    huisseries = objets(x.huisseries).slice(0, HB_MAX_HUISSERIES).map(h => ({ id: Number(h.id) || auto++, repere: texte(h.repere, 60),
+    // Brouillon d'avant la saisie rapide (pas de « largeur ») : des cotes tapées → la carte revient avec ses trois cases
+    huisseries = objets(x.huisseries).slice(0, HB_MAX_HUISSERIES).map(h => ({ id: Number(h.id) || auto++, repere: texte(h.repere, 60), repereAuto: h.repereAuto === true,
       porte: portes.some(p => p.id === h.porte) ? h.porte : portes[0].id,
+      largeur: ['ok', 'nok', 'cotes'].indexOf(h.largeur) > -1 ? h.largeur : LARGEURS.some(c => texte(h[c], 12).trim()) ? 'cotes' : '',
+      hauteurAvis: h.hauteurAvis === 'ok' || h.hauteurAvis === 'nok' ? h.hauteurAvis : '',
       haut: texte(h.haut, 12), milieu: texte(h.milieu, 12), pied: texte(h.pied, 12), hauteur: texte(h.hauteur, 12),
       aplomb: h.aplomb === 'ok' || h.aplomb === 'nok' ? h.aplomb : '', aplombMm: texte(h.aplombMm, 12), aplombNote: texte(h.aplombNote, 200),
       force: h.force === 'ok' || h.force === 'nok' ? h.force : '', note: texte(h.note, 500) }));
@@ -639,7 +716,9 @@ function donneesFiche(pourApercu) {
     observations: document.getElementById('meta-observations').value,
     portes: portes.map(p => ({ id: p.id, nom: p.nom, theo: p.theo, min: p.min, max: p.max, hTheo: p.hTheo, hMin: p.hMin, hMax: p.hMax })),
     // Une carte ajoutée par erreur et restée vide n'est pas envoyée
-    huisseries: huisseries.filter(h => !huisserieVide(h)).map(h => ({ repere: h.repere, porte: h.porte, haut: h.haut, milieu: h.milieu, pied: h.pied, hauteur: h.hauteur,
+    huisseries: huisseries.filter(h => !huisserieVide(h)).map(h => ({ repere: h.repere, porte: h.porte,
+      largeur: h.largeur === 'ok' || h.largeur === 'nok' ? h.largeur : '', hauteurAvis: h.hauteurAvis,
+      haut: h.haut, milieu: h.milieu, pied: h.pied, hauteur: h.hauteur,
       aplomb: h.aplomb, aplombMm: h.aplombMm, aplombNote: h.aplombNote, force: h.force, note: h.note, photos: ph('h', h.id) })),
     remarques: remarques.filter(r => r.lieu.trim() || r.texte.trim() || photosDe('r', r.id).length)
       .map(r => ({ lieu: r.lieu, texte: r.texte, reserve: !!r.reserve, photos: ph('r', r.id) })),
@@ -696,6 +775,17 @@ async function envoyer() {
   if (!champ('meta-signataire').value.trim()) { champ('meta-signataire').classList.add('error'); erreurs.push('signataire manquant'); }
   const donnees = donneesFiche(false);
   if (!donnees.huisseries.length && !donnees.remarques.length) erreurs.push('relevez au moins une huisserie (ou écrivez une remarque)');
+  // « Non conforme » : la cote relevée est obligatoire (règle de Franck, 04/12/2026) : c'est elle qui fait la preuve
+  let aOuvrir = null;
+  huisseries.filter(h => !huisserieVide(h)).forEach(h => {
+    const nom = 'huisserie ' + (huisseries.indexOf(h) + 1) + (h.repere.trim() ? ' (' + h.repere.trim() + ')' : '');
+    const sansLargeur = h.largeur === 'nok' && !LARGEURS.some(c => hb_nombre(h[c]) !== null);
+    const sansHauteur = h.hauteurAvis === 'nok' && hb_nombre(h.hauteur) === null;
+    if (sansLargeur) erreurs.push(nom + ' : largeur non conforme, tapez la cote relevée');
+    if (sansHauteur) erreurs.push(nom + ' : hauteur non conforme, tapez la cote relevée');
+    if ((sansLargeur || sansHauteur) && aOuvrir === null) aOuvrir = h.id;
+  });
+  if (aOuvrir !== null && ouverte !== aOuvrir) { ouverte = aOuvrir; afficherHuisseries(); }
   hb_normaliser({ portes: portes }).portes.forEach((p, i) => {
     if (typeof p.min === 'number' && typeof p.max === 'number' && p.min > p.max) erreurs.push('type de porte ' + (i + 1) + ' : le mini admis de la largeur dépasse le maxi');
     if (typeof p.hMin === 'number' && typeof p.hMax === 'number' && p.hMin > p.hMax) erreurs.push('type de porte ' + (i + 1) + ' : le mini admis de la hauteur dépasse le maxi');
@@ -709,7 +799,7 @@ async function envoyer() {
   bandeau.classList.remove('show');
   // Des huisseries sans avis (cotes incomplètes, pas de plage admise) : on le dit avant d'envoyer
   const b = hb_bilan(donnees);
-  if (b.non && !confirm(b.non + ' huisserie(s) sans avis (cotes incomplètes ou plage admise non saisie). Envoyer quand même ?')) return;
+  if (b.non && !confirm(b.non + ' huisserie(s) sans avis (largeur non contrôlée, cotes incomplètes ou plage admise non saisie). Envoyer quand même ?')) return;
   envoiEnCours = true;
   const bouton = document.getElementById('btn-envoyer');
   bouton.disabled = true; bouton.textContent = 'Rangement dans le téléphone…';
