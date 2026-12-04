@@ -43,6 +43,20 @@ Remplis la fiche, signe, touche **Envoyer**.
 
 **Rare : « le téléphone n'a pas pu garder la fiche »** (navigation privée, mémoire pleine) : l'appli l'envoie directement, **page ouverte**. Si elle demande de se connecter, une petite fenêtre de connexion s'ouvre **dans la page** : connecte-toi là, sans quitter la fiche, et elle part.
 
+## Réception support : le relevé des huisseries banche
+
+1. Ouvre le chantier, **Réception support**, puis le bouton **Huisseries banche (relevé des cotes)**.
+2. **Type de porte** (une seule fois) : son nom, la cote théorique en fond de feuillure, le mini et le maxi admis. L'appli propose « théorique + 4 mm » : corrige si besoin.
+3. **+ Ajouter une huisserie** : sa localisation (B101…), puis les trois cotes du télémètre — **haut, milieu, pied**. Tu peux taper « 0,934 » comme sur l'écran : l'appli écrit 934.
+4. L'appli répond tout de suite : **Conforme** (vert), **Non conforme** (rouge, avec la cote fautive) ou **Non évaluée** (il manque une cote, ou la plage admise : l'appli dit quoi). Elle ne dit « Conforme » qu'avec les **trois** cotes.
+5. Si besoin : la hauteur depuis le trait de niveau, l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
+6. Huisserie suivante : **+ Ajouter une huisserie**. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
+7. **Autres remarques** : ce qui ne va pas ailleurs (pied de feuillure non rebouché…), avec des photos.
+8. **Aperçu** pour relire, signe, **Envoyer**. Le PDF part au conducteur : le tableau d'abord, les photos ensuite.
+9. Après l'envoi, le type de porte reste : tu peux enchaîner sur le niveau suivant.
+
+Sans réseau : pareil. Le relevé attend dans le téléphone et part tout seul.
+
 ## La note de réunion
 
 Tuile **Note de réunion**. Tu remplis, tu touches **Envoyer la note** : le bureau reçoit un PDF.

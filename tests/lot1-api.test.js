@@ -154,11 +154,18 @@ test('erreur du serveur : code ERREUR (réessayé par le téléphone) et alerte 
   assert.ok(g.mails.some(m => m.to === FRANCK), 'alerte envoyée à Franck');
 });
 
-test('photos : 15 au maximum par fiche', () => {
+// Lot 15 : au-delà de 15, seules des photos LÉGÈRES passent (relevé des huisseries : 80 photos, 8 Mo en tout).
+// Des photos de taille normale (ici 600 Ko) restent limitées à 15 par fiche, comme avant. Détail : tests/lot15-releve.test.js
+test('photos : 15 au maximum par fiche (photos de taille normale)', () => {
   const g = environnement();
-  for (let i = 0; i < 15; i++) poster(g, { action: 'photo', id: 'photo-01' + String(i).padStart(2, '0') + '-abcd', fiche: 'fiche-0050-abcd', mime: 'image/jpeg', data: PHOTO_B64 });
-  const r = poster(g, { action: 'photo', id: 'photo-0199-abcd', fiche: 'fiche-0050-abcd', mime: 'image/jpeg', data: PHOTO_B64 });
+  const LOURDE = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(600000, 7)]).toString('base64');
+  for (let i = 0; i < 15; i++) {
+    const p = poster(g, { action: 'photo', id: 'photo-01' + String(i).padStart(2, '0') + '-abcd', fiche: 'fiche-0050-abcd', mime: 'image/jpeg', data: LOURDE });
+    assert.strictEqual(p.code, 'PHOTO_RECUE', 'photo ' + (i + 1));
+  }
+  const r = poster(g, { action: 'photo', id: 'photo-0199-abcd', fiche: 'fiche-0050-abcd', mime: 'image/jpeg', data: LOURDE });
   assert.strictEqual(r.code, 'LIMITE');
+  assert.ok(/15 photos/.test(r.message), r.message);
 });
 
 test('photos de fiches abandonnées : corbeille après 7 jours', () => {

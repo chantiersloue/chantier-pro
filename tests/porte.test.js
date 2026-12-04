@@ -308,6 +308,9 @@ test('porte, lot 8 : installation de l’onglet « Comptes rendus » sur la copi
   assert.strictEqual(g.feuilles['Comptes rendus'].lignes[0][10], 'Texte de la note');
   assert.ok(geste(g, 'installerLot8d').ok, 'relançable');
   if (!g.elements[g.proprietes.DRIVE_ROOT_ID]) g.creerElement('dossier', 'CHANTIERPRO-TEST', null, { id: g.proprietes.DRIVE_ROOT_ID });   // la lecture refuse un Drive qui ne s'appelle pas « … TEST … »
+  // lot 15 : lecture des relevés d'huisseries du chantier d'essai (rien dans le Drive : des zéros, et seulement des nombres)
+  const lh = geste(g, 'lireReleves');
+  assert.ok(lh.ok && JSON.stringify(lh.data) === JSON.stringify({ fichiers: 0, octets: 0, pages: 0, dossiersPhotos: 0, photosGardees: 0 }), JSON.stringify(lh));
   const lr = geste(g, 'lireRecap');
   assert.ok(lr.ok && lr.data.fichiers === 0 && lr.data.enAttente === 0 && Object.keys(lr.data).sort().join() === 'corbeille,enAttente,fichiers,octets', JSON.stringify(lr));
   // lecture sans nom ni objet, et nettoyage des seules lignes des essais automatiques
@@ -420,7 +423,7 @@ test('porte complète hors de TEST : tous les gestes sont refusés, rien n’est
   const avant = JSON.stringify([U(g), g.proprietes, g.declencheurs]);
   ['etat', 'preparerComptes', 'session', 'fermerSessions', 'cocher', 'poserDeclencheurs', 'retirerDeclencheurs', 'traiterComptes', 'finirTransition', 'prolongerTransition',
     'lireEnvois', 'lireBilan', 'lireChantiers', 'lireCompte', 'controlerLot2', 'essaiDeclencheur', 'retablirTransition', 'preparerChantier',
-    'installerLot7', 'installerLot8', 'installerLot8d', 'lireRecap', 'viderColonnesPoints', 'installerLot12', 'reglerTousChantiers', 'lireComptesRendus', 'purgerComptesRendusEssai', 'lireSignalements', 'destinatairesEssai', 'installerLot3', 'accesChantier', 'rangerAnciennesNotes', 'purgerNotesEssai', 'dossierChantierEssai', 'titresNotes', 'carnetFauxDepot', 'carnetRetirerFauxDepot'].forEach(nom =>
+    'installerLot7', 'installerLot8', 'installerLot8d', 'lireRecap', 'lireReleves', 'viderColonnesPoints', 'installerLot12', 'reglerTousChantiers', 'lireComptesRendus', 'purgerComptesRendusEssai', 'lireSignalements', 'destinatairesEssai', 'installerLot3', 'accesChantier', 'rangerAnciennesNotes', 'purgerNotesEssai', 'dossierChantierEssai', 'titresNotes', 'carnetFauxDepot', 'carnetRetirerFauxDepot'].forEach(nom =>
     assert.deepStrictEqual(geste(g, nom, { id: 'auto-admin', case: 'actif', valeur: true }), { ok: false, code: 'REFUSE', message: 'Refusé' }, nom));
   assert.strictEqual(JSON.stringify([U(g), g.proprietes, g.declencheurs]), avant);
 });

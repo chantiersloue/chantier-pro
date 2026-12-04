@@ -1,8 +1,8 @@
-# Essais groupés — lots 8d, 12, 13 et 14 en une seule séance
+# Essais groupés — lots 8d, 12, 13, 14 et 15 en une seule séance
 
-> Pour Franck. La branche `lot-14` contient les lots **8d** (récapitulatif des notes), **12** (accueil, favoris, réglage « tous les chantiers »), **13** (« Mes notes », « Garder pour plus tard ») et **14** (demande d'absence), plus le planning (lot 11.1, qui ne touche pas l'appli).
-> **Un seul envoi sur la copie TEST, une seule séance d'essais** (environ 45 minutes : 5 au PC, 30 au téléphone, 10 au PC), au lieu de quatre.
-> Le détail de chaque lot reste dans sa procédure (`docs/lot8d-procedure.md`, `lot12`, `lot13`, `lot14`). **Ne passe à la partie suivante que si la précédente est bonne.** Sinon : arrête-toi et envoie-moi une capture.
+> Pour Franck. La branche `lot-14` contient les lots **8d** (récapitulatif des notes), **12** (accueil, favoris, réglage « tous les chantiers »), **13** (« Mes notes », « Garder pour plus tard ») **14** (demande d'absence) et **15** (réception support : relevé des huisseries banche, ajouté le 04/12/2026), plus le planning (lot 11.1, qui ne touche pas l'appli).
+> **Un seul envoi sur la copie TEST, une seule séance d'essais** (environ 55 minutes : 5 au PC, 40 au téléphone, 10 au PC), au lieu de cinq.
+> Le détail de chaque lot reste dans sa procédure (`docs/lot8d-procedure.md`, `lot12`, `lot13`, `lot14`, `lot15`). **Ne passe à la partie suivante que si la précédente est bonne.** Sinon : arrête-toi et envoie-moi une capture.
 
 ## Partie 1 — toi, au PC (5 minutes)
 
@@ -13,11 +13,11 @@
    Attends `✅ Envoi réussi`, version **v11.4**.
 2. Dis-moi « envoi fait ». **Rien d'autre à faire dans l'éditeur** : les adresses de la direction sont dans le Sheet, et c'est l'installation qui y met la tienne pour les essais.
 
-## Partie 2 — moi (10 minutes, sans toi)
+## Partie 2 — moi (20 minutes, sans toi)
 
-Installation des lots 8d, 12 et 14 sur TEST — celle du lot 14 met **ton adresse** (celle des alertes) dans la ligne « Adresses de la direction » de l'onglet *Réglages* : pour les essais, la direction, c'est toi. Si cette adresse est celle du compte Google de Loué lui-même, je te le dis : il faudra ajouter ton Outlook dans la case, sinon la corbeille de Gmail ne serait pas essayée. Essais automatiques (le lot 8d t'envoie **3 mails** d'essai ; les lots 12 et 14 aucun), publication de la copie d'essai en **10.5**. Je te dis « à toi ».
+Installation des lots 8d, 12 et 14 sur TEST — celle du lot 14 met **ton adresse** (celle des alertes) dans la ligne « Adresses de la direction » de l'onglet *Réglages* : pour les essais, la direction, c'est toi. Si cette adresse est celle du compte Google de Loué lui-même, je te le dis : il faudra ajouter ton Outlook dans la case, sinon la corbeille de Gmail ne serait pas essayée. Essais automatiques (le lot 8d t'envoie **3 mails** d'essai ; les lots 12 et 14 aucun ; le lot 15 t'en envoie **2**, ceux d'un petit relevé et d'un relevé de 25 huisseries et 75 photos fabriquées, pour mesurer si Google sait faire ce PDF), publication de la copie d'essai en **10.5**. Je te dis « à toi ».
 
-## Partie 3 — toi, au téléphone (30 minutes)
+## Partie 3 — toi, au téléphone (40 minutes)
 
 Copie d'essai (icône « Loué ESSAI »), connecté avec un compte de **poseur** d'essai. Touche **Mettre à jour** : « À propos » doit afficher **10.5**.
 
@@ -42,6 +42,16 @@ Copie d'essai (icône « Loué ESSAI »), connecté avec un compte de **poseur**
 12. Tuile **Demande d'absence** : « Mes demandes » est en haut (vide), le champ e-mail a disparu.
 13. Fais une demande pour **un seul jour**, dans trois semaines, **motif « Médical »**, précisions « essai ». Envoie : la date (**écrite normalement, « 14/12/2026 »**) et **En attente** s'affichent.
 14. Fais-en une seconde, **motif « École »**. (La liste des motifs commence par Congés, RTT, Récupération, École, Formation.)
+
+**D bis. Le relevé des huisseries banche (lot 15) — 10 minutes**
+- R1. Un chantier d'essai → **Réception support** → bouton **Huisseries banche** : la page s'ouvre, le chantier déjà rempli.
+- R2. Type de porte : un nom, cote théorique **933** → la plage proposée est **933 / 937** (dis-moi si ta tolérance habituelle est autre).
+- R3. **+ Ajouter une huisserie** : « B101 », **934 / 935 / 936** → « Conforme ». Une deuxième : « B102 », **934 / 940 / 936** → « Non conforme : trop de jeu au milieu (940) », case rouge ; la première s'est repliée.
+- R4. Sur la deuxième : **Pas bon**, 4 mm, et **3 vraies photos** (un plan, l'écran du télémètre, un niveau). **Avec des gants** : les boutons vont-ils ?
+- R5. Une **remarque** avec une photo. Puis **Aperçu** : le tableau, et les photos en dessous.
+- R6. Ferme l'appli en pleine saisie, rouvre la page : **Restaurer** ramène tout, photos comprises.
+- R7. Signe, **Envoyer**. Dans Outlook : le PDF. **Le télémètre est-il lisible sur les photos ? Le tableau te convient-il ?** Envoie-moi une capture.
+- R8. (avec le mode avion de la partie E) un relevé d'une huisserie envoyé sans réseau part tout seul au retour du réseau.
 
 **E. Tout ce qui se fait sans réseau, en une fois**
 15. **Mode avion.** Ferme l'appli, rouvre-la.
