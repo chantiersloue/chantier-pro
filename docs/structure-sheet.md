@@ -78,7 +78,7 @@ Chantier, Nom, Société, Lot / fonction, Mail, Téléphone, Mis à jour le. Vid
 ## Onglets techniques du lot 2
 
 - **Sans compte** : fiches et lectures reçues sans compte pendant la période de transition.
-- **Envois**, colonne G **Auteur (compte)**.
+- **Envois**, colonne G **Auteur (compte)**. Depuis le lot 15, la colonne F **Détail** porte, pendant le traitement d'un relevé d'huisseries, une **marque d'étape** (« étape : PDF », « étape : rangé ») ; à la fin, elle dit aussi où sont les photos si le PDF est parti sans elles. Ne pas modifier cette colonne à la main.
 
 ## Onglet « Signalements » (lot 7 — créé par `installerLot7Test` / `installerLot7Production`)
 
@@ -429,3 +429,16 @@ Propriété du script facultative : `ADRESSE_APPLI` (adresse des pages pour les 
 
 (Recopie le même tableau pour chaque onglet.)
 
+## Onglet « Réceptions Support » — lignes du relevé des huisseries banche (lot 15)
+
+Mêmes colonnes que les autres réceptions support (aucune colonne ajoutée). Pour un relevé d'huisseries :
+
+|Colonne|Contenu|Exemple|
+|---|---|---|
+|F — Lot|toujours « Huisseries banche »|Huisseries banche|
+|G — Nb OK|nombre d'huisseries **conformes**|18|
+|H — Nb NOK|nombre d'huisseries **non conformes**|2|
+|I — Nb SO|toujours 0|0|
+|J — Observations|le compte entre crochets, puis les observations saisies|[20 huisserie(s) : 18 conforme(s) · 2 non conforme(s)] Paliers encombrés|
+
+Le détail (cotes de chaque huisserie) n'est pas dans le Sheet : il est dans le PDF, rangé dans `05 - CHANTIER/OPR - RESERVES - QUITUS`.

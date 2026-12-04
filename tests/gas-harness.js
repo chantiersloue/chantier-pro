@@ -128,6 +128,7 @@ function creerGoogle(options = {}) {
         return el.api;
       },
       setContent: c => { el.contenu = c; return el.api; },
+      setName: n => { el.nom = String(n); return el.api; },   // lot 15 : renommer un fichier ou un dossier (comme Drive)
     };
     return el;
   }

@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Loué App — Relevé des huisseries banche</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Huisseries">
+<meta name="theme-color" content="#1A2B4A">
+<link rel="stylesheet" href="commun/style.css?v=443bbcdbe4">
+<link rel="stylesheet" href="commun/fiche.css?v=443bbcdbe4">
+<style>
+.carte{background:var(--bg);border:1.5px solid var(--border);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
+.carte.nok{border-color:var(--red);}
+.carte-tete{display:flex;align-items:center;gap:8px;}
+.carte-titre{flex:1;font-size:16px;font-weight:700;}
+.sous-titre{font-size:14px;font-weight:700;color:var(--muted);margin-top:4px;}
+.sous-titre .plage{font-weight:400;}
+.cotes-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+.cotes-2{display:grid;grid-template-columns:1fr 2fr;gap:8px;}
+.cote{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.cote .meta-label{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cote-input{min-height:56px;font-size:22px;font-weight:700;text-align:center;padding-left:4px;padding-right:4px;}
+.cote-input.hors{border-color:var(--red)!important;color:var(--red);background:#FFF0F0;}
+.etats{display:flex;gap:6px;flex-wrap:wrap;}
+.state-btn{flex:1;min-height:52px;border-radius:var(--r);border:1.5px solid var(--border2);background:#fff;cursor:pointer;font-family:inherit;font-size:15px;font-weight:700;color:var(--text);padding:4px 6px;}
+.state-btn.ok.active{background:var(--green);border-color:var(--green);color:#fff;}
+.state-btn.nok.active{background:var(--red);border-color:var(--red);color:#fff;}
+.state-btn.neutre.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+.h-avis{font-size:15px;font-weight:700;border-radius:var(--r);padding:10px;line-height:1.35;word-break:break-word;}
+.h-avis.ok{background:#E1F2E9;color:var(--green);}
+.h-avis.nok{background:#FAE8E8;color:var(--red);}
+.h-avis.non{background:#EFEDE8;color:#5A5650;}
+.h-resume{display:flex;align-items:center;gap:8px;width:100%;min-height:60px;margin-bottom:8px;padding:8px 10px;border-radius:var(--r);border:1.5px solid var(--border2);border-left-width:8px;background:#fff;cursor:pointer;font-family:inherit;font-size:15px;color:var(--text);text-align:left;}
+.h-resume.ok{border-left-color:var(--green);}
+.h-resume.nok{border-left-color:var(--red);}
+.h-resume.non{border-left-color:#9A958D;}
+.h-num{font-weight:700;color:var(--muted);min-width:22px;}
+.h-res-texte{flex:1;min-width:0;word-break:break-word;}
+.h-res-etat{font-weight:700;white-space:nowrap;}
+.h-resume.ok .h-res-etat{color:var(--green);}
+.h-resume.nok .h-res-etat{color:var(--red);}
+.vignettes{display:flex;flex-wrap:wrap;gap:8px;}
+.vignette{width:96px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:#fff;}
+.vignette img{display:block;width:96px;height:96px;object-fit:cover;}
+.vignette button{width:100%;min-height:44px;border:none;border-top:1px solid var(--border);background:#fff;font-family:inherit;font-size:14px;cursor:pointer;color:var(--red);}
+.carte .photo-btns{margin-bottom:0;}
+.btn-ajout{width:100%;min-height:56px;font-size:16px;}
+.bilan{font-size:15px;font-weight:700;border-radius:var(--r);padding:12px;line-height:1.4;}
+.bilan small{display:block;font-weight:400;font-size:14px;margin-top:2px;}
+.bilan.avec{background:#FAE8E8;color:var(--red);}
+.bilan.sans{background:#E1F2E9;color:var(--green);}
+.bilan.incomplet,.bilan.remarques,.bilan.vide{background:#EFEDE8;color:#5A5650;}
+.carte textarea.meta-input{min-height:72px;}
+</style>
+</head>
+<body>
+
+<div class="topbar no-print">
+  <a class="btn btn-secondary btn-petit" href="index.html" aria-label="Retour à l'accueil">‹ Retour</a>
+  <span class="tb-name">Huisseries banche</span>
+  <span id="loue-envoi-place"></span>
+  <button class="btn btn-secondary btn-petit" type="button" onclick="ouvrirApercu()">Aperçu</button>
+</div>
+
+<div class="main">
+
+  <div class="val-banner" id="valBanner" role="alert"></div>
+
+  <!-- CHANTIER ET SIGNATAIRE -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Chantier et signataire</div>
+    <div class="section-body">
+      <div class="meta-grid">
+        <div class="meta-field meta-full">
+          <label class="meta-label" for="meta-chantier">Chantier <span class="oblig">*</span></label>
+          <input class="meta-input" id="meta-chantier" list="liste-chantiers" placeholder="Choisir ou taper le chantier" autocomplete="off">
+          <datalist id="liste-chantiers"></datalist>
+          <div class="listes-info" id="listes-info"></div>
+        </div>
+        <div class="meta-field meta-full">
+          <label class="meta-label" for="meta-precision">Localisation (bâtiment, niveau)</label>
+          <input class="meta-input" id="meta-precision" placeholder="Ex. : bâtiment B – RDC" autocomplete="off">
+        </div>
+        <div class="meta-field">
+          <label class="meta-label" for="meta-signataire">Signataire <span class="oblig">*</span></label>
+          <input class="meta-input" id="meta-signataire" placeholder="Choisir ou taper le nom" list="liste-signataires" autocomplete="off">
+          <datalist id="liste-signataires"></datalist>
+        </div>
+        <div class="meta-field">
+          <label class="meta-label" for="meta-date">Date</label>
+          <input class="meta-input" id="meta-date" type="date">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DESTINATAIRES -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Destinataires</div>
+    <div class="section-body">
+      <div class="aide">Le conducteur du chantier reçoit automatiquement le PDF. Ajoutez ici les autres destinataires (facultatif ; 2 adresses hors liste au maximum).</div>
+      <div class="dest-chips" id="dest-chips"></div>
+      <div class="dest-row">
+        <input class="meta-input" id="dest-input" type="email" inputmode="email" placeholder="nom@exemple.fr" autocomplete="off" data-brouillon="non">
+        <div class="dest-suggestions" id="dest-sugg"></div>
+        <button class="btn btn-secondary" type="button" id="dest-ajouter">+ Ajouter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TYPES DE PORTE : les cotes théoriques, saisies une fois -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Types de porte et cotes admises</div>
+    <div class="section-body">
+      <div class="aide">À saisir une fois. L'appli compare ensuite chaque huisserie à ces cotes et dit « conforme » ou « non conforme ».</div>
+      <div id="portes-liste"></div>
+      <button class="btn btn-secondary btn-ajout" type="button" id="btn-ajout-p" onclick="ajouterPorte()">+ Ajouter un type de porte</button>
+    </div>
+  </div>
+
+  <!-- HUISSERIES -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Huisseries relevées</div>
+    <div class="section-body">
+      <div class="aide">Trois cotes au télémètre, en fond de feuillure : en haut, au milieu et en pied. Vous pouvez taper la cote comme sur l'écran du télémètre (0,934) : l'appli la met en millimètres.</div>
+      <div id="huisseries-liste"></div>
+      <button class="btn btn-green btn-ajout" type="button" id="btn-ajout-h" onclick="ajouterHuisserie()">+ Ajouter une huisserie</button>
+      <div class="listes-info" id="huisseries-info"></div>
+    </div>
+  </div>
+
+  <!-- REMARQUES LIBRES -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Autres remarques</div>
+    <div class="section-body">
+      <div class="aide">Ce qui ne tient pas dans le tableau : pied de feuillure non rebouché, barre d'écartement tordue… avec des photos.</div>
+      <div id="remarques-liste"></div>
+      <button class="btn btn-secondary btn-ajout" type="button" id="btn-ajout-r" onclick="ajouterRemarque()">+ Ajouter une remarque</button>
+    </div>
+  </div>
+
+  <!-- OBSERVATIONS GÉNÉRALES -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Observations générales</div>
+    <div class="section-body">
+      <textarea class="meta-input" id="meta-observations" rows="3" placeholder="Facultatif (le micro du clavier permet de dicter)"></textarea>
+    </div>
+  </div>
+
+  <!-- BILAN -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Bilan</div>
+    <div class="section-body">
+      <div class="bilan vide" id="bilan" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- SIGNATURE -->
+  <div class="section">
+    <div class="section-head" style="color:var(--teal)">Signature</div>
+    <div class="section-body">
+      <div class="sig-box">
+        <div class="sig-label">Signature du signataire <button class="btn btn-secondary btn-petit" type="button" onclick="SIG.effacer()">Effacer</button></div>
+        <canvas class="sig" id="sig-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="photo-cam" accept="image/*" capture="environment" hidden onchange="ajouterPhotos(this.files);this.value=''">
+  <input type="file" id="photo-galerie" accept="image/*" multiple hidden onchange="ajouterPhotos(this.files);this.value=''">
+
+</div>
+
+<div class="bottom-bar no-print">
+  <a class="btn btn-secondary" href="index.html">‹ Retour</a>
+  <button class="btn btn-green" id="btn-envoyer" type="button" onclick="envoyer()" style="flex:1">Envoyer le relevé</button>
+</div>
+
+<!-- APERÇU (le même modèle que le PDF envoyé par mail) -->
+<div class="apercu" id="apercu" role="dialog" aria-label="Aperçu du PDF">
+  <div class="apercu-inner">
+    <div class="apercu-head">
+      <b>Aperçu du PDF</b>
+      <button class="btn btn-secondary btn-petit" type="button" onclick="imprimer()">🖨 Imprimer</button>
+      <button class="btn btn-secondary btn-petit" type="button" onclick="imprimer(true)">⬇ Enregistrer en PDF</button>
+      <button class="btn btn-secondary btn-petit" type="button" onclick="fermerApercu()">Fermer</button>
+    </div>
+    <iframe id="apercu-cadre" title="Aperçu du relevé des huisseries"></iframe>
+    <div class="apercu-aide">« Enregistrer en PDF » : dans la fenêtre qui s'ouvre, choisissez l'imprimante « Enregistrer au format PDF » (ou « Microsoft Print to PDF »).</div>
+  </div>
+</div>
+
+<script src="commun/config.js?v=443bbcdbe4"></script>
+<script src="commun/api.js?v=443bbcdbe4"></script>
+<script src="commun/ui.js?v=443bbcdbe4"></script>
+<script src="commun/photos.js?v=443bbcdbe4"></script>
+<script src="commun/signature.js?v=443bbcdbe4"></script>
+<script src="commun/brouillon.js?v=443bbcdbe4"></script>
+<script src="commun/hors-ligne.js?v=443bbcdbe4"></script>
+<script src="commun/adresses.js?v=443bbcdbe4"></script>
+<script src="commun/destinataires.js?v=443bbcdbe4"></script>
+<script src="modeles/mise-en-page.js?v=443bbcdbe4"></script>
+<script src="modeles/huisseries.js?v=443bbcdbe4"></script>
+<script>
+'use strict';
+// ── Lot 15 : relevé des huisseries banche. Les règles de l'avis et le PDF sont dans modeles/huisseries.js
+//    (les mêmes pour cette page et pour le serveur). Cette page ne fait que saisir, garder et envoyer. ──
+const PHOTOS_RELEVE_MAX = 80;     // photos par relevé, toutes huisseries et remarques confondues (plafond du serveur : 80)
+const PHOTO_PX = 640;             // les photos d'un relevé sont affichées en petit dans le PDF (56 mm de large) : 640 px suffisent
+const PHOTO_OCTETS_MAX = 100000;  // au-delà, la photo est réduite encore (75 photos de 100 Ko = 7,5 Mo : le relevé complet passe)
+const POIDS_RELEVE_MAX = 7.5 * 1024 * 1024;   // poids de toutes les photos d'un relevé (le serveur en accepte 8 Mo par fiche)
+const E = LOUE.esc;
+
+// ── État du relevé (les cotes sont gardées telles qu'elles sont tapées ; hb_normaliser les lit) ──
+let portes = [];       // [{ id, nom, theo, min, max, hTheo, hMin, hMax, plageAuto }]
+let huisseries = [];   // [{ id, repere, porte, haut, milieu, pied, hauteur, aplomb, aplombMm, aplombNote, force, note }]
+let remarques = [];    // [{ id, lieu, texte, reserve }]
+let photos = [];       // [{ id, blob, url, de: 'h' | 'r', ref, w, h }] : chaque photo est rattachée à une huisserie ou à une remarque
+let prochainId = 1;
+let ouverte = null;    // huisserie dont la carte est ouverte
+let ciblePhoto = null; // { de, ref } : ce qui recevra la photo en cours
+let LISTES = { contacts: [], contactNotes: [], chantiers: [] };
+const SIG = LOUE.signature(document.getElementById('sig-canvas'));
+const prevenir = () => document.dispatchEvent(new Event('change'));   // déclenche la sauvegarde du brouillon
+
+function nouvellePorte() { return { id: 'p' + (prochainId++), nom: '', theo: '', min: '', max: '', hTheo: '', hMin: '', hMax: '', plageAuto: true }; }
+portes = [nouvellePorte()];
+
+// ── Date du jour (champ modifiable) ──
+function dateDuJour() {
+  const now = new Date(), p = n => String(n).padStart(2, '0');
+  document.getElementById('meta-date').value = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate());
+}
+dateDuJour();
+function dateFr() {
+  const v = document.getElementById('meta-date').value;
+  if (v) return v.split('-').reverse().join('/');
+  const now = new Date(), p = n => String(n).padStart(2, '0');
+  return p(now.getDate()) + '/' + p(now.getMonth() + 1) + '/' + now.getFullYear();
+}
+
+// ── Listes (chantiers, contacts) : réseau, sinon dernière liste gardée dans le téléphone ──
+let listesDuTelephone = false;
+LOUE.chargerListes().then(r => {
+  listesDuTelephone = !!r.depuisLeTelephone || !!r.partiel;
+  LISTES = Object.assign(LISTES, r.donnees || {});
+  document.getElementById('liste-chantiers').innerHTML = (LISTES.chantiers || [])
+    .map(c => '<option value="' + E(c.nom) + '">' + E(c.reference || '') + '</option>').join('');
+  document.getElementById('liste-signataires').innerHTML = (LISTES.contacts || [])
+    .map(c => '<option value="' + E(c.nom) + '"></option>').join('');
+  if (r.depuisLeTelephone) {
+    const d = new Date(r.date);
+    document.getElementById('listes-info').textContent = 'Pas de réseau : listes du ' + d.toLocaleDateString('fr-FR') + ' gardées dans le téléphone.';
+  }
+}).catch(() => {
+  document.getElementById('listes-info').textContent = 'Listes indisponibles (pas de réseau). Tapez le nom du chantier : le relevé partira quand même.';
+});
+
+const DEST = LOUE.destinataires({ contacts: () => (LISTES.contactNotes || []).concat(LISTES.contacts || []) });
+
+// ── Calcul (modeles/huisseries.js) : une ligne par huisserie, dans le même ordre que la liste ──
+function calcul() { return hb_bilan({ portes: portes, huisseries: huisseries, remarques: remarques }); }
+const LIBELLE_ETAT = { ok: '✓ Conforme', nok: '✗ Non conforme', '': '○ Non évaluée' };
+const classeEtat = e => e === 'ok' ? 'ok' : e === 'nok' ? 'nok' : 'non';
+const photosDe = (de, ref) => photos.filter(x => x.de === de && x.ref === ref);
+// Un avis corrigé à la main vaut pour les cotes qu'on avait sous les yeux : si elles changent (ou le type de porte,
+// la plage admise, l'aplomb), la correction est retirée et la page le dit. Renvoie true si une correction a été retirée.
+const COTES_DE_L_AVIS = ['haut', 'milieu', 'pied', 'hauteur', 'aplombMm'];
+function retirerCorrection(liste) {
+  const touchees = liste.filter(h => h.force);
+  touchees.forEach(h => { h.force = ''; });
+  if (touchees.length) LOUE.message('↺ Avis corrigé à la main retiré (les cotes ou la plage ont changé) : vérifiez l’avis calculé.', 7000);
+  return touchees.length > 0;
+}
+function texteAdmis(p) {
+  const n = hb_normaliser({ portes: [p] }).portes[0];
+  const est = x => typeof x === 'number';
+  return est(n.min) && est(n.max) ? 'admis de ' + n.min + ' à ' + n.max : est(n.max) ? 'admis jusqu’à ' + n.max : est(n.min) ? 'admis à partir de ' + n.min : 'aucune plage admise saisie';
+}
+
+// ── Types de porte ──
+function afficherPortes() {
+  document.getElementById('portes-liste').innerHTML = portes.map((p, i) => {
+    const champ = (c, lib, ex) => '<div class="cote"><label class="meta-label">' + lib + '</label>'
+      + '<input class="meta-input cote-input" type="text" inputmode="decimal" autocomplete="off" data-p="' + p.id + '" data-champ="' + c + '" value="' + E(p[c]) + '" placeholder="' + ex + '" aria-label="' + lib + ', type ' + (i + 1) + '"></div>';
+    return '<div class="carte">'
+      + '<div class="carte-tete"><span class="carte-titre">Type de porte' + (portes.length > 1 ? ' ' + (i + 1) : '') + '</span>'
+      + (portes.length > 1 ? '<button class="btn btn-secondary btn-petit" type="button" style="min-width:44px" aria-label="Supprimer le type ' + (i + 1) + '" onclick="retirerPorte(\'' + p.id + '\')">✕</button>' : '') + '</div>'
+      + '<input class="meta-input" data-p="' + p.id + '" data-champ="nom" value="' + E(p.nom) + '" placeholder="Nom du type. Ex. : palière BP 1.2, porte de 930" autocomplete="off" aria-label="Nom du type ' + (i + 1) + '">'
+      + '<div class="sous-titre">Largeur en fond de feuillure (mm)</div>'
+      + '<div class="cotes-3">' + champ('theo', 'Théorique', '933') + champ('min', 'Mini admis', '933') + champ('max', 'Maxi admis', '937') + '</div>'
+      + '<div class="sous-titre">Hauteur sous traverse, depuis le trait de niveau (mm) — facultatif</div>'
+      + '<div class="cotes-3">' + champ('hTheo', 'Théorique', '') + champ('hMin', 'Mini admis', '') + champ('hMax', 'Maxi admis', '') + '</div>'
+      + '</div>';
+  }).join('');
+  document.getElementById('btn-ajout-p').hidden = portes.length >= HB_MAX_PORTES;
+}
+document.getElementById('portes-liste').addEventListener('input', e => {
+  const t = e.target, c = t.dataset.champ, p = portes.find(x => x.id === t.dataset.p);
+  if (!p || !c) return;
+  p[c] = t.value;
+  if (c === 'min' || c === 'max') p.plageAuto = false;
+  // Plage proposée : de la cote théorique à la cote théorique + 4 mm, tant que personne ne l'a corrigée
+  if (c === 'theo' && p.plageAuto) {
+    const n = hb_nombre(p.theo);
+    p.min = n ? String(n) : ''; p.max = n ? String(n + 4) : '';
+    document.querySelectorAll('#portes-liste [data-p="' + p.id + '"]').forEach(el => {
+      if (el.dataset.champ === 'min') el.value = p.min;
+      if (el.dataset.champ === 'max') el.value = p.max;
+    });
+  }
+  if (c !== 'nom') retirerCorrection(huisseries.filter(h => hb_porteBrute(h.porte) === p));
+  afficherHuisseries();   // la saisie est dans cette liste-ci : réafficher l'autre ne ferme pas le clavier
+});
+function ajouterPorte() {
+  if (portes.length >= HB_MAX_PORTES) return;
+  portes.push(nouvellePorte());
+  afficherPortes(); afficherHuisseries(); prevenir();
+}
+function retirerPorte(id) {
+  if (portes.length < 2) return;
+  const utilisee = huisseries.filter(h => h.porte === id).length;
+  if (utilisee && !confirm(utilisee + ' huisserie(s) de ce type passeront sur le premier type de la liste. Supprimer ce type ?')) return;
+  portes = portes.filter(p => p.id !== id);
+  huisseries.forEach(h => { if (h.porte === id) h.porte = portes[0].id; });
+  afficherPortes(); afficherHuisseries(); prevenir();
+}
+
+// ── Huisseries ──
+function vignettes(liste) {
+  return liste.length ? '<div class="vignettes">' + liste.map(x => '<div class="vignette"><img src="' + x.url + '" alt="Photo"><button type="button" onclick="retirerPhoto(\'' + x.id + '\')">Retirer</button></div>').join('') + '</div>' : '';
+}
+function boutonsPhoto(de, ref, nb) {
+  if (nb >= HB_MAX_PHOTOS) return '<div class="listes-info">' + HB_MAX_PHOTOS + ' photos au plus ici.</div>';
+  return '<div class="photo-btns"><button class="btn" type="button" onclick="prendrePhoto(\'' + de + '\',' + ref + ',\'photo-cam\')">📷 Photo</button>'
+    + '<button class="btn" type="button" onclick="prendrePhoto(\'' + de + '\',' + ref + ',\'photo-galerie\')">🖼 Galerie</button></div>';
+}
+function carteRepliee(h, i, l) {
+  const cotes = hb_cotes(l.h), nb = photosDe('h', h.id).length;
+  return '<button type="button" class="h-resume ' + classeEtat(l.e.etat) + '" id="h-' + h.id + '" onclick="ouvrir(' + h.id + ')" aria-label="Rouvrir l’huisserie ' + (i + 1) + '">'
+    + '<span class="h-num">' + (i + 1) + '</span>'
+    + '<span class="h-res-texte"><b>' + E(l.h.repere || 'Sans localisation') + '</b>' + (cotes ? ' · ' + cotes : '') + (nb ? ' · 📷 ' + nb : '') + '</span>'
+    + '<span class="h-res-etat">' + LIBELLE_ETAT[l.e.etat] + '</span></button>';
+}
+function carteOuverte(h, i, l) {
+  const e = l.e, ph = photosDe('h', h.id);
+  const cote = (c, lib, hors) => '<div class="cote"><label class="meta-label">' + lib + '</label>'
+    + '<input class="meta-input cote-input' + (hors ? ' hors' : '') + '" type="text" inputmode="decimal" autocomplete="off" data-h="' + h.id + '" data-champ="' + c + '" value="' + E(h[c]) + '" aria-label="' + lib + ', huisserie ' + (i + 1) + '"></div>';
+  const bouton = (classe, actif, texte, action, attribut) => '<button type="button" class="state-btn ' + classe + (actif ? ' active' : '') + '"' + (attribut || '') + ' aria-pressed="' + actif + '" onclick="' + action + '">' + texte + '</button>';
+  const types = portes.length > 1 ? '<div class="sous-titre">Type de porte</div><div class="etats">' + portes.map((p, n) =>
+    bouton('neutre', h.porte === p.id, E(p.nom || 'Type ' + (n + 1)), 'choisirPorte(' + h.id + ',\'' + p.id + '\')')).join('') + '</div>' : '';
+  return '<div class="carte' + (e.etat === 'nok' ? ' nok' : '') + '" id="h-' + h.id + '">'
+    + '<div class="carte-tete"><span class="carte-titre">Huisserie ' + (i + 1) + '</span>'
+    + '<button class="btn btn-secondary btn-petit" type="button" onclick="replier()">Replier</button>'
+    + '<button class="btn btn-secondary btn-petit" type="button" style="min-width:44px" aria-label="Supprimer l’huisserie ' + (i + 1) + '" onclick="retirerHuisserie(' + h.id + ')">✕</button></div>'
+    + '<input class="meta-input" data-h="' + h.id + '" data-champ="repere" value="' + E(h.repere) + '" placeholder="Localisation / repère. Ex. : B001 – palière" autocomplete="off" aria-label="Localisation ou repère de l’huisserie ' + (i + 1) + '">'
+    + types
+    + '<div class="sous-titre">Largeur en fond de feuillure (mm) <span class="plage">— ' + E(texteAdmis(hb_porteBrute(h.porte))) + '</span></div>'
+    + '<div class="cotes-3">' + cote('haut', 'Haut', e.hors.haut) + cote('milieu', 'Milieu', e.hors.milieu) + cote('pied', 'Pied', e.hors.pied) + '</div>'
+    + '<div class="cotes-2">' + cote('hauteur', 'Hauteur', e.hors.hauteur)
+    + '<div class="cote"><label class="meta-label">&nbsp;</label><div class="listes-info" style="margin:0">Du trait de niveau au dessous de la traverse haute (facultatif).</div></div></div>'
+    + '<div class="sous-titre">Aplomb</div>'
+    + '<div class="etats">' + bouton('ok', h.aplomb === 'ok', '✓ Bon', 'choisirAplomb(' + h.id + ',\'ok\')') + bouton('nok', h.aplomb === 'nok', '✗ Pas bon', 'choisirAplomb(' + h.id + ',\'nok\')') + '</div>'
+    + (h.aplomb === 'nok' ? '<div class="cotes-2"><div class="cote"><label class="meta-label">Écart (mm)</label>'
+      + '<input class="meta-input cote-input" type="text" inputmode="decimal" autocomplete="off" data-h="' + h.id + '" data-champ="aplombMm" value="' + E(h.aplombMm) + '" aria-label="Faux aplomb en millimètres, huisserie ' + (i + 1) + '"></div>'
+      + '<div class="cote"><label class="meta-label">Quel montant, quel sens</label>'
+      + '<input class="meta-input" style="min-height:56px" data-h="' + h.id + '" data-champ="aplombNote" value="' + E(h.aplombNote) + '" placeholder="Ex. : montant gauche, vers le couloir" autocomplete="off" aria-label="Précision sur le faux aplomb, huisserie ' + (i + 1) + '"></div></div>' : '')
+    + '<div class="h-avis ' + classeEtat(e.etat) + '" id="h-avis-' + h.id + '">' + E(hb_avis(l.h, e)) + '</div>'
+    + '<div class="sous-titre">Corriger l’avis (facultatif)</div>'
+    + '<div class="etats">' + bouton('neutre', !h.force, 'Avis calculé', 'forcer(' + h.id + ',\'\')', ' data-force=""') + bouton('ok', h.force === 'ok', 'Conforme', 'forcer(' + h.id + ',\'ok\')', ' data-force="ok"') + bouton('nok', h.force === 'nok', 'Non conforme', 'forcer(' + h.id + ',\'nok\')', ' data-force="nok"') + '</div>'
+    + '<input class="meta-input" data-h="' + h.id + '" data-champ="note" value="' + E(h.note) + '" placeholder="Commentaire (écrit dans le PDF)" autocomplete="off" aria-label="Commentaire sur l’huisserie ' + (i + 1) + '">'
+    + vignettes(ph) + boutonsPhoto('h', h.id, ph.length)
+    + '</div>';
+}
+function hb_porteBrute(id) { return portes.find(p => p.id === id) || portes[0]; }
+function afficherHuisseries() {
+  const b = calcul();
+  document.getElementById('huisseries-liste').innerHTML = huisseries.map((h, i) => h.id === ouverte ? carteOuverte(h, i, b.lignes[i]) : carteRepliee(h, i, b.lignes[i])).join('');
+  const plein = huisseries.length >= HB_MAX_HUISSERIES;
+  document.getElementById('btn-ajout-h').hidden = plein;
+  document.getElementById('huisseries-info').textContent = plein ? HB_MAX_HUISSERIES + ' huisseries au plus par relevé : envoyez celui-ci, puis faites-en un autre pour la suite.' : '';
+  afficherBilan(b);
+}
+// Pendant la saisie d'une cote : seuls l'avis, le rouge des cases et le bilan changent (le clavier reste ouvert)
+function majOuverte(h) {
+  const b = calcul(), l = b.lignes[huisseries.indexOf(h)];
+  if (!l) return;
+  const avis = document.getElementById('h-avis-' + h.id), carte = document.getElementById('h-' + h.id);
+  if (avis) { avis.textContent = hb_avis(l.h, l.e); avis.className = 'h-avis ' + classeEtat(l.e.etat); }
+  if (carte) {
+    carte.classList.toggle('nok', l.e.etat === 'nok');
+    carte.querySelectorAll('.cote-input[data-champ]').forEach(el => { if (l.e.hors[el.dataset.champ] !== undefined) el.classList.toggle('hors', !!l.e.hors[el.dataset.champ]); });
+    // les boutons « Corriger l'avis » suivent (une correction retirée pendant la frappe se voit tout de suite)
+    carte.querySelectorAll('[data-force]').forEach(el => { const actif = el.dataset.force === (h.force || ''); el.classList.toggle('active', actif); el.setAttribute('aria-pressed', String(actif)); });
+  }
+  afficherBilan(b);
+}
+const listeH = document.getElementById('huisseries-liste');
+listeH.addEventListener('input', e => {
+  const t = e.target, c = t.dataset.champ, h = huisseries.find(x => x.id === Number(t.dataset.h));
+  if (!h || !c) return;
+  h[c] = t.value;
+  if (COTES_DE_L_AVIS.indexOf(c) > -1) retirerCorrection([h]);
+  majOuverte(h);
+});
+// En quittant une case : une cote tapée en mètres (0,934) est réécrite en millimètres (934)
+listeH.addEventListener('change', e => {
+  const t = e.target, c = t.dataset.champ, h = huisseries.find(x => x.id === Number(t.dataset.h));
+  if (!h || ['haut', 'milieu', 'pied', 'hauteur'].indexOf(c) < 0) return;
+  const n = hb_nombre(t.value);
+  if (n !== null && String(n) !== t.value) { t.value = h[c] = String(n); }
+});
+function huisserieVide(h) {
+  return !['repere', 'haut', 'milieu', 'pied', 'hauteur', 'aplomb', 'aplombMm', 'aplombNote', 'force', 'note'].some(c => String(h[c] || '').trim()) && !photosDe('h', h.id).length;
+}
+function ajouterHuisserie() {
+  if (huisseries.length >= HB_MAX_HUISSERIES) return;
+  const derniere = huisseries[huisseries.length - 1];
+  const h = { id: prochainId++, repere: '', porte: derniere ? derniere.porte : portes[0].id, haut: '', milieu: '', pied: '', hauteur: '',
+    aplomb: '', aplombMm: '', aplombNote: '', force: '', note: '' };
+  huisseries.push(h); ouverte = h.id;
+  afficherHuisseries(); prevenir();
+  const carte = document.getElementById('h-' + h.id);
+  if (carte) { carte.scrollIntoView({ behavior: 'smooth', block: 'start' }); const champ = carte.querySelector('[data-champ="repere"]'); if (champ) champ.focus({ preventScroll: true }); }
+}
+function ouvrir(id) {
+  ouverte = id; afficherHuisseries();
+  const carte = document.getElementById('h-' + id);
+  if (carte) carte.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function replier() { ouverte = null; afficherHuisseries(); }
+function retirerHuisserie(id) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  if (!huisserieVide(h) && !confirm('Supprimer cette huisserie ? Ses cotes et ses photos seront perdues.')) return;
+  photosDe('h', id).forEach(x => URL.revokeObjectURL(x.url));
+  photos = photos.filter(x => !(x.de === 'h' && x.ref === id));
+  huisseries = huisseries.filter(x => x.id !== id);
+  if (ouverte === id) ouverte = null;
+  afficherHuisseries(); prevenir();
+}
+function modifier(id, champ, valeur, puis) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  h[champ] = valeur;
+  afficherHuisseries(); prevenir();
+  if (puis) puis();
+}
+function choisirPorte(id, porte) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  if (h.porte !== porte) retirerCorrection([h]);
+  modifier(id, 'porte', porte);
+}
+// Corriger l'avis à la main. Demander ce que l'appli calcule déjà n'est pas une correction : rien n'est gardé.
+function forcer(id, etat) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  const n = hb_normaliser({ portes: portes, huisseries: [Object.assign({}, h, { force: '' })] });
+  const calcule = n.huisseries.length ? hb_evaluer(n.huisseries[0], hb_porte(n.portes, n.huisseries[0].porte)).auto : '';
+  modifier(id, 'force', etat === calcule ? '' : etat);
+}
+function choisirAplomb(id, etat) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  retirerCorrection([h]);
+  modifier(id, 'aplomb', h.aplomb === etat ? '' : etat, () => {   // deuxième appui : on retire le choix
+    const champ = document.querySelector('#h-' + id + ' [data-champ="aplombMm"]');
+    if (champ) champ.focus();
+  });
+}
+
+// ── Remarques libres ──
+function afficherRemarques() {
+  document.getElementById('remarques-liste').innerHTML = remarques.map((r, i) => {
+    const ph = photosDe('r', r.id);
+    return '<div class="carte" id="r-' + r.id + '">'
+      + '<div class="carte-tete"><span class="carte-titre">Remarque ' + (i + 1) + '</span>'
+      + '<button class="btn btn-secondary btn-petit" type="button" style="min-width:44px" aria-label="Supprimer la remarque ' + (i + 1) + '" onclick="retirerRemarque(' + r.id + ')">✕</button></div>'
+      + '<input class="meta-input" data-r="' + r.id + '" data-champ="lieu" value="' + E(r.lieu) + '" placeholder="Emplacement. Ex. : palier R+1" autocomplete="off" aria-label="Emplacement de la remarque ' + (i + 1) + '">'
+      + '<textarea class="meta-input" data-r="' + r.id + '" data-champ="texte" rows="2" placeholder="Ce qui ne va pas, ou ce qui a été constaté…" aria-label="Texte de la remarque ' + (i + 1) + '">' + E(r.texte) + '</textarea>'
+      + '<div class="etats"><button type="button" class="state-btn nok' + (r.reserve ? ' active' : '') + '" aria-pressed="' + !!r.reserve + '" onclick="reserver(' + r.id + ',true)">Réserve (à reprendre)</button>'
+      + '<button type="button" class="state-btn neutre' + (!r.reserve ? ' active' : '') + '" aria-pressed="' + !r.reserve + '" onclick="reserver(' + r.id + ',false)">Simple remarque</button></div>'
+      + vignettes(ph) + boutonsPhoto('r', r.id, ph.length)
+      + '</div>';
+  }).join('');
+  document.getElementById('btn-ajout-r').hidden = remarques.length >= HB_MAX_REMARQUES;
+}
+document.getElementById('remarques-liste').addEventListener('input', e => {
+  const t = e.target, c = t.dataset.champ, r = remarques.find(x => x.id === Number(t.dataset.r));
+  if (!r || !c) return;
+  r[c] = t.value;
+  afficherBilan(calcul());
+});
+function ajouterRemarque() {
+  if (remarques.length >= HB_MAX_REMARQUES) return;
+  const r = { id: prochainId++, lieu: '', texte: '', reserve: true };
+  remarques.push(r);
+  afficherRemarques(); afficherBilan(calcul()); prevenir();
+  const carte = document.getElementById('r-' + r.id);
+  if (carte) { carte.scrollIntoView({ behavior: 'smooth', block: 'center' }); carte.querySelector('[data-champ="lieu"]').focus({ preventScroll: true }); }
+}
+function reserver(id, oui) {
+  const r = remarques.find(x => x.id === id);
+  if (!r) return;
+  r.reserve = oui;
+  afficherRemarques(); afficherBilan(calcul()); prevenir();
+}
+function retirerRemarque(id) {
+  const r = remarques.find(x => x.id === id);
+  if (!r) return;
+  if ((r.lieu.trim() || r.texte.trim() || photosDe('r', id).length) && !confirm('Supprimer cette remarque ? Son texte et ses photos seront perdus.')) return;
+  photosDe('r', id).forEach(x => URL.revokeObjectURL(x.url));
+  photos = photos.filter(x => !(x.de === 'r' && x.ref === id));
+  remarques = remarques.filter(x => x.id !== id);
+  afficherRemarques(); afficherBilan(calcul()); prevenir();
+}
+
+// ── Bilan en direct ──
+function afficherBilan(b) {
+  const el = document.getElementById('bilan');
+  el.className = 'bilan ' + b.verdict;
+  el.innerHTML = E(b.verdict === 'vide' ? 'Aucune huisserie relevée pour l’instant.' : hb_verdict(b))
+    + (b.verdict === 'vide' ? '' : '<small>' + E(hb_compte(b)) + '</small>');
+}
+
+// ── Photos : réduites dès qu'on les ajoute (640 px : elles sont affichées en petit dans le PDF) ──
+function prendrePhoto(de, ref, champ) { ciblePhoto = { de: de, ref: ref }; document.getElementById(champ).click(); }
+async function reduire(fichier) {
+  let blob = await LOUE.compresserPhoto(fichier, PHOTO_PX);
+  if (blob.size > PHOTO_OCTETS_MAX) blob = await LOUE.compresserPhoto(fichier, 520);
+  if (blob.size > PHOTO_OCTETS_MAX) blob = await LOUE.compresserPhoto(fichier, 440);
+  return blob;
+}
+// Largeur et hauteur d'une photo (en points) : l'aperçu en a besoin pour la dessiner à la même taille que le PDF
+function mesurer(p) {
+  if (p.w && p.h) return Promise.resolve();
+  return new Promise(fin => {
+    const im = new Image();
+    im.onload = () => { p.w = im.naturalWidth; p.h = im.naturalHeight; fin(); };
+    im.onerror = () => fin();
+    im.src = p.url;
+  });
+}
+const poidsPhotos = () => photos.reduce((s, p) => s + ((p.blob && p.blob.size) || 0), 0);
+let ajoutsEnCours = 0;   // des photos sont en cours de réduction : pas d'envoi tant que ce n'est pas fini
+async function ajouterPhotos(fichiers) {
+  const c = ciblePhoto;
+  const existe = () => !!c && (c.de === 'h' ? huisseries : remarques).some(x => x.id === c.ref);
+  if (!existe()) return;
+  // Ce qui empêche d'ajouter une photo de plus (texte du message), ou '' si elle passe
+  const refus = poids => photosDe(c.de, c.ref).length >= HB_MAX_PHOTOS ? HB_MAX_PHOTOS + ' photos au plus par ' + (c.de === 'h' ? 'huisserie' : 'remarque')
+    : photos.length >= PHOTOS_RELEVE_MAX ? PHOTOS_RELEVE_MAX + ' photos au plus par relevé'
+    : poidsPhotos() + poids > POIDS_RELEVE_MAX ? 'Ce relevé a trop de photos pour partir en une fois : envoyez-le, puis faites-en un autre pour la suite.' : '';
+  ajoutsEnCours++;
+  try {
+    for (const f of Array.from(fichiers || [])) {
+      const avant = refus(0);
+      if (avant) { LOUE.message(avant, 9000); break; }
+      try {
+        const blob = await reduire(f);
+        const ph = { id: LOUE.nouvelId('photo'), blob: blob, url: URL.createObjectURL(blob), de: c.de, ref: c.ref };
+        await mesurer(ph);
+        // Pendant la réduction, la page a pu changer (autre ajout en même temps, huisserie supprimée) : tout est
+        // revérifié ICI, juste avant de garder la photo (plus aucune attente entre ce contrôle et l'ajout)
+        const apres = !existe() ? 'disparue' : refus(blob.size);
+        if (apres) { URL.revokeObjectURL(ph.url); if (apres !== 'disparue') LOUE.message(apres, 9000); break; }
+        photos.push(ph);
+      } catch (err) { LOUE.message(err.message, 8000); }
+    }
+  } finally { ajoutsEnCours--; }
+  if (c.de === 'h') afficherHuisseries(); else afficherRemarques();
+  prevenir();
+}
+function retirerPhoto(idPhoto) {
+  const ph = photos.find(x => x.id === idPhoto);
+  if (!ph) return;
+  URL.revokeObjectURL(ph.url);
+  photos = photos.filter(x => x.id !== idPhoto);
+  if (ph.de === 'h') afficherHuisseries(); else afficherRemarques();
+  prevenir();
+}
+
+function afficherTout() { afficherPortes(); afficherHuisseries(); afficherRemarques(); }
+afficherTout();
+
+// ── Brouillon automatique : champs + destinataires + types + huisseries + remarques + photos + signature ──
+LOUE.preRemplirChantier('meta-chantier');   // chantier choisi à l'accueil ou sur la page Réception support
+const texte = (v, max) => String(v === null || v === undefined ? '' : v).slice(0, max);
+const BROUILLON = LOUE.brouillon({
+  champChantier: 'meta-chantier',
+  cle: 'reception-huisseries',
+  capturer: () => ({
+    destinataires: DEST.liste(), prochainId: prochainId, ouverte: ouverte,
+    portes: portes.map(p => Object.assign({}, p)),
+    huisseries: huisseries.map(h => Object.assign({}, h)),
+    remarques: remarques.map(r => Object.assign({}, r)),
+    photos: photos.map(p => ({ id: p.id, blob: p.blob, de: p.de, ref: p.ref, w: p.w, h: p.h })),
+    sig: SIG.lireTraits(),
+  }),
+  restaurer: x => {
+    DEST.remettre(x.destinataires);
+    const objets = l => (Array.isArray(l) ? l : []).filter(o => o && typeof o === 'object');
+    let auto = 100000;
+    portes = objets(x.portes).slice(0, HB_MAX_PORTES).map(p => ({ id: typeof p.id === 'string' && /^p\d{1,9}$/.test(p.id) ? p.id : 'p' + (auto++), nom: texte(p.nom, 60),
+      theo: texte(p.theo, 12), min: texte(p.min, 12), max: texte(p.max, 12), hTheo: texte(p.hTheo, 12), hMin: texte(p.hMin, 12), hMax: texte(p.hMax, 12),
+      plageAuto: p.plageAuto !== false && !texte(p.min, 12) && !texte(p.max, 12) }));
+    if (!portes.length) portes = [nouvellePorte()];
+    huisseries = objets(x.huisseries).slice(0, HB_MAX_HUISSERIES).map(h => ({ id: Number(h.id) || auto++, repere: texte(h.repere, 60),
+      porte: portes.some(p => p.id === h.porte) ? h.porte : portes[0].id,
+      haut: texte(h.haut, 12), milieu: texte(h.milieu, 12), pied: texte(h.pied, 12), hauteur: texte(h.hauteur, 12),
+      aplomb: h.aplomb === 'ok' || h.aplomb === 'nok' ? h.aplomb : '', aplombMm: texte(h.aplombMm, 12), aplombNote: texte(h.aplombNote, 200),
+      force: h.force === 'ok' || h.force === 'nok' ? h.force : '', note: texte(h.note, 500) }));
+    remarques = objets(x.remarques).slice(0, HB_MAX_REMARQUES).map(r => ({ id: Number(r.id) || auto++, lieu: texte(r.lieu, 100), texte: texte(r.texte, 1500), reserve: r.reserve !== false }));
+    const numeros = huisseries.concat(remarques).map(o => o.id).concat(portes.map(p => Number(String(p.id).replace(/\D/g, '')) || 0));
+    prochainId = Math.max(Number(x.prochainId) || 1, numeros.reduce((m, n) => Math.max(m, n + 1), 1));
+    photos.forEach(p => URL.revokeObjectURL(p.url));
+    photos = objets(x.photos).filter(p => p.blob && (p.de === 'h' ? huisseries : p.de === 'r' ? remarques : []).some(o => o.id === p.ref))
+      .slice(0, PHOTOS_RELEVE_MAX)
+      .map(p => ({ id: typeof p.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(p.id) ? p.id : LOUE.nouvelId('photo'), blob: p.blob, url: URL.createObjectURL(p.blob), de: p.de, ref: p.ref, w: Number(p.w) || 0, h: Number(p.h) || 0 }));
+    ouverte = huisseries.some(h => h.id === x.ouverte) ? x.ouverte : null;
+    afficherTout();
+    if (x.sig) SIG.ecrireTraits(x.sig);
+  },
+});
+
+// ── Données du relevé (type « reception-support », lot « huisseries » : même dossier, même onglet que les réceptions) ──
+function donneesFiche(pourApercu) {
+  const v = id => document.getElementById(id).value.trim();
+  // Aperçu : photos montrées par leur adresse dans le téléphone (aucune recopie en mémoire, même avec 75 photos) ;
+  // envoi : références aux photos envoyées une par une
+  const ph = (de, ref) => photosDe(de, ref).map(x => pourApercu ? { url: x.url, mepTaille: x.w && x.h ? { w: x.w, h: x.h } : null } : { photoRef: x.id });
+  return {
+    chantier: v('meta-chantier'), precision: v('meta-precision'), signataire: v('meta-signataire'),
+    date: dateFr(), lot: 'huisseries', lotLabel: 'Huisseries banche',
+    observations: document.getElementById('meta-observations').value,
+    portes: portes.map(p => ({ id: p.id, nom: p.nom, theo: p.theo, min: p.min, max: p.max, hTheo: p.hTheo, hMin: p.hMin, hMax: p.hMax })),
+    // Une carte ajoutée par erreur et restée vide n'est pas envoyée
+    huisseries: huisseries.filter(h => !huisserieVide(h)).map(h => ({ repere: h.repere, porte: h.porte, haut: h.haut, milieu: h.milieu, pied: h.pied, hauteur: h.hauteur,
+      aplomb: h.aplomb, aplombMm: h.aplombMm, aplombNote: h.aplombNote, force: h.force, note: h.note, photos: ph('h', h.id) })),
+    remarques: remarques.filter(r => r.lieu.trim() || r.texte.trim() || photosDe('r', r.id).length)
+      .map(r => ({ lieu: r.lieu, texte: r.texte, reserve: !!r.reserve, photos: ph('r', r.id) })),
+    destinataires: DEST.liste(),   // le serveur ajoute lui-même le conducteur du chantier (ou Franck)
+    signature: SIG.versDataUrl(),
+  };
+}
+
+// ── Aperçu, impression, enregistrement en PDF (le même modèle que le PDF du mail) ──
+async function ouvrirApercu() {
+  await Promise.all(photos.map(mesurer));   // photos d'un brouillon ancien : taille pas encore connue
+  document.getElementById('apercu-cadre').srcdoc = modele_huisseries(donneesFiche(true), LOUE.esc, { apercu: true });
+  document.getElementById('apercu').classList.add('open');
+}
+function fermerApercu() { document.getElementById('apercu').classList.remove('open'); }
+function imprimer(enPdf) {
+  const cadre = document.getElementById('apercu-cadre');
+  if (enPdf) LOUE.message('Choisissez l’imprimante « Enregistrer au format PDF »', 6000);
+  cadre.contentWindow.focus();
+  cadre.contentWindow.print();
+}
+
+// Après l'envoi : on garde le chantier, la localisation, le signataire, la date et les TYPES DE PORTE (le niveau suivant
+// a les mêmes) ; on vide les huisseries, les remarques, les photos, les observations et la signature
+function viderFiche() {
+  document.getElementById('meta-observations').value = '';
+  DEST.vider();
+  huisseries = []; remarques = []; ouverte = null;
+  photos.forEach(p => URL.revokeObjectURL(p.url)); photos = [];
+  afficherTout();
+  SIG.ecrireTraits([]);
+  window.scrollTo(0, 0);
+}
+
+// ── Envoi : le relevé est rangé dans le téléphone, puis part (tout de suite ou au retour du réseau) ──
+let envoiEnCours = false;
+const TEXTE_BOUTON = 'Envoyer le relevé';
+async function envoyer() {
+  if (envoiEnCours) return;
+  if (ajoutsEnCours) { LOUE.message('Des photos sont encore en préparation : attendez quelques secondes, puis envoyez.', 6000); return; }
+  if (!DEST.verifierAvantEnvoi()) return;   // adresse tapée mais pas encore validée
+  const erreurs = [];
+  const champ = id => document.getElementById(id);
+  ['meta-chantier', 'meta-signataire'].forEach(id => champ(id).classList.remove('error'));
+  const nomChantier = champ('meta-chantier').value.trim();
+  const listeChantiers = (LISTES.chantiers || []).map(c => String(c.nom).toLowerCase());
+  if (!nomChantier) { champ('meta-chantier').classList.add('error'); erreurs.push('chantier manquant'); }
+  // Liste chargée : le chantier doit en faire partie (une faute de frappe créerait un nouveau dossier dans Drive)
+  else if (listeChantiers.length && listeChantiers.indexOf(nomChantier.toLowerCase()) < 0) {
+    if (!(listesDuTelephone && confirm(LOUE.questionHorsListe(nomChantier)))) {
+      champ('meta-chantier').classList.add('error'); erreurs.push('choisissez le chantier dans la liste');
+    }
+  }
+  if (!champ('meta-signataire').value.trim()) { champ('meta-signataire').classList.add('error'); erreurs.push('signataire manquant'); }
+  const donnees = donneesFiche(false);
+  if (!donnees.huisseries.length && !donnees.remarques.length) erreurs.push('relevez au moins une huisserie (ou écrivez une remarque)');
+  hb_normaliser({ portes: portes }).portes.forEach((p, i) => {
+    if (typeof p.min === 'number' && typeof p.max === 'number' && p.min > p.max) erreurs.push('type de porte ' + (i + 1) + ' : le mini admis de la largeur dépasse le maxi');
+    if (typeof p.hMin === 'number' && typeof p.hMax === 'number' && p.hMin > p.hMax) erreurs.push('type de porte ' + (i + 1) + ' : le mini admis de la hauteur dépasse le maxi');
+  });
+  const bandeau = document.getElementById('valBanner');
+  if (erreurs.length) {
+    bandeau.textContent = 'À compléter : ' + erreurs.join(', ') + '.';
+    bandeau.classList.add('show'); bandeau.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  bandeau.classList.remove('show');
+  // Des huisseries sans avis (cotes incomplètes, pas de plage admise) : on le dit avant d'envoyer
+  const b = hb_bilan(donnees);
+  if (b.non && !confirm(b.non + ' huisserie(s) sans avis (cotes incomplètes ou plage admise non saisie). Envoyer quand même ?')) return;
+  envoiEnCours = true;
+  const bouton = document.getElementById('btn-envoyer');
+  bouton.disabled = true; bouton.textContent = 'Rangement dans le téléphone…';
+  const lesPhotos = photos.map(p => ({ id: p.id, blob: p.blob }));
+  let enFile = false;
+  try {
+    await LOUE.mettreEnFile('reception-support', donnees, lesPhotos, 'Relevé des huisseries');
+    enFile = true;
+    await BROUILLON.effacer();   // le relevé est à l'abri dans la file d'envoi
+    LOUE.message('Relevé rangé dans le téléphone. Envoi en cours… (voir l’indicateur en haut)', 6000);
+    viderFiche();
+    LOUE.viderFile();   // on reste sur la page : quitter maintenant couperait l'envoi en cours (il reprendrait plus tard)
+    BROUILLON.reprendre();
+  } catch (err) {
+    if (!enFile) {
+      // Plan de secours : le téléphone refuse de garder le relevé (navigation privée, mémoire pleine) → envoi direct
+      bouton.textContent = 'Envoi direct… ne quittez pas la page';
+      try {
+        const rep = await LOUE.envoyerDirect('reception-support', donnees, lesPhotos);
+        await BROUILLON.effacer();
+        LOUE.message('✓ Relevé envoyé — ' + (rep.message || ''), 8000);
+        viderFiche(); BROUILLON.reprendre();
+      } catch (err2) {
+        LOUE.message(err2.stockageBloque ? '⚠ Le relevé n’est pas parti : ' + err2.message + '.' : err2.aConfirmer ? LOUE.MSG_DIRECT_A_CONFIRMER : err2.connexion ? LOUE.MSG_DIRECT_CONNEXION : '⚠ Le relevé n’est pas parti : ' + err2.message + '. Gardez la page ouverte et réessayez quand il y aura du réseau.', err2.stockageBloque ? 0 : 12000);
+      }
+    }
+  }
+  bouton.disabled = false; bouton.textContent = TEXTE_BOUTON;
+  envoiEnCours = false;
+}
+</script>
+</body>
+</html>

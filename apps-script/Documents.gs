@@ -348,7 +348,9 @@ function traiterAbsence(data, brut, contexte) {
 // ══════════════════════════════════════════════════════════
 // RÉCEPTION SUPPORT
 // ══════════════════════════════════════════════════════════
-function traiterReceptionSupport(data, brut) {
+function traiterReceptionSupport(data, brut, contexte) {
+  // Lot 15 : le relevé des huisseries banche est une réception support (même dossier, même onglet), avec son propre PDF
+  if (brut.lot === 'huisseries') return traiterReleveHuisseries_(brut, contexte);
   const pts   = Array.isArray(brut.points) ? brut.points.filter(p => p) : [];
   const nbOk  = pts.filter(p=>p.state==='ok').length;
   const nbNok = pts.filter(p=>p.state==='nok').length;
@@ -389,6 +391,134 @@ function traiterReceptionSupport(data, brut) {
     sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
     faireBlob: () => blobPDF,
   });
+}
+
+// ══════════════════════════════════════════════════════════
+// RÉCEPTION SUPPORT — RELEVÉ DES HUISSERIES BANCHE (lot 15)
+// Les règles de l'avis (conforme / non conforme) et le PDF sont dans modeles/huisseries.js (copié dans Modeles.gs) :
+// la page et le serveur calculent avec les MÊMES fonctions. Les données du téléphone sont bornées par hb_normaliser.
+// contexte (donné par recevoirFiche_) : essaiAvant ('sans-photos' : le PDF complet ne passe pas → il part SANS ses
+// photos, gardées dans Drive ; 'pdf-erreur' : il a échoué une fois → un essai complet de plus), marquer() (marque
+// d'étape dans l'onglet Envois), dossierPhotos, debut. Le traitement remplit photosGardees et note.
+// ORDRE : PDF → rangement dans Drive → marque « rangé » → mails → ligne du Sheet → photos gardées à part.
+// Rien de définitif (ligne du Sheet, déplacement des photos) n'est fait tant que la fiche peut encore être retraitée.
+// ══════════════════════════════════════════════════════════
+const RELEVE_PDF_LENT_MS = 150000;   // un PDF complet qui échoue après 2 min 30 : pas de second essai complet (limite de Google : 6 min)
+function traiterReleveHuisseries_(brut, contexte) {
+  contexte = contexte || {};
+  const marquer = typeof contexte.marquer === 'function' ? contexte.marquer : () => {};
+  const debut = contexte.debut || Date.now();
+  const d = validerImages_(brut);
+  const b = hb_bilan(d);
+  const LOT = 'Huisseries banche';
+  // En-tête : seuls des textes sont lus (hb_texte : un objet envoyé à la place d'un texte donne un texte vide)
+  const chantier = hb_texte(brut.chantier, 200).trim(), precision = hb_texte(brut.precision, 80).trim();
+  const signataire = hb_texte(brut.signataire, 100).trim(), date = hb_texte(brut.date, 20).trim();
+  const obs = hb_texte(brut.observations, 5000).trim();
+  const nbPhotos = b.n.huisseries.concat(b.n.remarques).reduce((s, x) => s + x.photos.length, 0);
+
+  // 1. PDF d'abord (c'est l'étape lourde : si elle échoue, rien n'est encore écrit, et le nouvel essai ne double rien).
+  // Sans photo : le PDF complet, un échec est renvoyé au téléphone, qui réessaiera (comme les autres fiches).
+  // Avec photos : premier échec → nouvel essai complet (panne passagère ?) ; second échec, échec très long, ou
+  // exécution coupée pendant le PDF → le PDF part SANS ses photos.
+  const nomFichier = nomFichier_('Reception_' + chantier.replace(/ /g, '_') + '_Huisseries_banche.pdf');
+  const faire = o => pdfDuModele_((x, e) => modele_huisseries(x, e, o), d, nomFichier);
+  let blobPDF = null;
+  if (!(nbPhotos && contexte.essaiAvant === 'sans-photos')) {
+    marquer(ETAPE_PDF);
+    try { blobPDF = faire({}); }
+    catch (err) {
+      if (!nbPhotos) throw err;
+      const lent = Date.now() - debut > RELEVE_PDF_LENT_MS, second = contexte.essaiAvant === 'pdf-erreur';
+      if (!second || lent) throw new Error((second || lent ? PDF_SANS_PHOTOS : PDF_A_REFAIRE) + (err && err.message));
+      console.error('Relevé des huisseries : PDF complet impossible une seconde fois (' + err.message + ') → sans les photos');
+    }
+  }
+  const sansPhotos = !blobPDF;
+  if (sansPhotos) {
+    contexte.photosGardees = true;   // les photos ne sont pas dans le PDF : leur dossier ne part jamais à la corbeille
+    blobPDF = faire({ sansPhotos: nbPhotos });
+  }
+
+  // 2. Drive (même dossier que les réceptions support), puis la marque : à partir d'ici, une exécution coupée n'est pas refaite
+  const fichier = classerDocument_('reception-support', blobPDF, chantier, date, 'HUISSERIES BANCHE' + (precision ? ' ' + precision : ''));
+  if (fichier) marquer(ETAPE_RANGE + (sansPhotos ? ' — PDF sans ses ' + nbPhotos + ' photo(s)' : ''));
+
+  // 3. Destinataires choisis dans la page et copie au conducteur du chantier (sinon Franck) — contrôlés par distribuer_
+  // L'objet commence comme celui des autres réceptions support (les purges des mails envoyés le reconnaissent)
+  const sujet = '[Loué App] Réception Support — ' + (chantier || '?') + ' — ' + LOT + (precision ? ' — ' + precision : '');
+  const reprises = b.reprises.map(r => '- ' + r.ou + ' : ' + r.quoi).join('\n');
+  const corps = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des huisseries banche (réception support).\n\n'
+    + 'Chantier : ' + (chantier || '?') + (precision ? '\nLocalisation : ' + precision : '') + '\n'
+    + hb_verdict(b) + '\n' + hb_compte(b) + '\n'
+    + (reprises ? '\nReprises à effectuer :\n' + reprises + '\n' : '')
+    + (sansPhotos ? '\nLes photos n’ont pas pu être mises dans le PDF : elles sont gardées à part dans le Drive.\n' : '')
+    + '\nLoué App';
+  let echec = null;
+  try {
+    distribuer_({
+      fiche: 'reception-support', chantier: chantier,
+      adresses: (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(chantier) || emailAdmin_()]),
+      sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
+      faireBlob: () => blobPDF,
+    });
+  } catch (err) { echec = err; }
+  // La fiche est close si tout est parti, ou si une partie des mails est partie (le serveur la note « traité (incomplet) »).
+  // Sinon le téléphone la renverra : rien de définitif n'est fait, et le prochain essai part directement sans photos.
+  const close = !echec || mailsPartis_() > 0;
+  if (!close) {
+    if (sansPhotos && !echec.occupe && !echec.refusDefinitif) throw new Error(PDF_SANS_PHOTOS + echec.message);
+    throw echec;
+  }
+
+  // 4. Sheet — onglet des réceptions support, mêmes colonnes (Nb OK / Nb NOK : huisseries conformes / non conformes)
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const SHEET_REC = 'Réceptions Support';
+    let sheet = ss.getSheetByName(SHEET_REC);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_REC);
+      sheet.appendRow(['Horodatage','Chantier','Précision','Signataire','Date','Lot','Nb OK','Nb NOK','Nb SO','Observations']);
+      sheet.getRange(1,1,1,10).setFontWeight('bold').setBackground('#0D7A6B').setFontColor('white');
+    }
+    sheet.appendRow([new Date(), chantier, precision, signataire, date, LOT, b.ok, b.nok, 0,
+      '[' + hb_compte(b) + ']' + (obs ? ' ' + obs : '')].map(cellule_));
+  } catch (err) { console.error('Sheet relevé des huisseries :', err.message); }
+
+  // 5. Photos gardées à part (PDF parti sans elles) : rangées à côté du PDF, et dit à trois endroits
+  if (sansPhotos) garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos);
+
+  if (echec) throw echec;   // mails partis en partie : recevoirFiche_ note « traité (incomplet) » et prévient Franck
+}
+
+// Le PDF d'un relevé est parti sans ses photos : leur dossier est rangé à côté du PDF (sinon il reste dans
+// « _PHOTOS EN COURS », vidé au bout de 7 jours), et l'endroit est écrit dans l'onglet Envois (contexte.note), dans
+// le Journal et dans un mail d'alerte (un seul par jour : c'est pourquoi l'onglet Envois et le Journal le disent à chaque fois).
+function garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos) {
+  let deplace = false;
+  try {
+    if (fichier && contexte.dossierPhotos) { contexte.dossierPhotos.moveTo(fichier.getParents().next()); deplace = true; }
+  } catch (err) { console.error('Relevé des huisseries : dossier des photos pas déplacé :', err.message); }
+  let ou;
+  if (deplace) {
+    let nom = String(contexte.id || '');
+    try { nom = 'PHOTOS - ' + fichier.getName().replace(/\.pdf$/i, ''); contexte.dossierPhotos.setName(nom); }
+    catch (err) { try { nom = contexte.dossierPhotos.getName(); } catch (e) {} }
+    ou = 'le dossier « ' + nom + ' », à côté du PDF dans le Drive du chantier';
+  } else if (contexte.dossierPhotos) {
+    // Resté dans « _PHOTOS EN COURS » : ce dossier est nettoyé au bout de 7 jours (corbeille), il faut le dire
+    ou = 'le dossier « _PHOTOS EN COURS » du Drive, sous le numéro ' + String(contexte.id || '?')
+      + ' (à déplacer au plus vite : ce dossier est vidé automatiquement au bout de 7 jours)';
+  } else {
+    ou = 'aucun dossier du Drive : le serveur ne les a pas gardées (les redemander à la personne qui a fait le relevé)';
+  }
+  contexte.note = 'PDF sans ses ' + nbPhotos + ' photo(s) ; elles sont dans ' + ou;
+  journal_({ fiche: 'reception-support', chantier: chantier }, '', 'photos à part', contexte.note);
+  try {
+    alerte_('Le relevé d’huisseries du chantier « ' + chantier.slice(0, 80) + ' » est parti SANS ses ' + nbPhotos
+      + ' photo(s) : Google n’a pas réussi à fabriquer le PDF avec elles. Les photos sont dans ' + ou
+      + '. Pour la suite : moins d’huisseries par relevé.', 'relevephotos');
+  } catch (err) { console.error('Relevé des huisseries : alerte pas partie :', err.message); }
 }
 
 // ══════════════════════════════════════════════════════════

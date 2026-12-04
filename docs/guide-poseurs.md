@@ -34,6 +34,8 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 - Tu as fermé la page sans envoyer ? À la réouverture, touche **Restaurer** : rien n'est perdu.
 - Photos : 10 au plus par fiche.
 
+**Huisseries banche** : dans *Réception support*, le bouton **Huisseries banche**. Une ligne par huisserie : trois cotes (haut, milieu, pied), l'appli dit « conforme » ou « non conforme », trois photos. Jusqu'à 25 huisseries dans le même relevé.
+
 ## 5. Signaler une casse, un manquant, une chose à recommander
 
 1. Dans ton chantier, touche **Signaler**.

@@ -101,6 +101,8 @@ function outilTest_(corps) {
       case 'viderColonnesPoints': return ok('Colonnes des points (lot 8c) de l’onglet Comptes rendus', outilTestSousVerrou_(outilTestViderColonnesPoints_));
       // … et une LECTURE : combien de récapitulatifs dans le dossier des notes du chantier d'essai, combien de chantiers en attente (aucun nom)
       case 'lireRecap': return ok('Récapitulatif des notes du chantier d’essai (lecture seule)', outilTestRecap_());
+      // Lot 15 : une LECTURE — les relevés d'huisseries du chantier d'essai dans le Drive de TEST (nombres seulement, aucun nom)
+      case 'lireReleves': return ok('Relevés d’huisseries du chantier d’essai (lecture seule)', outilTestReleves_());
       // Lot 12 : poser l'onglet Réglages (relançable, case décochée) ; lire, allumer ou éteindre le réglage « tous les chantiers »
       // de la copie TEST (valeur absente : lecture seule)
       case 'installerLot14': { const r = installer_('Lot 14', 'TEST', etapesLot14_()); if (!r.ok) throw new Error('installation du lot 14 non terminée : ' + r.texte); return ok(r.texte); }
@@ -398,6 +400,34 @@ function outilTestRecap_() {
     }
   }
   return { fichiers: fichiers, corbeille: corbeille, octets: octets, enAttente: Object.keys(recapAttente_()).length };
+}
+// Lot 15 — les relevés d'huisseries banche du chantier d'essai : combien de PDF, le poids et le nombre de pages du plus
+// récent, combien de dossiers de photos gardées à part (repli « PDF sans photos »). Lecture seule, aucun nom rendu.
+function outilTestReleves_() {
+  const racine = DriveApp.getFolderById(driveRootId_());
+  if (!/TEST/i.test(racine.getName())) throw new Error('le dossier racine de ce serveur ne s’appelle pas « … TEST … »');
+  const dossier = dossierChantier_(OUTIL_TEST_CHANTIER, false);
+  const rec = dossier ? dossierParChemin_(dossier, dossiers_().documents['reception-support'] || 'Divers', false) : null;
+  const r = { fichiers: 0, octets: 0, pages: 0, dossiersPhotos: 0, photosGardees: 0 };
+  if (!rec) return r;
+  let dernier = null;
+  const it = rec.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.isTrashed() || String(f.getName()).indexOf('HUISSERIES BANCHE') < 0) continue;
+    r.fichiers++;
+    if (!dernier || f.getDateCreated().getTime() > dernier.getDateCreated().getTime()) dernier = f;
+  }
+  if (dernier) { r.octets = dernier.getSize(); try { r.pages = infoPdf_(dernier.getBlob()).pages || 0; } catch (e) {} }
+  const d = rec.getFolders();
+  while (d.hasNext()) {
+    const x = d.next();
+    if (x.isTrashed() || String(x.getName()).indexOf('PHOTOS - ') !== 0) continue;
+    r.dossiersPhotos++;
+    const p = x.getFiles();
+    while (p.hasNext()) { p.next(); r.photosGardees++; }
+  }
+  return r;
 }
 // Où le serveur range les documents du chantier d'essai : ce que dit l'onglet « Dossiers chantiers », et ce qu'il y a
 // réellement dans Drive (dossiers en double, PDF présents). Lecture seule.

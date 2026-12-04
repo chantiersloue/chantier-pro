@@ -79,6 +79,25 @@ Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaill
 **Comment déployer** : `docs/lot10-procedure.md` (après le lot 8 ; le serveur d'abord, puis `installerLot10Production`, `verifierConfig`, nouveau déploiement, fusion).
 
 **Relecture indépendante (17/11/2026, un tour) : rien de bloquant.** Corrigé : deux demandes envoyées à la même seconde par deux téléphones ne peuvent plus s'écrire l'une sur l'autre ; une panne du Sheet juste après l'envoi du récapitulatif ne fait plus repartir le mail ; boutons du panneau de la file à 48 px.
+
+## Lot 15 — Réception support : le relevé des huisseries banche — dans le groupe A (serveur **v11.4**, appli **10.5**, numéros inchangés) — **construit, testé contre le faux serveur et dans Chrome, relu par un agent indépendant et corrigé ; rien n'a tourné chez Google**
+
+**Quoi**
+- **Nouvelle page `reception-huisseries.html`**, ouverte par un cinquième bouton « Huisseries banche (relevé des cotes) » de la réception support. Sur une même fiche : **jusqu'à 25 huisseries**, chacune avec sa localisation, ses trois largeurs en fond de feuillure (haut, milieu, pied), sa hauteur depuis le trait de niveau (facultative), son aplomb (Bon / Pas bon + mm), un commentaire et **3 photos au plus** ; des **remarques libres** avec photos.
+- **L'appli calcule l'avis** (conforme / non conforme / non évaluée) à partir d'une cote théorique et d'une plage admise saisies **une fois par type de porte** (plage proposée : théorique → théorique + 4 mm, modifiable). Jamais « conforme » par défaut : il faut les trois largeurs et une plage complète (mini et maxi), plus la hauteur si une plage de hauteur est saisie ; l'aplomb n'est pas exigé. L'avis se corrige à la main, et le PDF le dit.
+- **Le PDF** (`modeles/huisseries.js`, le même fichier pour la page et pour le serveur) : tableau récapitulatif, bilan, « Reprises à effectuer », signature, puis les photos justificatives huisserie par huisserie.
+- **Serveur** : même type de fiche (`reception-support`, lot « huisseries ») → même dossier Drive, même onglet *Réceptions Support*, **aucune installation**. Une fiche peut porter jusqu'à **80 photos si elles sont légères** (8 Mo en tout) ; jusqu'à 15 photos, rien ne change pour les autres fiches. Une photo légère compte pour un quart dans le plafond de 400 photos par jour. Les photos d'une fiche sont lues en une seule fois.
+- **Repli** : si Google n'arrive pas à fabriquer le PDF avec ses photos (deuxième échec, échec après plus de 2 min 30, ou exécution coupée pendant le PDF), le relevé part **sans les photos**, qui sont gardées dans un dossier « PHOTOS - … » à côté du PDF ; Franck reçoit une alerte, et l'endroit est écrit dans l'onglet *Envois* et dans le *Journal*.
+- **Relecture indépendante du 04/12/2026 (un tour : 1 point bloquant, 7 importants, tous corrigés)** : un aplomb « Bon » sans aucune cote ne donne plus « Conforme » ; un avis corrigé à la main est retiré dès qu'une cote ou la plage change ; « aucune huisserie + simples remarques » ne dit plus « sans réserve » ; le serveur écrit des **marques d'étape** dans l'onglet *Envois* (une panne de Drive ne déclenche plus le repli à tort ; une exécution coupée après le rangement du PDF n'est pas refaite, Franck est prévenu) ; la ligne du Sheet et le déplacement des photos ne se font qu'une fois les mails partis ; deux ajouts de photos en même temps ne dépassent plus les plafonds, et « Envoyer » attend la fin d'un ajout ; un objet envoyé à la place d'un texte ne casse plus rien. Pour toutes les fiches : une panne pendant la lecture des photos est maintenant notée « erreur » (au lieu de laisser la fiche « en cours » 7 minutes).
+- Photos du relevé réduites à **640 points** (100 Ko au plus) ; aperçu sans recopie des photos en mémoire.
+- Fichiers : `reception-huisseries.html` (nouvelle), `modeles/huisseries.js` (nouveau), `reception-support.html`, `sw.js`, `apps-script/Api.gs`, `Documents.gs`, `Securite.gs`, `apps-script-test/OutilsTest.gs` (une lecture de plus par la porte de service) ; tests : `tests/lot15-releve.test.js` (31), `tests/lot15-page.test.js` (28, vrai Chrome), `tests/reel-lot15.js` et `tests/photos_essai.py` (essai grandeur nature, à lancer après l'envoi sur TEST).
+
+**Pourquoi** : demande de Franck du 04/12/2026 — la réception support par points ne convient pas aux huisseries banche ; il lui faut un tableau de cotes par huisserie et les photos en dessous, comme sur ses relevés faits à la main.
+
+**Pas vérifié** : la fabrication par Google d'un PDF de 75 photos (temps, poids, coupure des pages) ; la lisibilité de l'écran du télémètre à 640 points ; un vrai téléphone.
+
+**Comment déployer** : avec le groupe A, sans rien de plus (`docs/lot15-procedure.md`, `docs/essais-groupes.md`). **Retour arrière** : retirer le bouton de `reception-support.html`.
+
 ## Lot 14 — La demande d'absence reliée au planning — serveur **v11.4**, appli **10.5** — **construit, testé contre le faux serveur et dans Chrome ; livré ÉTEINT ; rien n'a tourné chez Google**
 
 **Quoi**
