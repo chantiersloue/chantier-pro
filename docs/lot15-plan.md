@@ -94,3 +94,11 @@ Le mail reprend le bilan et la liste des reprises en texte, pour les copier.
 ## 9. Ce que Franck aura à faire
 
 Rien de plus que pour le groupe A : le même envoi sur TEST, puis, dans la séance, 10 minutes d'essais du relevé (5 huisseries, de vraies photos de télémètre, lecture du PDF reçu). En production : rien à installer.
+
+## 10. Après la critique du plan (un tour, agent indépendant) : ce qui a changé
+
+- **PDF de 75 photos jamais mesuré** → repli « PDF sans photos » (photos gardées à côté du PDF, alerte), et un essai grandeur nature sur la copie TEST (`tests/reel-lot15.js`).
+- **Seuil de 300 Ko par photo** → remplacé par un plafond par fiche : 80 photos et 8 Mo ; jusqu'à 15 photos, rien ne change.
+- **« Conforme » dit trop vite** → il faut les trois largeurs et une plage admise ; sinon « non évalué » ; confirmation à l'envoi.
+- Photos à **640 points** (et non 800), 100 Ko au plus ; aperçu par adresses `blob:` ; page ajoutée au service worker ; `joindrePhotos_` lit le dossier une seule fois ; compteur de photos par fiche gardé en cache ; colonne « Localisation ».
+- Le détail et les raisons : `DECISIONS.md`, D15-1 à D15-17.

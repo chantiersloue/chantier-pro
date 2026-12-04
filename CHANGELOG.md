@@ -2,6 +2,23 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Lot 15 — Réception support : le relevé des huisseries banche — dans le groupe A (serveur **v11.4**, appli **10.5**, numéros inchangés) — **construit, testé contre le faux serveur et dans Chrome ; rien n'a tourné chez Google**
+
+**Quoi**
+- **Nouvelle page `reception-huisseries.html`**, ouverte par un cinquième bouton « Huisseries banche (relevé des cotes) » de la réception support. Sur une même fiche : **jusqu'à 25 huisseries**, chacune avec sa localisation, ses trois largeurs en fond de feuillure (haut, milieu, pied), sa hauteur depuis le trait de niveau (facultative), son aplomb (Bon / Pas bon + mm), un commentaire et **3 photos au plus** ; des **remarques libres** avec photos.
+- **L'appli calcule l'avis** (conforme / non conforme / non évalué) à partir d'une cote théorique et d'une plage admise saisies **une fois par type de porte** (plage proposée : théorique → théorique + 4 mm, modifiable). Jamais « conforme » par défaut : il faut les trois largeurs et une plage. L'avis se corrige à la main, et le PDF le dit.
+- **Le PDF** (`modeles/huisseries.js`, le même fichier pour la page et pour le serveur) : tableau récapitulatif, bilan, « Reprises à effectuer », signature, puis les photos justificatives huisserie par huisserie.
+- **Serveur** : même type de fiche (`reception-support`, lot « huisseries ») → même dossier Drive, même onglet *Réceptions Support*, **aucune installation**. Une fiche peut porter jusqu'à **80 photos si elles sont légères** (8 Mo en tout) ; jusqu'à 15 photos, rien ne change pour les autres fiches. Une photo légère compte pour un quart dans le plafond de 400 photos par jour. Les photos d'une fiche sont lues en une seule fois.
+- **Repli** : si Google n'arrive pas à fabriquer le PDF avec ses photos (deuxième échec, ou exécution coupée), le relevé part **sans les photos**, qui sont gardées dans un dossier « PHOTOS - … » à côté du PDF ; Franck reçoit une alerte.
+- Photos du relevé réduites à **640 points** (100 Ko au plus) ; aperçu sans recopie des photos en mémoire.
+- Fichiers : `reception-huisseries.html` (nouvelle), `modeles/huisseries.js` (nouveau), `reception-support.html`, `sw.js`, `apps-script/Api.gs`, `Documents.gs`, `Securite.gs`, `apps-script-test/OutilsTest.gs` (une lecture de plus par la porte de service) ; tests : `tests/lot15-releve.test.js` (23), `tests/lot15-page.test.js` (25, vrai Chrome), `tests/reel-lot15.js` et `tests/photos_essai.py` (essai grandeur nature, à lancer après l'envoi sur TEST).
+
+**Pourquoi** : demande de Franck du 04/12/2026 — la réception support par points ne convient pas aux huisseries banche ; il lui faut un tableau de cotes par huisserie et les photos en dessous, comme sur ses relevés faits à la main.
+
+**Pas vérifié** : la fabrication par Google d'un PDF de 75 photos (temps, poids, coupure des pages) ; la lisibilité de l'écran du télémètre à 640 points ; un vrai téléphone.
+
+**Comment déployer** : avec le groupe A, sans rien de plus (`docs/lot15-procedure.md`, `docs/essais-groupes.md`). **Retour arrière** : retirer le bouton de `reception-support.html`.
+
 ## Lot 14 — La demande d'absence reliée au planning — serveur **v11.4**, appli **10.5** — **construit, testé contre le faux serveur et dans Chrome ; livré ÉTEINT ; rien n'a tourné chez Google**
 
 **Quoi**
