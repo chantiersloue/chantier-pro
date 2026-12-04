@@ -1,7 +1,8 @@
-# Feuille de route — lundi 23/11/2026 (version définitive)
+# Feuille de route — mise à jour du 04/12/2026 (le relevé des huisseries banche entre dans le groupe A)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
+> **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
 ## 1. En bref
@@ -10,7 +11,7 @@
 
 | Ordre | Livraison | Dossier (branche) | Serveur / appli | Ce qu'elle contient |
 |---|---|---|---|---|
-| 1 | **Groupe A** | `chantier-pro-lot14` (`lot-14`) | v11.4 / 10.5 | lots 8d (récapitulatif des notes), 12 (accueil, étoiles, réglage « tous les chantiers »), 13 (« Mes notes », « Garder pour plus tard »), 14 (absences) ; et le planning (11.1), qui ne touche pas l'appli |
+| 1 | **Groupe A** | `chantier-pro-lot14` (`lot-14`) | v11.4 / 10.5 | lots 8d (récapitulatif des notes), 12 (accueil, étoiles, réglage « tous les chantiers »), 13 (« Mes notes », « Garder pour plus tard »), 14 (absences), **15 (relevé des huisseries banche, ajouté le 04/12)** ; et le planning (11.1), qui ne touche pas l'appli |
 | 2 | **Groupe B** | `chantier-pro-lot10a2` (`lot-10b`) | v11.5 / 10.6 | le groupe A, plus les lots 10a-1 et 10a-2 (« À commander ») et 10b (le point du vendredi) |
 | 3 | **Mail unique** | `chantier-pro-lot5b` (`lot-5b`) | v11.6 / 10.7 | les groupes A et B, plus le mail unique (5b) |
 
@@ -21,13 +22,13 @@ Pour chacune : **un envoi sur TEST, une séance d'essais, une mise en production
 | # | Quoi | Où | Temps |
 |---|---|---|---|
 | 1 | **Fusionner le lot 8** avec le lien que je t'ai donné, si ce n'est pas fait. Après : « À propos » affiche **10.1** | navigateur | 5 min |
-| 2 | **Groupe A sur TEST** : PowerShell dans `chantier-pro-lot14`, `node outils\envoyer-test.js --avec-porte`. Attends `✅ Envoi réussi`, version **v11.4**, empreinte **71379cf9cd** (elle a changé depuis vendredi : celle-ci est la bonne). Dis-moi « envoi fait » | PC | 5 min |
-| 3 | Moi : installation des lots 8d, 12 et 14 sur TEST, essais automatiques (**3 mails d'essai** pour toi), copie d'essai en 10.5. Je te dis « à toi » | — | 10 min |
-| 4 | **La séance du groupe A** : `docs/essais-groupes.md` (branche `lot-14`), parties 3 et 4. Avec des gants pour l'accueil et les brouillons, Outlook pour les boutons du mail d'absence. Dis-moi « essais faits », avec une capture d'Outlook | téléphone, puis PC | 45 min |
-| 5 | **Groupe A en production** : partie « Production » de `docs/essais-groupes.md`. Un envoi sans la porte (empreinte **498ea5c52f**), un collage, trois fonctions (`installerLot8dProduction`, `installerLot12Production`, `installerLot14Production`), un nouveau déploiement « Groupe A — production ». Tu me donnes l'adresse, je te donne le lien de fusion | éditeur Apps Script | 20 min |
+| 2 | **Groupe A sur TEST** : PowerShell dans `chantier-pro-lot14`, `node outils\envoyer-test.js --avec-porte`. Attends `✅ Envoi réussi`, version **v11.4**, empreinte **7c3ca6ad65** (elle a changé le 04/12 avec le lot 15 : celle-ci est la bonne). Dis-moi « envoi fait » | PC | 5 min |
+| 3 | Moi : installation des lots 8d, 12 et 14 sur TEST, essais automatiques (**3 mails d'essai** pour toi, plus **2 mails pour le relevé d'huisseries** — et une alerte si Google ne sait pas faire le PDF de 75 photos), copie d'essai en 10.5. Je te dis « à toi » | — | 10 min |
+| 4 | **La séance du groupe A** : `docs/essais-groupes.md` (branche `lot-14`), parties 3 et 4, dont le bloc **D bis** (le relevé des huisseries, 10 minutes, avec **3 vraies photos** : le télémètre doit rester lisible sur le PDF). Avec des gants pour l'accueil et les brouillons, Outlook pour les boutons du mail d'absence. Dis-moi « essais faits », avec une capture d'Outlook et une du PDF du relevé | téléphone, puis PC | 55 min |
+| 5 | **Groupe A en production** : partie « Production » de `docs/essais-groupes.md`. Un envoi sans la porte (empreinte **9badfda8a4**), un collage, trois fonctions (`installerLot8dProduction`, `installerLot12Production`, `installerLot14Production`), un nouveau déploiement « Groupe A — production ». Tu me donnes l'adresse, je te donne le lien de fusion | éditeur Apps Script | 20 min |
 | 6 | Le programme du PC pour le récapitulatif des notes : étape C de `docs/lot8d-procedure.md` | PC | 5 min |
-| 7 | **Groupe B**, un jour après au moins : `docs/essais-groupe-b.md` (dossier `chantier-pro-lot10a2`). Envoi sur TEST avec la porte (empreinte **acacd2244d**), séance, production (empreinte **e1a9a30e56** ; `installerLot10Production`, `demarrerPointDuVendredi`) | PC, téléphone | 40 min |
-| 8 | **Mail unique**, un jour après au moins : `docs/lot5b-procedure.md` (dossier `chantier-pro-lot5b`). Ses cinq essais se font dans l'éditeur de TEST, avec tes deux adresses. Envoi avec la porte (empreinte **962f1c54ca**), puis production sans la porte (empreinte **414cd90829**). Il arrive éteint | PC | 30 min |
+| 7 | **Groupe B**, un jour après au moins : `docs/essais-groupe-b.md` (dossier `chantier-pro-lot10a2`). Envoi sur TEST avec la porte (empreinte **eab35c02b3**), séance, production (empreinte **be05bfa0a7** ; `installerLot10Production`, `demarrerPointDuVendredi`) | PC, téléphone | 40 min |
+| 8 | **Mail unique**, un jour après au moins : `docs/lot5b-procedure.md` (dossier `chantier-pro-lot5b`). Ses cinq essais se font dans l'éditeur de TEST, avec tes deux adresses. Envoi avec la porte (empreinte **d02384b9a3**), puis production sans la porte (empreinte **03cab057cc**). Il arrive éteint | PC | 30 min |
 | 9 | **Planning (11.1)** : quand tu as 30 minutes, l'étape 0 de `docs/lot11-procedure.md` (branche `lot-14`) : les essais que seul Google peut trancher, sur un Sheet d'essai | PC | 30 min |
 
 **Quand tu le décides, après la production** (5 minutes chacun) :
@@ -36,6 +37,14 @@ Pour chacune : **un envoi sur TEST, une séance d'essais, une mise en production
 - **Le mail unique** : la propriété `MAIL_UNIQUE` (`docs/lot5b-procedure.md`, étape D), après ses essais.
 
 **Archivage des anciens déploiements** : « Lot 5 — production » le **26/11** ; ensuite, chaque fois **une semaine après** la fusion qui l'a remplacé. Les liens des mails d'absence valent 7 jours.
+
+## 2 bis. Le relevé des huisseries banche (lot 15, ta demande du 04/12)
+
+Dans **Réception support**, un cinquième bouton **« Huisseries banche (relevé des cotes) »** : jusqu'à 25 huisseries sur la même fiche, l'avis calculé par l'appli, le tableau récapitulatif puis les photos dans le PDF. Mode d'emploi et essais : `docs/lot15-procedure.md` (branche `lot-14`). **Rien à installer, aucun envoi de plus.**
+
+**Deux règles à me confirmer** (elles se changent en une ligne) :
+1. la plage proposée **« théorique → théorique + 4 mm »** (933 → 933 à 937) : est-ce ta tolérance habituelle ?
+2. **l'aplomb n'est pas exigé pour dire « conforme »** : trois largeurs bonnes suffisent, même si l'aplomb n'est pas noté (« Pas bon », lui, rend non conforme).
 
 ## 3. Tes réponses du 20/11 : ce qui est fait
 
@@ -59,12 +68,17 @@ Pour chacune : **un envoi sur TEST, une séance d'essais, une mise en production
   - des motifs de santé (« Accidenté du travail », « Hospitalisé ») pouvaient donner « Congés » ;
   - l'essai sur TEST risquait de ne pas essayer la corbeille.
 - Les relectures d'avant (8d, 12, 13, mail unique) : corrigées la semaine dernière.
+- **Lot 15 (04/12)** : un point bloquant et sept importants, tous corrigés :
+  - un aplomb « Bon » **sans aucune cote** donnait « Conforme » : il faut maintenant les trois largeurs et le mini + le maxi ;
+  - un avis corrigé à la main restait après un changement de cote : il est retiré, et l'appli le dit ;
+  - une panne de Drive pouvait faire partir le PDF sans ses photos à tort ; un traitement coupé par Google pouvait doubler le PDF et le mail ; des photos gardées à part pouvaient ne laisser aucune trace : le serveur note maintenant ses étapes dans l'onglet *Envois*.
 
 ## 5. À savoir
 
 - **Le compteur de mails de Google** a baissé de 4 pour 2 mails pendant les essais du lot 8 : pas encore expliqué. À mesurer à part avant d'allumer le mail unique (son essai E4 le fait).
 - **Une adresse de direction mal tapée mais bien formée** fait partir le mail sans erreur : vérifie-les bien en les écrivant.
 - **Jamais vérifié, pour tous ces lots** : un vrai téléphone, le vrai Google, Outlook (les boutons du mail d'absence), une vraie impression A3.
+- **Relevé des huisseries** : jamais mesuré chez Google, le PDF de 75 photos (temps, poids, coupure des pages) ; je le mesure sur la copie TEST juste après ton envoi. Si Google n'y arrive pas, le relevé part sans ses photos, gardées dans un dossier à côté du PDF, et tu reçois une alerte. À vérifier par toi : l'écran du télémètre lisible sur les photos (elles sont réduites à 640 points).
 
 ## 6. Ce qui reste d'avant (rien n'est urgent)
 
