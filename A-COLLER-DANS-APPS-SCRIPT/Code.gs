@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 2723c6d394 (pages c0c71bbea8)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 9badfda8a4 (pages 1ee31e464f)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '2723c6d394';
+const EMPREINTE_SERVEUR = '9badfda8a4';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -411,6 +411,7 @@ function alerte_(texte, sorte) {
       dossiers : '[Loué App] dossiers.json illisible',
       rangement: '[Loué App] Document non rangé dans Drive',
       relevephotos: '[Loué App] Relevé d’huisseries parti sans ses photos (PDF trop lourd)',
+      relevecoupe: '[Loué App] Relevé d’huisseries coupé en route — à vérifier',
       aclasser : '[Loué App] Document à classer (chantier inconnu)',
       connexions: '[Loué App] Beaucoup de connexions ratées',
       transition: '[Loué App] Fin de la période sans compte dans 3 jours',
@@ -1671,8 +1672,29 @@ function joindrePhotos_(valeur, dossier, manquantes, index) {
   return o;
 }
 
+// ── Lot 15 : marques d'étape du relevé des huisseries ──
+// Écrites dans la colonne « Détail » de l'onglet Envois PENDANT le traitement, elles disent au nouvel essai où le
+// précédent s'est arrêté (un statut « en cours » ou « erreur » seul ne le dit pas : une panne de Drive n'est pas un PDF trop lourd).
+const ETAPE_PDF = 'étape : PDF';       // le PDF se fabrique ; coupé là par Google (6 minutes) → il est trop lourd
+const ETAPE_RANGE = 'étape : rangé';   // le PDF est rangé dans Drive ; coupé là → ne RIEN refaire (ni PDF, ni mail en double)
+const PDF_A_REFAIRE = 'PDF du relevé : ';                                   // échec rapide du PDF complet → un essai complet de plus
+const PDF_SANS_PHOTOS = 'PDF du relevé, sans photos au prochain essai : ';   // → le prochain essai part sans les photos
+// Comment s'est fini l'essai précédent d'un relevé : 'sans-photos' (le PDF complet ne passe pas), 'pdf-erreur' (il a
+// échoué une fois, vite : peut-être une panne passagère), '' (rien à en dire : on refait tout normalement)
+function essaiAvant_(statut, detail) {
+  if (statut === 'en cours' && detail.indexOf(ETAPE_PDF) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_SANS_PHOTOS) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_A_REFAIRE) === 0) return 'pdf-erreur';
+  return '';
+}
+// Nombre de mails déjà partis (ou mis en attente) pour la fiche en cours de traitement
+function mailsPartis_() {
+  return RAPPORT_ ? (RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length : 0;
+}
+
 // ── Fiche : enregistrée UNE seule fois même si le téléphone la renvoie (numéro unique) ──
 function recevoirFiche_(corps, compte) {
+  const debut = Date.now();
   if (!idValide_(corps.id)) return { ok: false, code: 'DONNEES_INVALIDES', message: 'Numéro de fiche invalide' };
   const donnees = corps.donnees || {};
   if (!Object.prototype.hasOwnProperty.call(TRAITEMENTS, donnees.type)) return { ok: false, code: 'TYPE_INCONNU', message: 'Type de fiche inconnu' };
@@ -1708,26 +1730,42 @@ function recevoirFiche_(corps, compte) {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) return { ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé, nouvel essai automatique' };
   let ligne;
-  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (« en cours » : tué par Google ; « erreur »)
+  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (voir essaiAvant_)
+  let coupe = '';   // lot 15 : l'essai précédent a été coupé APRÈS le rangement du PDF (texte de sa marque d'étape)
   try {
     const sh = feuille_(SHEET_ENVOIS, ['Numéro', 'Reçu le', 'Type', 'Chantier', 'Statut', 'Détail']);
     const trouve = chercherEnvoi_(sh, corps.id);
     if (trouve) {
       const statut = String(sh.getRange(trouve, 5).getValue());
-      avant = statut;
+      const detailAvant = String(sh.getRange(trouve, 6).getValue());   // lu AVANT d'être vidé
+      avant = essaiAvant_(statut, detailAvant);
       const recu = sh.getRange(trouve, 2).getValue();
       if (statut.indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Fiche déjà reçue', data: { id: corps.id } };   // « traité » ou « traité (incomplet) »
       if (statut === 'en cours' && recu instanceof Date && Date.now() - recu.getTime() < 7 * 60 * 1000) {
         return { ok: false, code: 'EN_COURS', message: 'Fiche en cours de traitement, nouvel essai automatique' };
       }
       ligne = trouve;
-      sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      if (statut === 'en cours' && detailAvant.indexOf(ETAPE_RANGE) === 0) {
+        // Lot 15 : Google a coupé l'essai précédent alors que le PDF était DÉJÀ rangé dans Drive (et le mail peut-être
+        // parti). Tout refaire doublerait le PDF et le mail : on ne refait rien, la fiche est close, Franck vérifie.
+        coupe = detailAvant;
+        sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', texteReleveCoupe_(coupe, corps.id)]]);
+      } else {
+        sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      }
     } else {
       sh.appendRow([corps.id, new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur].map(cellule_));
       ligne = sh.getLastRow();
     }
   } finally {
     verrou.releaseLock();
+  }
+
+  if (coupe) {
+    const texte = texteReleveCoupe_(coupe, corps.id);
+    journal_({ fiche: donnees.type, chantier: donnees.chantier }, '', 'à vérifier', texte);
+    try { alerte_('Relevé d’huisseries du chantier « ' + String(donnees.chantier || '—').slice(0, 80) + ' ». ' + texte, 'relevecoupe'); } catch (e) {}
+    return { ok: true, code: 'ENREGISTRE', message: 'Fiche enregistrée (envoi incomplet : le bureau est prévenu)', data: { incomplet: true } };
   }
 
   // 2. Photos déposées avant la fiche
@@ -1740,7 +1778,16 @@ function recevoirFiche_(corps, compte) {
     while (d && d.hasNext()) { const x = d.next(); if (!x.isTrashed()) { dossierPhotos = x; break; } }
   } catch (e) {}
   const manquantes = [];
-  const brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  let brut;
+  try {
+    brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  } catch (err) {
+    // Lot 15 : une panne de Drive pendant la lecture des photos ne laisse plus la fiche « en cours » (elle y restait
+    // 7 minutes, et le relevé d'huisseries y voyait à tort un PDF trop lourd) : c'est une erreur, le téléphone réessaie
+    sh.getRange(ligne, 5, 1, 2).setValues([['erreur', ('Lecture des photos : ' + (err && err.message)).slice(0, 300)]]);
+    alerte_('Une fiche « ' + (donnees.type || '?') + " » n'a pas pu être traitée (lecture des photos : " + (err && err.message) + "). Le téléphone réessaiera ; voir l'onglet Envois.", 'erreur');
+    return { ok: false, code: 'ERREUR', message: "Le serveur n'a pas pu traiter la fiche, nouvel essai automatique" };
+  }
   if (manquantes.length) {
     sh.getRange(ligne, 5, 1, 2).setValues([['en attente de photos', manquantes.length + ' photo(s) manquante(s)']]);
     return { ok: false, code: 'PHOTOS_MANQUANTES', message: manquantes.length + ' photo(s) pas encore reçue(s)', data: { manquantes: manquantes } };
@@ -1749,11 +1796,14 @@ function recevoirFiche_(corps, compte) {
   // 3. PDF, classement, mails
   RAPPORT_ = {};
   // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte).
-  // Lot 15 : essaiAvant (« en cours » = l'essai précédent a été tué en route, « erreur » = il a échoué) et le dossier
-  // des photos ; un traitement qui met photosGardees à true garde ce dossier (ses photos ne sont pas dans le PDF).
+  // Lot 15 : essaiAvant (voir essaiAvant_), le dossier des photos, l'heure de départ ; marquer() écrit une marque
+  // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
+  // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
+  // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
-    essaiAvant: avant === 'en cours' || avant === 'erreur' ? avant : '', dossierPhotos: dossierPhotos, photosGardees: false };
+    essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
+    marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
   try {
     traiterFiche_(brut, contexte);
   } catch (err) {
@@ -1766,9 +1816,9 @@ function recevoirFiche_(corps, compte) {
                         : { ok: false, code: 'DONNEES_INVALIDES', message: err.message };
     }
     // Des mails sont déjà partis : renvoyer la fiche les doublerait. On la note traitée et Franck vérifie.
-    const partis = RAPPORT_ && ((RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length);
+    const partis = mailsPartis_();
     if (partis) {
-      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300)]]);
+      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300) + (contexte.note ? ' — ' + contexte.note : '')]]);
       RAPPORT_ = null;
       alerte_('Une fiche « ' + (donnees.type || '?') + ' » a été envoyée en partie (' + err.message + '). ' +
         "Ne pas la renvoyer (les premiers destinataires l'ont reçue) : voir l'onglet Envois et le Journal.", 'erreur');
@@ -1785,7 +1835,7 @@ function recevoirFiche_(corps, compte) {
   const n = k => (rapport[k] || []).length;
   const detail = n('envoyé') + ' mail(s) envoyé(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
   if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
   if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
@@ -1795,6 +1845,14 @@ function recevoirFiche_(corps, compte) {
     message: 'Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.',
     data: { id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] },
   };
+}
+
+// Lot 15 : ce que Franck doit vérifier quand un relevé d'huisseries a été coupé après le rangement de son PDF
+function texteReleveCoupe_(marque, id) {
+  return 'Traitement coupé par Google juste après le rangement du PDF dans Drive ; rien n’a été refait (pour ne rien doubler). '
+    + 'À vérifier : le mail est-il parti (sinon, le transférer avec le PDF rangé dans Drive) ? La ligne de l’onglet « Réceptions Support » est-elle là ?'
+    + (String(marque).indexOf('sans ses') > -1 ? ' Ce PDF est SANS ses photos : elles sont dans le dossier « _PHOTOS EN COURS » du Drive, sous le numéro '
+      + String(id) + ', à déplacer au plus vite (ce dossier est vidé automatiquement au bout de 7 jours).' : '');
 }
 
 // Ligne d'un numéro dans l'onglet Envois (recherche rapide), ou 0
@@ -2209,33 +2267,81 @@ function traiterReceptionSupport(data, brut, contexte) {
 // RÉCEPTION SUPPORT — RELEVÉ DES HUISSERIES BANCHE (lot 15)
 // Les règles de l'avis (conforme / non conforme) et le PDF sont dans modeles/huisseries.js (copié dans Modeles.gs) :
 // la page et le serveur calculent avec les MÊMES fonctions. Les données du téléphone sont bornées par hb_normaliser.
-// contexte.essaiAvant : « en cours » = l'essai précédent de cette fiche a été tué en route (PDF trop long à fabriquer) ;
-// « erreur » = il a échoué. Dans ces cas seulement, le PDF part SANS ses photos, qui sont gardées dans Drive.
+// contexte (donné par recevoirFiche_) : essaiAvant ('sans-photos' : le PDF complet ne passe pas → il part SANS ses
+// photos, gardées dans Drive ; 'pdf-erreur' : il a échoué une fois → un essai complet de plus), marquer() (marque
+// d'étape dans l'onglet Envois), dossierPhotos, debut. Le traitement remplit photosGardees et note.
+// ORDRE : PDF → rangement dans Drive → marque « rangé » → mails → ligne du Sheet → photos gardées à part.
+// Rien de définitif (ligne du Sheet, déplacement des photos) n'est fait tant que la fiche peut encore être retraitée.
 // ══════════════════════════════════════════════════════════
+const RELEVE_PDF_LENT_MS = 150000;   // un PDF complet qui échoue après 2 min 30 : pas de second essai complet (limite de Google : 6 min)
 function traiterReleveHuisseries_(brut, contexte) {
   contexte = contexte || {};
+  const marquer = typeof contexte.marquer === 'function' ? contexte.marquer : () => {};
+  const debut = contexte.debut || Date.now();
   const d = validerImages_(brut);
   const b = hb_bilan(d);
   const LOT = 'Huisseries banche';
-  const precision = String(brut.precision || '').trim().slice(0, 80);
+  // En-tête : seuls des textes sont lus (hb_texte : un objet envoyé à la place d'un texte donne un texte vide)
+  const chantier = hb_texte(brut.chantier, 200).trim(), precision = hb_texte(brut.precision, 80).trim();
+  const signataire = hb_texte(brut.signataire, 100).trim(), date = hb_texte(brut.date, 20).trim();
+  const obs = hb_texte(brut.observations, 5000).trim();
   const nbPhotos = b.n.huisseries.concat(b.n.remarques).reduce((s, x) => s + x.photos.length, 0);
 
   // 1. PDF d'abord (c'est l'étape lourde : si elle échoue, rien n'est encore écrit, et le nouvel essai ne double rien).
-  // Sans photo, ou au premier essai : le PDF complet (un échec est renvoyé au téléphone, qui réessaiera).
-  const nomFichier = nomFichier_('Reception_' + String(brut.chantier || '').replace(/ /g, '_') + '_Huisseries_banche.pdf');
+  // Sans photo : le PDF complet, un échec est renvoyé au téléphone, qui réessaiera (comme les autres fiches).
+  // Avec photos : premier échec → nouvel essai complet (panne passagère ?) ; second échec, échec très long, ou
+  // exécution coupée pendant le PDF → le PDF part SANS ses photos.
+  const nomFichier = nomFichier_('Reception_' + chantier.replace(/ /g, '_') + '_Huisseries_banche.pdf');
   const faire = o => pdfDuModele_((x, e) => modele_huisseries(x, e, o), d, nomFichier);
   let blobPDF = null;
-  if (!(nbPhotos && contexte.essaiAvant === 'en cours')) {
+  if (!(nbPhotos && contexte.essaiAvant === 'sans-photos')) {
+    marquer(ETAPE_PDF);
     try { blobPDF = faire({}); }
     catch (err) {
-      if (!(nbPhotos && contexte.essaiAvant === 'erreur')) throw err;
+      if (!nbPhotos) throw err;
+      const lent = Date.now() - debut > RELEVE_PDF_LENT_MS, second = contexte.essaiAvant === 'pdf-erreur';
+      if (!second || lent) throw new Error((second || lent ? PDF_SANS_PHOTOS : PDF_A_REFAIRE) + (err && err.message));
       console.error('Relevé des huisseries : PDF complet impossible une seconde fois (' + err.message + ') → sans les photos');
     }
   }
   const sansPhotos = !blobPDF;
-  if (sansPhotos) blobPDF = faire({ sansPhotos: nbPhotos });
+  if (sansPhotos) {
+    contexte.photosGardees = true;   // les photos ne sont pas dans le PDF : leur dossier ne part jamais à la corbeille
+    blobPDF = faire({ sansPhotos: nbPhotos });
+  }
 
-  // 2. Sheet — onglet des réceptions support, mêmes colonnes (Nb OK / Nb NOK : huisseries conformes / non conformes)
+  // 2. Drive (même dossier que les réceptions support), puis la marque : à partir d'ici, une exécution coupée n'est pas refaite
+  const fichier = classerDocument_('reception-support', blobPDF, chantier, date, 'HUISSERIES BANCHE' + (precision ? ' ' + precision : ''));
+  if (fichier) marquer(ETAPE_RANGE + (sansPhotos ? ' — PDF sans ses ' + nbPhotos + ' photo(s)' : ''));
+
+  // 3. Destinataires choisis dans la page et copie au conducteur du chantier (sinon Franck) — contrôlés par distribuer_
+  // L'objet commence comme celui des autres réceptions support (les purges des mails envoyés le reconnaissent)
+  const sujet = '[Loué App] Réception Support — ' + (chantier || '?') + ' — ' + LOT + (precision ? ' — ' + precision : '');
+  const reprises = b.reprises.map(r => '- ' + r.ou + ' : ' + r.quoi).join('\n');
+  const corps = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des huisseries banche (réception support).\n\n'
+    + 'Chantier : ' + (chantier || '?') + (precision ? '\nLocalisation : ' + precision : '') + '\n'
+    + hb_verdict(b) + '\n' + hb_compte(b) + '\n'
+    + (reprises ? '\nReprises à effectuer :\n' + reprises + '\n' : '')
+    + (sansPhotos ? '\nLes photos n’ont pas pu être mises dans le PDF : elles sont gardées à part dans le Drive.\n' : '')
+    + '\nLoué App';
+  let echec = null;
+  try {
+    distribuer_({
+      fiche: 'reception-support', chantier: chantier,
+      adresses: (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(chantier) || emailAdmin_()]),
+      sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
+      faireBlob: () => blobPDF,
+    });
+  } catch (err) { echec = err; }
+  // La fiche est close si tout est parti, ou si une partie des mails est partie (le serveur la note « traité (incomplet) »).
+  // Sinon le téléphone la renverra : rien de définitif n'est fait, et le prochain essai part directement sans photos.
+  const close = !echec || mailsPartis_() > 0;
+  if (!close) {
+    if (sansPhotos && !echec.occupe && !echec.refusDefinitif) throw new Error(PDF_SANS_PHOTOS + echec.message);
+    throw echec;
+  }
+
+  // 4. Sheet — onglet des réceptions support, mêmes colonnes (Nb OK / Nb NOK : huisseries conformes / non conformes)
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const SHEET_REC = 'Réceptions Support';
@@ -2245,54 +2351,44 @@ function traiterReleveHuisseries_(brut, contexte) {
       sheet.appendRow(['Horodatage','Chantier','Précision','Signataire','Date','Lot','Nb OK','Nb NOK','Nb SO','Observations']);
       sheet.getRange(1,1,1,10).setFontWeight('bold').setBackground('#0D7A6B').setFontColor('white');
     }
-    const obs = String(brut.observations || '').trim();
-    sheet.appendRow([new Date(), brut.chantier || '', precision, brut.signataire || '', brut.date || '', LOT, b.ok, b.nok, 0,
+    sheet.appendRow([new Date(), chantier, precision, signataire, date, LOT, b.ok, b.nok, 0,
       '[' + hb_compte(b) + ']' + (obs ? ' ' + obs : '')].map(cellule_));
   } catch (err) { console.error('Sheet relevé des huisseries :', err.message); }
 
-  // 3. Drive (même dossier que les réceptions support)
-  const fichier = classerDocument_('reception-support', blobPDF, brut.chantier, brut.date, 'HUISSERIES BANCHE' + (precision ? ' ' + precision : ''));
-  if (sansPhotos) {
-    // Les photos ne sont pas dans le PDF : leur dossier n'est pas mis à la corbeille ; il est rangé à côté du PDF
-    contexte.photosGardees = true;
-    let deplace = false;
-    try {
-      if (fichier && contexte.dossierPhotos) { contexte.dossierPhotos.moveTo(fichier.getParents().next()); deplace = true; }
-    } catch (err) { console.error('Relevé des huisseries : dossier des photos pas déplacé :', err.message); }
-    let ou;
-    if (deplace) {
-      let nom = String(contexte.id || '');
-      try { nom = 'PHOTOS - ' + fichier.getName().replace(/\.pdf$/i, ''); contexte.dossierPhotos.setName(nom); }
-      catch (err) { try { nom = contexte.dossierPhotos.getName(); } catch (e) {} }
-      ou = 'le dossier « ' + nom + ' », à côté du PDF dans le Drive du chantier';
-    } else {
-      // Resté dans « _PHOTOS EN COURS » : ce dossier est nettoyé au bout de 7 jours (corbeille), il faut le dire
-      ou = 'le dossier « _PHOTOS EN COURS » du Drive, sous le numéro ' + String(contexte.id || '?')
-        + ' (à déplacer dans les 7 jours : ce dossier est vidé automatiquement ensuite)';
-    }
-    alerte_('Le relevé d’huisseries du chantier « ' + String(brut.chantier || '—').slice(0, 80) + ' » est parti SANS ses ' + nbPhotos
+  // 5. Photos gardées à part (PDF parti sans elles) : rangées à côté du PDF, et dit à trois endroits
+  if (sansPhotos) garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos);
+
+  if (echec) throw echec;   // mails partis en partie : recevoirFiche_ note « traité (incomplet) » et prévient Franck
+}
+
+// Le PDF d'un relevé est parti sans ses photos : leur dossier est rangé à côté du PDF (sinon il reste dans
+// « _PHOTOS EN COURS », vidé au bout de 7 jours), et l'endroit est écrit dans l'onglet Envois (contexte.note), dans
+// le Journal et dans un mail d'alerte (un seul par jour : c'est pourquoi l'onglet Envois et le Journal le disent à chaque fois).
+function garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos) {
+  let deplace = false;
+  try {
+    if (fichier && contexte.dossierPhotos) { contexte.dossierPhotos.moveTo(fichier.getParents().next()); deplace = true; }
+  } catch (err) { console.error('Relevé des huisseries : dossier des photos pas déplacé :', err.message); }
+  let ou;
+  if (deplace) {
+    let nom = String(contexte.id || '');
+    try { nom = 'PHOTOS - ' + fichier.getName().replace(/\.pdf$/i, ''); contexte.dossierPhotos.setName(nom); }
+    catch (err) { try { nom = contexte.dossierPhotos.getName(); } catch (e) {} }
+    ou = 'le dossier « ' + nom + ' », à côté du PDF dans le Drive du chantier';
+  } else if (contexte.dossierPhotos) {
+    // Resté dans « _PHOTOS EN COURS » : ce dossier est nettoyé au bout de 7 jours (corbeille), il faut le dire
+    ou = 'le dossier « _PHOTOS EN COURS » du Drive, sous le numéro ' + String(contexte.id || '?')
+      + ' (à déplacer au plus vite : ce dossier est vidé automatiquement au bout de 7 jours)';
+  } else {
+    ou = 'aucun dossier du Drive : le serveur ne les a pas gardées (les redemander à la personne qui a fait le relevé)';
+  }
+  contexte.note = 'PDF sans ses ' + nbPhotos + ' photo(s) ; elles sont dans ' + ou;
+  journal_({ fiche: 'reception-support', chantier: chantier }, '', 'photos à part', contexte.note);
+  try {
+    alerte_('Le relevé d’huisseries du chantier « ' + chantier.slice(0, 80) + ' » est parti SANS ses ' + nbPhotos
       + ' photo(s) : Google n’a pas réussi à fabriquer le PDF avec elles. Les photos sont dans ' + ou
       + '. Pour la suite : moins d’huisseries par relevé.', 'relevephotos');
-  }
-
-  // 4. Destinataires choisis dans la page et copie au conducteur du chantier (sinon Franck) — contrôlés par distribuer_
-  const destinataires = (Array.isArray(brut.destinataires) ? brut.destinataires : [])
-    .concat([emailConducteurChantier_(brut.chantier) || emailAdmin_()]);
-  // L'objet commence comme celui des autres réceptions support (les purges des mails envoyés le reconnaissent)
-  const sujet = '[Loué App] Réception Support — ' + (brut.chantier || '?') + ' — ' + LOT + (precision ? ' — ' + precision : '');
-  const reprises = b.reprises.map(r => '- ' + r.ou + ' : ' + r.quoi).join('\n');
-  const corps = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des huisseries banche (réception support).\n\n'
-    + 'Chantier : ' + (brut.chantier || '?') + (precision ? '\nLocalisation : ' + precision : '') + '\n'
-    + hb_verdict(b) + '\n' + hb_compte(b) + '\n'
-    + (reprises ? '\nReprises à effectuer :\n' + reprises + '\n' : '')
-    + (sansPhotos ? '\nLes photos n’ont pas pu être mises dans le PDF : elles sont gardées à part dans le Drive.\n' : '')
-    + '\nLoué App';
-
-  distribuer_({
-    fiche: 'reception-support', chantier: brut.chantier, adresses: destinataires,
-    sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
-    faireBlob: () => blobPDF,
-  });
+  } catch (err) { console.error('Relevé des huisseries : alerte pas partie :', err.message); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -7846,7 +7942,7 @@ var HB_PHOTO_H_MM = 62;
 // Une cote saisie → millimètres entiers, ou null. « 934 », « 934,4 » → 934 ; une cote tapée en mètres comme l'affiche
 // le télémètre (« 0,934 », « 2.045 ») → 934, 2045.
 function hb_nombre(v) {
-  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
   var s = String(v).replace(/\s/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   var n = Number(s);
@@ -7856,14 +7952,15 @@ function hb_nombre(v) {
 }
 // Un faux aplomb en mm (une décimale au plus), ou null
 function hb_ecartMm(v) {
-  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
   var s = String(v).replace(/\s/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   var n = Math.round(Number(s) * 10) / 10;
   return n >= 0 && n <= 500 ? n : null;
 }
+// Un texte saisi : seuls une chaîne ou un nombre sont lus (un objet envoyé à la place d'un texte donne un texte vide)
 function hb_texte(v, max) {
-  return String(v === null || v === undefined ? '' : v).slice(0, max);
+  return (typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : '').slice(0, max);
 }
 function hb_objets(v, max) {
   return (Array.isArray(v) ? v : []).filter(function (x) { return x && typeof x === 'object'; }).slice(0, max);
@@ -7932,20 +8029,27 @@ function hb_evaluer(h, p) {
   if (h.aplomb === 'nok') {
     motifs.push('faux aplomb' + (est(h.aplombMm) && h.aplombMm > 0 ? ' de ' + hb_fr(h.aplombMm) + ' mm' : '') + (h.aplombNote ? ' (' + h.aplombNote + ')' : ''));
   }
-  // « Conforme » ne se dit jamais par défaut : il faut les TROIS cotes de largeur et une plage admise pour les juger
-  // (ou, sans aucune cote de largeur, un aplomb noté ou une hauteur jugée). Sinon : « non évalué », avec la raison.
+  // « Conforme » ne se dit JAMAIS par défaut. Pour le dire, il faut : les TROIS largeurs relevées, une plage admise
+  // complète (le mini ET le maxi) et, si une plage de hauteur est saisie pour ce type de porte, la hauteur relevée
+  // (avec son mini ET son maxi). L'aplomb n'est pas exigé : « Bon » ne suffit jamais à lui seul, « Pas bon » rend non
+  // conforme. Une cote hors plage rend non conforme même si le reste manque. Sinon : « non évaluée », avec ce qui manque.
   var nbLargeurs = (est(h.haut) ? 1 : 0) + (est(h.milieu) ? 1 : 0) + (est(h.pied) ? 1 : 0);
-  var plage = est(p.min) || est(p.max);
-  var hauteurJugee = est(h.hauteur) && (est(p.hMin) || est(p.hMax));
-  var manque = nbLargeurs && !plage ? 'aucune plage admise saisie pour ce type de porte' : nbLargeurs && nbLargeurs < 3 ? 'cotes de largeur incomplètes' : '';
-  var auto = motifs.length ? 'nok' : nbLargeurs ? (manque ? '' : 'ok') : (h.aplomb || hauteurJugee ? 'ok' : '');
+  var plageH = est(p.hMin) || est(p.hMax);
+  var manque = !nbLargeurs ? 'largeurs non relevées'
+    : nbLargeurs < 3 ? 'cotes de largeur incomplètes'
+    : !est(p.min) && !est(p.max) ? 'aucune plage admise saisie pour ce type de porte'
+    : !(est(p.min) && est(p.max)) ? 'plage admise incomplète : il faut le mini et le maxi'
+    : plageH && !est(h.hauteur) ? 'hauteur non relevée'
+    : plageH && !(est(p.hMin) && est(p.hMax)) ? 'plage de hauteur incomplète : il faut le mini et le maxi'
+    : '';
+  var auto = motifs.length ? 'nok' : manque ? '' : 'ok';
   var etat = h.force || auto;
   return { etat: etat, auto: auto, corrige: !!h.force && h.force !== auto, motifs: motifs, ecarts: ecarts,
     manque: etat ? '' : manque, ecartH: est(h.hauteur) && est(p.hTheo) ? h.hauteur - p.hTheo : null, hors: hors };
 }
 // L'avis en une phrase (tableau du PDF, carte de la page)
 function hb_avis(h, e) {
-  var t = e.etat === 'ok' ? 'Conforme' : e.etat === 'nok' ? 'Non conforme' : 'Non évalué' + (e.manque ? ' (' + e.manque + ')' : '');
+  var t = e.etat === 'ok' ? 'Conforme' : e.etat === 'nok' ? 'Non conforme' : 'Non évaluée' + (e.manque ? ' (' + e.manque + ')' : '');
   if (e.etat === 'nok' && e.motifs.length) t += ' : ' + e.motifs.join(' ; ');
   if (e.etat === 'ok' && e.motifs.length) t += ' malgré : ' + e.motifs.join(' ; ');
   if (e.corrige) t += ' (avis corrigé à la main)';
@@ -7980,7 +8084,8 @@ function hb_reprise(h, p, e) {
 }
 
 // Le bilan d'un relevé : { n (données normalisées), lignes: [{ h, p, e, nom }], ok, nok, non, reserves,
-//   verdict: 'avec' | 'sans' | 'incomplet' | 'vide', reprises: [{ ou, quoi }] }
+//   verdict: 'avec' | 'sans' | 'incomplet' | 'remarques' (aucune huisserie, des remarques sans réserve) | 'vide',
+//   reprises: [{ ou, quoi }] }
 function hb_bilan(d, apercu) {
   var n = hb_normaliser(d, apercu);
   var lignes = n.huisseries.map(function (h, i) {
@@ -7993,11 +8098,12 @@ function hb_bilan(d, apercu) {
     .concat(reserves.map(function (r) { return { ou: r.lieu || 'Général', quoi: r.texte || 'Voir photos' }; }));
   var nok = compte('nok'), non = compte('');
   return { n: n, lignes: lignes, ok: compte('ok'), nok: nok, non: non, reserves: reserves.length, reprises: reprises,
-    verdict: nok || reserves.length ? 'avec' : !lignes.length && !n.remarques.length ? 'vide' : non ? 'incomplet' : 'sans' };
+    verdict: nok || reserves.length ? 'avec' : !lignes.length ? (n.remarques.length ? 'remarques' : 'vide') : non ? 'incomplet' : 'sans' };
 }
 function hb_verdict(b) {
   return b.verdict === 'avec' ? 'SUPPORTS RÉCEPTIONNÉS AVEC RÉSERVES' : b.verdict === 'sans' ? 'SUPPORTS RÉCEPTIONNÉS SANS RÉSERVE'
-    : b.verdict === 'incomplet' ? 'RELEVÉ INCOMPLET : PAS DE RÉSERVE SUR CE QUI A ÉTÉ RELEVÉ' : 'AUCUN RELEVÉ';
+    : b.verdict === 'incomplet' ? 'RELEVÉ INCOMPLET : PAS DE RÉSERVE SUR CE QUI A ÉTÉ RELEVÉ'
+    : b.verdict === 'remarques' ? 'AUCUNE HUISSERIE RELEVÉE : REMARQUES SEULEMENT' : 'AUCUN RELEVÉ';
 }
 function hb_compte(b) {
   return b.lignes.length + ' huisserie(s) : ' + b.ok + ' conforme(s) · ' + b.nok + ' non conforme(s)'
@@ -8023,6 +8129,9 @@ function hb_plages(p) {
 //                  { sansPhotos: N } → le serveur n'a pas pu fabriquer le PDF avec ses N photos : il le dit à leur place
 function modele_huisseries(d, esc, o) {
   d = d || {}; o = o || {};
+  // En-tête : seuls une chaîne ou un nombre sont lus (jamais un objet envoyé à la place d'un texte)
+  var T = { chantier: hb_texte(d.chantier, 200).trim(), precision: hb_texte(d.precision, 80).trim(), signataire: hb_texte(d.signataire, 100).trim(),
+    date: hb_texte(d.date, 20).trim(), observations: hb_texte(d.observations, 5000).trim(), signature: typeof d.signature === 'string' ? d.signature : '' };
   var b = hb_bilan(d, !!o.apercu), n = b.n;
   var est = function (x) { return typeof x === 'number'; };
   var ROUGE = '#B32E2E', VERT = '#196B3B', GRIS = '#6A6460';
@@ -8074,7 +8183,8 @@ function modele_huisseries(d, esc, o) {
   var image = function (p) {
     var t = mep_ajuster(p, HB_PHOTO_L_MM, HB_PHOTO_H_MM);
     var style = t ? 'width:' + t.l + 'mm;max-width:100%;height:auto' : 'max-width:100%;max-height:' + HB_PHOTO_H_MM + 'mm;width:auto;height:auto';
-    var src = typeof p.data === 'string' && p.data ? 'data:' + (p.mimeType || p.mime || 'image/jpeg') + ';base64,' + p.data : esc(p.url);
+    var m = p.mimeType || p.mime, mime = typeof m === 'string' && /^image\/(jpeg|png|webp|gif)$/.test(m) ? m : 'image/jpeg';
+    var src = typeof p.data === 'string' && p.data ? 'data:' + mime + ';base64,' + p.data : esc(p.url);
     return '<img src="' + src + '" style="' + style + ';display:block;margin:0 auto;border:1px solid #ddd">';
   };
   var bloc = function (titre, photos) {
@@ -8087,24 +8197,27 @@ function modele_huisseries(d, esc, o) {
       + '<tr><td colspan="3" style="font-size:10px;font-weight:700;color:#1A2B4A;border-bottom:1px solid #D8D4CE;padding:0 0 2px 0">' + titre + '</td></tr>'
       + '<tr>' + cellules + '</tr></table>';
   };
-  var photosHuisseries = b.lignes.map(function (l) {
-    var cotes = hb_cotes(l.h);
-    var titre = esc(l.nom) + (cotes ? ' : ' + cotes + ' mm' : '')
-      + (est(l.h.hauteur) ? ' · hauteur ' + l.h.hauteur : '') + (l.h.aplomb === 'nok' ? ' · faux aplomb' : '');
-    return bloc(titre, l.h.photos);
-  }).join('');
-  var photosRemarques = n.remarques.map(function (r) {
-    var court = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
-    return bloc(esc(r.lieu || 'Remarque') + (court ? ' : ' + esc(court) : ''), r.photos);
-  }).join('');
-  var photosHtml = o.sansPhotos
-    ? '<div data-hb="sans-photos" style="margin-top:8mm;padding:7px 10px;background:#FFF6E0;border:1px solid #C98A00;border-radius:4px;font-size:10px">'
+  var photosHtml = '';
+  if (o.sansPhotos) {
+    photosHtml = '<div data-hb="sans-photos" style="margin-top:8mm;padding:7px 10px;background:#FFF6E0;border:1px solid #C98A00;border-radius:4px;font-size:10px">'
       + '<strong>Photos non jointes.</strong> Les ' + Number(o.sansPhotos) + ' photo(s) de ce relevé n’ont pas pu être mises dans ce document (trop lourd à fabriquer). '
-      + 'Elles sont gardées à part dans le Drive de Loué Menuiserie : demandez-les au conducteur de travaux.</div>'
-    : photosHuisseries || photosRemarques
-    ? '<div style="font-weight:800;font-size:12px;color:#0D7A6B;border-bottom:2px solid #0D7A6B;padding-bottom:3px;margin-top:8mm">Photos justificatives</div>'
-      + photosHuisseries + photosRemarques
-    : '';
+      + 'Elles sont gardées à part dans le Drive de Loué Menuiserie : demandez-les au conducteur de travaux.</div>';
+  } else {
+    var photosHuisseries = b.lignes.map(function (l) {
+      var cotes = hb_cotes(l.h);
+      var titre = esc(l.nom) + (cotes ? ' : ' + cotes + ' mm' : '')
+        + (est(l.h.hauteur) ? ' · hauteur ' + l.h.hauteur : '') + (l.h.aplomb === 'nok' ? ' · faux aplomb' : '');
+      return bloc(titre, l.h.photos);
+    }).join('');
+    var photosRemarques = n.remarques.map(function (r) {
+      var court = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
+      return bloc(esc(r.lieu || 'Remarque') + (court ? ' : ' + esc(court) : ''), r.photos);
+    }).join('');
+    if (photosHuisseries || photosRemarques) {
+      photosHtml = '<div style="font-weight:800;font-size:12px;color:#0D7A6B;border-bottom:2px solid #0D7A6B;padding-bottom:3px;margin-top:8mm">Photos justificatives</div>'
+        + photosHuisseries + photosRemarques;
+    }
+  }
 
   var couleurBilan = b.verdict === 'avec' ? ROUGE : b.verdict === 'sans' ? VERT : GRIS;
   var fondBilan = b.verdict === 'avec' ? '#FAE8E8' : b.verdict === 'sans' ? '#E1F2E9' : '#F7F5F1';
@@ -8116,12 +8229,12 @@ function modele_huisseries(d, esc, o) {
     + '<td style="text-align:center;vertical-align:middle;padding-bottom:10px"><div style="font-weight:800;font-size:14px;color:#0D7A6B">RÉCEPTION SUPPORT</div>'
     + '<div style="font-size:11px;font-weight:700;color:#1A2B4A;margin-top:2px">Relevé des huisseries banche</div></td>'
     + '<td style="text-align:right;vertical-align:middle;font-size:10px;color:#6A6460;padding-bottom:10px;width:24%">'
-    + '<div>' + esc(d.date || '—') + '</div><div style="font-weight:700">' + esc(d.signataire || '—') + '</div></td>'
+    + '<div>' + esc(T.date || '—') + '</div><div style="font-weight:700">' + esc(T.signataire || '—') + '</div></td>'
     + '</tr></table>'
     + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px">'
-    + '<tr><td style="' + ETIQ + '">Chantier</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(d.chantier || '—') + '</td></tr>'
-    + (d.precision ? '<tr><td style="' + ETIQ + '">Localisation</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(d.precision) + '</td></tr>' : '')
-    + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(d.date || '—') + ' par ' + esc(d.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
+    + '<tr><td style="' + ETIQ + '">Chantier</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.chantier || '—') + '</td></tr>'
+    + (T.precision ? '<tr><td style="' + ETIQ + '">Localisation</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.precision) + '</td></tr>' : '')
+    + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(T.date || '—') + ' par ' + esc(T.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
     + '</table>'
     + (types ? '<div style="font-size:10px;margin-bottom:4px">' + types + '</div>' : '')
     + (b.lignes.length ? '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Mesure : largeur entre montants en fond de feuillure, relevée en haut, au milieu et en pied'
@@ -8144,13 +8257,13 @@ function modele_huisseries(d, esc, o) {
       + '</tr></thead><tbody>' + reprises + '</tbody></table>' : '')
     + (simples ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + GRIS + ';margin-bottom:3px">Remarques</div>'
       + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tbody>' + simples + '</tbody></table>' : '')
-    + (d.observations ? '<div style="padding:7px 10px;background:#F7F5F1;border:1px solid #D8D4CE;border-radius:4px;font-size:10px;margin-bottom:8px;' + TEXTE + '"><strong>Observations :</strong> ' + esc(d.observations) + '</div>' : '')
+    + (T.observations ? '<div style="padding:7px 10px;background:#F7F5F1;border:1px solid #D8D4CE;border-radius:4px;font-size:10px;margin-bottom:8px;' + TEXTE + '"><strong>Observations :</strong> ' + esc(T.observations) + '</div>' : '')
     + '<table style="width:100%;border-collapse:collapse;page-break-inside:avoid"><tr>'
     + '<td style="width:50%;padding-right:8px;vertical-align:top">'
     + '<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:4px">Signature</div>'
     + '<div style="border:1px solid #D8D4CE;border-radius:4px;height:80px;background:#FAFAF8;text-align:center;padding:4px">'
-    + (d.signature ? '<img src="' + d.signature + '" style="max-width:100%;max-height:72px;">' : '') + '</div>'
-    + '<div style="font-size:9px;color:#6A6460;margin-top:3px">' + esc(d.signataire || '') + ' — ' + esc(d.date || '') + '</div>'
+    + (T.signature ? '<img src="' + T.signature + '" style="max-width:100%;max-height:72px;">' : '') + '</div>'
+    + '<div style="font-size:9px;color:#6A6460;margin-top:3px">' + esc(T.signataire || '') + ' — ' + esc(T.date || '') + '</div>'
     + '</td><td style="width:50%"></td></tr></table>'
     + photosHtml
     + '</body></html>';

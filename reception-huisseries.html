@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Huisseries">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=c0c71bbea8">
-<link rel="stylesheet" href="commun/fiche.css?v=c0c71bbea8">
+<link rel="stylesheet" href="commun/style.css?v=1ee31e464f">
+<link rel="stylesheet" href="commun/fiche.css?v=1ee31e464f">
 <style>
 .carte{background:var(--bg);border:1.5px solid var(--border);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
 .carte.nok{border-color:var(--red);}
@@ -52,7 +52,7 @@
 .bilan small{display:block;font-weight:400;font-size:14px;margin-top:2px;}
 .bilan.avec{background:#FAE8E8;color:var(--red);}
 .bilan.sans{background:#E1F2E9;color:var(--green);}
-.bilan.incomplet,.bilan.vide{background:#EFEDE8;color:#5A5650;}
+.bilan.incomplet,.bilan.remarques,.bilan.vide{background:#EFEDE8;color:#5A5650;}
 .carte textarea.meta-input{min-height:72px;}
 </style>
 </head>
@@ -193,17 +193,17 @@
   </div>
 </div>
 
-<script src="commun/config.js?v=c0c71bbea8"></script>
-<script src="commun/api.js?v=c0c71bbea8"></script>
-<script src="commun/ui.js?v=c0c71bbea8"></script>
-<script src="commun/photos.js?v=c0c71bbea8"></script>
-<script src="commun/signature.js?v=c0c71bbea8"></script>
-<script src="commun/brouillon.js?v=c0c71bbea8"></script>
-<script src="commun/hors-ligne.js?v=c0c71bbea8"></script>
-<script src="commun/adresses.js?v=c0c71bbea8"></script>
-<script src="commun/destinataires.js?v=c0c71bbea8"></script>
-<script src="modeles/mise-en-page.js?v=c0c71bbea8"></script>
-<script src="modeles/huisseries.js?v=c0c71bbea8"></script>
+<script src="commun/config.js?v=1ee31e464f"></script>
+<script src="commun/api.js?v=1ee31e464f"></script>
+<script src="commun/ui.js?v=1ee31e464f"></script>
+<script src="commun/photos.js?v=1ee31e464f"></script>
+<script src="commun/signature.js?v=1ee31e464f"></script>
+<script src="commun/brouillon.js?v=1ee31e464f"></script>
+<script src="commun/hors-ligne.js?v=1ee31e464f"></script>
+<script src="commun/adresses.js?v=1ee31e464f"></script>
+<script src="commun/destinataires.js?v=1ee31e464f"></script>
+<script src="modeles/mise-en-page.js?v=1ee31e464f"></script>
+<script src="modeles/huisseries.js?v=1ee31e464f"></script>
 <script>
 'use strict';
 // ── Lot 15 : relevé des huisseries banche. Les règles de l'avis et le PDF sont dans modeles/huisseries.js
@@ -263,9 +263,18 @@ const DEST = LOUE.destinataires({ contacts: () => (LISTES.contactNotes || []).co
 
 // ── Calcul (modeles/huisseries.js) : une ligne par huisserie, dans le même ordre que la liste ──
 function calcul() { return hb_bilan({ portes: portes, huisseries: huisseries, remarques: remarques }); }
-const LIBELLE_ETAT = { ok: '✓ Conforme', nok: '✗ Non conforme', '': '○ Non évalué' };
+const LIBELLE_ETAT = { ok: '✓ Conforme', nok: '✗ Non conforme', '': '○ Non évaluée' };
 const classeEtat = e => e === 'ok' ? 'ok' : e === 'nok' ? 'nok' : 'non';
 const photosDe = (de, ref) => photos.filter(x => x.de === de && x.ref === ref);
+// Un avis corrigé à la main vaut pour les cotes qu'on avait sous les yeux : si elles changent (ou le type de porte,
+// la plage admise, l'aplomb), la correction est retirée et la page le dit. Renvoie true si une correction a été retirée.
+const COTES_DE_L_AVIS = ['haut', 'milieu', 'pied', 'hauteur', 'aplombMm'];
+function retirerCorrection(liste) {
+  const touchees = liste.filter(h => h.force);
+  touchees.forEach(h => { h.force = ''; });
+  if (touchees.length) LOUE.message('↺ Avis corrigé à la main retiré (les cotes ou la plage ont changé) : vérifiez l’avis calculé.', 7000);
+  return touchees.length > 0;
+}
 function texteAdmis(p) {
   const n = hb_normaliser({ portes: [p] }).portes[0];
   const est = x => typeof x === 'number';
@@ -303,6 +312,7 @@ document.getElementById('portes-liste').addEventListener('input', e => {
       if (el.dataset.champ === 'max') el.value = p.max;
     });
   }
+  if (c !== 'nom') retirerCorrection(huisseries.filter(h => hb_porteBrute(h.porte) === p));
   afficherHuisseries();   // la saisie est dans cette liste-ci : réafficher l'autre ne ferme pas le clavier
 });
 function ajouterPorte() {
@@ -339,7 +349,7 @@ function carteOuverte(h, i, l) {
   const e = l.e, ph = photosDe('h', h.id);
   const cote = (c, lib, hors) => '<div class="cote"><label class="meta-label">' + lib + '</label>'
     + '<input class="meta-input cote-input' + (hors ? ' hors' : '') + '" type="text" inputmode="decimal" autocomplete="off" data-h="' + h.id + '" data-champ="' + c + '" value="' + E(h[c]) + '" aria-label="' + lib + ', huisserie ' + (i + 1) + '"></div>';
-  const bouton = (classe, actif, texte, action) => '<button type="button" class="state-btn ' + classe + (actif ? ' active' : '') + '" aria-pressed="' + actif + '" onclick="' + action + '">' + texte + '</button>';
+  const bouton = (classe, actif, texte, action, attribut) => '<button type="button" class="state-btn ' + classe + (actif ? ' active' : '') + '"' + (attribut || '') + ' aria-pressed="' + actif + '" onclick="' + action + '">' + texte + '</button>';
   const types = portes.length > 1 ? '<div class="sous-titre">Type de porte</div><div class="etats">' + portes.map((p, n) =>
     bouton('neutre', h.porte === p.id, E(p.nom || 'Type ' + (n + 1)), 'choisirPorte(' + h.id + ',\'' + p.id + '\')')).join('') + '</div>' : '';
   return '<div class="carte' + (e.etat === 'nok' ? ' nok' : '') + '" id="h-' + h.id + '">'
@@ -360,7 +370,7 @@ function carteOuverte(h, i, l) {
       + '<input class="meta-input" style="min-height:56px" data-h="' + h.id + '" data-champ="aplombNote" value="' + E(h.aplombNote) + '" placeholder="Ex. : montant gauche, vers le couloir" autocomplete="off" aria-label="Précision sur le faux aplomb, huisserie ' + (i + 1) + '"></div></div>' : '')
     + '<div class="h-avis ' + classeEtat(e.etat) + '" id="h-avis-' + h.id + '">' + E(hb_avis(l.h, e)) + '</div>'
     + '<div class="sous-titre">Corriger l’avis (facultatif)</div>'
-    + '<div class="etats">' + bouton('neutre', !h.force, 'Avis calculé', 'forcer(' + h.id + ',\'\')') + bouton('ok', h.force === 'ok', 'Conforme', 'forcer(' + h.id + ',\'ok\')') + bouton('nok', h.force === 'nok', 'Non conforme', 'forcer(' + h.id + ',\'nok\')') + '</div>'
+    + '<div class="etats">' + bouton('neutre', !h.force, 'Avis calculé', 'forcer(' + h.id + ',\'\')', ' data-force=""') + bouton('ok', h.force === 'ok', 'Conforme', 'forcer(' + h.id + ',\'ok\')', ' data-force="ok"') + bouton('nok', h.force === 'nok', 'Non conforme', 'forcer(' + h.id + ',\'nok\')', ' data-force="nok"') + '</div>'
     + '<input class="meta-input" data-h="' + h.id + '" data-champ="note" value="' + E(h.note) + '" placeholder="Commentaire (écrit dans le PDF)" autocomplete="off" aria-label="Commentaire sur l’huisserie ' + (i + 1) + '">'
     + vignettes(ph) + boutonsPhoto('h', h.id, ph.length)
     + '</div>';
@@ -383,6 +393,8 @@ function majOuverte(h) {
   if (carte) {
     carte.classList.toggle('nok', l.e.etat === 'nok');
     carte.querySelectorAll('.cote-input[data-champ]').forEach(el => { if (l.e.hors[el.dataset.champ] !== undefined) el.classList.toggle('hors', !!l.e.hors[el.dataset.champ]); });
+    // les boutons « Corriger l'avis » suivent (une correction retirée pendant la frappe se voit tout de suite)
+    carte.querySelectorAll('[data-force]').forEach(el => { const actif = el.dataset.force === (h.force || ''); el.classList.toggle('active', actif); el.setAttribute('aria-pressed', String(actif)); });
   }
   afficherBilan(b);
 }
@@ -391,6 +403,7 @@ listeH.addEventListener('input', e => {
   const t = e.target, c = t.dataset.champ, h = huisseries.find(x => x.id === Number(t.dataset.h));
   if (!h || !c) return;
   h[c] = t.value;
+  if (COTES_DE_L_AVIS.indexOf(c) > -1) retirerCorrection([h]);
   majOuverte(h);
 });
 // En quittant une case : une cote tapée en mètres (0,934) est réécrite en millimètres (934)
@@ -436,11 +449,24 @@ function modifier(id, champ, valeur, puis) {
   afficherHuisseries(); prevenir();
   if (puis) puis();
 }
-function choisirPorte(id, porte) { modifier(id, 'porte', porte); }
-function forcer(id, etat) { modifier(id, 'force', etat); }
+function choisirPorte(id, porte) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  if (h.porte !== porte) retirerCorrection([h]);
+  modifier(id, 'porte', porte);
+}
+// Corriger l'avis à la main. Demander ce que l'appli calcule déjà n'est pas une correction : rien n'est gardé.
+function forcer(id, etat) {
+  const h = huisseries.find(x => x.id === id);
+  if (!h) return;
+  const n = hb_normaliser({ portes: portes, huisseries: [Object.assign({}, h, { force: '' })] });
+  const calcule = n.huisseries.length ? hb_evaluer(n.huisseries[0], hb_porte(n.portes, n.huisseries[0].porte)).auto : '';
+  modifier(id, 'force', etat === calcule ? '' : etat);
+}
 function choisirAplomb(id, etat) {
   const h = huisseries.find(x => x.id === id);
   if (!h) return;
+  retirerCorrection([h]);
   modifier(id, 'aplomb', h.aplomb === etat ? '' : etat, () => {   // deuxième appui : on retire le choix
     const champ = document.querySelector('#h-' + id + ' [data-champ="aplombMm"]');
     if (champ) champ.focus();
@@ -520,21 +546,32 @@ function mesurer(p) {
   });
 }
 const poidsPhotos = () => photos.reduce((s, p) => s + ((p.blob && p.blob.size) || 0), 0);
+let ajoutsEnCours = 0;   // des photos sont en cours de réduction : pas d'envoi tant que ce n'est pas fini
 async function ajouterPhotos(fichiers) {
   const c = ciblePhoto;
-  const existe = c && (c.de === 'h' ? huisseries : remarques).some(x => x.id === c.ref);
-  if (!existe) return;
-  for (const f of Array.from(fichiers || [])) {
-    if (photosDe(c.de, c.ref).length >= HB_MAX_PHOTOS) { LOUE.message(HB_MAX_PHOTOS + ' photos au plus par ' + (c.de === 'h' ? 'huisserie' : 'remarque')); break; }
-    if (photos.length >= PHOTOS_RELEVE_MAX) { LOUE.message(PHOTOS_RELEVE_MAX + ' photos au plus par relevé'); break; }
-    try {
-      const blob = await reduire(f);
-      if (poidsPhotos() + blob.size > POIDS_RELEVE_MAX) { LOUE.message('Ce relevé a trop de photos pour partir en une fois : envoyez-le, puis faites-en un autre pour la suite.', 9000); break; }
-      const ph = { id: LOUE.nouvelId('photo'), blob: blob, url: URL.createObjectURL(blob), de: c.de, ref: c.ref };
-      await mesurer(ph);
-      photos.push(ph);
-    } catch (err) { LOUE.message(err.message, 8000); }
-  }
+  const existe = () => !!c && (c.de === 'h' ? huisseries : remarques).some(x => x.id === c.ref);
+  if (!existe()) return;
+  // Ce qui empêche d'ajouter une photo de plus (texte du message), ou '' si elle passe
+  const refus = poids => photosDe(c.de, c.ref).length >= HB_MAX_PHOTOS ? HB_MAX_PHOTOS + ' photos au plus par ' + (c.de === 'h' ? 'huisserie' : 'remarque')
+    : photos.length >= PHOTOS_RELEVE_MAX ? PHOTOS_RELEVE_MAX + ' photos au plus par relevé'
+    : poidsPhotos() + poids > POIDS_RELEVE_MAX ? 'Ce relevé a trop de photos pour partir en une fois : envoyez-le, puis faites-en un autre pour la suite.' : '';
+  ajoutsEnCours++;
+  try {
+    for (const f of Array.from(fichiers || [])) {
+      const avant = refus(0);
+      if (avant) { LOUE.message(avant, 9000); break; }
+      try {
+        const blob = await reduire(f);
+        const ph = { id: LOUE.nouvelId('photo'), blob: blob, url: URL.createObjectURL(blob), de: c.de, ref: c.ref };
+        await mesurer(ph);
+        // Pendant la réduction, la page a pu changer (autre ajout en même temps, huisserie supprimée) : tout est
+        // revérifié ICI, juste avant de garder la photo (plus aucune attente entre ce contrôle et l'ajout)
+        const apres = !existe() ? 'disparue' : refus(blob.size);
+        if (apres) { URL.revokeObjectURL(ph.url); if (apres !== 'disparue') LOUE.message(apres, 9000); break; }
+        photos.push(ph);
+      } catch (err) { LOUE.message(err.message, 8000); }
+    }
+  } finally { ajoutsEnCours--; }
   if (c.de === 'h') afficherHuisseries(); else afficherRemarques();
   prevenir();
 }
@@ -568,7 +605,7 @@ const BROUILLON = LOUE.brouillon({
     DEST.remettre(x.destinataires);
     const objets = l => (Array.isArray(l) ? l : []).filter(o => o && typeof o === 'object');
     let auto = 100000;
-    portes = objets(x.portes).slice(0, HB_MAX_PORTES).map(p => ({ id: texte(p.id, 20) || 'p' + (auto++), nom: texte(p.nom, 60),
+    portes = objets(x.portes).slice(0, HB_MAX_PORTES).map(p => ({ id: typeof p.id === 'string' && /^p\d{1,9}$/.test(p.id) ? p.id : 'p' + (auto++), nom: texte(p.nom, 60),
       theo: texte(p.theo, 12), min: texte(p.min, 12), max: texte(p.max, 12), hTheo: texte(p.hTheo, 12), hMin: texte(p.hMin, 12), hMax: texte(p.hMax, 12),
       plageAuto: p.plageAuto !== false && !texte(p.min, 12) && !texte(p.max, 12) }));
     if (!portes.length) portes = [nouvellePorte()];
@@ -583,7 +620,7 @@ const BROUILLON = LOUE.brouillon({
     photos.forEach(p => URL.revokeObjectURL(p.url));
     photos = objets(x.photos).filter(p => p.blob && (p.de === 'h' ? huisseries : p.de === 'r' ? remarques : []).some(o => o.id === p.ref))
       .slice(0, PHOTOS_RELEVE_MAX)
-      .map(p => ({ id: p.id || LOUE.nouvelId('photo'), blob: p.blob, url: URL.createObjectURL(p.blob), de: p.de, ref: p.ref, w: Number(p.w) || 0, h: Number(p.h) || 0 }));
+      .map(p => ({ id: typeof p.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(p.id) ? p.id : LOUE.nouvelId('photo'), blob: p.blob, url: URL.createObjectURL(p.blob), de: p.de, ref: p.ref, w: Number(p.w) || 0, h: Number(p.h) || 0 }));
     ouverte = huisseries.some(h => h.id === x.ouverte) ? x.ouverte : null;
     afficherTout();
     if (x.sig) SIG.ecrireTraits(x.sig);
@@ -642,6 +679,7 @@ let envoiEnCours = false;
 const TEXTE_BOUTON = 'Envoyer le relevé';
 async function envoyer() {
   if (envoiEnCours) return;
+  if (ajoutsEnCours) { LOUE.message('Des photos sont encore en préparation : attendez quelques secondes, puis envoyez.', 6000); return; }
   if (!DEST.verifierAvantEnvoi()) return;   // adresse tapée mais pas encore validée
   const erreurs = [];
   const champ = id => document.getElementById(id);

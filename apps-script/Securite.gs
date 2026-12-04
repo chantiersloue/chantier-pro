@@ -325,6 +325,7 @@ function alerte_(texte, sorte) {
       dossiers : '[Loué App] dossiers.json illisible',
       rangement: '[Loué App] Document non rangé dans Drive',
       relevephotos: '[Loué App] Relevé d’huisseries parti sans ses photos (PDF trop lourd)',
+      relevecoupe: '[Loué App] Relevé d’huisseries coupé en route — à vérifier',
       aclasser : '[Loué App] Document à classer (chantier inconnu)',
       connexions: '[Loué App] Beaucoup de connexions ratées',
       transition: '[Loué App] Fin de la période sans compte dans 3 jours',

@@ -45,7 +45,7 @@ Toutes les cotes sont des **millimètres entiers**. Une cote tapée comme l'affi
 - largeur : chaque cote (haut, milieu, pied) hors de la plage → « trop de jeu » (au-dessus) ou « pas assez de jeu » (en dessous) ;
 - hauteur : jugée seulement si une plage est saisie → « trop haute » / « trop basse » ; sinon l'écart est seulement affiché ;
 - aplomb « Pas bon » → « faux aplomb de N mm » ;
-- état : non conforme s'il y a au moins un motif ; conforme si quelque chose a été relevé et qu'il n'y a aucun motif ; sinon « non évalué » ;
+- état : non conforme s'il y a au moins un motif ; conforme seulement avec les trois largeurs, une plage complète (mini et maxi) et, si une plage de hauteur est saisie, la hauteur ; sinon « non évaluée », avec ce qui manque (règle durcie après la relecture du 04/12, voir DECISIONS D15-18 et D15-19) ;
 - l'état peut être **forcé** (conforme ou non conforme) avec un commentaire : le PDF écrit alors « (avis corrigé) », et les cotes hors plage restent en rouge.
 
 Plage par défaut : en tapant la largeur théorique, la plage se pré-remplit à **théorique → théorique + 4 mm** (la règle de l'exemple de Franck, 933 → 933 à 937), modifiable. Aucune plage par défaut pour la hauteur.
@@ -99,6 +99,10 @@ Rien de plus que pour le groupe A : le même envoi sur TEST, puis, dans la séan
 
 - **PDF de 75 photos jamais mesuré** → repli « PDF sans photos » (photos gardées à côté du PDF, alerte), et un essai grandeur nature sur la copie TEST (`tests/reel-lot15.js`).
 - **Seuil de 300 Ko par photo** → remplacé par un plafond par fiche : 80 photos et 8 Mo ; jusqu'à 15 photos, rien ne change.
-- **« Conforme » dit trop vite** → il faut les trois largeurs et une plage admise ; sinon « non évalué » ; confirmation à l'envoi.
+- **« Conforme » dit trop vite** → il faut les trois largeurs et une plage admise ; sinon « non évaluée » ; confirmation à l'envoi.
 - Photos à **640 points** (et non 800), 100 Ko au plus ; aperçu par adresses `blob:` ; page ajoutée au service worker ; `joindrePhotos_` lit le dossier une seule fois ; compteur de photos par fiche gardé en cache ; colonne « Localisation ».
 - Le détail et les raisons : `DECISIONS.md`, D15-1 à D15-17.
+
+## 11. Après la relecture du code (04/12/2026, un tour, agent indépendant)
+
+1 point bloquant, 7 importants, 10 mineurs. Corrigés : la règle « conforme » (trois largeurs, plage complète, hauteur si une plage de hauteur existe), l'avis corrigé à la main retiré quand une cote change, le bilan sans huisserie, les marques d'étape du serveur (repli déclenché à bon escient, exécution coupée après le rangement jamais refaite), l'ordre du traitement (rien de définitif avant les mails), la trace des photos gardées à part (onglet Envois et Journal), les ajouts de photos simultanés, les textes d'en-tête contrôlés. Acceptés tels quels : voir DECISIONS D15-27. Détail : DECISIONS D15-18 à D15-27.

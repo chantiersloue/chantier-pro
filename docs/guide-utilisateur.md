@@ -48,7 +48,7 @@ Remplis la fiche, signe, touche **Envoyer**.
 1. Ouvre le chantier, **Réception support**, puis le bouton **Huisseries banche (relevé des cotes)**.
 2. **Type de porte** (une seule fois) : son nom, la cote théorique en fond de feuillure, le mini et le maxi admis. L'appli propose « théorique + 4 mm » : corrige si besoin.
 3. **+ Ajouter une huisserie** : sa localisation (B101…), puis les trois cotes du télémètre — **haut, milieu, pied**. Tu peux taper « 0,934 » comme sur l'écran : l'appli écrit 934.
-4. L'appli répond tout de suite : **Conforme** (vert), **Non conforme** (rouge, avec la cote fautive) ou **Non évalué** (il manque une cote).
+4. L'appli répond tout de suite : **Conforme** (vert), **Non conforme** (rouge, avec la cote fautive) ou **Non évaluée** (il manque une cote, ou la plage admise : l'appli dit quoi). Elle ne dit « Conforme » qu'avec les **trois** cotes.
 5. Si besoin : la hauteur depuis le trait de niveau, l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
 6. Huisserie suivante : **+ Ajouter une huisserie**. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
 7. **Autres remarques** : ce qui ne va pas ailleurs (pied de feuillure non rebouché…), avec des photos.

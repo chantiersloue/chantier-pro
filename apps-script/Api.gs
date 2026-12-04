@@ -440,8 +440,29 @@ function joindrePhotos_(valeur, dossier, manquantes, index) {
   return o;
 }
 
+// ── Lot 15 : marques d'étape du relevé des huisseries ──
+// Écrites dans la colonne « Détail » de l'onglet Envois PENDANT le traitement, elles disent au nouvel essai où le
+// précédent s'est arrêté (un statut « en cours » ou « erreur » seul ne le dit pas : une panne de Drive n'est pas un PDF trop lourd).
+const ETAPE_PDF = 'étape : PDF';       // le PDF se fabrique ; coupé là par Google (6 minutes) → il est trop lourd
+const ETAPE_RANGE = 'étape : rangé';   // le PDF est rangé dans Drive ; coupé là → ne RIEN refaire (ni PDF, ni mail en double)
+const PDF_A_REFAIRE = 'PDF du relevé : ';                                   // échec rapide du PDF complet → un essai complet de plus
+const PDF_SANS_PHOTOS = 'PDF du relevé, sans photos au prochain essai : ';   // → le prochain essai part sans les photos
+// Comment s'est fini l'essai précédent d'un relevé : 'sans-photos' (le PDF complet ne passe pas), 'pdf-erreur' (il a
+// échoué une fois, vite : peut-être une panne passagère), '' (rien à en dire : on refait tout normalement)
+function essaiAvant_(statut, detail) {
+  if (statut === 'en cours' && detail.indexOf(ETAPE_PDF) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_SANS_PHOTOS) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_A_REFAIRE) === 0) return 'pdf-erreur';
+  return '';
+}
+// Nombre de mails déjà partis (ou mis en attente) pour la fiche en cours de traitement
+function mailsPartis_() {
+  return RAPPORT_ ? (RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length : 0;
+}
+
 // ── Fiche : enregistrée UNE seule fois même si le téléphone la renvoie (numéro unique) ──
 function recevoirFiche_(corps, compte) {
+  const debut = Date.now();
   if (!idValide_(corps.id)) return { ok: false, code: 'DONNEES_INVALIDES', message: 'Numéro de fiche invalide' };
   const donnees = corps.donnees || {};
   if (!Object.prototype.hasOwnProperty.call(TRAITEMENTS, donnees.type)) return { ok: false, code: 'TYPE_INCONNU', message: 'Type de fiche inconnu' };
@@ -477,26 +498,42 @@ function recevoirFiche_(corps, compte) {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) return { ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé, nouvel essai automatique' };
   let ligne;
-  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (« en cours » : tué par Google ; « erreur »)
+  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (voir essaiAvant_)
+  let coupe = '';   // lot 15 : l'essai précédent a été coupé APRÈS le rangement du PDF (texte de sa marque d'étape)
   try {
     const sh = feuille_(SHEET_ENVOIS, ['Numéro', 'Reçu le', 'Type', 'Chantier', 'Statut', 'Détail']);
     const trouve = chercherEnvoi_(sh, corps.id);
     if (trouve) {
       const statut = String(sh.getRange(trouve, 5).getValue());
-      avant = statut;
+      const detailAvant = String(sh.getRange(trouve, 6).getValue());   // lu AVANT d'être vidé
+      avant = essaiAvant_(statut, detailAvant);
       const recu = sh.getRange(trouve, 2).getValue();
       if (statut.indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Fiche déjà reçue', data: { id: corps.id } };   // « traité » ou « traité (incomplet) »
       if (statut === 'en cours' && recu instanceof Date && Date.now() - recu.getTime() < 7 * 60 * 1000) {
         return { ok: false, code: 'EN_COURS', message: 'Fiche en cours de traitement, nouvel essai automatique' };
       }
       ligne = trouve;
-      sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      if (statut === 'en cours' && detailAvant.indexOf(ETAPE_RANGE) === 0) {
+        // Lot 15 : Google a coupé l'essai précédent alors que le PDF était DÉJÀ rangé dans Drive (et le mail peut-être
+        // parti). Tout refaire doublerait le PDF et le mail : on ne refait rien, la fiche est close, Franck vérifie.
+        coupe = detailAvant;
+        sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', texteReleveCoupe_(coupe, corps.id)]]);
+      } else {
+        sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      }
     } else {
       sh.appendRow([corps.id, new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur].map(cellule_));
       ligne = sh.getLastRow();
     }
   } finally {
     verrou.releaseLock();
+  }
+
+  if (coupe) {
+    const texte = texteReleveCoupe_(coupe, corps.id);
+    journal_({ fiche: donnees.type, chantier: donnees.chantier }, '', 'à vérifier', texte);
+    try { alerte_('Relevé d’huisseries du chantier « ' + String(donnees.chantier || '—').slice(0, 80) + ' ». ' + texte, 'relevecoupe'); } catch (e) {}
+    return { ok: true, code: 'ENREGISTRE', message: 'Fiche enregistrée (envoi incomplet : le bureau est prévenu)', data: { incomplet: true } };
   }
 
   // 2. Photos déposées avant la fiche
@@ -509,7 +546,16 @@ function recevoirFiche_(corps, compte) {
     while (d && d.hasNext()) { const x = d.next(); if (!x.isTrashed()) { dossierPhotos = x; break; } }
   } catch (e) {}
   const manquantes = [];
-  const brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  let brut;
+  try {
+    brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  } catch (err) {
+    // Lot 15 : une panne de Drive pendant la lecture des photos ne laisse plus la fiche « en cours » (elle y restait
+    // 7 minutes, et le relevé d'huisseries y voyait à tort un PDF trop lourd) : c'est une erreur, le téléphone réessaie
+    sh.getRange(ligne, 5, 1, 2).setValues([['erreur', ('Lecture des photos : ' + (err && err.message)).slice(0, 300)]]);
+    alerte_('Une fiche « ' + (donnees.type || '?') + " » n'a pas pu être traitée (lecture des photos : " + (err && err.message) + "). Le téléphone réessaiera ; voir l'onglet Envois.", 'erreur');
+    return { ok: false, code: 'ERREUR', message: "Le serveur n'a pas pu traiter la fiche, nouvel essai automatique" };
+  }
   if (manquantes.length) {
     sh.getRange(ligne, 5, 1, 2).setValues([['en attente de photos', manquantes.length + ' photo(s) manquante(s)']]);
     return { ok: false, code: 'PHOTOS_MANQUANTES', message: manquantes.length + ' photo(s) pas encore reçue(s)', data: { manquantes: manquantes } };
@@ -518,11 +564,14 @@ function recevoirFiche_(corps, compte) {
   // 3. PDF, classement, mails
   RAPPORT_ = {};
   // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte).
-  // Lot 15 : essaiAvant (« en cours » = l'essai précédent a été tué en route, « erreur » = il a échoué) et le dossier
-  // des photos ; un traitement qui met photosGardees à true garde ce dossier (ses photos ne sont pas dans le PDF).
+  // Lot 15 : essaiAvant (voir essaiAvant_), le dossier des photos, l'heure de départ ; marquer() écrit une marque
+  // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
+  // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
+  // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
-    essaiAvant: avant === 'en cours' || avant === 'erreur' ? avant : '', dossierPhotos: dossierPhotos, photosGardees: false };
+    essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
+    marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
   try {
     traiterFiche_(brut, contexte);
   } catch (err) {
@@ -535,9 +584,9 @@ function recevoirFiche_(corps, compte) {
                         : { ok: false, code: 'DONNEES_INVALIDES', message: err.message };
     }
     // Des mails sont déjà partis : renvoyer la fiche les doublerait. On la note traitée et Franck vérifie.
-    const partis = RAPPORT_ && ((RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length);
+    const partis = mailsPartis_();
     if (partis) {
-      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300)]]);
+      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300) + (contexte.note ? ' — ' + contexte.note : '')]]);
       RAPPORT_ = null;
       alerte_('Une fiche « ' + (donnees.type || '?') + ' » a été envoyée en partie (' + err.message + '). ' +
         "Ne pas la renvoyer (les premiers destinataires l'ont reçue) : voir l'onglet Envois et le Journal.", 'erreur');
@@ -554,7 +603,7 @@ function recevoirFiche_(corps, compte) {
   const n = k => (rapport[k] || []).length;
   const detail = n('envoyé') + ' mail(s) envoyé(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
   if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
   if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
@@ -564,6 +613,14 @@ function recevoirFiche_(corps, compte) {
     message: 'Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.',
     data: { id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] },
   };
+}
+
+// Lot 15 : ce que Franck doit vérifier quand un relevé d'huisseries a été coupé après le rangement de son PDF
+function texteReleveCoupe_(marque, id) {
+  return 'Traitement coupé par Google juste après le rangement du PDF dans Drive ; rien n’a été refait (pour ne rien doubler). '
+    + 'À vérifier : le mail est-il parti (sinon, le transférer avec le PDF rangé dans Drive) ? La ligne de l’onglet « Réceptions Support » est-elle là ?'
+    + (String(marque).indexOf('sans ses') > -1 ? ' Ce PDF est SANS ses photos : elles sont dans le dossier « _PHOTOS EN COURS » du Drive, sous le numéro '
+      + String(id) + ', à déplacer au plus vite (ce dossier est vidé automatiquement au bout de 7 jours).' : '');
 }
 
 // Ligne d'un numéro dans l'onglet Envois (recherche rapide), ou 0

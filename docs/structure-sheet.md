@@ -78,7 +78,7 @@ Chantier, Nom, Société, Lot / fonction, Mail, Téléphone, Mis à jour le. Vid
 ## Onglets techniques du lot 2
 
 - **Sans compte** : fiches et lectures reçues sans compte pendant la période de transition.
-- **Envois**, colonne G **Auteur (compte)**.
+- **Envois**, colonne G **Auteur (compte)**. Depuis le lot 15, la colonne F **Détail** porte, pendant le traitement d'un relevé d'huisseries, une **marque d'étape** (« étape : PDF », « étape : rangé ») ; à la fin, elle dit aussi où sont les photos si le PDF est parti sans elles. Ne pas modifier cette colonne à la main.
 
 ## Onglet « Signalements » (lot 7 — créé par `installerLot7Test` / `installerLot7Production`)
 

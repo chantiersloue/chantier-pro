@@ -17,7 +17,7 @@ var HB_PHOTO_H_MM = 62;
 // Une cote saisie → millimètres entiers, ou null. « 934 », « 934,4 » → 934 ; une cote tapée en mètres comme l'affiche
 // le télémètre (« 0,934 », « 2.045 ») → 934, 2045.
 function hb_nombre(v) {
-  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
   var s = String(v).replace(/\s/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   var n = Number(s);
@@ -27,14 +27,15 @@ function hb_nombre(v) {
 }
 // Un faux aplomb en mm (une décimale au plus), ou null
 function hb_ecartMm(v) {
-  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
   var s = String(v).replace(/\s/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   var n = Math.round(Number(s) * 10) / 10;
   return n >= 0 && n <= 500 ? n : null;
 }
+// Un texte saisi : seuls une chaîne ou un nombre sont lus (un objet envoyé à la place d'un texte donne un texte vide)
 function hb_texte(v, max) {
-  return String(v === null || v === undefined ? '' : v).slice(0, max);
+  return (typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : '').slice(0, max);
 }
 function hb_objets(v, max) {
   return (Array.isArray(v) ? v : []).filter(function (x) { return x && typeof x === 'object'; }).slice(0, max);
@@ -103,20 +104,27 @@ function hb_evaluer(h, p) {
   if (h.aplomb === 'nok') {
     motifs.push('faux aplomb' + (est(h.aplombMm) && h.aplombMm > 0 ? ' de ' + hb_fr(h.aplombMm) + ' mm' : '') + (h.aplombNote ? ' (' + h.aplombNote + ')' : ''));
   }
-  // « Conforme » ne se dit jamais par défaut : il faut les TROIS cotes de largeur et une plage admise pour les juger
-  // (ou, sans aucune cote de largeur, un aplomb noté ou une hauteur jugée). Sinon : « non évalué », avec la raison.
+  // « Conforme » ne se dit JAMAIS par défaut. Pour le dire, il faut : les TROIS largeurs relevées, une plage admise
+  // complète (le mini ET le maxi) et, si une plage de hauteur est saisie pour ce type de porte, la hauteur relevée
+  // (avec son mini ET son maxi). L'aplomb n'est pas exigé : « Bon » ne suffit jamais à lui seul, « Pas bon » rend non
+  // conforme. Une cote hors plage rend non conforme même si le reste manque. Sinon : « non évaluée », avec ce qui manque.
   var nbLargeurs = (est(h.haut) ? 1 : 0) + (est(h.milieu) ? 1 : 0) + (est(h.pied) ? 1 : 0);
-  var plage = est(p.min) || est(p.max);
-  var hauteurJugee = est(h.hauteur) && (est(p.hMin) || est(p.hMax));
-  var manque = nbLargeurs && !plage ? 'aucune plage admise saisie pour ce type de porte' : nbLargeurs && nbLargeurs < 3 ? 'cotes de largeur incomplètes' : '';
-  var auto = motifs.length ? 'nok' : nbLargeurs ? (manque ? '' : 'ok') : (h.aplomb || hauteurJugee ? 'ok' : '');
+  var plageH = est(p.hMin) || est(p.hMax);
+  var manque = !nbLargeurs ? 'largeurs non relevées'
+    : nbLargeurs < 3 ? 'cotes de largeur incomplètes'
+    : !est(p.min) && !est(p.max) ? 'aucune plage admise saisie pour ce type de porte'
+    : !(est(p.min) && est(p.max)) ? 'plage admise incomplète : il faut le mini et le maxi'
+    : plageH && !est(h.hauteur) ? 'hauteur non relevée'
+    : plageH && !(est(p.hMin) && est(p.hMax)) ? 'plage de hauteur incomplète : il faut le mini et le maxi'
+    : '';
+  var auto = motifs.length ? 'nok' : manque ? '' : 'ok';
   var etat = h.force || auto;
   return { etat: etat, auto: auto, corrige: !!h.force && h.force !== auto, motifs: motifs, ecarts: ecarts,
     manque: etat ? '' : manque, ecartH: est(h.hauteur) && est(p.hTheo) ? h.hauteur - p.hTheo : null, hors: hors };
 }
 // L'avis en une phrase (tableau du PDF, carte de la page)
 function hb_avis(h, e) {
-  var t = e.etat === 'ok' ? 'Conforme' : e.etat === 'nok' ? 'Non conforme' : 'Non évalué' + (e.manque ? ' (' + e.manque + ')' : '');
+  var t = e.etat === 'ok' ? 'Conforme' : e.etat === 'nok' ? 'Non conforme' : 'Non évaluée' + (e.manque ? ' (' + e.manque + ')' : '');
   if (e.etat === 'nok' && e.motifs.length) t += ' : ' + e.motifs.join(' ; ');
   if (e.etat === 'ok' && e.motifs.length) t += ' malgré : ' + e.motifs.join(' ; ');
   if (e.corrige) t += ' (avis corrigé à la main)';
@@ -151,7 +159,8 @@ function hb_reprise(h, p, e) {
 }
 
 // Le bilan d'un relevé : { n (données normalisées), lignes: [{ h, p, e, nom }], ok, nok, non, reserves,
-//   verdict: 'avec' | 'sans' | 'incomplet' | 'vide', reprises: [{ ou, quoi }] }
+//   verdict: 'avec' | 'sans' | 'incomplet' | 'remarques' (aucune huisserie, des remarques sans réserve) | 'vide',
+//   reprises: [{ ou, quoi }] }
 function hb_bilan(d, apercu) {
   var n = hb_normaliser(d, apercu);
   var lignes = n.huisseries.map(function (h, i) {
@@ -164,11 +173,12 @@ function hb_bilan(d, apercu) {
     .concat(reserves.map(function (r) { return { ou: r.lieu || 'Général', quoi: r.texte || 'Voir photos' }; }));
   var nok = compte('nok'), non = compte('');
   return { n: n, lignes: lignes, ok: compte('ok'), nok: nok, non: non, reserves: reserves.length, reprises: reprises,
-    verdict: nok || reserves.length ? 'avec' : !lignes.length && !n.remarques.length ? 'vide' : non ? 'incomplet' : 'sans' };
+    verdict: nok || reserves.length ? 'avec' : !lignes.length ? (n.remarques.length ? 'remarques' : 'vide') : non ? 'incomplet' : 'sans' };
 }
 function hb_verdict(b) {
   return b.verdict === 'avec' ? 'SUPPORTS RÉCEPTIONNÉS AVEC RÉSERVES' : b.verdict === 'sans' ? 'SUPPORTS RÉCEPTIONNÉS SANS RÉSERVE'
-    : b.verdict === 'incomplet' ? 'RELEVÉ INCOMPLET : PAS DE RÉSERVE SUR CE QUI A ÉTÉ RELEVÉ' : 'AUCUN RELEVÉ';
+    : b.verdict === 'incomplet' ? 'RELEVÉ INCOMPLET : PAS DE RÉSERVE SUR CE QUI A ÉTÉ RELEVÉ'
+    : b.verdict === 'remarques' ? 'AUCUNE HUISSERIE RELEVÉE : REMARQUES SEULEMENT' : 'AUCUN RELEVÉ';
 }
 function hb_compte(b) {
   return b.lignes.length + ' huisserie(s) : ' + b.ok + ' conforme(s) · ' + b.nok + ' non conforme(s)'
@@ -194,6 +204,9 @@ function hb_plages(p) {
 //                  { sansPhotos: N } → le serveur n'a pas pu fabriquer le PDF avec ses N photos : il le dit à leur place
 function modele_huisseries(d, esc, o) {
   d = d || {}; o = o || {};
+  // En-tête : seuls une chaîne ou un nombre sont lus (jamais un objet envoyé à la place d'un texte)
+  var T = { chantier: hb_texte(d.chantier, 200).trim(), precision: hb_texte(d.precision, 80).trim(), signataire: hb_texte(d.signataire, 100).trim(),
+    date: hb_texte(d.date, 20).trim(), observations: hb_texte(d.observations, 5000).trim(), signature: typeof d.signature === 'string' ? d.signature : '' };
   var b = hb_bilan(d, !!o.apercu), n = b.n;
   var est = function (x) { return typeof x === 'number'; };
   var ROUGE = '#B32E2E', VERT = '#196B3B', GRIS = '#6A6460';
@@ -245,7 +258,8 @@ function modele_huisseries(d, esc, o) {
   var image = function (p) {
     var t = mep_ajuster(p, HB_PHOTO_L_MM, HB_PHOTO_H_MM);
     var style = t ? 'width:' + t.l + 'mm;max-width:100%;height:auto' : 'max-width:100%;max-height:' + HB_PHOTO_H_MM + 'mm;width:auto;height:auto';
-    var src = typeof p.data === 'string' && p.data ? 'data:' + (p.mimeType || p.mime || 'image/jpeg') + ';base64,' + p.data : esc(p.url);
+    var m = p.mimeType || p.mime, mime = typeof m === 'string' && /^image\/(jpeg|png|webp|gif)$/.test(m) ? m : 'image/jpeg';
+    var src = typeof p.data === 'string' && p.data ? 'data:' + mime + ';base64,' + p.data : esc(p.url);
     return '<img src="' + src + '" style="' + style + ';display:block;margin:0 auto;border:1px solid #ddd">';
   };
   var bloc = function (titre, photos) {
@@ -258,24 +272,27 @@ function modele_huisseries(d, esc, o) {
       + '<tr><td colspan="3" style="font-size:10px;font-weight:700;color:#1A2B4A;border-bottom:1px solid #D8D4CE;padding:0 0 2px 0">' + titre + '</td></tr>'
       + '<tr>' + cellules + '</tr></table>';
   };
-  var photosHuisseries = b.lignes.map(function (l) {
-    var cotes = hb_cotes(l.h);
-    var titre = esc(l.nom) + (cotes ? ' : ' + cotes + ' mm' : '')
-      + (est(l.h.hauteur) ? ' · hauteur ' + l.h.hauteur : '') + (l.h.aplomb === 'nok' ? ' · faux aplomb' : '');
-    return bloc(titre, l.h.photos);
-  }).join('');
-  var photosRemarques = n.remarques.map(function (r) {
-    var court = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
-    return bloc(esc(r.lieu || 'Remarque') + (court ? ' : ' + esc(court) : ''), r.photos);
-  }).join('');
-  var photosHtml = o.sansPhotos
-    ? '<div data-hb="sans-photos" style="margin-top:8mm;padding:7px 10px;background:#FFF6E0;border:1px solid #C98A00;border-radius:4px;font-size:10px">'
+  var photosHtml = '';
+  if (o.sansPhotos) {
+    photosHtml = '<div data-hb="sans-photos" style="margin-top:8mm;padding:7px 10px;background:#FFF6E0;border:1px solid #C98A00;border-radius:4px;font-size:10px">'
       + '<strong>Photos non jointes.</strong> Les ' + Number(o.sansPhotos) + ' photo(s) de ce relevé n’ont pas pu être mises dans ce document (trop lourd à fabriquer). '
-      + 'Elles sont gardées à part dans le Drive de Loué Menuiserie : demandez-les au conducteur de travaux.</div>'
-    : photosHuisseries || photosRemarques
-    ? '<div style="font-weight:800;font-size:12px;color:#0D7A6B;border-bottom:2px solid #0D7A6B;padding-bottom:3px;margin-top:8mm">Photos justificatives</div>'
-      + photosHuisseries + photosRemarques
-    : '';
+      + 'Elles sont gardées à part dans le Drive de Loué Menuiserie : demandez-les au conducteur de travaux.</div>';
+  } else {
+    var photosHuisseries = b.lignes.map(function (l) {
+      var cotes = hb_cotes(l.h);
+      var titre = esc(l.nom) + (cotes ? ' : ' + cotes + ' mm' : '')
+        + (est(l.h.hauteur) ? ' · hauteur ' + l.h.hauteur : '') + (l.h.aplomb === 'nok' ? ' · faux aplomb' : '');
+      return bloc(titre, l.h.photos);
+    }).join('');
+    var photosRemarques = n.remarques.map(function (r) {
+      var court = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
+      return bloc(esc(r.lieu || 'Remarque') + (court ? ' : ' + esc(court) : ''), r.photos);
+    }).join('');
+    if (photosHuisseries || photosRemarques) {
+      photosHtml = '<div style="font-weight:800;font-size:12px;color:#0D7A6B;border-bottom:2px solid #0D7A6B;padding-bottom:3px;margin-top:8mm">Photos justificatives</div>'
+        + photosHuisseries + photosRemarques;
+    }
+  }
 
   var couleurBilan = b.verdict === 'avec' ? ROUGE : b.verdict === 'sans' ? VERT : GRIS;
   var fondBilan = b.verdict === 'avec' ? '#FAE8E8' : b.verdict === 'sans' ? '#E1F2E9' : '#F7F5F1';
@@ -287,12 +304,12 @@ function modele_huisseries(d, esc, o) {
     + '<td style="text-align:center;vertical-align:middle;padding-bottom:10px"><div style="font-weight:800;font-size:14px;color:#0D7A6B">RÉCEPTION SUPPORT</div>'
     + '<div style="font-size:11px;font-weight:700;color:#1A2B4A;margin-top:2px">Relevé des huisseries banche</div></td>'
     + '<td style="text-align:right;vertical-align:middle;font-size:10px;color:#6A6460;padding-bottom:10px;width:24%">'
-    + '<div>' + esc(d.date || '—') + '</div><div style="font-weight:700">' + esc(d.signataire || '—') + '</div></td>'
+    + '<div>' + esc(T.date || '—') + '</div><div style="font-weight:700">' + esc(T.signataire || '—') + '</div></td>'
     + '</tr></table>'
     + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px">'
-    + '<tr><td style="' + ETIQ + '">Chantier</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(d.chantier || '—') + '</td></tr>'
-    + (d.precision ? '<tr><td style="' + ETIQ + '">Localisation</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(d.precision) + '</td></tr>' : '')
-    + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(d.date || '—') + ' par ' + esc(d.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
+    + '<tr><td style="' + ETIQ + '">Chantier</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.chantier || '—') + '</td></tr>'
+    + (T.precision ? '<tr><td style="' + ETIQ + '">Localisation</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.precision) + '</td></tr>' : '')
+    + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(T.date || '—') + ' par ' + esc(T.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
     + '</table>'
     + (types ? '<div style="font-size:10px;margin-bottom:4px">' + types + '</div>' : '')
     + (b.lignes.length ? '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Mesure : largeur entre montants en fond de feuillure, relevée en haut, au milieu et en pied'
@@ -315,13 +332,13 @@ function modele_huisseries(d, esc, o) {
       + '</tr></thead><tbody>' + reprises + '</tbody></table>' : '')
     + (simples ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + GRIS + ';margin-bottom:3px">Remarques</div>'
       + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tbody>' + simples + '</tbody></table>' : '')
-    + (d.observations ? '<div style="padding:7px 10px;background:#F7F5F1;border:1px solid #D8D4CE;border-radius:4px;font-size:10px;margin-bottom:8px;' + TEXTE + '"><strong>Observations :</strong> ' + esc(d.observations) + '</div>' : '')
+    + (T.observations ? '<div style="padding:7px 10px;background:#F7F5F1;border:1px solid #D8D4CE;border-radius:4px;font-size:10px;margin-bottom:8px;' + TEXTE + '"><strong>Observations :</strong> ' + esc(T.observations) + '</div>' : '')
     + '<table style="width:100%;border-collapse:collapse;page-break-inside:avoid"><tr>'
     + '<td style="width:50%;padding-right:8px;vertical-align:top">'
     + '<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:4px">Signature</div>'
     + '<div style="border:1px solid #D8D4CE;border-radius:4px;height:80px;background:#FAFAF8;text-align:center;padding:4px">'
-    + (d.signature ? '<img src="' + d.signature + '" style="max-width:100%;max-height:72px;">' : '') + '</div>'
-    + '<div style="font-size:9px;color:#6A6460;margin-top:3px">' + esc(d.signataire || '') + ' — ' + esc(d.date || '') + '</div>'
+    + (T.signature ? '<img src="' + T.signature + '" style="max-width:100%;max-height:72px;">' : '') + '</div>'
+    + '<div style="font-size:9px;color:#6A6460;margin-top:3px">' + esc(T.signataire || '') + ' — ' + esc(T.date || '') + '</div>'
     + '</td><td style="width:50%"></td></tr></table>'
     + photosHtml
     + '</body></html>';

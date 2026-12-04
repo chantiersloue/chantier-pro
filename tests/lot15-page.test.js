@@ -116,9 +116,47 @@ function scenario() {
   // Avis corrigé à la main, puis retour à l'avis calculé
   await page.evaluate(() => forcer(huisseries[1].id, 'ok')); r.force = await vue();
   await page.evaluate(() => forcer(huisseries[1].id, '')); r.calcule = await vue();
+  // Relecture du 04/12 : un avis corrigé à la main ne survit ni à une cote qui change, ni à une plage qui change ;
+  // demander l'avis que l'appli calcule déjà n'est pas une correction
+  const correction = () => page.evaluate(() => ({ force: huisseries[1].force, message: (document.getElementById('loue-message') || {}).textContent || '',
+    bouton: (document.querySelector('#huisseries-liste .carte [data-force].active') || { dataset: {} }).dataset.force,
+    avis: document.querySelector('#huisseries-liste .carte .h-avis').textContent, actif: (document.activeElement.dataset || {}).champ || '' }));
+  await page.evaluate(() => forcer(huisseries[1].id, 'ok'));
+  r.corrige = await correction();
+  await taper('pied', '5');   // 936 → 9365 : la cote a changé pendant la frappe
+  r.retraitCote = await correction();
+  await page.fill('#huisseries-liste .carte [data-champ="pied"]', '936');
+  await page.evaluate(() => forcer(huisseries[1].id, 'ok'));
+  await page.fill('#portes-liste [data-champ="max"]', '938');
+  r.retraitPlage = await correction();
+  await page.fill('#portes-liste [data-champ="max"]', '937');
+  await page.evaluate(() => forcer(huisseries[1].id, 'nok'));   // déjà « non conforme » par le calcul
+  r.memeAvis = await correction();
+  // Aucune huisserie et une simple remarque : le bilan ne dit jamais « sans réserve »
+  r.bilanRemarque = await page.evaluate(() => { afficherBilan(hb_bilan({ portes: [], huisseries: [], remarques: [{ lieu: 'Palier', texte: 'RAS', reserve: false }] }));
+    const el = document.getElementById('bilan'), vu = { classe: el.className, texte: el.textContent, fond: getComputedStyle(el).backgroundColor }; afficherBilan(calcul()); return vu; });
   // Rouvrir la première : la deuxième se replie
   await page.click('#huisseries-liste .h-resume'); await page.waitForTimeout(400);
   r.rouverte = await vue();
+
+  // Relecture du 04/12 : deux ajouts de photos en même temps sur la même huisserie → 3 photos au plus, et pas d'envoi pendant l'ajout
+  r.concurrence = await page.evaluate(async () => {
+    const fichier = async i => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const x = c.getContext('2d');
+      x.fillStyle = 'hsl(' + i * 60 + ',40%,50%)'; x.fillRect(0, 0, 800, 600);
+      const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9)); return new File([b], 'c' + i + '.jpg', { type: 'image/jpeg' }); };
+    const f = [await fichier(0), await fichier(1), await fichier(2), await fichier(3)];
+    const id = huisseries[0].id;
+    ciblePhoto = { de: 'h', ref: id };
+    const a = ajouterPhotos([f[0], f[1]]), b = ajouterPhotos([f[2], f[3]]);
+    const pendant = ajoutsEnCours;
+    await envoyer();   // pendant l'ajout : refusé avec un message, rien ne part
+    const msg = (document.getElementById('loue-message') || {}).textContent || '';
+    const file = (await LOUE.stockage.tout('file')).length;
+    await Promise.all([a, b]);
+    const n = photos.filter(p => p.de === 'h' && p.ref === id).length;
+    photos.filter(p => p.de === 'h' && p.ref === id).map(p => p.id).forEach(retirerPhoto);
+    return { pendant: pendant, msg: msg, file: file, n: n, apres: ajoutsEnCours, reste: photos.length, huisseries: huisseries.length };
+  });
 
   // ── 6. Photos : 3 par huisserie au plus, réduites à 640 points ──
   await photos('h', 1, 4); await page.waitForTimeout(300);
@@ -232,7 +270,7 @@ setTimeout(() => {
     verifier('envoi refusé tant qu’il manque le signataire et une huisserie', /signataire manquant/.test(r.refus) && /relevez au moins une huisserie/.test(r.refus), r.refus);
     verifier('type de porte : cote théorique 933 → plage proposée 933 à 937', j(r.plage) === j(['933', '937']), j(r.plage));
     verifier('pendant la frappe : pas d’avis « conforme » trop tôt, et le curseur reste dans la case',
-      /Non évalué \(cotes de largeur incomplètes\)/.test(r.pendant.avis) && r.pendant.actif === 'haut', j(r.pendant));
+      /Non évaluée \(cotes de largeur incomplètes\)/.test(r.pendant.avis) && r.pendant.actif === 'haut', j(r.pendant));
     verifier('trois cotes dans la plage : « Conforme » ; « 0,935 » tapé en mètres devient 935', r.h1.avis === 'Conforme' && / ok$/.test(r.h1.classe) && j(r.h1.valeurs) === j(['934', '935', '936'])
       && /SANS RÉSERVE/.test(r.h1.bilan) && r.h1.largeur, j(r.h1));
     verifier('gros boutons (48 px au moins ; 56 pour ajouter et envoyer)', r.boutons.ajout >= 56 && r.boutons.cote >= 48 && r.boutons.etat >= 48 && r.boutons.photo >= 48 && r.boutons.envoyer >= 48, j(r.boutons));
@@ -243,6 +281,15 @@ setTimeout(() => {
       r.aplombActif === 'aplombMm' && /faux aplomb de 4 mm/.test(r.aplomb.avis) && !/aplomb/.test(r.sansAplomb.avis), j([r.aplombActif, r.aplomb.avis, r.sansAplomb.avis]));
     verifier('avis corrigé à la main : « Conforme malgré … (avis corrigé à la main) », puis retour à l’avis calculé',
       /^Conforme malgré : trop de jeu au milieu \(940\) \(avis corrigé à la main\)$/.test(r.force.avis) && /SANS RÉSERVE/.test(r.force.bilan) && r.calcule.avis === 'Non conforme : trop de jeu au milieu (940)', j([r.force, r.calcule.avis]));
+    verifier('avis corrigé à la main retiré dès qu’une cote ou la plage change (avec un message, le curseur reste dans la case) ; demander l’avis déjà calculé n’est pas une correction',
+      r.corrige.force === 'ok' && r.corrige.bouton === 'ok' && r.retraitCote.force === '' && r.retraitCote.bouton === '' && /corrigé à la main retiré/.test(r.retraitCote.message)
+      && /^Non conforme/.test(r.retraitCote.avis) && !/corrigé/.test(r.retraitCote.avis) && r.retraitCote.actif === 'pied' && r.retraitPlage.force === '' && r.memeAvis.force === '' && r.memeAvis.bouton === '',
+      j([r.corrige, r.retraitCote, r.retraitPlage, r.memeAvis]));
+    verifier('aucune huisserie et une simple remarque : le bilan dit « remarques seulement », en gris, jamais « sans réserve »',
+      /remarques/.test(r.bilanRemarque.classe) && /AUCUNE HUISSERIE RELEVÉE/.test(r.bilanRemarque.texte) && !/SANS RÉSERVE/.test(r.bilanRemarque.texte) && r.bilanRemarque.fond === 'rgb(239, 237, 232)', j(r.bilanRemarque));
+    verifier('deux ajouts de photos en même temps : 3 photos au plus sur l’huisserie, et « Envoyer » attend la fin de l’ajout',
+      r.concurrence.pendant === 2 && /encore en préparation/.test(r.concurrence.msg) && r.concurrence.file === 0 && r.concurrence.n === 3 && r.concurrence.apres === 0
+      && r.concurrence.reste === 0 && r.concurrence.huisseries === 2, j(r.concurrence));
     verifier('toucher une carte repliée la rouvre, l’autre se replie', j(r.rouverte.valeurs) === j(['934', '935', '936']) && r.rouverte.repliees.length === 1 && /B102/.test(r.rouverte.repliees[0]) && /Non conforme/.test(r.rouverte.repliees[0]), j(r.rouverte));
     verifier('photos : 3 au plus par huisserie (la 4e est refusée avec un message), réduites à 640 points et à moins de 100 Ko',
       /3 photos au plus par huisserie/.test(r.troisMax) && r.photos.length === 3 && r.photos.every(p => Math.max(p[0], p[1]) === 640 && p[2] < 100000) && r.photos[2][1] === 640, j([r.troisMax, r.photos]));
