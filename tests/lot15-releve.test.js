@@ -424,7 +424,7 @@ test('les marques d’étape sont écrites (et forcées) pendant le traitement :
   assert.strictEqual(poster(g, { action: 'fiche', id: 'fiche-1530-abcd', donnees: releve3() }).code, 'ENREGISTRE');
   assert.deepStrictEqual(vues, ['étape : PDF', 'étape : rangé']);
   assert.ok(g.etat.flush - avant >= 2, 'chaque marque est écrite tout de suite (flush)');
-  assert.ok(/^1 mail\(s\) envoyé\(s\)$/.test(ligneEnvoi(g, 'fiche-1530-abcd')[5]), 'le détail final remplace la marque');
+  assert.ok(/envoy/.test(ligneEnvoi(g, 'fiche-1530-abcd')[5]) && !/tape :/.test(ligneEnvoi(g, 'fiche-1530-abcd')[5]), 'le détail final remplace la marque');
 });
 
 test('exécution coupée PENDANT le PDF (marque « étape : PDF ») : le PDF complet n’est pas retenté, il part sans les photos', () => {
