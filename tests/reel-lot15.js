@@ -55,12 +55,13 @@ const p2 = n => String(n).padStart(2, '0');
 const AUJOURDHUI = (() => { const d = new Date(); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear(); })();
 const ranger = async () => { try { await geste('fermerSessions'); await geste('retirerDeclencheurs'); } catch (x) {} };
 
-// Un relevé de n huisseries (3 photos chacune) ; une sur cinq est hors plage (non conforme)
+// Un relevé de n huisseries (3 photos chacune) ; sur cinq : une en saisie rapide « conforme » (sans cote), une en saisie rapide « non conforme » (940 au milieu), une hors plage avec ses trois cotes
 function releve(nom, n, idsPhotos) {
   return { type: 'reception-support', lot: 'huisseries', lotLabel: 'Huisseries banche', chantier: CHANTIER, precision: 'ESSAI AUTOMATIQUE ' + nom,
     signataire: 'ESSAI AUTOMATIQUE', date: AUJOURDHUI, observations: 'Essai automatique du lot 15', signature: '', destinataires: [],
     portes: [{ id: 'p1', nom: 'porte d’essai', theo: '933', min: '933', max: '937', hTheo: '', hMin: '', hMax: '' }],
-    huisseries: Array.from({ length: n }, (_, i) => ({ repere: 'ESSAI-' + p2(i + 1), porte: 'p1', haut: '934', milieu: i % 5 === 4 ? '940' : '935', pied: '936', hauteur: '',
+    huisseries: Array.from({ length: n }, (_, i) => ({ repere: 'ESSAI-' + p2(i + 1), porte: 'p1', largeur: i % 5 === 0 ? 'ok' : i % 5 === 3 ? 'nok' : '', hauteurAvis: '',
+      haut: i % 5 === 0 || i % 5 === 3 ? '' : '934', milieu: i % 5 === 0 ? '' : i % 5 >= 3 ? '940' : '935', pied: i % 5 === 0 || i % 5 === 3 ? '' : '936', hauteur: '',
       aplomb: '', aplombMm: '', aplombNote: '', force: '', note: '', photos: [0, 1, 2].map(k => ({ photoRef: idsPhotos[i * 3 + k] })) })),
     remarques: [] };
 }

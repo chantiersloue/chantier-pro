@@ -106,3 +106,7 @@ Rien de plus que pour le groupe A : le même envoi sur TEST, puis, dans la séan
 ## 11. Après la relecture du code (04/12/2026, un tour, agent indépendant)
 
 1 point bloquant, 7 importants, 10 mineurs. Corrigés : la règle « conforme » (trois largeurs, plage complète, hauteur si une plage de hauteur existe), l'avis corrigé à la main retiré quand une cote change, le bilan sans huisserie, les marques d'étape du serveur (repli déclenché à bon escient, exécution coupée après le rangement jamais refaite), l'ordre du traitement (rien de définitif avant les mails), la trace des photos gardées à part (onglet Envois et Journal), les ajouts de photos simultanés, les textes d'en-tête contrôlés. Acceptés tels quels : voir DECISIONS D15-27. Détail : DECISIONS D15-18 à D15-27.
+
+## 12. Retouche du 04/12/2026 : la saisie rapide (demande de Franck)
+
+Franck : « est-ce qu'on ne pourrait pas avoir juste largeur avec conforme / non conforme, et si non conforme saisie manuelle de la cote et de la position ». Fait : deux boutons **Conforme / Non conforme** pour la largeur et pour la hauteur ; « non conforme » demande la cote (obligatoire), tapée dans la case de sa position ; la saisie des trois cotes reste, par un bouton ; le PDF n'invente aucune cote. Les deux règles (plage + 4 mm, aplomb non exigé) sont confirmées. Seuls le modèle (`modeles/huisseries.js`) et la page changent ; le serveur ne fait que recopier le modèle. Décisions : `DECISIONS.md`, D15-28 à D15-37.

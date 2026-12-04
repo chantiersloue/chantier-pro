@@ -100,9 +100,9 @@ test('jamais « conforme » par défaut : il manque une largeur, la plage ou une
   assert.strictEqual(avis(H('A', '934', '940', '936'), Object.assign({}, PORTE, { min: '' })).etat, 'nok');
   // Aucune largeur relevée : jamais « conforme », quoi qu'il y ait d'autre (relecture du 04/12 : un aplomb « Bon » seul donnait « Conforme »)
   const v = avis(H('A', '', '', ''));
-  assert.strictEqual(v.etat, ''); assert.strictEqual(v.texte, 'Non évaluée (largeurs non relevées)');
+  assert.strictEqual(v.etat, ''); assert.strictEqual(v.texte, 'Non évaluée (largeur non contrôlée)');
   const seul = avis(H('A', '', '', '', { aplomb: 'ok' }));
-  assert.strictEqual(seul.etat, ''); assert.strictEqual(seul.auto, ''); assert.strictEqual(seul.texte, 'Non évaluée (largeurs non relevées)');
+  assert.strictEqual(seul.etat, ''); assert.strictEqual(seul.auto, ''); assert.strictEqual(seul.texte, 'Non évaluée (largeur non contrôlée)');
   // Une seule cote, mais hors plage : c'est déjà non conforme
   assert.strictEqual(avis(H('A', '', '941', '')).etat, 'nok');
 });
@@ -119,7 +119,7 @@ test('aplomb et hauteur : un faux aplomb ou une traverse hors plage rend l’hui
   assert.strictEqual(avis(H('A', '934', '935', '936', { hauteur: '1040' }), porteH).etat, 'ok');
   // Une plage de hauteur est saisie pour ce type de porte : sans la hauteur relevée, pas de « conforme »
   const sansH = avis(H('A', '934', '935', '936'), porteH);
-  assert.strictEqual(sansH.etat, ''); assert.strictEqual(sansH.texte, 'Non évaluée (hauteur non relevée)');
+  assert.strictEqual(sansH.etat, ''); assert.strictEqual(sansH.texte, 'Non évaluée (hauteur non contrôlée)');
   assert.strictEqual(avis(H('A', '934', '935', '936', { hauteur: '1040' }), Object.assign({}, porteH, { hMin: '' })).texte,
     'Non évaluée (plage de hauteur incomplète : il faut le mini et le maxi)');
   // Une hauteur relevée sans plage de hauteur ne gêne pas ; l'aplomb n'est pas exigé
@@ -167,6 +167,67 @@ test('plusieurs types de porte : chaque huisserie est jugée sur les cotes de SO
   const b = M.hb_bilan({ portes: [PORTE, { id: 'p2', nom: 'porte de 830', theo: '833', min: '833', max: '837' }],
     huisseries: [H('A', '834', '835', '836', { porte: 'p2' }), H('B', '834', '835', '836'), H('C', '934', '935', '936', { porte: 'inconnu' })] });
   assert.deepStrictEqual(b.lignes.map(l => l.e.etat), ['ok', 'nok', 'ok'], 'type inconnu → premier type');
+});
+
+// ── Saisie rapide (demande de Franck du 04/12/2026) : « Conforme » en un appui, la cote seulement si ça ne va pas ──
+test('saisie rapide : largeur « conforme » sans aucune cote → Conforme, même sans plage admise', () => {
+  const a = avis(H('A', '', '', '', { largeur: 'ok' }));
+  assert.strictEqual(a.etat, 'ok'); assert.strictEqual(a.auto, 'ok'); assert.strictEqual(a.texte, 'Conforme'); assert.strictEqual(a.corrige, false);
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'ok' }), Object.assign({}, PORTE, { theo: '', min: '', max: '' })).etat, 'ok');
+  // Une valeur inconnue ne vaut rien ; un aplomb « Pas bon » l'emporte ; une cote hors plage aussi (jamais « conforme » contre une cote)
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'oui' })).etat, '');
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: { toString: 1 } })).etat, '');
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'ok', aplomb: 'nok', aplombMm: '6' })).texte, 'Non conforme : faux aplomb de 6 mm');
+  assert.strictEqual(avis(H('A', '', '941', '', { largeur: 'ok' })).texte, 'Non conforme : trop de jeu au milieu (941)');
+});
+
+test('saisie rapide : largeur « non conforme » avec la cote et sa position ; sans cote, c’est dit', () => {
+  const a = avis(H('A', '', '940', '', { largeur: 'nok' }));
+  assert.strictEqual(a.etat, 'nok'); assert.strictEqual(a.texte, 'Non conforme : trop de jeu au milieu (940)');
+  assert.deepStrictEqual(Object.assign({}, a.hors), { haut: false, milieu: true, pied: false, hauteur: false });
+  // Pas de plage saisie, ou cote dans la plage : l'avis de celui qui a mesuré l'emporte, avec sa cote (en rouge dans le PDF)
+  const b = avis(H('A', '', '', '941', { largeur: 'nok' }), Object.assign({}, PORTE, { theo: '', min: '', max: '' }));
+  assert.strictEqual(b.texte, 'Non conforme : largeur non conforme en pied (941)'); assert.strictEqual(b.hors.pied, true);
+  assert.strictEqual(avis(H('A', '935', '', '936', { largeur: 'nok' })).texte, 'Non conforme : largeur non conforme en haut (935) et en pied (936)');
+  const c = avis(H('A', '', '', '', { largeur: 'nok' }));
+  assert.strictEqual(c.etat, 'nok'); assert.strictEqual(c.texte, 'Non conforme : largeur non conforme (cote non précisée)');
+  // La reprise demandée au gros œuvre : la cote et sa position, en clair
+  const r = M.hb_bilan({ portes: [PORTE], huisseries: [H('B102', '', '940', '', { largeur: 'nok' })] }).reprises[0];
+  assert.strictEqual(r.quoi, 'Fond de feuillure 940 mm au milieu, admis de 933 à 937 mm : trop de jeu au milieu (940)');
+});
+
+test('saisie rapide : hauteur « conforme » sans cote, « non conforme » avec sa cote ; une seule hauteur par huisserie', () => {
+  const porteH = Object.assign({}, PORTE, { hTheo: '1040', hMin: '1038', hMax: '1045' });
+  // Une plage de hauteur est saisie : la hauteur doit être jugée (ou relevée) pour dire « conforme »
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'ok' }), porteH).texte, 'Non évaluée (hauteur non contrôlée)');
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'ok', hauteurAvis: 'ok' }), porteH).etat, 'ok');
+  assert.strictEqual(avis(H('A', '934', '935', '936', { hauteurAvis: 'ok' }), porteH).etat, 'ok', 'trois cotes + hauteur jugée');
+  const a = avis(H('A', '', '', '', { largeur: 'ok', hauteurAvis: 'nok', hauteur: '1050' }), porteH);
+  assert.strictEqual(a.texte, 'Non conforme : traverse trop haute (1050)'); assert.strictEqual(a.hors.hauteur, true);
+  // Sans plage de hauteur : la cote donnée est écrite telle quelle ; sans cote, c'est dit
+  const b = avis(H('A', '', '', '', { largeur: 'ok', hauteurAvis: 'nok', hauteur: '1,052' }));
+  assert.strictEqual(b.texte, 'Non conforme : hauteur non conforme (1052)'); assert.strictEqual(b.hors.hauteur, true);
+  assert.strictEqual(avis(H('A', '', '', '', { largeur: 'ok', hauteurAvis: 'nok' })).texte, 'Non conforme : hauteur non conforme (cote non précisée)');
+  // « Hauteur conforme » seule ne suffit jamais : il faut la largeur
+  assert.strictEqual(avis(H('A', '', '', '', { hauteurAvis: 'ok' })).texte, 'Non évaluée (largeur non contrôlée)');
+  assert.strictEqual(M.hb_normaliser({ huisseries: [{ hauteurTN: '1200', hauteur: '1040' }] }).huisseries[0].hauteurTN, undefined, 'pas de seconde hauteur');
+});
+
+test('saisie rapide, PDF : jamais de cote inventée — « Conforme » à la place des cotes, les cotes seulement là où elles ont été tapées', () => {
+  // Tout en saisie rapide : une seule colonne « Largeur », pas de colonne Haut / Milieu / Pied ni d'écarts
+  const tout = M.modele_huisseries(releve({ huisseries: [H('B101', '', '', '', { largeur: 'ok' }), H('B102', '', '', '', { largeur: 'ok', aplomb: 'ok' })] }), esc);
+  assert.ok(tout.indexOf('>Largeur</th>') > -1 && tout.indexOf('>Haut</th>') < 0 && tout.indexOf('>Écarts</th>') < 0 && tout.indexOf('>Hauteur</th>') < 0, 'colonnes');
+  assert.strictEqual((tout.match(/color:#196B3B;font-weight:700">Conforme<\/td>/g) || []).length, 2, 'deux largeurs « Conforme », en vert');
+  assert.ok(tout.indexOf('SUPPORTS RÉCEPTIONNÉS SANS RÉSERVE') > -1 && tout.indexOf('2 huisserie(s) : 2 conforme(s) · 0 non conforme(s)') > -1);
+  assert.ok(tout.indexOf('dans les cotes admises pour le type de porte') > -1 && tout.indexOf('les cotes relevées sont écrites') < 0, 'légende sans cote');
+  assert.ok(!/>\s*93\d\s*</.test(tout.replace(/théorique 933 mm, admis de 933 à 937 mm/g, '')), 'aucune cote de largeur dans le tableau');
+  // Un mélange : la conforme tient sur les trois colonnes, la non conforme montre sa cote à sa position, en rouge
+  const mixte = M.modele_huisseries(releve({ huisseries: [H('B101', '', '', '', { largeur: 'ok', hauteurAvis: 'ok' }),
+    H('B102', '', '940', '', { largeur: 'nok', hauteurAvis: 'nok', hauteur: '1052' }), H('B103', '934', '935', '936')] }), esc);
+  ['>Haut</th>', '>Milieu</th>', '>Pied</th>', '>Hauteur</th>', '<td colspan="3"', 'color:#B32E2E;font-weight:700">940</td>', 'color:#B32E2E;font-weight:700">1052',
+    'les cotes relevées sont écrites, en mm', 'Fond de feuillure 940 mm au milieu, admis de 933 à 937 mm', 'Hauteur sous traverse 1052 mm au-dessus du trait de niveau',
+    '3 huisserie(s) : 2 conforme(s) · 1 non conforme(s)'].forEach(t => assert.ok(mixte.indexOf(t) > -1, t));
+  assert.ok(mixte.indexOf('undefined') < 0 && mixte.indexOf('NaN') < 0 && mixte.indexOf('null') < 0);
 });
 
 test('un objet envoyé à la place d’un texte ou d’une cote ne casse rien et n’écrit rien', () => {
