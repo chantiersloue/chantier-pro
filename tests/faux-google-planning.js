@@ -33,7 +33,7 @@ function creerFaux(options = {}) {
 
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
-    const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
+    const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, maxColonnes: 26, fonds: {}, textes: {}, tailles: {}, formules: {},
       validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, affiches: {}, texteBrut: {}, riches: {}, notes: {}, fusions: [] };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
@@ -49,6 +49,7 @@ function creerFaux(options = {}) {
     };
     const plage = (r, c, nr = 1, nc = 1) => {
       if (!(r >= 1 && c >= 1 && nr >= 1 && nc >= 1) || r + nr - 1 > Math.max(f.maxLignes, f.lignes.length)) throw new Error('Those rows are out of bounds.');
+      if (c + nc - 1 > f.maxColonnes) throw new Error('Those columns are out of bounds.');
       const chaque = fn => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) fn(r + i, c + j, i, j); };
       const matrice = (m, quoi) => { if (!Array.isArray(m) || m.length !== nr || m.some(l => !Array.isArray(l) || l.length !== nc)) throw new Error('The number of rows or columns in the data does not match the range (' + quoi + ' : attendu ' + nr + ' × ' + nc + ').'); };
       const p = tolerant({
@@ -95,7 +96,8 @@ function creerFaux(options = {}) {
       getDataRange: () => plage(1, 1, Math.max(1, f.api.getLastRow()), Math.max(1, f.api.getLastColumn())),
       getLastRow: () => { for (let i = f.lignes.length; i > 0; i--) if ((f.lignes[i - 1] || []).some(v => v !== '' && v !== undefined && v !== null)) return i; return 0; },
       getLastColumn: () => Math.max(0, ...f.lignes.map(l => { for (let j = (l || []).length; j > 0; j--) if (l[j - 1] !== '' && l[j - 1] !== undefined && l[j - 1] !== null) return j; return 0; })),
-      getMaxRows: () => Math.max(f.maxLignes, f.lignes.length), getMaxColumns: () => 26,
+      getMaxRows: () => Math.max(f.maxLignes, f.lignes.length), getMaxColumns: () => f.maxColonnes,
+      insertColumnsAfter: (apres, nb) => { f.maxColonnes += nb; return f.api; },
       insertRowsAfter: (apres, nb) => { f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + nb; return f.api; },
       deleteRows: (debut, nb) => { f.ecritures++; f.lignes.splice(debut - 1, nb); return f.api; },
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },

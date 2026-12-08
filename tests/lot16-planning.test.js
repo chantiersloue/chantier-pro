@@ -23,7 +23,7 @@ const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’
 // « Aujourd'hui » du faux Google : jeudi 19/11/2026 (semaine 2026-S47, lundi 16/11)
 function planning(fichiers) {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
-  const ctx = charger(g, fichiers || ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, fichiers || ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']);
   return { g: g, ctx: ctx, ss: g.classeurs.PLANNING.api };
 }
 const semaine = (lundi, atelier) => ({ lundi: lundi, publier: false, etat: '',
@@ -141,7 +141,7 @@ test('« Créer la semaine suivante » : la tâche qui porte un numéro de séri
 });
 test('les formules d’une semaine : le code de la semaine en dur, des « ; », et rien d’autre que l’onglet SÉRIES', () => {
   const r = R(), f = r.srFormules_('2026-S48');
-  egal(f.aPlanifier, '=IFERROR(SORT(FILTER(\'SÉRIES\'!A2:D;\'SÉRIES\'!E2:E="à planifier";\'SÉRIES\'!D2:D<="2026-S48");4;TRUE);"(aucune)")');
+  egal(f.aPlanifier, '=IFNA(SORT(FILTER(\'SÉRIES\'!A2:D;\'SÉRIES\'!E2:E="à planifier";\'SÉRIES\'!D2:D<="2026-S48");4;TRUE;1;TRUE);"(aucune)")');
   egal(f.semaine, '=IFERROR(FILTER(\'SÉRIES\'!A2:F;ISNUMBER(SEARCH("|2026-S48|";\'SÉRIES\'!R2:R)));"(aucune)")');
   assert.ok(/'SÉRIES'!E2:E="faite"/.test(f.faites) && /'SÉRIES'!O2:O<=TODAY\(\)-7/.test(f.faites), f.faites);
 });
@@ -162,7 +162,7 @@ test('sans l’onglet SÉRIES (lot pas installé) : le planning se comporte exac
 test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, pose les deux zones des semaines ; relancée, elle ne touche à rien', () => {
   const p = installe([]);
   egal(p.g.noms('PLANNING').filter(n => /SÉRIES|ATELIER/.test(n)), ['SÉRIES', 'SÉRIES FAITES', 'RÉGLAGES ATELIER']);
-  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES'));
+  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES').concat(p.ctx.lire('SR_P_TITRES')));
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal(re.lignes[1].slice(0, 2), ['Environnement', 'PRODUCTION']);
   egal(re.lignes[2][1], 'https://chantiersloue.github.io/chantier-pro/series.html?nouvelle=1');
@@ -170,10 +170,10 @@ test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, pose 
   egal(re.lignes[5].slice(4, 7), ['Huisseries', 'H', 'Huiss.']);
   const f = p.sem('2026-S48');
   egal(f.formules['3:10'], p.ctx.srFormules_('2026-S48').aPlanifier);
-  egal(f.formules['3:15'], p.ctx.srFormules_('2026-S48').semaine);
+  egal(f.formules['3:17'], p.ctx.srFormules_('2026-S48').semaine);
   egal(f.lignes[1].slice(9, 13), ['N°', 'Chantier', 'Type', 'Souhaitée']);
-  egal(f.regles.map(x => x.formule), ['=($M3<>"")*($M3<"2026-S48")', '=$S3="faite"']);
-  egal(f.protections.map(x => [x.r, x.c, x.nr, x.nc]), [[1, 10, 3, 11]]);
+  egal(f.regles.map(x => x.formule), ['=($M3<>"")*($M3<"2026-S48")', '=$U3="faite"']);
+  egal(f.protections.map(x => [x.r, x.c, x.nr, x.nc]), [[1, 10, 3, 13]]);
   assert.ok(f.lignes.slice(3).every(l => (l || []).slice(8).every(v => v === undefined || v === '')), 'rien sous la ligne 3 à droite : la place est libre pour les formules');
   const ecritures = p.g.noms('PLANNING').map(n => p.g.onglet('PLANNING', n).ecritures);
   const bilan = p.ctx.srgInstaller_(p.ss);
@@ -182,7 +182,7 @@ test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, pose 
 });
 test('un Sheet nommé « … TEST … » est installé en environnement TEST, avec le lien de la copie d’essai', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué TEST', onglets: { 'LISTES': LISTES() } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']);
   ctx.srgInstaller_(g.classeurs.PLANNING.api);
   const re = g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal([re.lignes[1][1], re.lignes[2][1]], ['TEST', 'https://loue-essai.github.io/chantier-pro/series.html?nouvelle=1']);
@@ -304,13 +304,13 @@ test('« Créer la semaine suivante » ne recopie pas la série, et la nouvelle 
   egal(r.nom, '2026-S49');
   const f = p.sem('2026-S49'), l = f.lignes.findIndex(x => x[1] === 'Thomas R.');
   egal(f.lignes[l].slice(2, 4), ['', 'Rangement']);
-  egal(f.formules['3:15'], p.ctx.srFormules_('2026-S49').semaine);
+  egal(f.formules['3:17'], p.ctx.srFormules_('2026-S49').semaine);
   assert.ok(/se replacent à la main/.test(r.message));
 });
 
 console.log('Lot 16 — la nuit (programme de publication), et les garde-fous');
 test('le passage de nuit refait le même calcul et masque les séries faites ; sans SÉRIES, il dit « pas installées »', () => {
-  const p = installe(null, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']), ctx = p.ctx;
+  const p = installe(null, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']), ctx = p.ctx;
   p.g.proprietes.PLANNING_ID = 'PLANNING';
   const sh = p.ss.getSheetByName('2026-S47');
   sh.getRange(p.ligneDe('2026-S47', 'Thomas R.'), 3).setValue('H12 Huiss. 901');   // lundi 16/11 : un jour passé, écrit sans frappe (collage)
@@ -319,7 +319,7 @@ test('le passage de nuit refait le même calcul et masque les séries faites ; s
   assert.ok(/séries d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
   egal(p.serie('H-0012')[4], 'en cours');
   egal(p.series.masquees, { 3: true });
-  const sans = planning(['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Publication.gs']);
+  const sans = planning(['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs']);
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
   assert.ok(/séries d’atelier : pas installées/.test(sans.ctx.pubNuit_()));
 });

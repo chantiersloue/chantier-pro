@@ -15,7 +15,7 @@ function test(nom, fn) {
   try { fn(); reussis++; console.log('  ✓ ' + nom); }
   catch (e) { console.log('  ✗ ' + nom + '\n    ' + String(e.stack || e.message).split('\n').slice(0, 8).join('\n    ')); process.exitCode = 1; }
 }
-const FICHIERS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs'];
+const FICHIERS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs'];
 const AUJ = '2026-11-19';   // « aujourd'hui » du faux Google : jeudi 19/11/2026 (semaine 2026-S47, lundi 16/11)
 // Les colonnes de COMMANDES, par un nom court (les mêmes numéros que CD_C : un test les compare)
 const C = { cmd: 1, four: 2, fam: 3, chantier: 4, series: 5, resume: 6, devis: 7, num: 8, arc: 9, liv: 10, besoin: 11, etat: 12, alerte: 13, recu: 14, recueLe: 15, bl: 16,
@@ -287,9 +287,9 @@ test('cinq onglets créés (À COMMANDER juste avant COMMANDES), les réglages, 
   egal(p.g.onglet('PLANNING', 'CDE REÇUES').formules['4:1'], f.recues);
   egal(p.four.lignes[0], p.ctx.lire('FR_TITRES'));
   egal([p.four.cases['2:8'], p.four.validations.map(x => x.c), p.four.validations[0].v.liste], [true, [6], ['bon joint', 'texte du mail', 'site', 'devis signé']]);
-  egal(p.sem('2026-S48').lignes[1].slice(20, 22), ['Cde portes', 'Cde vitrage']);
-  egal(p.sem('2026-S48').formules['3:21'], f.semaine('2026-S48'));
-  egal(p.sem('2026-S48').formules['3:15'], p.ctx.srFormules_('2026-S48').semaine, 'la zone des séries n’a pas bougé');
+  egal(p.sem('2026-S48').lignes[1].slice(22, 24), ['Cde portes', 'Cde vitrage']);
+  egal(p.sem('2026-S48').formules['3:23'], f.semaine('2026-S48'));
+  egal(p.sem('2026-S48').formules['3:17'], p.ctx.srFormules_('2026-S48').semaine, 'la zone des séries n’a pas bougé');
   assert.ok(p.series.regles.some(r => r.formule === '=LEFT(J2)="⚠"'), j(p.series.regles.map(r => r.formule)));
   egal([p.bilan.cree, p.bilan.aCommander], [true, { Portes: ['H-0012', 'H-0013', 'A-0003'], Vitrage: ['A-0003'] }]);
   assert.ok(/Premier calcul fait : à commander — portes : H-0012, H-0013, A-0003 ; vitrages : A-0003\./.test(p.bilan.faits.join('\n')), p.bilan.faits.join('\n'));
@@ -341,7 +341,7 @@ test('pas installé = rien ne change : « Vérifier l’atelier », l’ouvertur
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal([r.ok, r.commandes], [true, null]);
   assert.ok(!/ommandes/.test(r.message), r.message);
-  egal(p.sem('2026-S48').formules['3:21'], undefined, 'pas de colonnes de commande dans les semaines');
+  egal(p.sem('2026-S48').formules['3:23'], undefined, 'pas de colonnes de commande dans les semaines');
   egal(p.serie('H-0012').slice(9, 11), ['', '']);
 });
 test('la reprise du premier jour, par le menu : « Oui » marque « sans » les séries en cours (cases vides seulement) ; « Non » les laisse', () => {
@@ -705,11 +705,11 @@ test('une nouvelle semaine reçoit aussi ses deux colonnes de commande ; une for
   const sh = p.ss.insertSheet('2026-S49', 0);
   p.ctx.plgEcrireSemaine_(p.ss, sh, semaine('2026-11-30'), p.ctx.plgListes_(p.ss));
   const f = p.ctx.cdFormules_();
-  egal([p.sem('2026-S49').formules['3:21'], p.sem('2026-S49').lignes[1][20]], [f.semaine('2026-S49'), 'Cde portes']);
+  egal([p.sem('2026-S49').formules['3:23'], p.sem('2026-S49').lignes[1][22]], [f.semaine('2026-S49'), 'Cde portes']);
   const regles = p.sem('2026-S49').regles.length;
-  p.ss.getSheetByName('2026-S49').getRange(3, 21).setValue('effacé par erreur');
+  p.ss.getSheetByName('2026-S49').getRange(3, 23).setValue('effacé par erreur');
   p.ctx.plgVerifierAtelier_(p.ss);
-  egal([p.sem('2026-S49').lignes[2][20], p.sem('2026-S49').regles.length], [f.semaine('2026-S49'), regles]);
+  egal([p.sem('2026-S49').lignes[2][22], p.sem('2026-S49').regles.length], [f.semaine('2026-S49'), regles]);
 });
 
 console.log('Lot 16 C — la nuit, et les garde-fous');
@@ -722,7 +722,7 @@ test('le passage de nuit refait le même calcul et masque les lignes anciennes ;
   assert.ok(/commandes d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
   egal([v(p.cde.lignes[1], 'series four fam etat'), v(p.cde.lignes[2], 'etat alerte')], [['H-0012', 'FOURNISSEUR A', 'Portes', 'reçue'], ['ARC reçu', 'en retard']]);
   egal(p.cde.masquees, { 2: true });
-  const sans = planning({ fichiers: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Publication.gs'], sansCommandes: true, sansSemaines: true });
+  const sans = planning({ fichiers: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs'], sansCommandes: true, sansSemaines: true });
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
   assert.ok(/commandes d’atelier : pas installées/.test(sans.ctx.pubNuit_()));
 });

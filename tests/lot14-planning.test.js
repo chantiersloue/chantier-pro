@@ -33,7 +33,7 @@ function monde(o = {}) {
       APPLI: { nom: 'ChantierPro', onglets: Object.assign({ 'Chantiers': [['Nom', 'Référence', 'Statut', 'Conducteur', 'N°', 'Nom court'], ['CHANTIER TEST 1', '', 'En cours', '', '0501', ''], ['CHANTIER TEST 2', '', 'En cours', '', '0502', '']] },
         o.sansSuivi ? {} : { 'Absences suivi': [SUIVI_TITRES].concat(o.demandes || []) }) } },
     dossiers: { DOSSIER: 'Planning' }, actif: 'PLANNING', proprietes: { PLANNING_ID: 'PLANNING', APPLI_SHEET_ID: 'APPLI', DOSSIER_PLANNING_ID: 'DOSSIER' } });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']);
   const ss = g.classeurs.PLANNING.api;
   const m = { g: g, ctx: ctx, ss: ss };
   m.creer = lundi => { const sh = ss.insertSheet(ctx.plNomOnglet_(lundi), 0); ctx.plgEcrireSemaine_(ss, sh, semaineModele(lundi), ctx.plgListes_(ss)); return sh; };

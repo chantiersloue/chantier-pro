@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 0b1c126d11
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 9066d5692b
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -847,6 +847,11 @@ const SR_TITRES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Pr
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
   pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
+// Lot 17 — la prévision de charge : six colonnes de plus, À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
+// L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les trois dernières sont écrites par le programme.
+const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, nb: 24 };
+const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités (forfait) : « 12 » ou « 12 hsn + 4 hlc »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
+  'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)
 const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
@@ -860,9 +865,10 @@ const SR_TYPES_DEFAUT = [['Huisseries', 'H', 'Huiss.'], ['Mobilier', 'M', 'Mob.'
   ['Portes vitrées', 'A', 'P. vitr.'], ['Châssis vitrés', 'A', 'Châssis'], ['Gaines techniques', 'A', 'Gaines'], ['Ébrasements', 'A', 'Ébras.'],
   ['Plinthes', 'A', 'Plinthes'], ['Étagères', 'A', 'Étag.'], ['Aménagement de placard', 'A', 'Placard'], ['Socles', 'A', 'Socles'],
   ['Habillages / tablettes', 'A', 'Habill.'], ['Trappes', 'A', 'Trappes'], ['Menuiseries extérieures', 'A', 'Men. ext.'], ['Divers atelier', 'A', 'Divers']];
-// Dans un onglet de semaine : J1 = titre, J2:M2 = en-têtes, J3 = la formule « À planifier » (4 colonnes) ;
-// O1, O2:T2, O3 = « Séries de la semaine » (6 colonnes). La colonne I reste vide. Les lignes 1 à 3 ne sont jamais supprimées.
-const SR_S = { colAPlanifier: 10, nbAPlanifier: 4, colSemaine: 15, nbSemaine: 6, ligTitre: 1, ligEntetes: 2, ligFormule: 3, lignesMiseEnForme: 300 };
+// Dans un onglet de semaine : J1 = titre, J2:O2 = en-têtes, J3 et N3 = les deux formules « À planifier » (4 colonnes + heures et jours) ;
+// Q1, Q2:V2, Q3 = « Séries de la semaine » (6 colonnes) ; W et X = les deux cases de commande (lot 16 C) ; Z à AD = la charge de
+// l'atelier (lot 17, écrite par le programme). Les colonnes I, P et Y restent vides. Les lignes 1 à 3 ne sont jamais supprimées.
+const SR_S = { colAPlanifier: 10, nbAPlanifier: 6, colSemaine: 17, nbSemaine: 6, colCharge: 26, nbCharge: 5, ligTitre: 1, ligEntetes: 2, ligFormule: 3, lignesMiseEnForme: 300 };
 const SR_ADRESSES = { PRODUCTION: 'https://chantiersloue.github.io/chantier-pro/', TEST: 'https://loue-essai.github.io/chantier-pro/' };
 const SR_GRIS = '#9E9E9E', SR_FOND_ALERTE = '#F8D7DA';
 
@@ -1014,10 +1020,15 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
 // avec « , » si le Sheet est réglé sur une langue qui le demande.
 function srFormules_(nomOnglet) {
   const s = "'" + SR_ONGLETS.series + "'!", col = n => String.fromCharCode(64 + n), plage = (a, b) => s + col(a) + '2:' + col(b);
+  // « à planifier », souhaitée pour cette semaine ou avant
+  const cond = plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.aPlanifier + '";' + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '"';
+  const filtre = (a, b) => 'FILTER(' + plage(a, b) + ';' + cond + ')';
   return {
-    // les séries validées, pas encore placées, souhaitées pour cette semaine OU AVANT (un retard reste visible), les plus anciennes en haut
-    aPlanifier: '=IFERROR(SORT(FILTER(' + plage(SR_C.numero, SR_C.semaine) + ';' + plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.aPlanifier + '";'
-      + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '");' + SR_C.semaine + ';TRUE);"(aucune)")',
+    // les séries validées, pas encore placées, souhaitées pour cette semaine OU AVANT (un retard reste visible), les plus anciennes en haut ;
+    // à semaine égale, dans l'ordre des numéros (les deux formules trient de la même façon : leurs lignes restent face à face)
+    aPlanifier: '=IFNA(SORT(' + filtre(SR_C.numero, SR_C.semaine) + ';' + SR_C.semaine + ';TRUE;' + SR_C.numero + ';TRUE);"(aucune)")',
+    // lot 17 : leurs heures et leurs jours prévus (colonnes écrites par le programme), dans le même ordre
+    aPlanifierHeures: '=IFNA(SORT(' + filtre(SR_P.heures, SR_P.jours) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
     // les séries placées dans cette semaine (colonne technique « Semaines prévues »), avec leur état
     semaine: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.prevu) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + plage(SR_C.semaines, SR_C.semaines) + ')));"(aucune)")',
     faites: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.remarque) + ';' + plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.faite + '";'
@@ -1039,7 +1050,9 @@ function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
   if (!sh) return null;
   const n = Math.min(SR_LIGNES_MAX, Math.max(0, sh.getLastRow() - 1));
-  const lignes = n ? sh.getRange(2, 1, n, SR_C.nb).getValues() : [];
+  // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
+  const large = Math.min(SR_P.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
+  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_P.nb) l.push(''); return l; }) : [];
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -1063,7 +1076,14 @@ function srgSemaines_(ss, aujourdhui, remarques) {
     const lundi = plLundiDeNom_(sh.getName());
     if (!lundi || lundi < depuis) return;
     const nb = sh.getLastRow();
-    const s = nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
+    // lot 17 : la zone de charge (à droite) est lue du même coup, pour n'être réécrite que si elle change
+    const fin = SR_S.colCharge + SR_S.nbCharge - 1, large = Math.max(PL_S.nbCol, Math.min(fin, sh.getMaxColumns()));
+    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, large).getValues() : null;
+    const s = valeurs ? plLireSemaine_(valeurs) : null;
+    if (s) {
+      Object.defineProperty(s, 'feuille', { value: sh, enumerable: false });
+      Object.defineProperty(s, 'zoneCharge', { value: large >= fin ? valeurs.map(r => r.slice(SR_S.colCharge - 1, fin)) : null, enumerable: false });
+    }
     if (!s) { if (remarques) remarques.push('L’onglet « ' + sh.getName() + ' » n’est pas lisible : ses séries ne sont pas comptées (menu → Vérifier la semaine).'); return; }
     semaines.push(s);
   });
@@ -1075,7 +1095,8 @@ function srgCalculer_(ss, aujourdhui, options) {
   const reg = srgRegistre_(ss);
   if (!reg) return null;
   const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques);
-  const r = srCalculer_(reg.lignes, srPlacements_(lues.semaines, reg.parNumero), aujourdhui, lues.premiere);
+  const placements = srPlacements_(lues.semaines, reg.parNumero);
+  const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere);
   let ecrites = 0;
   if (r.ecritures.length) {
     // Juste avant d'écrire : les lignes sont-elles toujours à leur place (quelqu'un a pu trier, l'appli a pu ajouter une ligne) ?
@@ -1089,11 +1110,17 @@ function srgCalculer_(ss, aujourdhui, options) {
       ecrites++;
     });
   }
+  // Lot 17 : la prévision de charge, APRÈS les états. Elle ne peut pas les empêcher : une panne est notée, rien de plus.
+  let prevision = null;
+  if (typeof pvgCalculer_ === 'function') {
+    try { prevision = pvgCalculer_(ss, reg, lues, placements, r.ecritures); prevision.remarques.forEach(x => remarques.push(x)); }
+    catch (err) { console.error('prévision de charge :', err && err.message); remarques.push('La prévision de charge n’a pas pu être calculée (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
   if (options && options.masquer && reg.lignes.length) {
     reg.sh.showRows(2, reg.lignes.length);
     srGroupes_(r.masquer).forEach(g => reg.sh.hideRows(g[0], g[1]));
   }
-  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques) };
+  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision };
 }
 // Écrire une formule. Un Sheet réglé sur une langue à virgule décimale attend « ; » entre les valeurs d'une formule (cas de
 // Loué) ; sinon la cellule affiche « #ERROR! » : la formule est alors reposée avec « , ».
@@ -1114,21 +1141,23 @@ function srgPoserSemaine_(ss, sh) {
   let commandes = false;
   try { commandes = cdgPoserSemaine_(ss, sh); } catch (err) { console.error('srgPoserSemaine_, commandes :', err && err.message); }
   const f = srFormules_(nom), a = SR_S.colAPlanifier, b = SR_S.colSemaine;
-  const attendu = [[a, f.aPlanifier], [b, f.semaine]];
+  const attendu = [[a, f.aPlanifier], [a + 4, f.aPlanifierHeures], [b, f.semaine]];
   const normal = t => String(t).replace(/[;,]/g, ';');
   const enPlace = attendu.every(x => normal(sh.getRange(SR_S.ligFormule, x[0]).getFormula()) === normal(x[1]));
   if (enPlace) return commandes;
   const premiere = !sh.getRange(SR_S.ligEntetes, a).getValue();
   sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Jours']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
   sh.getRange(SR_S.ligTitre, b).setValue('SÉRIES DE LA SEMAINE (en gris : faite)').setFontWeight('bold');
   sh.getRange(SR_S.ligEntetes, b, 1, SR_S.nbSemaine).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'État', 'Prévu']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
   srgFormule_(sh.getRange(SR_S.ligFormule, a), f.aPlanifier);
+  srgFormule_(sh.getRange(SR_S.ligFormule, a + 4), f.aPlanifierHeures);
   srgFormule_(sh.getRange(SR_S.ligFormule, b), f.semaine);
   if (premiere) {
     try {
       [a, a + 3, b, b + 3, b + 4].forEach(c => sh.setColumnWidth(c, 90));
       [a + 1, a + 2, b + 1, b + 2].forEach(c => sh.setColumnWidth(c, 170));
+      [a + 4, a + 5].forEach(c => sh.setColumnWidth(c, 70));
       sh.setColumnWidth(b + 5, 260); sh.setColumnWidth(a - 1, 30); sh.setColumnWidth(b - 1, 30);
       const n = SR_S.lignesMiseEnForme, col = c => String.fromCharCode(64 + c);
       const zoneA = sh.getRange(SR_S.ligFormule, a, n, SR_S.nbAPlanifier), zoneB = sh.getRange(SR_S.ligFormule, b, n, SR_S.nbSemaine);
@@ -1208,6 +1237,8 @@ function srgInstaller_(ss) {
   let posees = 0;
   ss.getSheets().forEach(sh => { if (plLundiDeNom_(sh.getName()) && srgPoserSemaine_(ss, sh)) posees++; });
   faits.push(posees ? '✅ « À planifier » et « Séries de la semaine » posées à droite de ' + posees + ' semaine(s).' : '• Les semaines ont déjà leurs deux zones (ou il n’y a pas encore de semaine).');
+  // Lot 17 : les colonnes et les réglages de la prévision de charge (ajoutés s'ils manquent, jamais remplacés)
+  if (typeof pvgInstaller_ === 'function') pvgInstaller_(ss).forEach(x => faits.push(x));
   if (!ss.getSheetByName(SR_ONGLETS.anciennes)) faits.push('• Onglet ' + SR_ONGLETS.anciennes + ' : pas encore là (l’historique s’importe à la main, voir la procédure).');
   return faits;
 }
@@ -2100,6 +2131,346 @@ function frgInstaller_(ss) {
   return faits;
 }
 
+// ─────────────── Prevision.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — LA PRÉVISION DE CHARGE DE L'ATELIER (lot 17)
+//
+// Une AIDE pour étaler le planning, pas un juge : rien n'est bloqué, rien n'est mis en rouge. Ce sont Franck et le chef
+// d'atelier qui placent les jours ; le programme compte.
+//   - pour chaque série (onglet SÉRIES, colonnes 19 à 24) : des heures prévues et un nombre de jours. Deux façons de calculer,
+//     au choix par série (colonne « Calcul des heures ») :
+//       « fiche »   : les heures prévues de la fiche de fabrication (colonne 19) ;
+//       « forfait » : des quantités × des temps forfaitaires réglables (« 12 hsn + 4 hlc ») ;
+//       vide        : la fiche si elle a des heures, sinon le forfait ;
+//   - à droite de chaque semaine, la zone « CHARGE DE L'ATELIER » : pour chaque gars et pour l'atelier, ce qui est prévu,
+//     comparé aux jours disponibles (les absences écrites dans le planning sont retirées).
+// Les réglages (heures par jour, temps forfaitaires) sont dans l'onglet RÉGLAGES ATELIER. Aucun temps n'est écrit dans ce
+// fichier : tant qu'un forfait n'a pas ses heures, il ne calcule rien (une case reste vide plutôt qu'inventée).
+// Les fonctions « pv…_ » sont des règles (aucun service de Google) ; les fonctions « pvg…_ » touchent au Sheet.
+// ═══════════════════════════════════════════════════════════════════════════════
+const PV_VERSION = 'Prévision de charge 1.0';
+const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
+// Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des forfaits (18 à 21)
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, colCode: 18, colTache: 19, colHeures: 20, colType: 21, max: 40 };
+const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
+const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
+const PV_FORFAITS_TITRES = ['Code', 'Tâche (temps forfaitaire)', 'Heures par unité', 'Type de série (pour une quantité donnée sans code)'];
+// Deux lignes d'exemple, SANS heures : c'est Franck qui donne ses temps
+const PV_FORFAITS_DEFAUT = [['hsn', 'Huisserie sapin du Nord', '', 'Huisseries'], ['hlc', 'Huisserie lamellé-collé', '', '']];
+const PV_MODES = { fiche: 'fiche', forfait: 'forfait' };
+const PV_CHARGE_TITRES = ['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'];
+const PV_ANCIENNES_MAX = 8;                // semaines plus anciennes relues, au plus (séries commencées depuis longtemps)
+
+// ══════════════════════════════════════════════════════════
+// LES RÈGLES (aucun service de Google)
+// ══════════════════════════════════════════════════════════
+function pvDixieme_(n) { return Math.round(n * 10) / 10; }
+function pvCentieme_(n) { return Math.round(n * 100) / 100; }
+function pvFr_(n) { return String(n).replace('.', ','); }
+// Un nombre lu dans une case : 7, « 7,5 », « 7.5 h » → le nombre ; une case vide ou illisible → null
+function pvNombre_(v) {
+  if (typeof v === 'number') return isFinite(v) && v >= 0 ? v : null;
+  const t = plTexte_(v).replace(/\s*(h|heures?)\.?$/i, '').replace(',', '.');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+function pvCode_(t) { return plNorm_(t).replace(/[^a-z0-9]/g, ''); }
+// Les temps forfaitaires. lignes = [code, tâche, heures par unité, type de série].
+// Rend { liste, parCode: { hsn: { code, tache, heures (nombre ou null), type } }, parType: { huisseries: forfait }, problemes }.
+// Un code écrit deux fois : la première ligne sert. Le forfait « d'un type » est celui qui nomme ce type ; si DEUX forfaits
+// nomment le même type, une quantité sans code est ambiguë : parType vaut null, et rien n'est calculé (jamais deviné).
+function pvForfaits_(lignes) {
+  const liste = [], parCode = {}, parType = {}, problemes = [];
+  (lignes || []).forEach(l => {
+    const brut = plTexte_(l[0]), tache = plTexte_(l[1]), heures = plTexte_(l[2]), type = plTexte_(l[3]);
+    if (!brut && !tache && !heures && !type) return;
+    const code = pvCode_(brut);
+    if (!/^[a-z][a-z0-9]{0,11}$/.test(code)) { problemes.push('temps forfaitaires : le code « ' + brut.slice(0, 20) + ' » n’est pas lisible (des lettres, sans espace : « hsn »)'); return; }
+    if (parCode[code]) { problemes.push('temps forfaitaires : le code « ' + code + ' » est écrit deux fois (seule la première ligne sert)'); return; }
+    const h = pvNombre_(l[2]);
+    if (heures && (h === null || h <= 0)) problemes.push('temps forfaitaires : les heures de « ' + code + ' » ne sont pas lisibles (« ' + heures.slice(0, 12) + ' »)');
+    const f = { code: code, tache: tache, heures: h !== null && h > 0 ? h : null, type: type };
+    parCode[code] = f;
+    liste.push(f);
+    if (type) parType[plNorm_(type)] = parType[plNorm_(type)] === undefined ? f : null;
+  });
+  return { liste: liste, parCode: parCode, parType: parType, problemes: problemes };
+}
+// Les quantités tapées : « 12 », « 12 hsn + 4 hlc », « 12hsn ; 4 hlc », « 12 x hsn ».
+// Rend { morceaux: [{ quantite, code ('' : sans code) }], illisible: le premier morceau qui n'a pas pu être lu, ou '' }.
+function pvQuantites_(texte) {
+  const morceaux = [];
+  let illisible = '';
+  String(texte === null || texte === undefined ? '' : texte).split(/\+|;|\n|\s+et\s+/i).map(plTexte_).filter(Boolean).forEach(m => {
+    const x = /^(\d+(?:[.,]\d+)?)\s*(?:(?:x\s+|[×*]\s*))?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*)?$/.exec(m);
+    if (!x || Number(x[1].replace(',', '.')) <= 0) { illisible = illisible || m; return; }
+    morceaux.push({ quantite: Number(x[1].replace(',', '.')), code: pvCode_(x[2] || '') });
+  });
+  return { morceaux: morceaux, illisible: illisible };
+}
+// LES HEURES PRÉVUES D'UNE SÉRIE. s = { heuresFiche, quantites, calcul, type } (tels que lus dans SÉRIES).
+// Rend { heures: nombre ou null, source: 'fiche' | 'forfait' | '', pourquoi: la raison quand rien n'est calculable }.
+// Jamais de chiffre inventé : un code inconnu, un forfait sans heures → null, et la raison.
+function pvHeures_(s, forfaits) {
+  const mode = plNorm_(s.calcul), fiche = pvNombre_(s.heuresFiche), aFiche = plTexte_(s.heuresFiche) !== '', aQuantites = plTexte_(s.quantites) !== '';
+  const rien = pourquoi => ({ heures: null, source: '', pourquoi: pourquoi });
+  const parFiche = () => (fiche !== null && fiche > 0 ? { heures: fiche, source: PV_MODES.fiche, pourquoi: '' }
+    : rien(aFiche ? 'heures de la fiche illisibles' : 'pas d’heures sur la fiche'));
+  const parForfait = () => {
+    if (!aQuantites) return rien('pas de quantité');
+    const q = pvQuantites_(s.quantites);
+    if (q.illisible || !q.morceaux.length) return rien('quantité « ' + (q.illisible || plTexte_(s.quantites)).slice(0, 20) + ' » illisible');
+    let total = 0, pourquoi = '';
+    q.morceaux.forEach(m => {
+      const f = m.code ? forfaits.parCode[m.code] : forfaits.parType[plNorm_(s.type)];
+      if (f === null) pourquoi = pourquoi || 'plusieurs forfaits pour le type « ' + plTexte_(s.type).slice(0, 30) + ' » : écris le code (« 12 hsn »)';
+      else if (!f) pourquoi = pourquoi || (m.code ? 'code « ' + m.code + ' » inconnu' : 'pas de forfait pour le type « ' + plTexte_(s.type).slice(0, 30) + ' » : écris le code (« 12 hsn »)');
+      else if (f.heures === null) pourquoi = pourquoi || 'le forfait « ' + f.code + ' » n’a pas encore ses heures';
+      else total += m.quantite * f.heures;
+    });
+    return pourquoi ? rien(pourquoi) : { heures: total, source: PV_MODES.forfait, pourquoi: '' };
+  };
+  if (mode === PV_MODES.fiche) return parFiche();
+  if (mode === PV_MODES.forfait) return parForfait();
+  const a = parFiche();
+  if (a.heures !== null) return a;
+  const b = parForfait();
+  if (b.heures !== null) return b;
+  if (mode) return rien('calcul « ' + plTexte_(s.calcul).slice(0, 15) + ' » inconnu (fiche ou forfait)');
+  return rien(aQuantites ? b.pourquoi : (aFiche ? a.pourquoi : ''));
+}
+// Des heures → des jours, au demi-jour supérieur (16 h à 7 h par jour → 2,5 j)
+function pvJours_(heures, heuresJour) { return Math.ceil(heures / heuresJour * 2 - 1e-9) / 2; }
+// Ce que contient UNE case de l'atelier : { absence: part de la journée (0 à 1), series: [numéros], autre: vrai s'il y a autre chose }
+function pvCase_(valeur, registre) {
+  let absence = 0, autre = false;
+  const series = [];
+  plMorceaux_(valeur).forEach(m => {
+    const p = plPart_(m);
+    if (plEstAbsence_(p.texte)) { absence += p.quarts ? p.quarts / 4 : 1; return; }
+    const s = srSerieDe_(m, registre);
+    if (s) { if (series.indexOf(s.numero) < 0) series.push(s.numero); }
+    else autre = true;
+  });
+  return { absence: Math.min(1, absence), series: series, autre: autre };
+}
+// LA CHARGE. semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] : toutes les semaines où les séries sont placées ;
+// heuresDe = { 'H-0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
+// Règles :
+//   - la journée d'un gars, moins son absence, est partagée à parts égales entre ce qui est écrit dans sa case
+//     (chaque série, et « autre chose » s'il y en a) ;
+//   - les heures d'une série sont réparties sur toutes ses parts de case, au prorata ;
+//   - une série sans heures prévues, ou autre chose qu'une série, compte pour le temps de sa part de journée.
+// Rend { poids: { numéro: jours placés }, parSemaine: { lundi: { gars: [{ nom, heures, jours, dispo, reste }], total: {…, sansHeures } } } }.
+function pvCharge_(semaines, heuresDe, registre, heuresJour) {
+  const poids = {}, parSemaine = {};
+  const lues = (semaines || []).map(s => ({ lundi: s.lundi, gars: (s.atelier || []).map(g => ({ nom: plTexte_(g.nom), cases: (g.jours || []).map(v => pvCase_(v, registre)) })) }));
+  lues.forEach(s => s.gars.forEach(g => g.cases.forEach(c => {
+    const n = c.series.length + (c.autre ? 1 : 0);
+    c.part = n && c.absence < 1 ? (1 - c.absence) / n : 0;
+    c.series.forEach(num => { poids[num] = (poids[num] || 0) + c.part; });
+  })));
+  lues.forEach(s => {
+    const total = { heures: 0, dispo: 0, sansHeures: 0 };
+    const gars = s.gars.map(g => {
+      let heures = 0, absence = 0;
+      g.cases.forEach(c => {
+        absence += c.absence;
+        if (c.autre) heures += c.part * heuresJour;
+        c.series.forEach(num => {
+          const h = heuresDe ? heuresDe[num] : null;
+          if (typeof h === 'number' && h > 0 && poids[num] > 0) heures += h * c.part / poids[num];
+          else { heures += c.part * heuresJour; total.sansHeures += c.part; }
+        });
+      });
+      const dispo = PL_JOURS.length - absence;
+      total.heures += heures; total.dispo += dispo;
+      return { nom: g.nom, heures: pvDixieme_(heures), jours: pvDixieme_(heures / heuresJour), dispo: pvCentieme_(dispo), reste: pvDixieme_(dispo - heures / heuresJour) };
+    });
+    parSemaine[s.lundi] = { gars: gars, total: { heures: pvDixieme_(total.heures), jours: pvDixieme_(total.heures / heuresJour), dispo: pvCentieme_(total.dispo),
+      reste: pvDixieme_(total.dispo - total.heures / heuresJour), sansHeures: pvCentieme_(total.sansHeures) } };
+  });
+  Object.keys(poids).forEach(k => { poids[k] = pvCentieme_(poids[k]); });
+  return { poids: poids, parSemaine: parSemaine };
+}
+// Ce qui reste à placer pour une semaine (« 2026-S48 ») : les séries « à planifier » souhaitées pour cette semaine ou avant.
+// series = [{ numero, etat, semaine, heures (nombre ou null) }] → { nb, heures, sans (séries sans heures prévues) }
+function pvAPlanifier_(series, code) {
+  const r = { nb: 0, heures: 0, sans: 0 };
+  (series || []).forEach(s => {
+    if (!s.numero || plNorm_(s.etat) !== plNorm_(SR_ETATS.aPlanifier) || !plTexte_(s.semaine) || plTexte_(s.semaine) > code) return;
+    r.nb++;
+    if (typeof s.heures === 'number') r.heures += s.heures; else r.sans++;
+  });
+  r.heures = pvDixieme_(r.heures);
+  return r;
+}
+// Le tableau écrit à droite d'une semaine (5 colonnes). charge = pvCharge_(…).parSemaine[lundi] ; aPlanifier = pvAPlanifier_(…).
+function pvBloc_(charge, aPlanifier, heuresJour) {
+  const b = [['CHARGE DE L’ATELIER — prévision (journée de ' + pvFr_(heuresJour) + ' h). Une aide pour étaler : rien n’est bloqué.', '', '', '', ''], PV_CHARGE_TITRES.slice()];
+  charge.gars.forEach(g => b.push([g.nom, g.heures, g.jours, g.dispo, g.reste]));
+  b.push(['Atelier (total)', charge.total.heures, charge.total.jours, charge.total.dispo, charge.total.reste]);
+  b.push(['', '', '', '', '']);
+  b.push(['À planifier (souhaitées pour cette semaine ou avant) : ' + aPlanifier.nb + ' série(s)', aPlanifier.heures, aPlanifier.heures ? pvJours_(aPlanifier.heures, heuresJour) : 0, '', '']);
+  if (aPlanifier.sans) b.push(['… dont ' + aPlanifier.sans + ' sans heures prévues (pas comptées)', '', '', '', '']);
+  if (charge.total.sansHeures) b.push([pvFr_(charge.total.sansHeures) + ' jour(s) placé(s) pour des séries sans heures prévues : comptés une journée entière', '', '', '', '']);
+  return b;
+}
+// Deux valeurs de cellule sont-elles les mêmes ? (un nombre relu de Google peut différer d'un cheveu)
+function pvMeme_(a, b) {
+  const na = typeof a === 'number', nb = typeof b === 'number';
+  if (na && nb) return Math.abs(a - b) < 0.005;
+  if (na !== nb) return false;
+  return plTexte_(a) === plTexte_(b);
+}
+
+// ══════════════════════════════════════════════════════════
+// LES GESTES SUR LE SHEET
+// ══════════════════════════════════════════════════════════
+// Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
+// Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
+function pvgReglages_(ss) {
+  const r = { heuresJour: PV_HEURES_JOUR, point: false, forfaits: pvForfaits_([]), problemes: [] };
+  const sh = ss.getSheetByName(SR_ONGLETS.reglages);
+  if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colType) return r;
+  const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
+  const v = sh.getRange(SR_R.lig1, PV_R.colReglage, nb, PV_R.colType - PV_R.colReglage + 1).getValues();
+  const reglage = lig => (v[lig - SR_R.lig1] || [])[PV_R.colValeur - PV_R.colReglage];
+  const h = pvNombre_(reglage(PV_R.ligHeures));
+  if (h !== null && h >= 1 && h <= 12) r.heuresJour = h;
+  else if (plTexte_(reglage(PV_R.ligHeures))) r.problemes.push('RÉGLAGES ATELIER : « heures de travail par jour » n’est pas lisible (' + plTexte_(reglage(PV_R.ligHeures)).slice(0, 12) + ') : ' + PV_HEURES_JOUR + ' h sont comptées.');
+  r.point = pvOui_(reglage(PV_R.ligPoint));
+  r.forfaits = pvForfaits_(v.map(l => l.slice(PV_R.colCode - PV_R.colReglage)));
+  r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
+  return r;
+}
+function pvOui_(v) { return v === true || /^(true|vrai|oui|o|x|1)$/i.test(plTexte_(v)); }
+// Le calcul de la prévision, lancé APRÈS le calcul des états (il ne peut pas l'empêcher : srgCalculer_ le protège).
+// reg = srgRegistre_ ; lues = srgSemaines_ ; placements = srPlacements_ ; ecrituresEtats = ce que le calcul des états vient d'écrire.
+// Écrit dans SÉRIES les colonnes « Heures », « Jours », « Jours placés » (seulement les cellules qui changent) et, à droite
+// de chaque semaine relue, la zone de charge (seulement si elle change). Rend { ecrites, zones, remarques }.
+function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
+  const regl = pvgReglages_(ss), hpj = regl.heuresJour, remarques = regl.problemes.slice();
+  const lignes = reg.lignes.map(r => r.slice());
+  (ecrituresEtats || []).forEach(e => { if (!e.date && lignes[e.ligne - 2]) lignes[e.ligne - 2][e.col - 1] = e.valeur; });
+  const cel = (r, c) => r[c - 1];
+  const heuresDe = {}, series = [], voulues = [], anciennes = {};
+  lignes.forEach((r, i) => {
+    const etat = plNorm_(cel(r, SR_C.etat)), lu = srLireNumero_(cel(r, SR_C.numero)), numero = lu && !lu.reste ? lu.numero : '';
+    const finie = etat === plNorm_(SR_ETATS.faite) || etat === plNorm_(SR_ETATS.annulee);
+    if (!r.some(x => plTexte_(x) !== '')) return;
+    if (finie) {      // une série faite ou annulée garde ce qui est écrit ; ses heures servent encore si elle est placée cette semaine
+      const h = pvNombre_(cel(r, SR_P.heures));
+      if (numero && heuresDe[numero] === undefined) heuresDe[numero] = h !== null && h > 0 ? h : null;
+      return;
+    }
+    const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type) }, regl.forfaits);
+    const heures = p.heures === null ? null : pvDixieme_(p.heures);
+    if (numero && heuresDe[numero] === undefined) heuresDe[numero] = heures;
+    series.push({ numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures });
+    voulues.push({ ligne: i + 2, numero: numero, heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
+    // une série placée dans les semaines relues, commencée plus tôt : ses semaines plus anciennes comptent dans la répartition
+    if (numero && placements && placements[numero]) srCodes_(cel(r, SR_C.semaines)).forEach(c => { if (c < lues.premiere) anciennes[c] = true; });
+  });
+  const vieilles = Object.keys(anciennes).sort().slice(-PV_ANCIENNES_MAX).map(code => {
+    const sh = ss.getSheetByName(code), nb = sh ? sh.getLastRow() : 0;
+    return nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
+  }).filter(Boolean);
+  const charge = pvCharge_(vieilles.concat(lues.semaines), heuresDe, reg.parNumero, hpj);
+  // 1. SÉRIES : heures, jours, jours placés
+  //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
+  //    toucher tout le registre, et une écriture case par case ne tiendrait pas dans le temps d'une frappe.
+  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places)]);
+  let ecrites = 0;
+  voulues.forEach(x => {
+    const places = x.numero && charge.poids[x.numero] ? charge.poids[x.numero] : '';
+    [x.heures, x.jours, places].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
+  });
+  if (ecrites) {
+    const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.ref).getValues();
+    const meme = (r, i) => plTexte_(maintenant[i][SR_C.numero - 1]) === plTexte_(lignes[i][SR_C.numero - 1]) && plTexte_(maintenant[i][SR_C.ref - 1]) === plTexte_(lignes[i][SR_C.ref - 1]);
+    if (!reg.lignes.every(meme)) { ecrites = 0; remarques.push('Le registre a bougé pendant le calcul de la prévision : rien n’a été écrit cette fois, le prochain calcul rattrapera.'); }
+    else {
+      const manque = SR_P.nb - reg.sh.getMaxColumns();
+      if (manque > 0) reg.sh.insertColumnsAfter(reg.sh.getMaxColumns(), manque);
+      reg.sh.getRange(2, SR_P.heures, n, 3).setValues(bloc);
+    }
+  }
+  // 2. La zone de charge de chaque semaine relue
+  let zones = 0;
+  lues.semaines.forEach(s => {
+    if (!s.feuille || !charge.parSemaine[s.lundi]) return;
+    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj))) zones++; }
+    catch (err) { console.error('prévision, zone de ' + plNomOnglet_(s.lundi) + ' :', err && err.message); remarques.push('La charge de la semaine ' + plNomOnglet_(s.lundi) + ' n’a pas pu être écrite (' + String(err && err.message).slice(0, 80) + ').'); }
+  });
+  return { ecrites: ecrites, zones: zones, remarques: remarques };
+}
+// Écrire la zone de charge d'un onglet de semaine, SEULEMENT si elle change. ancienne = ce qui y était (lu avec la semaine),
+// ou null si l'onglet n'a pas encore ces colonnes. Rend true si quelque chose a été écrit.
+function pvgEcrireZone_(sh, ancienne, bloc) {
+  const col = SR_S.colCharge, nbCol = SR_S.nbCharge, vide = l => !l || l.every(x => plTexte_(x) === '');
+  let avant = (ancienne || []).map(l => l.slice(0, nbCol));
+  while (avant.length && vide(avant[avant.length - 1])) avant.pop();
+  const neuf = bloc.map(l => l.slice());
+  while (neuf.length < avant.length) neuf.push(['', '', '', '', '']);
+  const pareil = avant.length === neuf.length && neuf.every((l, i) => l.every((x, k) => pvMeme_(x, avant[i][k])));
+  if (pareil) return false;
+  const manque = col + nbCol - 1 - sh.getMaxColumns();
+  if (manque > 0) sh.insertColumnsAfter(sh.getMaxColumns(), manque);
+  sh.getRange(SR_S.ligTitre, col, neuf.length, nbCol).setValues(neuf);
+  if (!avant.length) {
+    try {
+      sh.getRange(SR_S.ligTitre, col).setFontWeight('bold');
+      sh.getRange(SR_S.ligEntetes, col, 1, nbCol).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+      sh.setColumnWidth(col, 190); sh.setColumnWidth(col - 1, 30);
+      for (let c = col + 1; c < col + nbCol; c++) sh.setColumnWidth(c, 105);
+    } catch (err) { console.error('prévision, présentation :', err && err.message); }
+  }
+  return true;
+}
+// Installer la prévision (appelée par « Installer les séries d'atelier » ; peut être relancée) : ajoute ce qui manque,
+// ne remplace JAMAIS une case déjà remplie. Rend les lignes du bilan.
+function pvgInstaller_(ss) {
+  const faits = [];
+  const se = ss.getSheetByName(SR_ONGLETS.series), re = ss.getSheetByName(SR_ONGLETS.reglages);
+  if (se && !plTexte_(se.getRange(1, SR_P.heuresFiche).getValue())) {
+    const manque = SR_P.nb - se.getMaxColumns();
+    if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
+    se.getRange(1, SR_P.heuresFiche, 1, SR_P_TITRES.length).setValues([SR_P_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+    try {
+      const n = Math.max(1, se.getMaxRows() - 1);
+      se.getRange(2, SR_P.heuresFiche, n, 1).setNumberFormat('0.##');
+      se.getRange(2, SR_P.quantites, n, 2).setNumberFormat('@');
+      se.getRange(2, SR_P.heures, n, 3).setNumberFormat('0.##');
+      se.getRange(2, SR_P.calcul, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([PV_MODES.fiche, PV_MODES.forfait], true).setAllowInvalid(true).build());
+      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
+      se.getRange(1, SR_P.heures, se.getMaxRows(), 3).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
+    } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les six colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés).');
+  } else if (se) faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
+  if (re) {
+    const manque = PV_R.colType - re.getMaxColumns();
+    if (manque > 0) re.insertColumnsAfter(re.getMaxColumns(), manque);
+    const titre = (lig, c, n, valeurs) => re.getRange(lig, c, 1, n).setValues([valeurs]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
+    let poses = 0;
+    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non']].forEach(x => {
+      if (plTexte_(re.getRange(x[0], PV_R.colReglage).getValue())) return;
+      re.getRange(x[0], PV_R.colReglage, 1, 2).setValues([[x[1], x[2]]]);
+      poses++;
+    });
+    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non).');
+    if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colCode).getValue())) {
+      titre(SR_R.ligTitres, PV_R.colCode, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
+      re.getRange(SR_R.lig1, PV_R.colCode, PV_R.max, 2).setNumberFormat('@');
+      re.getRange(SR_R.lig1, PV_R.colType, PV_R.max, 1).setNumberFormat('@');
+      re.getRange(SR_R.lig1, PV_R.colCode, PV_FORFAITS_DEFAUT.length, 4).setValues(PV_FORFAITS_DEFAUT);
+      try { [[PV_R.colCode, 80], [PV_R.colTache, 260], [PV_R.colHeures, 130], [PV_R.colType, 300], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
+      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps forfaitaires est posée (colonnes R à U), avec deux lignes d’exemple SANS heures : à toi de donner tes temps.');
+    } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps forfaitaires y est déjà.');
+  }
+  return faits;
+}
+
 // ─────────────── Affiche.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — ÉCRIRE L'AFFICHE COMPACTE DANS UN ONGLET (lot 11.1)
@@ -2227,6 +2598,8 @@ function onEdit(e) {
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
+    // Lot 17 : un réglage de la prévision changé (heures par jour, temps forfaitaires) → tout est recompté
+    if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
@@ -2322,9 +2695,18 @@ function plgEcrireRiches_(sh, valeurs, index, l1, l2, c1, c2) {
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
-  if (plage.getRow() + plage.getNumRows() - 1 < 2 || c1 > SR_C.etat || c2 < SR_C.etat) return 'hors de la colonne État';
+  // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
+  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche);
+  if (plage.getRow() + plage.getNumRows() - 1 < 2 || !suivi) return 'hors des colonnes suivies';
   srgCalculer_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+  return 'fait';
+}
+// Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
+function plgSurEditionReglages_(ss, plage) {
+  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colType || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
+  srgCalculer_(ss, plgAujourdhui_());
   return 'fait';
 }
 function plgColorer_(sh, valeurs, listes) {
@@ -2783,6 +3165,6 @@ function plgVerifierAtelier_(ss) {
 }
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + (typeof PV_VERSION === 'undefined' ? '' : ' — ' + PV_VERSION) + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

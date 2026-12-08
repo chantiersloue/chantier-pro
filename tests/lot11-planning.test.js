@@ -29,7 +29,7 @@ const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’
 // Un classeur « Planning Loué » avec une semaine (2026-S47, celle du 16/11/2026 : « aujourd'hui » est le jeudi 19/11/2026)
 function planning(extra) {
   const g = creerFaux(Object.assign({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' }, extra || {}));
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']);
   g.ss = g.classeurs.PLANNING.api;
   return { g: g, ctx: ctx, ss: g.ss };
 }
@@ -50,7 +50,7 @@ const valeurs = f => f.lignes.map(l => Array.from({ length: 8 }, (_, i) => (l[i]
 console.log('Lot 11.1 — installer le planning');
 test('dans un classeur vide : LISTES, SALARIÉS et la semaine en cours sont créés ; la colonne « Compte de l’appli » est verrouillée', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']);
   const r = ctx.plgInstaller_(g.classeurs.PLANNING.api);
   egal(g.noms('PLANNING'), ['2026-S47', 'Feuille 1', 'LISTES', 'SALARIÉS']);
   assert.ok(r.every(l => /^✅/.test(l)), r.join('\n'));
@@ -110,7 +110,7 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
 // date, et « Vérifier la semaine » disait « l'onglet n'est pas lisible ». Le faux Google convertit maintenant comme le vrai.
 test('la date du lundi (colonne H, ligne 1) reste un TEXTE après l’installation, « Semaine suivante » et l’ajout d’un gars : la semaine se vérifie', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
   ctx.plgInstaller_(ss);
   ss.setActiveSheet(ss.getSheetByName('2026-S47'));
   ctx.plgCreerSuivante_(ss);
@@ -363,7 +363,7 @@ function ancien() {
     ['ATELIER', '', '', '', '', '', '', 'T'],
     ['', 'Thomas R.', 'hui 901', '', '', '', '', 'A']];
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { '2026-S47': onglet, 'LISTES': listes, 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api, f = g.onglet('PLANNING', '2026-S47');
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api, f = g.onglet('PLANNING', '2026-S47');
   for (let l = 1; l <= 8; l++) for (let c = 1; c <= 8; c++) if (!(l === 2 && c === 2)) f.texteBrut[l + ':' + c] = true;
   [110, 130, 190, 190, 190, 190, 190].forEach((x, i) => { f.largeurs[i + 1] = x; });
   ss.setActiveSheet(ss.getSheetByName('2026-S47'));
@@ -414,7 +414,7 @@ test('… si Google rend le texte « TRUE » pour la case cochée (case restée 
 console.log('Lot 11.1 (planning 1.1) — les largeurs des colonnes');
 test('largeurs de départ plus larges ; celles réglées à la main ne sont plus écrasées (« Vérifier », « Ajouter un gars ») et sont reprises par la semaine suivante', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
   ctx.plgInstaller_(ss);
   const f = g.onglet('PLANNING', '2026-S47');
   egal(f.largeurs, { 1: 110, 2: 140, 3: 230, 4: 230, 5: 230, 6: 230, 7: 230 }, 'à l’installation : les largeurs de départ');
@@ -518,7 +518,7 @@ test('le programme du planning n’appelle ni Drive, ni mail, ni adresse extéri
   egal([Object.keys(p.g.fichiers).length, p.g.exports.length, p.g.crees.length, p.g.classeurs.PLANNING.ouvertures], [0, 0, 0, 0]);
 });
 test('aucun nom réel, aucun identifiant, aucune adresse dans les fichiers du planning (le dépôt est public)', () => {
-  ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs'].forEach(f => {
+  ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'planning', f), 'utf8');
     assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(code), f + ' : une adresse e-mail');
     assert.ok(!/[-\w]{40,}/.test(code.replace(/═+/g, '')), f + ' : une longue chaîne qui ressemble à un identifiant Google');
