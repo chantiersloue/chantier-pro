@@ -95,6 +95,12 @@ Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaill
 
 ## Lot 11.1 — Le Sheet « Planning Loué » (deux programmes, hors de l'appli) — **construit, testé contre un faux Google seulement ; rien n'est installé chez Google**
 
+**Correctif du 08/12/2026 — « Planning Loué 1.0.1 »** (défaut trouvé par Franck sur le Sheet TEST : « l'onglet 2026-S50 n'est pas lisible : la date de la semaine… ») :
+- *Cause* : la ligne 1 d'un onglet de semaine n'était pas au format texte. Google convertissait la date du lundi (colonne H cachée, « 2026-12-07 ») en date, et le programme ne la reconnaissait plus. Touchait la première semaine de l'installation, « Semaine suivante », « Vérifier la semaine », l'affiche et la publication.
+- *Corrigé* : les lignes 1 et 2 sont mises au format texte avant l'écriture (sauf la case à cocher « Publier ») ; la lecture accepte une date dans cette case (relue dans le fuseau du Sheet) et **répare la case** ; le programme de publication l'accepte aussi.
+- *Tests* : le faux Google convertit maintenant comme le vrai (un texte en forme de date écrit dans une case qui n'est pas au format texte devient une date) : sans le correctif, 32 tests échouent. Trois tests ajoutés.
+- *À faire* : recoller `A-COLLER-PLANNING/1-Programme-du-planning.gs` (et `2-Programme-de-publication.gs` s'il est déjà installé). « À propos » doit afficher **Planning Loué 1.0.1**. Les onglets déjà créés se réparent seuls à la première commande du menu.
+
 **Quoi**
 - **Nouveau dossier `planning/`** : les règles (`Regles.gs`, aucun appel à Google), l'écriture de l'affiche (`Affiche.gs`), le programme attaché au Sheet (`Planning.gs`) et le programme de publication (`Publication.gs`). `outils/construire-planning.js` fabrique les deux fichiers à coller de `A-COLLER-PLANNING/`.
 - **Le planning** : un onglet par semaine (« 2026-S48 »), **une case par jour** (jamais de cases collées) ; saisie complétée (`901` → « 901 LES TILLEULS », `901 + 903` → deux demi-journées) ; saisie libre toujours acceptée ; couleurs par véhicule, véhicule du jour ; mots de santé en rouge ; menu *Créer la semaine suivante*, *Ajouter / Retirer un gars*, *Vérifier la semaine*, *Préparer l'affiche A3* (une seule A3 en paysage, pose et atelier, texte le plus gros possible).

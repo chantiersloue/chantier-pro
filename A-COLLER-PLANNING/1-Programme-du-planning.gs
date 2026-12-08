@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 99ddb504a0
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ec79b076c0
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -24,7 +24,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.0';
+const PL_VERSION = 'Planning Loué 1.0.1';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -244,6 +244,15 @@ function plLireSemaine_(valeurs) {
   }
   Object.defineProperty(s, 'lignesDe', { value: lignesDe, enumerable: false });   // à part : n'entre ni dans la grille ni dans l'empreinte
   return s;
+}
+// La case du lundi (colonne H cachée, ligne 1) telle que Google la rend : le texte « 2026-12-07 », ou une DATE quand la case
+// n'était pas au format texte (défaut des onglets créés avant le 08/12/2026 : Google convertit « 2026-12-07 » en date).
+// enIso(date) = le jour de cette date dans le fuseau du Sheet. Remet le texte dans le tableau lu ; rend true s'il y avait une date.
+function plRemettreLundi_(valeurs, enIso) {
+  const l = (valeurs || [])[PL_S.ligTitre - 1], x = l ? l[PL_S.colMarque - 1] : null;
+  if (!x || typeof x.getTime !== 'function' || isNaN(x.getTime())) return false;
+  l[PL_S.colMarque - 1] = String(enIso(x));
+  return true;
 }
 // Pourquoi un onglet de semaine n'est pas lisible, en clair ('' s'il l'est) : pour le dire à Franck au lieu de « illisible »
 function plPourquoiIllisible_(valeurs) {
@@ -2022,7 +2031,12 @@ function plgEcrireSemaine_(ss, sh, s, listes) {
   if (sh.getMaxRows() < nb + 5) sh.insertRowsAfter(sh.getMaxRows(), nb + 5 - sh.getMaxRows());
   if (ancien > nb) sh.getRange(nb + 1, 1, ancien - nb, PL_S.nbCol).clearContent().clearDataValidations().setBackground(PL_COULEUR_DEFAUT);
   const tout = sh.getRange(1, 1, nb, PL_S.nbCol);
-  // Format « texte brut » sur les lignes des gars : « 901 » reste « 901 », « 1/4 » ne devient pas une date
+  // Format « texte brut » PARTOUT, sauf la case à cocher « Publier », et AVANT d'écrire : « 901 » reste « 901 », « 1/4 » ne devient
+  // pas une date, et surtout la date du lundi (colonne H cachée, ligne 1, « 2026-12-07 ») reste un texte. Sans cela, Google en
+  // fait une date, et l'onglet n'est plus lisible (défaut trouvé sur le Sheet TEST le 08/12/2026).
+  sh.getRange(PL_S.ligTitre, 1, 1, PL_S.nbCol).setNumberFormat('@');
+  if (PL_S.colCase > 1) sh.getRange(PL_S.ligPublier, 1, 1, PL_S.colCase - 1).setNumberFormat('@');
+  sh.getRange(PL_S.ligPublier, PL_S.colCase + 1, 1, PL_S.nbCol - PL_S.colCase).setNumberFormat('@');
   sh.getRange(PL_S.ligEntetes, 1, nb - PL_S.ligEntetes + 1, PL_S.nbCol).setNumberFormat('@');
   tout.clearDataValidations().setValues(grille);
   // La case « Publier » (une vraie case à cocher) et l'état
@@ -2063,10 +2077,22 @@ function plgEcrireSemaine_(ss, sh, s, listes) {
   // Lot 16 : « À planifier » et « Séries de la semaine », à droite (colonnes J et suivantes), si le registre existe
   try { srgPoserSemaine_(ss, sh); } catch (err) { console.error('séries, zones de la semaine :', err && err.message); }
 }
+// Le jour d'une date lue dans le Sheet, dans le fuseau du Sheet (« Europe/Paris » si Google ne le donne pas)
+function plgIsoDuSheet_(sh, date) {
+  let fuseau = 'Europe/Paris';
+  try { fuseau = sh.getParent().getSpreadsheetTimeZone() || fuseau; } catch (err) { /* fuseau par défaut */ }
+  return Utilities.formatDate(date, fuseau, 'yyyy-MM-dd');
+}
 // Lire la semaine d'un onglet ; lève une erreur claire s'il n'est pas lisible
 function plgLireSemaine_(sh) {
   const nb = sh.getLastRow();
   const valeurs = nb >= 1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : [];
+  // Un onglet créé avant la correction du 08/12/2026 : sa date du lundi est rendue comme une DATE. Elle est relue comme le texte
+  // attendu, et la case est réparée (format texte) pour la suite.
+  if (plRemettreLundi_(valeurs, d => plgIsoDuSheet_(sh, d))) {
+    try { sh.getRange(PL_S.ligTitre, PL_S.colMarque).setNumberFormat('@').setValue(valeurs[PL_S.ligTitre - 1][PL_S.colMarque - 1]); }
+    catch (err) { console.error('plgLireSemaine_, réparation de la date du lundi :', err && err.message); }
+  }
   const s = nb >= PL_S.lig1 ? plLireSemaine_(valeurs) : null;
   if (!s) throw new Error('l’onglet « ' + sh.getName() + ' » n’est pas lisible : ' + (plPourquoiIllisible_(valeurs) || 'il est vide') + '. En dernier recours : Fichier → Historique des versions.');
   if (plNomOnglet_(s.lundi) !== sh.getName()) throw new Error('l’onglet « ' + sh.getName() + ' » ne porte pas le nom de sa semaine (' + plNomOnglet_(s.lundi) + ').');

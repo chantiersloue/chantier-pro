@@ -90,6 +90,38 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
   // une case de pose : la couleur du véhicule du jour (mercredi : Fourgon 2), sinon de la semaine (Plateau 1)
   egal([p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['5:3']], ['#FFE0B2', '#C8E6C9', '#C8E6C9']);
 });
+// Défaut trouvé sur le Sheet TEST le 08/12/2026 : la ligne 1 n'était pas au format texte, Google convertissait « 2026-12-07 » en
+// date, et « Vérifier la semaine » disait « l'onglet n'est pas lisible ». Le faux Google convertit maintenant comme le vrai.
+test('la date du lundi (colonne H, ligne 1) reste un TEXTE après l’installation, « Semaine suivante » et l’ajout d’un gars : la semaine se vérifie', () => {
+  const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
+  ctx.plgInstaller_(ss);
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  ctx.plgCreerSuivante_(ss);
+  egal(['2026-S47', '2026-S48'].map(n => g.onglet('PLANNING', n).lignes[0][7]), ['2026-11-16', '2026-11-23']);
+  egal(['2026-S47', '2026-S48'].map(n => ctx.plgLireSemaine_(ss.getSheetByName(n)).lundi), ['2026-11-16', '2026-11-23']);
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  egal(ctx.plgVerifier_(ss).nom, '2026-S47', '« Vérifier la semaine » ne dit plus « l’onglet n’est pas lisible »');
+  egal(g.onglet('PLANNING', '2026-S47').lignes[0][7], '2026-11-16', 'réécrite par la vérification : toujours un texte');
+  const p = avecSemaine();
+  egal([p.f.lignes[0][7], p.f.texteBrut['1:8'], p.f.texteBrut['2:2'], p.f.texteBrut['2:3']], ['2026-11-16', true, undefined, true], 'texte partout, sauf la case à cocher « Publier »');
+  egal(typeof p.f.lignes[1][1], 'boolean');
+});
+test('un onglet créé AVANT la correction (sa date du lundi est devenue une date) : il est lu quand même, et sa case est réparée', () => {
+  const p = avecSemaine();
+  p.f.texteBrut = {}; p.f.lignes[0][7] = new Date(Date.UTC(2026, 10, 15, 23));   // ce que Google rend : minuit à Paris, lundi 16/11/2026
+  const s = p.ctx.plgLireSemaine_(p.sh);
+  egal([s.lundi, p.f.lignes[0][7], p.f.texteBrut['1:8']], ['2026-11-16', '2026-11-16', true]);
+  // les commandes du menu marchent sur un tel onglet : « Semaine suivante », « Vérifier la semaine »
+  const q = avecSemaine();
+  q.f.texteBrut = {}; q.f.lignes[0][7] = new Date(Date.UTC(2026, 10, 15, 23));
+  q.ctx.menuSemaineSuivante();
+  egal([q.g.noms('PLANNING').filter(n => /^2026-S/.test(n)), q.g.onglet('PLANNING', '2026-S48').lignes[0][7]], [['2026-S47', '2026-S48'], '2026-11-23']);
+  // une date qui n'est pas un lundi (la case a vraiment été changée) : toujours « pas lisible », avec la raison
+  const r = avecSemaine();
+  r.f.lignes[0][7] = new Date(Date.UTC(2026, 10, 17, 23));
+  assert.throws(() => r.ctx.plgLireSemaine_(r.sh), /n’est pas lisible : la date de la semaine/);
+});
 test('saisie : « 901 » devient « 901 LES TILLEULS », « 901 + 920 » deux demi-journées ; une saisie libre reste telle quelle', () => {
   const p = avecSemaine();
   const taper = (l, c, v) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss }); return p.f.lignes[l - 1][c - 1]; };

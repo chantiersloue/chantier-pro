@@ -64,7 +64,18 @@ function pubOngletsSemaine_(ss) {
 }
 function pubLireOnglet_(sh) {
   const nb = sh.getLastRow();
-  return nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
+  return nb >= PL_S.lig1 ? plLireSemaine_(pubValeursSemaine_(sh, nb)) : null;
+}
+// Les valeurs d'un onglet de semaine. La date du lundi (colonne H, ligne 1) rendue comme une DATE par Google (un onglet créé
+// avant la correction du 08/12/2026) est relue comme le texte attendu, dans le fuseau du Sheet.
+function pubValeursSemaine_(sh, nb) {
+  const valeurs = sh.getRange(1, 1, nb, PL_S.nbCol).getValues();
+  plRemettreLundi_(valeurs, d => {
+    let fuseau = 'Europe/Paris';
+    try { fuseau = sh.getParent().getSpreadsheetTimeZone() || fuseau; } catch (err) { /* fuseau par défaut */ }
+    return Utilities.formatDate(d, fuseau, 'yyyy-MM-dd');
+  });
+  return valeurs;
 }
 // Les listes du planning (chantiers, véhicules, autres cas)
 function pubListes_(ss) {
@@ -131,7 +142,7 @@ function pubPublier_(ss, x, etat, listes, lundiCourant) {
   const decocher = () => { sh.getRange(PL_S.ligPublier, PL_S.colCase).setValue(false); };
   if (x.lundi < lundiCourant) { decocher(); dire('⚠ Semaine passée : elle n’est pas publiée.'); return 'semaine passée'; }
   let s = null, valeurs = [];
-  try { const nb = sh.getLastRow(); valeurs = nb >= 1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : []; s = nb >= PL_S.lig1 ? plLireSemaine_(valeurs) : null; } catch (err) { s = null; }
+  try { const nb = sh.getLastRow(); valeurs = nb >= 1 ? pubValeursSemaine_(sh, nb) : []; s = nb >= PL_S.lig1 ? plLireSemaine_(valeurs) : null; } catch (err) { s = null; }
   if (!s || s.lundi !== x.lundi) {
     decocher(); dire('⚠ Onglet illisible, pas publié : ' + (plPourquoiIllisible_(valeurs) || 'il ne porte pas le nom de sa semaine') + '.');
     return 'illisible';

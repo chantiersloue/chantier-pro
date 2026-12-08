@@ -53,7 +53,7 @@ const fiche = async (jeton, id, donnees) => {
   return r;
 };
 const court = x => JSON.stringify(x).slice(0, 450);
-const ranger = async () => { try { await geste('purgerComptesRendusEssai'); await geste('fermerSessions'); await geste('retirerDeclencheurs'); } catch (x) {} };
+const ranger = async () => { try { await geste('purgerComptesRendusEssai'); await geste('accesChantier', { id: 'auto-poseur', valeur: false }); await geste('fermerSessions'); await geste('retirerDeclencheurs'); } catch (x) {} };
 
 (async () => {
   console.log('Lot 8d — essais réels sur la copie TEST (' + new Date().toLocaleString('fr-FR') + ')');
@@ -91,7 +91,15 @@ const ranger = async () => { try { await geste('purgerComptesRendusEssai'); awai
   console.log('    avant l’essai : ' + JSON.stringify(avant));
 
   // ── Deux notes, puis le passage : un récapitulatif ──
+  // Le compte d'essai doit avoir le chantier d'essai dans sa liste : la lecture du récapitulatif est réservée aux comptes
+  // qui ont accès au chantier (sans cela le serveur refuse, à raison : « Ce chantier n'est pas dans votre liste »).
+  const acces = await geste('accesChantier', { id: 'auto-poseur', valeur: true });
+  verifier('le compte d’essai a le chantier d’essai dans sa liste', acces.ok, court(acces));
   const jeton = await session('auto-poseur');
+  const sansAcces = await geste('accesChantier', { id: 'auto-poseur', valeur: false });
+  const refus = await poster({ action: 'recapNotes', chantier: CHANTIER, jeton: jeton });
+  verifier('VRAI SERVEUR : sans le chantier dans sa liste, la lecture du récapitulatif est refusée', sansAcces.ok && !refus.ok && refus.code === 'INTERDIT', court(refus));
+  await geste('accesChantier', { id: 'auto-poseur', valeur: true });
   const ra = await fiche(jeton, numero('a'), note('03/11/2026', 'ESSAI AUTOMATIQUE A', TEXTES.a));
   const rb = await fiche(jeton, numero('b'), note('17/11/2026', '- ESSAI AUTOMATIQUE B', TEXTES.b));
   verifier('deux notes enregistrées, un mail chacune', ra.ok && rb.ok && (ra.data || {}).envoyes === 1 && (rb.data || {}).envoyes === 1, court([ra, rb]));
@@ -111,17 +119,20 @@ const ranger = async () => { try { await geste('purgerComptesRendusEssai'); awai
   verifier('troisième note enregistrée, un mail', rc.ok && (rc.data || {}).envoyes === 1, court(rc));
   const lu2 = await poster({ action: 'recapNotes', chantier: CHANTIER, jeton: jeton });
   const c = ((lu2.data || {}).notes || []).find(n => n.objet === 'ESSAI AUTOMATIQUE C');
-  verifier('VRAI SHEET : un texte qui commence par « = » reste du texte (ni formule, ni erreur)', !!c && c.texte === TEXTES.c, court(c));
+  verifier('VRAI SHEET : un texte qui commence par « = » reste du texte (ni formule, ni erreur)', !!c && c.texte === TEXTES.c, court(c || lu2));
   const p2 = await geste('traiterComptes');
   const apres2 = (await geste('lireRecap')).data || {};
-  verifier('VRAI GOOGLE : le récapitulatif est remplacé — toujours UN seul fichier, l’ancien à la corbeille',
-    p2.ok && apres2.fichiers === 1 && apres2.corbeille >= (apres1.corbeille || 0) + 1 && apres2.enAttente === 0, court([p2, apres1, apres2]));
+  // (constaté le 08/12/2026 : le vrai Drive ne rend PAS les fichiers mis à la corbeille quand on liste un dossier ; on ne peut
+  // donc pas compter l'ancien fichier ici. Ce qui se mesure : toujours UN seul fichier, et son poids a changé — c'est un nouveau.)
+  verifier('VRAI GOOGLE : le récapitulatif est remplacé — toujours UN seul fichier, et c’est un nouveau (son poids a changé)',
+    p2.ok && apres2.fichiers === 1 && apres2.octets !== apres1.octets && apres2.octets > 1000 && apres2.enAttente === 0, court([p2, apres1, apres2]));
   const sans = await poster({ action: 'recapNotes', chantier: CHANTIER });
   verifier('sans compte : la lecture est refusée, aucun texte rendu', !sans.ok && JSON.stringify(sans).indexOf('essai automatique') < 0, court(sans));
 
   // ── Rangement ──
   const purge = await geste('purgerComptesRendusEssai');
   verifier('les 3 lignes d’essai sont retirées de l’onglet Comptes rendus', purge.ok && purge.data.lignesRetirees === 3, court(purge));
+  await geste('accesChantier', { id: 'auto-poseur', valeur: false });
   const fin = await geste('fermerSessions');
   verifier('sessions d’essai fermées, comptes d’essai désactivés', fin.ok, court(fin));
   await geste('retirerDeclencheurs');
