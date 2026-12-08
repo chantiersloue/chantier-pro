@@ -5,6 +5,16 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0. Où on en est — 08/12/2026
+
+- **Lot 8 fusionné** (appli 10.1) et **groupe A envoyé sur TEST** par toi (v11.4, empreinte 27700e00a0, vérifiée en ligne) : actions 1 et 2 faites.
+- **Action 3 faite par moi** : lots 8d, 12 et 14 installés sur TEST ; essais automatiques bons ; copie d'essai publiée en **10.5**.
+  - Relevé d'huisseries : le PDF de **75 photos** est fabriqué, rangé et envoyé en **55 secondes** (limite de Google : 6 minutes), 5,6 Mo, 10 pages, aucune photo laissée de côté.
+  - Récapitulatif des notes : fait, puis remplacé (toujours un seul fichier). Mon essai avait un oubli (il ne donnait pas le chantier d'essai au compte d'essai) : corrigé, le serveur n'a pas changé.
+  - **Mails d'essai partis vers ton adresse : 8** (6 notes d'essai, parce que l'essai des notes a tourné deux fois, et 2 relevés). Le compteur de mails de Google reste incohérent (6 de moins pour les notes, 0 pour les relevés).
+- **À toi : l'action 4** (la séance), après avoir ajouté ton adresse Outlook dans la case « Adresses de la direction » du Sheet TEST (onglet *Réglages*), après une virgule : l'adresse posée par l'installation est celle du compte Google lui-même, la corbeille de Gmail ne serait pas essayée.
+- **Lot 16** (séries d'atelier, branche `lot-16`) et **lot 16 C1 + C2** (suivi unique des commandes et fournisseurs, branche `lot-16c`) : construits et testés contre le faux Google, pas encore sur TEST. Ils viendront après le groupe A.
+
 ## 1. En bref
 
 **Trois livraisons sont prêtes, à mettre en production l'une après l'autre**, avec un jour d'écart au moins :
