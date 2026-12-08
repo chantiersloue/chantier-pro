@@ -1,190 +1,253 @@
-# Lot 16 C — Les commandes reliées aux séries : plan détaillé et maquette
+# Lot 16 C — Le suivi unique des commandes, les fournisseurs, les demandes de prix, le lien avec les skills
 
-> Pour Franck. Suite de `docs/lot16-plan.md` (chapitre 4), que tu as validé le 08/12/2026 : « C1, C2, C3, avec un plan détaillé et une maquette avant de construire ».
-> **Tout se passe dans le Sheet « Planning Loué »** : seuls les deux programmes du planning changent. **L'appli, son serveur et ses mails ne changent pas.** Rien n'est envoyé à personne, jamais.
+> Pour Franck. **Version 4 (08/12/2026)** : tes quatre compléments du 08/12, repris après la critique d'un agent séparé (2 points bloquants, 12 importants, 3 mineurs : chapitre 10).
+> **Tout se passe dans le Sheet « Planning Loué »**, plus un ajout au programme du PC pour le lien avec les skills. **L'appli des poseurs, son serveur et ses mails ne changent pas.**
+> **Rien n'est envoyé à un fournisseur par un programme, jamais** : au plus, un texte de mail que tu relis et que tu envoies toi-même.
 > Construit et testé contre le faux Google seulement. Rien sur TEST ni en production sans toi.
-> **Version 2 (08/12/2026)** : plan repris après la critique d'un agent séparé (0 point bloquant, 11 importants, 4 mineurs). Ce qui a changé est résumé au chapitre 8.
+> Une première version (portes et vitrages seulement) est déjà construite et testée contre le faux Google, sur la branche `lot-16c` : elle sert de base.
 
 ## 1. Ce que tu verras
 
-Quatre onglets de plus dans le planning. Tu n'écris que dans **un seul** : COMMANDES. Les trois autres sont des listes qui se remplissent toutes seules.
+Six onglets de plus dans le planning. Tu n'écris que dans **trois** : COMMANDES, FOURNISSEURS et DEMANDES DE PRIX.
 
 | Onglet | À quoi il sert | Tu y écris ? |
 |---|---|---|
-| **CDE EN ATTENTE** | ce qu'il reste **à commander** (portes à gauche, vitrages à droite) | non |
-| **COMMANDES** | le registre : une ligne par commande passée | **oui** |
-| **CDE À RECEVOIR** | les commandes passées, pas encore reçues, **triées par semaine de livraison** | non |
+| **COMMANDES** | **le suivi unique** : une ligne par commande, toutes familles. Il remplace CDE_PORTES, CDE_VITRAGE et CDE_EN_ATTENTE de l'ancien Excel | **oui** |
+| **À COMMANDER** | le rappel de ce qui n'est **pas encore parti** : les séries sans commande (portes, vitrages) et les bons prêts mais pas envoyés | non |
+| **CDE À RECEVOIR** | les commandes parties et pas encore reçues, triées par semaine de livraison | non |
 | **CDE REÇUES** | l'archive des commandes reçues | non |
+| **FOURNISSEURS** | les fournisseurs, leurs contacts, leur façon de commander | **oui** |
+| **DEMANDES DE PRIX** | (à essayer, en dernier) comparer 2 ou 3 fournisseurs pour des matériaux | **oui** |
 
-### COMMANDES — le seul onglet où tu écris
+### 1.1 COMMANDES — le suivi unique
 
-Une ligne par commande. Les lignes ne bougent jamais : la plus récente est en bas.
+Une ligne par commande, la plus récente en bas. Les colonnes sont celles que tu as listées, dans ton ordre.
 
-| N° série(s) | Chantier | Objet | Fournisseur | N° de commande | Commandée le | Livraison (ARC) | Reçu | Reçue le | N° BL | Annulée | Remarque | État |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| H-0012 | CHANTIER ESSAI 1 | Portes | FOURNISSEUR A | 4500123 | 30/11/2026 | 2026-S51 | ☑ | 14/12/2026 | BL 778 | ☐ | | reçue |
-| H-0015 H-0016 | CHANTIER ESSAI 2 | Portes | FOURNISSEUR A | 4500131 | 07/12/2026 | 2027-S02 | ☐ | | | ☐ | | attendue |
-| A-0044 | CHANTIER ESSAI 3 | Vitrage | FOURNISSEUR B | V-2291 | 27/11/2026 | | ☐ | | | ☐ | | **ARC manquant** |
-| A-0031 | CHANTIER ESSAI 1 | Vitrage | FOURNISSEUR B | V-2250 | 16/11/2026 | 2026-S49 | ☐ | | | ☐ | | **en retard** |
-| | CHANTIER ESSAI 4 | Autre | FOURNISSEUR C | Q-18 | 08/12/2026 | 2026-S52 | ☐ | | | ☐ | quincaillerie | attendue |
+| Commandée le | Fournisseur | Famille | Chantier | Série(s) | Résumé | N° devis | N° cde fournisseur | ARC reçu le | Livraison (ARC) | Besoin | État | Alerte | Reçu | Reçue le | N° BL | Reliquat | Bon | Annulée | Remarque | Réf. |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 30/11/2026 | FOURNISSEUR A | Portes | 901 CHANTIER ESSAI 1 | H-0012 | 12 portes pré-ferrées | | 4500123 | 02/12/2026 | 2026-S51 | 2026-S51 | reçue | | ☑ | 14/12/2026 | BL 778 | | bon portes H12.xlsx | ☐ | | 901/PORTES-H0012-1 |
+| 07/12/2026 | FOURNISSEUR A | Portes | 903 CHANTIER ESSAI 2 | H-0015 H-0016 | 20 portes EI30 | | 4500131 | 09/12/2026 | 2027-S04 | 2027-S02 | ARC reçu | **après le besoin** | ☐ | | | | | ☐ | | |
+| 27/11/2026 | FOURNISSEUR B | Vitrage | 905 CHANTIER ESSAI 3 | A-0044 | 6 vitrages feuilletés | | | | | 2026-S51 | commandée | **ARC manquant** | ☐ | | | | | ☐ | | |
+| 16/11/2026 | FOURNISSEUR C | Panneaux et chants | 901 CHANTIER ESSAI 1 | | 30 panneaux MDF 19 | D-2291 | | 18/11/2026 | 2026-S49 | 2026-S50 | reçue partiellement | **en retard** | ☐ | | BL 91 | 5 panneaux | | ☐ | | |
+| | FOURNISSEUR D | Quincaillerie | 903 CHANTIER ESSAI 2 | | serrures 3 points | | | | | 2026-S50 | à commander | **à envoyer** | ☐ | | | | | ☐ | | |
 
-Ce que **tu tapes** : le ou les numéros de série (**H12** suffit ; une commande pour plusieurs séries : **H15 H16**), l'objet si le programme ne l'a pas trouvé, le fournisseur, le n° de commande, la semaine de l'ARC (**2** ou **S2** suffit), le n° de BL, et tu coches **Reçu**.
+**L'état** (écrit par le programme, un seul mot exact). Quand plusieurs conditions sont vraies, c'est la première de la liste qui l'emporte :
 
-Ce que **le programme fait** tout seul, à la frappe :
-- « H12 » devient « H-0012 » ; le **chantier** est toujours celui de la série ; l'**objet** se remplit quand le type de la série ne demande qu'une sorte de commande (Portes ou Vitrage) ;
-- « Commandée le » : la date du jour où tu tapes le n° de commande. Elle n'est écrite que si la case est vide : ta correction n'est jamais écrasée ;
-- « 2 » devient « 2027-S02 ». L'année est déduite de la date de commande : la semaine la plus proche entre 8 semaines avant et 43 semaines après. Une semaine impossible ou incohérente donne l'état **semaine à vérifier**, en rouge, au lieu d'être devinée ;
-- **Reçu** coché : « Reçue le » = aujourd'hui (si la case est vide) et la ligne passe en gris. **La case cochée fait foi.** Si tu la décoches toi-même, la date s'efface ; aucun autre calcul n'efface jamais une date ;
-- **Annulée** cochée : la ligne est barrée, et la série redevient « à commander » si elle n'a pas d'autre commande ;
-- la colonne **État**, toujours un de ces mots exacts : *commandée*, *attendue*, **ARC manquant** (5 jours du lundi au vendredi après la commande, toujours pas de semaine), **en retard** (le vendredi de la semaine de livraison est passé), *reçue*, *annulée*, **semaine à vérifier**.
-- Une commande reçue **en partie** : laisse la ligne telle quelle et ajoute une deuxième ligne pour ce qui est arrivé (ou pour le reliquat).
-- Une commande sans série (quincaillerie, outillage) : laisse le n° de série vide, écris le chantier toi-même, objet « Autre ».
-- Quinze jours après la réception (ou l'annulation), la ligne est **masquée** (pas supprimée). Menu **Planning Loué → Afficher toutes les commandes** pour les revoir.
+| Ordre | État | Quand |
+|---|---|---|
+| 1 | *annulée* | « Annulée » est cochée |
+| 2 | *reçue* | « Reçu » est coché. **La case cochée fait foi.** |
+| 3 | *reçue partiellement* | « Reliquat » dit ce qui manque encore (« 0 », « RAS », « non », « - » ne comptent pas) |
+| 4 | *ARC reçu* | « ARC reçu le » ou « Livraison (ARC) » est rempli |
+| 5 | *commandée* | « Commandée le » est rempli |
+| 6 | *à commander* | la ligne existe, rien n'est parti |
 
-### CDE EN ATTENTE — ce qu'il reste à commander (rien à y écrire)
+**L'alerte, en ROUGE** (écrite par le programme, vide quand tout va bien). Une seule est montrée, la plus grave ; quand elle est réglée, la suivante apparaît. Une ligne reçue ou annulée n'a plus d'alerte.
 
-| PORTES À COMMANDER | | | | | | | VITRAGES À COMMANDER | | | | | |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **N°** | **Chantier** | **Type** | **Souhaitée** | **Prévu** | **Remarque** | | **N°** | **Chantier** | **Type** | **Souhaitée** | **Prévu** | **Remarque** |
-| H-0017 | CHANTIER ESSAI 5 | Huisseries | 2027-S01 | **Thomas R. : lun. 04/01** | | | A-0046 | CHANTIER ESSAI 5 | Châssis vitrés | 2027-S04 | | |
-| H-0018 | CHANTIER ESSAI 2 | Huisseries | 2027-S03 | | | | | | | | | |
+| Ordre | Alerte | Quand |
+|---|---|---|
+| 1 | **semaine à vérifier** | la semaine de livraison tapée est impossible ou incohérente (jamais devinée) |
+| 2 | **remplacée : à annuler** | un bon refait par un skill remplace cette commande : à toi de cocher « Annulée » |
+| 3 | **en retard** | le vendredi de la semaine de livraison est passé, « Reçu » n'est pas coché |
+| 4 | **ARC modifié** | un nouvel ARC lu par un skill annonce une autre semaine que celle écrite (la remarque dit laquelle) |
+| 5 | **ARC manquant** | 5 jours du lundi au vendredi après « Commandée le », ni date d'ARC ni semaine de livraison |
+| 6 | **après le besoin** | la semaine de livraison est après la semaine du besoin |
+| 7 | **à envoyer** | la ligne est « à commander » et le besoin est dans moins de 4 semaines (réglable) |
 
-Une série est dans la liste quand : elle a un numéro, elle n'est ni « à valider », ni « faite », ni « annulée » ; son type demande cette commande (les règles ci-dessous) ; **aucune ligne de COMMANDES non annulée ne porte son numéro pour cet objet** ; et sa case « Commande portes » (ou « Commande vitrage ») de SÉRIES ne contient pas le mot **sans**. Les plus pressées (semaine souhaitée) sont en haut. **En rouge** : la série est déjà placée dans le planning alors que rien n'est commandé.
-- Rien à commander pour cette série (tu as le stock) ? Tape **sans** dans sa case « Commande portes » de SÉRIES. Seul ce mot exact la retire de la liste.
+Ce que **le programme complète** à la frappe (rien n'est jamais refusé) :
+- **Fournisseur** : une liste tirée de FOURNISSEURS (avertissement seulement : un nom hors liste est accepté, et signalé par « Vérifier l'atelier »). La **famille** se remplit quand le fournisseur n'en a qu'une.
+- **Série(s)** : « H12 » devient « H-0012 » ; une commande pour plusieurs séries : « H15 H16 ». Le **chantier** (« N° NOM », d'après la liste du planning) et le **besoin** viennent alors de la série.
+- **Chantier** sans série : tu le choisis dans la liste « N° NOM » du planning.
+- **Besoin** : la première semaine où la série est placée dans le planning ; sinon sa semaine souhaitée ; plusieurs séries : la plus proche. Sans série, tu tapes la semaine et le programme n'y touche pas.
+- **Livraison (ARC)** : « 2 » ou « S2 » devient « 2027-S02 » (année déduite de la date de commande). Pour un reliquat, tu y écris la semaine annoncée du reliquat : « en retard » continue de veiller tant que « Reçu » n'est pas coché.
+- **Commandée le**, **ARC reçu le** : la date, ou simplement **a** (aujourd'hui).
+- **Reçu** coché : « Reçue le » = aujourd'hui si la case est vide. Si tu décoches toi-même, la date s'efface ; aucun autre calcul n'efface jamais une date.
+- **Réf.** : écrite par le programme pour une commande venue d'un skill ou d'une demande de prix ; vide pour une ligne tapée à la main.
+- Quinze jours après la réception, la ligne est **masquée** : elle se lit dans CDE REÇUES. Une ligne annulée est masquée 15 jours après sa date de commande (la nuit suivante si elle n'était jamais partie). Menu **Planning Loué → Afficher toutes les commandes** pour tout revoir.
 
-### CDE À RECEVOIR et CDE REÇUES (rien à y écrire)
+### 1.2 À COMMANDER — ce qui n'est pas encore parti (rien à y écrire)
 
-- **CDE À RECEVOIR** : les commandes ni reçues ni annulées, **triées par semaine de livraison**. C'est ta liste « par date » : le tri est fait par la formule, sans jamais déplacer une ligne du registre.
-- **CDE REÇUES** : toutes les commandes reçues, la plus récente en haut. Rien n'est jamais supprimé.
-- En haut de chaque onglet : **« Dernier calcul : 08/12/2026 à 7 h 42 »**. Les états « en retard » et « ARC manquant » changent avec les jours : cette ligne te dit de quand ils datent.
+Trois listes côte à côte : **PORTES À COMMANDER**, **VITRAGES À COMMANDER** (les séries), et **BONS PRÊTS, PAS PARTIS** (les lignes de COMMANDES à l'état « à commander », les plus pressées en haut).
 
-### Dans SÉRIES et dans les semaines : un rappel court
-
-| N° | Chantier | Type | … | Commande portes | Commande vitrage |
+| PORTES À COMMANDER | | | | | |
 |---|---|---|---|---|---|
-| H-0012 | CHANTIER ESSAI 1 | Huisseries | | reçue | |
-| H-0015 | CHANTIER ESSAI 2 | Huisseries | | attendue S02 | |
-| H-0018 | CHANTIER ESSAI 2 | Huisseries | | **⚠ attendue S02** | |
-| A-0044 | CHANTIER ESSAI 3 | Portes vitrées | | reçue | **⚠ ARC manquant** |
-| H-0019 | CHANTIER ESSAI 6 | Huisseries | | sans | |
+| **N°** | **Chantier** | **Type** | **Souhaitée** | **Prévu** | **Remarque** |
+| H-0017 | CHANTIER ESSAI 5 | Huisseries | 2027-S01 | **Paul M. : lun. 04/01** | |
 
-- Ces deux cases sont un **simple affichage**. Le programme n'y écrit que si la case est vide ou porte un texte qu'il a écrit lui-même. Ce que tu y tapes (« sans », « voir stock ») n'est jamais effacé.
-- **⚠ en rouge** : la série est placée dans le planning **avant** la semaine de livraison de sa commande, ou elle est placée alors que la commande est en retard, sans ARC, ou avec une semaine à vérifier.
-- Le même rappel apparaît à droite de chaque semaine, dans « Séries de la semaine » (deux colonnes de plus : Cde portes, Cde vitrage).
+Une série y figure dès que l'appli l'a validée, si son type demande cette commande (deux cases à cocher par type dans RÉGLAGES ATELIER) et tant qu'**aucune commande réellement partie** (ni annulée, ni encore « à commander ») ne porte son numéro pour cette famille. Un bon préparé mais pas envoyé ne la fait donc pas sortir du rappel. **En rouge** : la série est déjà placée dans le planning. Rien à commander (tu as le stock) ? Tape **sans** dans sa case « Commande portes » de SÉRIES.
 
-### Les règles : quel type demande quelle commande
+Sur la ligne de la série (onglet SÉRIES) et à droite de chaque semaine, un rappel court écrit par le programme : « ▸ bon prêt, pas parti », « ▸ ARC reçu S02 », « ▸ reçue », **« ⚠ ARC reçu S04 »** (la série est placée avant la livraison). Ce que tu tapes toi-même dans ces cases n'est jamais effacé.
 
-Dans RÉGLAGES ATELIER, deux colonnes de **cases à cocher** à droite de la liste des types :
+### 1.3 FOURNISSEURS
 
-| Type de série | Préfixe | Abréviation | Commande de portes | Commande de vitrage |
-|---|---|---|---|---|
-| Huisseries | H | Huiss. | ☑ | ☐ |
-| Portes intérieures / blocs-portes | A | Portes | ☑ | ☐ |
-| Portes vitrées | A | P. vitr. | ☑ | ☑ |
-| Châssis vitrés | A | Châssis | ☐ | ☑ |
-| Étagères | A | Étag. | ☐ | ☐ |
+| Fournisseur | Famille(s) | Contact(s) | Adresse mail | Téléphone | Mode de commande | Délai habituel (semaines) | À consulter | Remarque |
+|---|---|---|---|---|---|---|---|---|
+| FOURNISSEUR A | Portes | M. Essai | commandes@fournisseur-a.example | 02 00 00 00 01 | bon joint | 4 | ☐ | |
+| FOURNISSEUR C | Panneaux et chants, Bois massif | Mme Essai | devis@fournisseur-c.example | 02 00 00 00 03 | texte du mail | 1 | ☑ | |
 
-C'est ma proposition de départ, posée d'après le nom du type : tu coches et décoches.
+- **Mode de commande** : liste « bon joint / texte du mail / site ». **À consulter** : case à cocher. **Téléphone** : au format texte (le zéro de tête reste).
+- **Famille(s)** : texte libre, plusieurs familles séparées par une virgule. La liste des familles est dans RÉGLAGES ATELIER (au départ : Portes, Vitrage, Panneaux et chants, Bois massif, Quincaillerie, Machines et consommables, Divers). Une famille mal écrite est signalée par « Vérifier l'atelier ».
+- **Remplissage de départ, sans outil dans le dépôt** : pendant une séance, je fabrique **une fois** un fichier dans `_prive/` à partir de tes deux sources privées. Tu le relis **ligne par ligne** (une liste tirée de mails peut contenir autre chose que des fournisseurs : tu retires ce qui n'a rien à y faire), puis tu **colles les valeurs** dans l'onglet (Ctrl+Maj+V). Pas de « Fichier → Importer », qui pourrait remplacer l'onglet. Ces données réelles ne passent ni par le dépôt, ni par moi dans le Sheet.
+- Ces coordonnées viennent des mails envoyés par le chef d'atelier : je te conseille de le lui dire.
+
+### 1.4 DEMANDES DE PRIX (à essayer, en dernier)
+
+Le principe, que je détaillerai dans une maquette **avant de le construire**, après quelques semaines d'usage du suivi :
+
+1. Tu listes des matériaux (désignation, dimensions, quantité, unité) ; les lignes d'une même demande portent le même numéro. Le port se met comme une ligne de plus.
+2. Menu **Préparer la demande de prix** : le programme inscrit les 2 ou 3 fournisseurs cochés « à consulter » pour cette famille (tu peux changer les noms) et écrit, pour chacun, **le texte du mail prêt à copier** (destinataire, objet, corps). **Tu colles dans ta messagerie et tu envoies toi-même.** Un lien « Ouvrir le brouillon » s'ajoute seulement quand le texte est assez court pour lui (chapitre 2.5).
+3. Tu saisis les prix et les délais reçus, sur les mêmes lignes.
+4. Un onglet **COMPARATIF**, par formule (aucune ligne ajoutée dans ta saisie) : le total par fournisseur, le délai, **le moins cher en vert**. Un devis **incomplet** (un prix manquant) est marqué « incomplet » et ne peut pas être « le moins cher ».
+5. Tu choisis le fournisseur **retenu, ligne par ligne** (une demande peut être partagée entre deux fournisseurs), puis menu **Créer les commandes de la demande** : une ligne « à commander » par fournisseur retenu dans COMMANDES, créée une seule fois.
+
+### 1.5 Le lien avec tes skills
+
+Le contrat proposé est dans `docs/contrat-commandes.md` (à donner au skill). En bref :
+
+1. Le skill dépose **un petit fichier** à côté du bon, dans `04 - COMMANDE FOURNISSEUR` du chantier : `CHANTIERPRO - commande <réf>.json` quand il a préparé un bon, `CHANTIERPRO - arc <réf>.json` quand il a lu un ARC.
+2. **Le programme du PC** (toutes les heures) contrôle la forme du fichier et le recopie dans une « boîte » du Drive. Il ne modifie ni ne supprime rien dans tes dossiers.
+3. **Le programme de publication du planning** (toutes les 10 minutes) lit la boîte, inscrit, puis **range le fichier dans « traités »** et écrit le résultat dans un fichier « retour ». La boîte est donc vide la plupart du temps.
+4. **Le programme du PC relit le « retour »** : ce qui a été inscrit ou refusé est écrit dans `CHANTIERPRO - A VOIR.txt`, comme pour le carnet.
+5. Un fichier « commande » crée une ligne « à commander » (le bon est prêt, rien n'est parti). Un fichier « arc » complète la ligne de la commande. **Une case que tu as remplie n'est jamais écrasée** : une différence est écrite dans « Remarque » et lève l'alerte « ARC modifié ».
 
 ## 2. Les choix (deux solutions comparées)
 
-### 2.1 Des lignes qui déménagent, ou un seul registre et des vues ?
+### 2.1 « Les commandes reçues partent dans CDE REÇUES tous les 15 jours »
 
 | Solution | Pour | Contre |
 |---|---|---|
-| A. De vrais onglets ; le programme **déplace** la ligne de l'un à l'autre | exactement ton image de départ | déplacer = supprimer une ligne sous le curseur de quelqu'un ; deux programmes et plusieurs personnes dans le même Sheet ; une coupure au milieu donne une ligne en double ou perdue |
-| **B. Un registre, COMMANDES, où l'on écrit ; les autres onglets sont des listes par formule** | aucune ligne déplacée ni supprimée, jamais ; même principe que SÉRIES et SÉRIES FAITES, déjà construit et testé | tu n'écris que dans COMMANDES ; les autres onglets se lisent |
+| A. Tous les 15 jours, le programme **déplace** les lignes reçues | exactement ta phrase | déplacer = supprimer des lignes pendant que quelqu'un tape ; une coupure au milieu donne une ligne en double ou perdue ; les références des skills doivent suivre |
+| **B. La ligne reste dans COMMANDES, masquée 15 jours après la réception ; CDE REÇUES la montre par formule** | même résultat à l'écran ; aucune ligne déplacée ni supprimée ; déjà construit et testé | COMMANDES grossit ; des lignes masquées restent entre les lignes visibles |
 
-**Retenu : B.**
+**Retenu : B**, avec trois précautions : les nouvelles lignes s'écrivent toujours en bas, sous les lignes masquées ; **ne tire pas et ne colle pas un bloc par-dessus des lignes masquées** (écrit dans le guide) ; « Vérifier l'atelier » prévient quand l'onglet approche de sa limite (5 000 lignes lues), avec une procédure d'archive annuelle faite par toi (copie de l'onglet en « COMMANDES 2026 », puis suppression à la main des lignes reçues de l'année).
 
-### 2.2 « La fabrication propose les commandes » : une ligne créée par le programme, ou une liste par formule ?
-
-| Solution | Pour | Contre |
-|---|---|---|
-| A. À la validation, le programme **crée une ligne** dans COMMANDES | un peu moins de frappe | l'appli n'écrit pas dans cet onglet : la ligne n'arriverait qu'au passage suivant ; une ligne supprimée par erreur serait recréée ; une commande pour trois séries ferait trois lignes |
-| **B. CDE EN ATTENTE est une formule** (type qui demande une commande + aucune commande dans COMMANDES) | **immédiat** : la série apparaît dès que l'appli l'a validée ; aucun doublon possible ; rien à mémoriser | tu tapes le numéro de série (3 caractères) en plus du n° de commande |
-
-**Retenu : B.** La formule compte **directement** les lignes de COMMANDES : elle ne dépend pas d'une case recopiée par le programme. Et **Vérifier l'atelier** refait le même calcul de son côté et te dit s'il n'affiche pas la même liste (une formule cassée ne passe pas inaperçue).
-
-### 2.3 Le tri par date
-
-Un tri fait par le programme déplace les lignes : c'est le risque écarté au 2.1. **Retenu** : COMMANDES reste dans l'ordre où tu écris ; l'onglet **CDE À RECEVOIR** donne la liste triée par semaine de livraison, par formule. (Ne pose pas de filtre Google sur COMMANDES : il gênerait le masquage des lignes anciennes.)
-
-### 2.4 Qui calcule l'état et le rouge ?
+### 2.2 Les séries à commander : des lignes créées par le programme, ou une liste par formule ?
 
 | Solution | Pour | Contre |
 |---|---|---|
-| A. Des formules dans chaque ligne | immédiat | une formule par ligne que l'on écrase en tapant ; les jours ouvrés s'écrivent différemment selon la langue du Sheet |
-| **B. Le programme écrit l'état en mots fixes** ; les couleurs et les listes suivent ces mots | un seul calcul, testé sans Google | « en retard » et « ARC manquant » n'apparaissent qu'au calcul suivant |
+| A. À la validation d'une série, le programme **crée une ligne « à commander »** | tout dans un seul onglet | une commande pour trois séries donnerait trois lignes à fusionner ; la ligne n'arrive qu'au passage suivant ; une ligne supprimée par erreur serait recréée |
+| **B. L'onglet À COMMANDER est une formule** | immédiat ; aucun doublon ; une ligne pour plusieurs séries | un onglet de plus à regarder |
 
-**Retenu : B**, avec un calcul qui se **rejoue en entier** sur toutes les lignes, à quatre moments : à chaque frappe dans COMMANDES, SÉRIES (colonne État) ou une case d'atelier ; à **Vérifier l'atelier** ; chaque nuit ; et **à l'ouverture du Sheet, une fois par jour**. Une frappe sautée par Google, un collage, une ligne effacée sont rattrapés de la même façon.
+**Retenu : B.** L'état « à commander » existe dans COMMANDES pour les lignes que toi, un skill ou une demande de prix avez préparées ; elles restent visibles dans À COMMANDER tant qu'elles ne sont pas parties.
 
-### 2.5 Les jours ouvrés
+### 2.3 État et alerte : une colonne ou deux ?
 
-« 5 jours ouvrés » = 5 jours du lundi au vendredi. Les jours fériés ne sont pas retirés (le planning n'a pas de calendrier des fériés) : l'alerte « ARC manquant » peut arriver un jour trop tôt, jamais trop tard.
+Tes cinq états disent **où en est** la commande ; tes trois cas en rouge disent **ce qui ne va pas**. Une commande peut être « ARC reçu » et « après le besoin ». **Retenu : deux colonnes**, en mots fixes, avec un ordre de priorité écrit (chapitre 1.1) et testé.
+
+### 2.4 Qui écrit dans le Sheet pour les skills ?
+
+| Solution | Pour | Contre |
+|---|---|---|
+| **A. Fichier dans le dossier du chantier → programme du PC → boîte du Drive → programme de publication** | le pont qui existe déjà pour le carnet ; aucun nouvel accès, aucune clé sur le PC | jusqu'à 1 h 10 de délai ; un aller (boîte) et un retour (résultat) à construire |
+| B. Le programme du PC appelle le serveur de l'appli par internet | immédiat | une clé de plus sur le PC, une porte de plus sur le serveur |
+| C. Le skill écrit avec le connecteur Google Sheets | simple en apparence | le connecteur ouvre tous les classeurs du compte, sans verrou : écarté depuis le contrat du carnet |
+
+**Retenu : A.** Qui contrôle quoi : **le programme du PC**, la forme (texte lisible, clés obligatoires, chantier du dossier, référence bien formée) ; **le programme de publication**, ce qui dépend du Sheet (référence déjà inscrite, ARC sans commande, fournisseur ou famille inconnus, différence avec une case remplie).
+
+### 2.5 Le texte d'une demande de prix
+
+| Solution | Pour | Contre |
+|---|---|---|
+| **A. Le texte du mail dans des cases, à copier** (destinataire, objet, corps) | marche toujours ; aucune autorisation ; le mail part de **ta** messagerie, envoyé par toi | un copier-coller |
+| A bis. En plus, un lien « Ouvrir le brouillon » (`mailto:`) | un clic | limité : une fois codé, le lien ne porte qu'environ 6 à 8 lignes de texte ; selon le réglage du PC, il peut ouvrir une autre messagerie que la tienne. **À mesurer dans l'essai préalable** |
+| B. Un brouillon créé dans Gmail par le programme | un vrai brouillon | dans la boîte Gmail du compte de Loué, pas dans ta messagerie ; une autorisation Google de plus |
+
+**Retenu : A**, et A bis seulement si l'essai préalable montre qu'il ouvre bien ta messagerie.
+
+### 2.6 « Lien vers le bon »
+
+Le bon est dans le dossier du chantier, sur ton PC et sur MEGA : il n'a pas d'adresse internet. **Retenu** : la colonne « Bon » porte **le nom du fichier** (écrit par le skill, ou par toi) ; on le retrouve dans `04 - COMMANDE FOURNISSEUR` du chantier. Tu peux y coller un lien à la main. Recopier chaque bon dans le Drive doublerait MEGA et prendrait de la place sur les 15 Go : écarté.
+
+### 2.7 Le tri par date, qui calcule, les jours ouvrés
+
+Inchangés : pas de tri par programme (CDE À RECEVOIR est la liste triée) ; un seul calcul, rejoué en entier à la frappe, à l'ouverture du Sheet (une fois par jour), à « Vérifier l'atelier » et chaque nuit ; « 5 jours ouvrés » = 5 jours du lundi au vendredi, sans retirer les fériés.
 
 ## 3. Les règles exactes
 
-- **Série ↔ commande** : par les numéros de la colonne A (une colonne technique à droite les garde sous la forme `|H-0015|H-0016|`) et par l'objet. Plusieurs commandes pour une même série et un même objet : la case de la série montre la plus inquiétante.
-- **Texte écrit dans la case de la série** : *semaine à vérifier*, *ARC manquant*, *en retard Sxx*, *commandée*, *attendue Sxx*, *reçue*, avec **⚠** devant quand la série est placée trop tôt.
-- **Aucune date n'est effacée par un calcul.** Seul ton décochage de « Reçu » efface « Reçue le ».
-- **Une ligne de COMMANDES n'est jamais supprimée ni déplacée par un programme.**
-- **Rien n'est bloqué** : un numéro de série inconnu, un objet oublié, un type sans règle sont dits par « Vérifier l'atelier ».
-- **Pas installé = rien ne change** : sans l'onglet COMMANDES, aucun de ces calculs ne tourne. Un onglet « COMMANDES » qui existerait déjà avec d'autres titres n'est pas touché : l'installation s'arrête et le dit.
-- **L'appli n'écrit pas dans ces onglets.**
+- **Aucun programme ne déplace ni ne supprime une ligne** de COMMANDES, de FOURNISSEURS ou de DEMANDES DE PRIX.
+- **Aucune date n'est effacée par un calcul.** Le programme n'écrit que dans des cases vides, dans ses propres colonnes (État, Alerte, Réf., Besoin et Chantier d'une ligne avec série, colonnes techniques), et il remet au propre ce que tu viens de taper (« h12 », « 2 », « a »).
+- **Série ↔ commande** : par les numéros de série et la famille (Portes, Vitrage). Plusieurs commandes pour une série : le rappel montre la plus inquiétante.
+- **Rien n'est bloqué** : fournisseur ou famille hors liste, série inconnue, type sans règle sont acceptés et dits par « Vérifier l'atelier ». Les noms sont comparés sans tenir compte des majuscules ni des accents.
+- **Pas installé = rien ne change.** Un onglet « COMMANDES » qui existerait déjà avec d'autres titres n'est pas touché : l'installation s'arrête et le dit.
+- **Une ligne venue d'un skill** est écrite sur la première ligne vraiment libre (aucun texte dans la ligne), relue juste avant et juste après l'écriture ; le calcul est relancé aussitôt par le même programme. Un texte qui commence par « = », « + », « - » ou « @ » est écrit comme du texte, jamais comme une formule.
+- **Une commande tapée à la main puis déposée aussi par un skill** (même chantier, même famille, mêmes séries, pas de Réf.) : le programme ne crée pas de doublon, il rattache la référence à ta ligne et ne remplit que ses cases vides.
+- **Annule et remplace** : la nouvelle ligne est créée ; l'ancienne reçoit l'alerte « remplacée : à annuler ». **Tu coches « Annulée » toi-même.**
+- **TEST et production ne se mélangent pas** : une boîte par environnement ; le « retour » dit de quel planning il vient (la case « Environnement » de RÉGLAGES ATELIER), et le programme du PC refuse un retour qui n'est pas le sien.
+- **L'appli des poseurs n'écrit pas dans ces onglets.**
 
-## 4. Découpage et endroits touchés
+## 4. La reprise de l'existant (le premier jour)
 
-| Lot | Contenu |
-|---|---|
-| **C1** | COMMANDES (frappe complétée, dates, cases Reçu et Annulée, semaine de l'ARC, états, couleurs), CDE À RECEVOIR, CDE REÇUES, masquage à 15 jours |
-| **C2** | les deux colonnes de règles, CDE EN ATTENTE |
-| **C3** | le rappel sur la ligne de la série et dans les semaines, le ⚠, les contrôles de « Vérifier l'atelier » |
+- **Les séries déjà en cours** : sans précaution, toutes sortiraient dans À COMMANDER le jour de l'installation. L'installation te pose donc la question : « N séries en cours n'ont pas de ligne de commande : les marquer **sans** ? ». Tu réponds oui, puis tu effaces « sans » sur les quelques séries réellement à commander.
+- **Les commandes en cours de l'ancien Excel** (pas encore reçues) : tu les recopies à la main dans COMMANDES, colonne par colonne (tableau de correspondance dans la procédure), en **collant les valeurs**. Les commandes déjà reçues restent dans l'Excel, qui devient une archive.
 
-Livrés ensemble, mis en service par : **Planning Loué → Installer les commandes d'atelier (une seule fois)**.
+## 5. Découpage et ordre de construction
+
+| Ordre | Lot | Contenu | Ce qui change | Dépend de |
+|---|---|---|---|---|
+| 0 | **essai préalable** (5 minutes, par toi, sur le planning TEST) | deux formules et un lien à coller : Google les accepte-t-il ? | rien | lot 16 A et B installés sur TEST |
+| 1 | **C1** | COMMANDES en suivi unique (familles, états, alertes, besoin, Réf.), À COMMANDER, CDE À RECEVOIR, CDE REÇUES, rappels, reprise du premier jour | les deux programmes du planning | lot 16 A et B en service |
+| 2 | **C2** | FOURNISSEURS (onglet, liste de choix, famille d'après le fournisseur) ; le fichier de départ dans `_prive/` | les deux programmes du planning | C1 |
+| 3 | **C3** | le contrat avec les skills : fichiers « commande » et « arc », boîte, retour | le programme du PC, le programme de publication | C1, C2, **et un premier skill réellement prêt** |
+| 4 | **C4** | DEMANDES DE PRIX et COMPARATIF (essai), avec sa propre maquette avant | le programme du planning | C1 et C2 ; quelques semaines d'usage |
+
+- **C1 et C2 sont livrés ensemble** (une seule commande d'installation). C3 et C4 sont livrés chacun à part.
+- **C3 est le lot le plus délicat** (il touche au Drive et au programme du PC) : il n'est construit qu'une fois le contrat accepté par toi et un premier skill prêt à déposer un vrai fichier ; relecture indépendante obligatoire. Il n'est actif sur ton PC qu'une fois fusionné dans la branche de ton dossier principal (celle de la tâche planifiée).
+- Chaque livraison : construite contre le faux Google, relue, puis installée sur le planning TEST **par toi**, 10 minutes d'essais, puis le vrai planning.
 
 | Fichier | Changement |
 |---|---|
-| `planning/Commandes.gs` (nouveau) | les règles (calculs testés sans Google) et les gestes sur le Sheet |
-| `planning/Planning.gs` | la frappe dans COMMANDES, l'ouverture, le menu, « Vérifier l'atelier » |
-| `planning/Publication.gs` | le passage de nuit |
-| `planning/Series.gs` | les deux colonnes de plus dans « Séries de la semaine » |
-| `outils/construire-planning.js`, `A-COLLER-PLANNING/` | le nouveau fichier dans les deux programmes |
-| `tests/lot16c-commandes.test.js` (nouveau) | tout, contre le faux Google du planning |
-| `docs/guide-planning.md`, `docs/lot16-procedure.md`, `CHANGELOG.md`, `DECISIONS.md` | mode d'emploi, procédure |
+| `planning/Commandes.gs` | repris : colonnes, familles, états et alertes, besoin, listes, reprise |
+| `planning/Fournisseurs.gs` (nouveau) | l'onglet, les listes de choix |
+| `planning/DemandesPrix.gs` (nouveau, C4) | le texte des mails, le comparatif, « Créer les commandes » |
+| `planning/Planning.gs`, `planning/Publication.gs` | la frappe, le menu, la nuit ; la lecture de la boîte (C3) |
+| `outils/appli_pc.py` | contrôler et recopier les fichiers des skills, relire le retour (C3) |
+| `docs/contrat-commandes.md` (nouveau) | le contrat à donner aux skills |
+| `tests/lot16c-*.test.js`, `tests/test_*.py` | tout, contre le faux Google et de faux dossiers |
+| guides, procédure, CHANGELOG, DECISIONS | mode d'emploi, déploiement |
 
-## 5. Risques et parades
+## 6. Risques et parades
 
 | Risque | Parade |
 |---|---|
-| Une formule que Google n'accepte pas (le faux Google ne calcule pas les formules) | même repli « ; » → « , » que pour les séries ; formules sans `{ }` ni `QUERY` ; « Vérifier l'atelier » compare ce que l'onglet affiche à son propre calcul et redit la liste en clair ; à regarder en premier dans tes essais |
-| Quelqu'un ajoute ou trie une ligne pendant le calcul | les lignes sont relues juste avant d'écrire ; si elles ont bougé, rien n'est écrit et le calcul suivant rattrape |
-| Le programme écrase ce que tu as tapé | « Commandée le » et « Reçue le » : écrites seulement si vides ; cases de SÉRIES : seulement si vides ou écrites par lui |
-| Une frappe sautée par Google | le calcul complet repasse à la frappe suivante, à l'ouverture, à « Vérifier l'atelier » et chaque nuit |
-| Temps de programme (90 minutes par jour sur le compte gratuit) | un calcul de plus dans le passage de nuit (quelques secondes) |
-| Données personnelles | aucune : ni opérateur ni temps dans ces onglets. La colonne « Prévu » de CDE EN ATTENTE montre un prénom, comme le planning lui-même |
-| Noms de fournisseurs | écrits seulement dans ton Sheet, jamais dans le dépôt (les tests utilisent de faux noms) |
+| Une formule que Google n'accepte pas (le faux Google ne calcule pas les formules) | l'essai préalable ; « Vérifier l'atelier » compare ce que l'onglet affiche à son propre calcul |
+| Le programme écrase ce que tu as tapé | il n'écrit que dans des cases vides ou dans ses propres colonnes ; un test par colonne |
+| Quelqu'un tape pendant qu'un programme écrit | les lignes sont relues juste avant d'écrire ; si elles ont bougé, rien n'est écrit et le passage suivant rattrape |
+| Un bon prêt mais jamais envoyé passe inaperçu | il reste dans À COMMANDER, et l'alerte « à envoyer » se lève quand le besoin approche |
+| Un fichier de skill mal fait | rien n'est inscrit à moitié ; le motif revient dans `CHANTIERPRO - A VOIR.txt` |
+| La boîte grossit, le programme la relit sans fin | chaque fichier traité est rangé dans « traités » (vidé au bout de 12 mois) ; boîte vide : un coup d'œil de moins d'une seconde |
+| Un mail part par erreur | impossible : aucun programme n'envoie de mail |
+| Coordonnées des fournisseurs | seulement dans le Sheet ; jamais dans le dépôt ni dans les tests ; fichier de départ gardé dans `_prive/`, relu par toi ; coordonnées professionnelles, limitées à ce qui sert à commander |
+| Temps de programme (90 minutes par jour sur le compte gratuit) | calcul de nuit : quelques secondes ; boîte : rien à faire quand elle est vide |
+| Trop d'onglets | six de plus, dont trois où l'on écrit ; ils remplacent trois onglets de l'ancien Excel et des tableaux séparés |
 
-## 6. Tests (contre le faux Google, rien chez Google)
+## 7. Tests (contre le faux Google et de faux dossiers, rien chez Google)
 
-Numéros de série (un, plusieurs, illisible, inconnu) ; chantier et objet complétés ; dates écrites seulement si vides ; case Reçu cochée puis décochée ; semaine de l'ARC (« 2 », « S2 », « 2027-S02 », passage d'année, semaine 53, incohérente) ; chaque état ; 5 jours du lundi au vendredi ; commande annulée ; plusieurs commandes pour une série ; case de la série jamais écrasée ; ⚠ ; masquage à 15 jours ; registre qui bouge pendant le calcul ; ouverture une fois par jour ; pas installé = rien ; onglet COMMANDES étranger ; installation relancée ; texte des formules ; les deux programmes fabriqués.
+Ceux de la première version (30, repris), plus : chaque état et son ordre de priorité ; chaque alerte et son ordre ; « Reliquat » à « 0 » ou « RAS » ; besoin d'après la série placée, souhaitée, tapée ; « a » = aujourd'hui ; fournisseur → famille ; noms comparés sans majuscules ni accents ; bon prêt qui ne sort pas la série du rappel ; reprise du premier jour ; fichier « commande » inscrit une seule fois, rangé dans « traités », retour écrit ; fichier « arc » : cases vides seulement, ARC modifié, repli par n° de commande, aucune ligne trouvée ; annule et remplace ; ligne tapée à la main puis fichier du skill ; texte commençant par « = » ; environnement TEST contre production ; boîte vide ; limite de lignes ; comparatif (total, incomplet, moins cher) ; commandes créées une seule fois ; aucun nom réel dans le dépôt.
 
-## 7. Ce que tu devras faire
+## 8. Ce que tu devras faire
 
-Recoller les deux programmes du planning, lancer **Installer les commandes d'atelier**, relire les cases des règles, puis 10 minutes d'essais sur le planning TEST (liste dans `docs/lot16-procedure.md`).
+1. L'essai préalable sur le planning TEST (5 minutes).
+2. Pour C1 et C2 : recoller les deux programmes du planning, lancer **Installer les commandes d'atelier**, répondre à la question sur les séries en cours, relire les cases des règles, relire puis coller le fichier des fournisseurs, recopier les commandes en cours de l'Excel.
+3. Pour C3 : créer la boîte dans le Drive (une pour TEST, une pour le vrai), noter son identifiant dans les propriétés du programme de publication et dans `_prive/depot.json` ; donner `docs/contrat-commandes.md` à tes skills.
+4. Pour C4 : valider la maquette, puis recoller le programme.
 
-## 8. Ce que la critique a fait changer (version 2)
+## 9. Là où je m'écarte de ta demande, et mes questions
 
-1. CDE EN ATTENTE compte directement les lignes de COMMANDES (elle ne dépend plus d'une case recopiée) ; les cases de SÉRIES ne sont plus qu'un affichage.
-2. Une commande peut porter **plusieurs séries**.
-3. L'état est en **mots fixes** ; une case à cocher **Annulée** remplace le mot à taper.
-4. L'année de la semaine d'ARC est déduite de la date de commande, et une semaine incohérente est **signalée**, pas devinée.
-5. Aucune date n'est effacée par un calcul ; les dates ne sont écrites que si la case est vide.
-6. Le calcul se rejoue en entier, aussi à l'ouverture du Sheet ; « Dernier calcul » est affiché.
-7. Un onglet de plus, **CDE À RECEVOIR**, trié par semaine de livraison (ta demande de tri), et le conseil du filtre Google est retiré.
-8. Le ⚠ est visible dans les semaines, pas seulement dans SÉRIES ; il vaut aussi pour une commande en retard ou sans ARC.
-9. Les règles par type sont des cases à cocher ; « Vérifier l'atelier » signale un type inconnu.
-10. L'installation ne reconnaît COMMANDES qu'à ses titres exacts.
-11. Les jours fériés ne sont pas comptés (dit clairement, chapitre 2.5).
+Écarts (dis-moi si l'un d'eux te gêne) :
+1. **Les lignes reçues ne sont pas déplacées** : elles restent dans COMMANDES, masquées, et se lisent dans CDE REÇUES (chapitre 2.1).
+2. **Un onglet À COMMANDER à part** pour les séries sans commande, au lieu de lignes créées dans le suivi (chapitre 2.2).
+3. **Six états** au lieu de cinq (« annulée » en plus) et **sept alertes** au lieu de trois (les tiennes, plus « semaine à vérifier », « remplacée : à annuler », « ARC modifié », « à envoyer »).
+4. **« Bon » = le nom du fichier**, pas un lien (chapitre 2.6).
+5. **Le fichier de départ des fournisseurs** est préparé une fois, sans outil gardé dans le dépôt, et tu le colles toi-même.
 
-**Abandonné** : l'idée d'une colonne « à commander avant le » (date limite calculée d'après la semaine souhaitée et un délai par fournisseur). Elle demande un délai par fournisseur que personne ne tient à jour. À reprendre seulement si tu la demandes.
+Questions :
+1. **Livraison la même semaine que le besoin** : pas d'alerte (ta règle : « après le besoin »). Veux-tu une alerte dès la même semaine ?
+2. **Le besoin d'une commande sans série** : tu tapes la semaine toi-même. D'accord ?
+3. **« À envoyer » 4 semaines avant le besoin** : le bon délai ?
+4. **Qui voit FOURNISSEURS** : toutes les personnes qui peuvent modifier le planning. D'accord ?
+
+## 10. Ce que la critique a fait changer (version 4)
+
+**Bloquants** : (1) un bon préparé mais pas envoyé sortait de tous les rappels → il reste dans À COMMANDER, alerte « à envoyer » ; (2) la boîte du Drive ne se vidait pas et les refus ne revenaient pas jusqu'à toi → dossier « traités », fichier « retour » relu par le programme du PC, partage écrit de qui contrôle quoi.
+**Importants** : écriture d'une ligne par deux programmes (première ligne vraiment libre, relue avant et après) ; ARC retrouvé aussi par le n° de commande, colonne « Réf. » visible ; ARC rectificatif (« ARC modifié ») ; ordre de priorité des états et des alertes, « Reliquat » à « 0 » ; noms comparés sans majuscules ni accents, famille inconnue acceptée ; reprise du premier jour ; fournisseurs collés en valeurs, sans outil dans le dépôt ; comparatif dans un onglet à part, devis incomplet exclu, choix ligne par ligne ; texte à copier plutôt que lien ; lignes masquées et limite de l'onglet ; chantier « N° NOM » d'après la liste du planning ; TEST et production séparés, textes neutralisés.
+**Mineurs** : la liste honnête de mes écarts (chapitre 9) ; le plan général mis en accord ; les cas à trancher avec toi (questions 1 à 3).

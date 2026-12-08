@@ -168,6 +168,8 @@ Deux petits tableaux dans RÉGLAGES ATELIER, que tu modifies toi-même : les pr�
 
 ## 4. C — Les commandes reliées aux séries (après A et B)
 
+> **Mis à jour le 08/12/2026 (tes compléments).** Ce chapitre est remplacé par le plan détaillé `docs/lot16c-plan.md` (version 4) : **un seul suivi des commandes, toutes familles** (onglet COMMANDES), un onglet **FOURNISSEURS**, des **demandes de prix** de matériaux (à essayer) et un **contrat avec tes skills** (`docs/contrat-commandes.md`). **Les lignes ci-dessous ne sont plus le plan** : elles sont gardées pour mémoire (ce que tu avais validé au départ, portes et vitrages seulement). En cas de différence, `docs/lot16c-plan.md` fait foi.
+
 C'est le lot 11.3 du plan du planning, relié aux séries. Trois onglets : **CDE EN ATTENTE**, **COMMANDES**, **CDE REÇUES**.
 
 - Table de règles dans RÉGLAGES ATELIER : « type Huisseries → une commande de portes », « type Châssis vitré → une commande de vitrages ». Réglable.
@@ -182,7 +184,8 @@ C'est le lot 11.3 du plan du planning, relié aux séries. Trois onglets : **CDE
 
 - Sur la fiche de fab et sur « Nouvelle série » : un petit tableau facultatif « Besoins » (matériau dans une liste, quantité, unité). Exemple : « MDF 19 : 3 panneaux ».
 - Onglet BESOINS ; liste des matériaux et **fournisseur de chacun** dans RÉGLAGES ATELIER.
-- Onglet À COMMANDER, refait par une commande du menu : les besoins non commandés, **regroupés par fournisseur**. Tu coches « commandé ». Aucun envoi.
+- Onglet **BESOINS À COMMANDER** (un autre nom que l'onglet « À COMMANDER » du suivi des commandes, chapitre 4), refait par une commande du menu : les besoins non commandés, **regroupés par fournisseur**. Tu coches « commandé ». Aucun envoi.
+- À revoir au moment de le construire : les demandes de prix (16.C4) et le suivi unique couvrent peut-être déjà ce besoin.
 - C'est un essai : après un mois d'usage de A et B, pour voir si les besoins sont vraiment remplis.
 
 ## 6. G — Le rangement des modèles (aucun programme)
@@ -244,7 +247,9 @@ Règle des 4 endroits (modèle, écran, aperçu PDF, serveur) : le type et le nu
 | **16.A1 + A2**, mis en service **ensemble** | numéro automatique, journal, « Nouvelle série », fiche d'un conducteur numérotée ; fiche d'un poseur « à valider », correction de niveau 1, validation, annulation, mails, rappel | le serveur de l'appli et les pages (un envoi) |
 | **16.A3** (si tu le veux) | correction complète de la fiche par le conducteur | le serveur et les pages |
 | **16.B** | les deux colonnes des semaines, placement, calcul des états, « faite », masquage à 7 jours | les **deux** programmes du planning |
-| **16.C1, C2, C3** | commandes (plan détaillé et maquette avant) | — |
+| **16.C1 + C2**, livrés ensemble | le suivi unique des commandes (toutes familles) et l'onglet FOURNISSEURS — `docs/lot16c-plan.md` | les deux programmes du planning ; le fichier de départ des fournisseurs, préparé une fois dans `_prive/`, que tu relis et colles toi-même |
+| **16.C3** | le contrat avec les skills : fichiers « commande » et « arc » — `docs/contrat-commandes.md` ; seulement quand le contrat est accepté et un premier skill prêt | le programme du PC et le programme de publication |
+| **16.C4** | les demandes de prix de matériaux (essai), avec sa propre maquette avant | le programme du planning |
 | **16.F** | matériaux (essai) | — |
 
 A1 et A2 sont construits et testés l'un après l'autre, mais livrés ensemble : avec A1 seul, les fiches des poseurs n'entreraient pas dans le registre. Chaque livraison : construite contre le faux serveur, relue par un agent indépendant, puis un envoi sur TEST **par toi**, une séance d'essais, puis la production.
@@ -254,7 +259,8 @@ A1 et A2 sont construits et testés l'un après l'autre, mais livrés ensemble :
 1. **La fusion du lot 8** (le lien que tu as déjà) : « À propos » affiche 10.1.
 2. **Le groupe A en production** (serveur v11.4, appli 10.5) : le lot 16 est construit dessus.
 3. **Le planning (lot 11.1)** : pour 16.0 et A, il suffit que le **Sheet « Planning Loué » existe avec son programme** (étape 0 faite : les essais que seul Google peut trancher) ; pour B, il faut aussi le **programme de publication** en service, et que tu te serves vraiment du planning chaque semaine.
-4. Les groupes B et « mail unique » ne sont pas nécessaires avant. Ordre conseillé : groupe A, puis lot 16 (A), puis je reporte le lot 16 dans le groupe B et dans le mail unique, comme pour le lot 15 (les deux touchent le mail de la fiche de fab).
+4. **Pour C (commandes)** : A et B du lot 16 en service. **Pour C3 en plus** : la tâche planifiée du programme du PC installée (lot 4c), et le lot fusionné dans la branche de ton dossier principal — c'est de là que la tâche lance le programme.
+5. Les groupes B et « mail unique » ne sont pas nécessaires avant. Ordre conseillé : groupe A, puis lot 16 (A), puis je reporte le lot 16 dans le groupe B et dans le mail unique, comme pour le lot 15 (les deux touchent le mail de la fiche de fab).
 
 ## 12. Ce que la critique indépendante a changé (08/12)
 
