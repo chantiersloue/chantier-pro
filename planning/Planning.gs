@@ -6,23 +6,24 @@
 // (règle de Google) : c'est pour cela qu'il n'a aucun droit ailleurs. Ce qui sort du Sheet (le PDF des gars, la liste des
 // chantiers) est fait par un AUTRE programme, celui de publication (Publication.gs), que seul le compte de Loué peut modifier.
 //
-// Ce qu'il fait : le menu « Planning Loué » ; la saisie complétée (« 901 » → « 901 LES TILLEULS », « 901 + 903 » → deux
-// demi-journées) ; les couleurs par véhicule ; « Créer la semaine suivante » ; « Ajouter / Retirer un gars » ; « Vérifier la
-// semaine » ; « Préparer l'affiche A3 ». Il ne refuse jamais une saisie.
+// Ce qu'il fait : le menu « Planning Loué » ; la saisie complétée (« 901 » → « 901 LES TILLEULS », « 901 + 903 » → les deux
+// chantiers l'un sous l'autre ; à l'atelier « hui 405 » → la tâche et, dessous, le chantier) ; les couleurs par véhicule ;
+// « Créer la semaine suivante » ; « Ajouter / Retirer un gars » ; « Vérifier la semaine » (menu, ou case à cocher en haut de la
+// semaine) ; « Affiche A3 » (vérifie, prépare l'affiche, ouvre le PDF). Il ne refuse jamais une saisie.
 // Les règles (calculs) sont dans Regles.gs, testées sans Google.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 // ── Le menu ──
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Planning Loué')
+    .addItem('Vérifier la semaine', 'menuVerifier')
+    .addItem('Affiche A3 : vérifier, préparer, ouvrir le PDF', 'menuAffiche')
+    .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
+    .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
+    .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
     .addItem('Retirer un gars…', 'menuRetirerGars')
-    .addSeparator()
-    .addItem('Vérifier la semaine', 'menuVerifier')
-    .addItem('Préparer l’affiche A3', 'menuAffiche')
-    .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
-    .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
     .addSeparator()
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
     .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
@@ -43,8 +44,24 @@ function onEdit(e) {
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     if (!plLundiDeNom_(sh.getName())) return;
+    // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
+    if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
+      const cochee = e.range.getValue();
+      if (cochee === true || String(cochee).toUpperCase() === 'TRUE') plgSurCaseVerifier_(ss, sh);
+      return;
+    }
     plgSurEdition_(ss, sh, e.range);
   } catch (err) { console.error('onEdit :', err && err.message); }
+}
+// La case « Vérifier la semaine » vient d'être cochée. Lancée par une saisie, cette fonction ne peut pas ouvrir de fenêtre
+// (règle de Google) : le résultat est écrit à côté de la case, et la liste complète dans la note de cette case-là.
+function plgSurCaseVerifier_(ss, sh) {
+  const dire = t => { sh.getRange(PL_S.ligPublier, PL_S.colVerif).setValue(false); sh.getRange(PL_S.ligPublier, PL_S.colVerifEtat).setValue(t).setNote(t); };
+  const verrou = LockService.getDocumentLock();
+  if (!verrou.tryLock(5000)) { dire('Quelqu’un d’autre lance une commande : recoche dans une minute.'); return 'occupé'; }
+  try { plgVerifier_(ss, sh); return 'fait'; }
+  catch (err) { dire('⚠ Pas vérifiée : ' + (err && err.message ? err.message : err)); return 'erreur'; }
+  finally { verrou.releaseLock(); }
 }
 function plgSurEdition_(ss, sh, plage) {
   const l1 = plage.getRow(), c1 = plage.getColumn(), l2 = l1 + plage.getNumRows() - 1, c2 = c1 + plage.getNumColumns() - 1;
@@ -53,14 +70,18 @@ function plgSurEdition_(ss, sh, plage) {
   const nb = sh.getLastRow();
   if (nb < PL_S.lig1) return 'vide';
   const valeurs = sh.getRange(1, 1, nb, PL_S.nbCol).getValues();
-  // 1. Les cases de POSE modifiées sont complétées (un gros collage n'est pas traité ici : « Vérifier la semaine » le rattrape)
-  if ((l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
-    for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb); l++) {
-      if (plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) !== PL_M.pose) continue;
-      for (let c = Math.max(c1, PL_S.colJour1); c <= Math.min(c2, PL_S.colJour1 + 4); c++) {
-        const avant = valeurs[l - 1][c - 1], propre = plCompleter_(avant, listes.index);
-        if (propre !== String(avant === null || avant === undefined ? '' : avant)) { sh.getRange(l, c).setNumberFormat('@').setValue(propre); valeurs[l - 1][c - 1] = propre; }
-      }
+  // 1. Les cases modifiées de la pose et de l'atelier sont complétées, puis réécrites avec le numéro du chantier en petit
+  //    (un gros collage n'est pas traité ici : « Vérifier la semaine » le rattrape)
+  const la = Math.max(l1, PL_S.lig1), lb = Math.min(l2, nb), ca = Math.max(c1, PL_S.colJour1), cb = Math.min(c2, PL_S.colJour1 + 4);
+  if (lb >= la && cb >= ca && (l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
+    let largeurs = null;
+    for (let l = la; l <= lb; l++) {
+      const marque = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]);
+      if (marque !== PL_M.pose && marque !== PL_M.atelier) continue;
+      for (let c = ca; c <= cb; c++) valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(valeurs[l - 1][c - 1], listes.index) : plCompleterAtelier_(valeurs[l - 1][c - 1], listes.index);
+      plgEcrireRiches_(sh, valeurs, listes.index, l, l, ca, cb);
+      largeurs = largeurs || plgLargeursJours_(sh);
+      sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
     }
   }
   // 2. Lot 16 : les cases d'ATELIER modifiées. « H12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
@@ -80,7 +101,11 @@ function plgSurEdition_(ss, sh, plage) {
               const avant = valeurs[l - 1][c - 1], texte = String(avant === null || avant === undefined ? '' : avant);
               if (!srLireNumero_(plMorceaux_(texte)[0] || '') && texte.indexOf('\n') < 0) continue;   // rien qui ressemble à un numéro : la case n'est pas touchée
               const propre = srCompleterAtelier_(texte, reg.parNumero, types, listes.index);
-              if (propre !== plMorceaux_(texte).join('\n')) { sh.getRange(l, c).setNumberFormat('@').setValue(propre); valeurs[l - 1][c - 1] = propre; }
+              if (propre !== plMorceaux_(texte).join('\n')) {
+                valeurs[l - 1][c - 1] = propre;
+                plgEcrireRiches_(sh, valeurs, listes.index, l, l, c, c);          // planning 1.1 : la case garde ses numéros en petit
+                sh.setRowHeight(l, plHauteur_(PL_M.atelier, valeurs[l - 1], plgLargeursJours_(sh)));
+              }
             }
           }
         }
@@ -89,9 +114,26 @@ function plgSurEdition_(ss, sh, plage) {
       }
     } catch (err) { console.error('séries :', err && err.message); }
   }
-  // 3. Les couleurs de tout le tableau (véhicule du jour, mots à éviter en rouge)
+  // 3. Les couleurs de tout le tableau (le véhicule de chacun, les changements de véhicule en gris, les mots à éviter en rouge)
   plgColorer_(sh, valeurs, listes);
   return 'fait';
+}
+// Écrit les cases des jours des lignes l1 à l2 (colonnes c1 à c2, les cinq jours par défaut) : le numéro du chantier en petit
+// et, à l'atelier, la tâche en gras. Les lignes qui ne sont ni de la pose ni de l'atelier sont réécrites telles quelles.
+function plgEcrireRiches_(sh, valeurs, index, l1, l2, c1, c2) {
+  const ca = c1 || PL_S.colJour1, cb = c2 || PL_S.colJour1 + 4, textes = [], runs = [];
+  for (let l = l1; l <= l2; l++) {
+    const r = valeurs[l - 1] || [], marque = plTexte_(r[PL_S.colMarque - 1]), lt = [], lr = [];
+    for (let c = ca; c <= cb; c++) {
+      const t = r[c - 1] === null || r[c - 1] === undefined ? '' : String(r[c - 1]);
+      lt.push(t);
+      lr.push(marque === PL_M.pose || marque === PL_M.atelier ? plRuns_(t, index, PL_TAILLES.numero, marque === PL_M.atelier) : []);
+    }
+    textes.push(lt); runs.push(lr);
+  }
+  if (!textes.length) return;
+  sh.getRange(l1, ca, textes.length, cb - ca + 1).setNumberFormat('@');
+  plEcrireRiches_(sh, l1, ca, textes, runs);
 }
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage) {
@@ -117,7 +159,8 @@ function plgListes_(ss) {
   const vehicules = v.map(r => ({ nom: plTexte_(r[PL_L.colVehicule - 1]), couleur: plTexte_(r[PL_L.colCouleur - 1]) })).filter(x => x.nom);
   const casLus = v.map(r => plTexte_(r[PL_L.colCas - 1])).filter(Boolean);
   const cas = casLus.length ? casLus : PL_CAS;
-  return { chantiers: chantiers, vehicules: vehicules, cas: cas, index: plIndex_(chantiers, cas) };
+  const taches = v.map(r => plTexte_(r[PL_L.colTache - 1])).filter(Boolean);
+  return { chantiers: chantiers, vehicules: vehicules, cas: cas, index: plIndex_(chantiers, cas, taches), tachesVides: !taches.length };
 }
 // Refaire la liste de saisie (colonne D) d'après les chantiers et les autres cas
 function plgRefaireChoix_(ss, listes) {
@@ -127,57 +170,98 @@ function plgRefaireChoix_(ss, listes) {
 }
 
 // ── Écrire une semaine dans son onglet (valeurs, puis présentation). L'onglet est entièrement refait. ──
-function plgEcrireSemaine_(ss, sh, s, listes) {
+// largeurs : les largeurs des 7 colonnes, données SEULEMENT pour un onglet neuf (première semaine, « Semaine suivante »). Sans
+// elles, les largeurs de l'onglet ne sont pas touchées : celles que Franck règle à la main sont gardées (demande du 08/12/2026).
+function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   const grille = plGrilleSemaine_(s), nb = grille.length;
   const ancien = sh.getLastRow();
   if (sh.getMaxRows() < nb + 5) sh.insertRowsAfter(sh.getMaxRows(), nb + 5 - sh.getMaxRows());
   if (ancien > nb) sh.getRange(nb + 1, 1, ancien - nb, PL_S.nbCol).clearContent().clearDataValidations().setBackground(PL_COULEUR_DEFAUT);
   const tout = sh.getRange(1, 1, nb, PL_S.nbCol);
-  // Format « texte brut » PARTOUT, sauf la case à cocher « Publier », et AVANT d'écrire : « 901 » reste « 901 », « 1/4 » ne devient
-  // pas une date, et surtout la date du lundi (colonne H cachée, ligne 1, « 2026-12-07 ») reste un texte. Sans cela, Google en
-  // fait une date, et l'onglet n'est plus lisible (défaut trouvé sur le Sheet TEST le 08/12/2026).
+  // Format « texte brut » PARTOUT, sauf les deux cases à cocher (« Publier », « Vérifier »), et AVANT d'écrire : « 901 » reste
+  // « 901 », « 1/4 » ne devient pas une date, et surtout la date du lundi (colonne H cachée, ligne 1, « 2026-12-07 ») reste un
+  // texte. Sans cela, Google en fait une date, et l'onglet n'est plus lisible (défaut trouvé sur le Sheet TEST le 08/12/2026).
   sh.getRange(PL_S.ligTitre, 1, 1, PL_S.nbCol).setNumberFormat('@');
-  if (PL_S.colCase > 1) sh.getRange(PL_S.ligPublier, 1, 1, PL_S.colCase - 1).setNumberFormat('@');
-  sh.getRange(PL_S.ligPublier, PL_S.colCase + 1, 1, PL_S.nbCol - PL_S.colCase).setNumberFormat('@');
+  for (let c = 1; c <= PL_S.nbCol; c++) if (c !== PL_S.colCase && c !== PL_S.colVerif) sh.getRange(PL_S.ligPublier, c).setNumberFormat('@');
+  // Les deux cases à cocher sont remises au format automatique : dans un onglet écrit par la version 1.0, la case « Vérifier »
+  // était au format texte, et une case à cocher au format texte risque de rendre le texte « TRUE » au lieu de « coché »
+  sh.getRange(PL_S.ligPublier, PL_S.colCase).setNumberFormat('General');
+  sh.getRange(PL_S.ligPublier, PL_S.colVerif).setNumberFormat('General');
   sh.getRange(PL_S.ligEntetes, 1, nb - PL_S.ligEntetes + 1, PL_S.nbCol).setNumberFormat('@');
   tout.clearDataValidations().setValues(grille);
-  // La case « Publier » (une vraie case à cocher) et l'état
+  // Les deux vraies cases à cocher de la ligne 2 : « Publier pour les gars » et « Vérifier la semaine » (toujours décochée ici)
   sh.getRange(PL_S.ligPublier, PL_S.colCase).insertCheckboxes().setValue(s.publier === true);
+  sh.getRange(PL_S.ligPublier, PL_S.colVerif).insertCheckboxes().setValue(false);
+  sh.getRange(PL_S.ligPublier, PL_S.colVerifEtat).clearNote();
   // Présentation
-  tout.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setWrap(true).setFontWeight('normal');
+  tout.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setHorizontalAlignment('left').setWrap(true).setFontWeight('normal').setFontStyle('normal');
+  // Ligne 1 : « PLANNING LOUÉ », puis la semaine et ses dates, centrées au-dessus des cinq jours (C1 à G1 réunies : la seule
+  // réunion de cases de l'onglet, sur une ligne que les programmes ne lisent pas)
   sh.getRange(PL_S.ligTitre, 1, 1, 7).setFontSize(14).setFontWeight('bold');
+  sh.getRange(PL_S.ligTitre, PL_S.colTitre, 1, 5).merge().setHorizontalAlignment('center');
+  // Ligne 2 : l'état de la publication tient sur C2 et D2 réunies et passe à la ligne, pour se lire en entier (« ⚠ Modifié depuis
+  // la publication… Recoche Publier ») ; la ligne a la hauteur de deux lignes de texte
+  sh.getRange(PL_S.ligPublier, PL_S.colEtat, 1, 2).merge();
+  sh.setRowHeight(PL_S.ligPublier, 36);
+  sh.getRange(PL_S.ligPublier, PL_S.colVerifLibelle).setHorizontalAlignment('right').setFontWeight('bold');
   sh.getRange(PL_S.ligEntetes, 1, 1, 7).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setHorizontalAlignment('center');
-  const listeChoix = ss.getSheetByName(PL_ONGLETS.listes).getRange(PL_L.lig1, PL_L.colChoix, PL_L.max, 1);
-  const listeVehicules = ss.getSheetByName(PL_ONGLETS.listes).getRange(PL_L.lig1, PL_L.colVehicule, 60, 1);
+  const li = ss.getSheetByName(PL_ONGLETS.listes);
+  const listeChoix = li.getRange(PL_L.lig1, PL_L.colChoix, PL_L.max, 1);
+  const listeVehicules = li.getRange(PL_L.lig1, PL_L.colVehicule, 60, 1);
+  const listeTaches = li.getRange(PL_L.lig1, PL_L.colTache, 60, 1);
   // Listes de choix réglées sur « afficher un avertissement » : la saisie libre est TOUJOURS acceptée
   const regleChoix = SpreadsheetApp.newDataValidation().requireValueInRange(listeChoix, true).setAllowInvalid(true).build();
   const regleVehicule = SpreadsheetApp.newDataValidation().requireValueInRange(listeVehicules, true).setAllowInvalid(true).build();
+  const regleTache = SpreadsheetApp.newDataValidation().requireValueInRange(listeTaches, true).setAllowInvalid(true).build();
+  if (largeurs) largeurs.slice(0, 7).forEach((x, i) => { if (x > 0) sh.setColumnWidth(i + 1, x); });
+  const largeursJours = plgLargeursJours_(sh);
   for (let l = PL_S.lig1; l <= nb; l++) {
     const marque = grille[l - 1][PL_S.colMarque - 1];
+    sh.setRowHeight(l, plHauteur_(marque, grille[l - 1], largeursJours));
     if (marque === PL_M.pose) {
-      sh.setRowHeight(l, 46);
-      sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleChoix).setFontSize(11).setFontWeight('bold').setHorizontalAlignment('center');
+      sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleChoix).setFontSize(PL_TAILLES.pose).setFontWeight('bold').setHorizontalAlignment('center');
       sh.getRange(l, PL_S.colVehicule).setDataValidation(regleVehicule);
       sh.getRange(l, PL_S.colNom).setFontWeight('bold');
     } else if (marque === PL_M.vehicule) {
-      sh.setRowHeight(l, 20);
       sh.getRange(l, 1, 1, 7).setFontSize(8).setFontStyle('italic');
       sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleVehicule).setHorizontalAlignment('center');
     } else if (marque === PL_M.atelier) {
-      sh.setRowHeight(l, 62);
+      sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleTache).setFontSize(PL_TAILLES.atelier).setHorizontalAlignment('center');
       sh.getRange(l, PL_S.colNom).setFontWeight('bold');
     } else if (marque === PL_M.titre) {
-      sh.setRowHeight(l, 24);
       sh.getRange(l, 1, 1, 7).setFontWeight('bold');
     }
   }
-  sh.setColumnWidth(1, 110); sh.setColumnWidth(2, 130);
-  for (let c = PL_S.colJour1; c < PL_S.colJour1 + 5; c++) sh.setColumnWidth(c, 190);
   sh.hideColumns(PL_S.colMarque);
   sh.setFrozenRows(PL_S.ligEntetes); sh.setFrozenColumns(2);
   plgColorer_(sh, grille, listes);
+  // En dernier (un réglage de taille posé après l'effacerait) : le numéro du chantier en petit, la tâche de l'atelier en gras
+  if (nb >= PL_S.lig1) plgEcrireRiches_(sh, grille, listes.index, PL_S.lig1, nb);
   // Lot 16 : « À planifier » et « Séries de la semaine », à droite (colonnes J et suivantes), si le registre existe
   try { srgPoserSemaine_(ss, sh); } catch (err) { console.error('séries, zones de la semaine :', err && err.message); }
+}
+// Les largeurs des 7 colonnes d'un onglet de semaine (celles que Franck a réglées), pour les redonner à la semaine suivante
+function plgLargeurs_(sh) {
+  try { return PL_LARGEURS.map((x, i) => sh.getColumnWidth(i + 1) || x); } catch (err) { return PL_LARGEURS.slice(); }
+}
+// Les largeurs des cinq colonnes des jours (pour la hauteur des lignes) ; null si Google ne les donne pas
+function plgLargeursJours_(sh) {
+  try { return [0, 1, 2, 3, 4].map(j => sh.getColumnWidth(PL_S.colJour1 + j)); } catch (err) { return null; }
+}
+// La liste des tâches de l'atelier (LISTES, colonne K) : vide, elle reçoit la liste de départ (un Sheet installé avant la
+// version 1.1 n'a pas cette colonne). Une liste déjà remplie n'est jamais touchée.
+function plgTachesParDefaut_(ss) {
+  const li = ss.getSheetByName(PL_ONGLETS.listes);
+  if (!li) return false;
+  if (li.getRange(PL_L.lig1, PL_L.colTache, 60, 1).getValues().some(x => plTexte_(x[0]))) return false;
+  if (!plTexte_(li.getRange(1, PL_L.colTache).getValue())) li.getRange(1, PL_L.colTache).setValue(PL_L_TITRES[PL_L.colTache - 1]).setFontWeight('bold');
+  li.getRange(PL_L.lig1, PL_L.colTache, PL_TACHES.length, 1).setValues(PL_TACHES.map(t => [t]));
+  return true;
+}
+// « 08/12 à 14 h 05 », à l'heure de Paris
+function plgQuand_() {
+  const d = new Date(), f = x => Utilities.formatDate(d, 'Europe/Paris', x);
+  return f('dd/MM') + ' à ' + Number(f('HH')) + ' h ' + f('mm');
 }
 // Le jour d'une date lue dans le Sheet, dans le fuseau du Sheet (« Europe/Paris » si Google ne le donne pas)
 function plgIsoDuSheet_(sh, date) {
@@ -241,9 +325,9 @@ function plgCreerSuivante_(ss) {
   const deja = ss.getSheetByName(nom);
   if (deja) { ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
   const sh = ss.insertSheet(nom, depuis.getIndex());
-  plgEcrireSemaine_(ss, sh, suivante, listes);
+  plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
   ss.setActiveSheet(sh);
-  return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules et les chantiers de chacun. '
+  return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
     + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
     + (reg ? ' Les séries d’atelier (H12…) non plus : celles qui continuent se replacent à la main.' : '') };
 }
@@ -330,40 +414,71 @@ function menuVerifier() {
     return r;
   });
 }
-function plgVerifier_(ss) {
-  const sh = plgSemaineActive_(ss), listes = plgListes_(ss);
+// onglet : la semaine à vérifier (sinon celle qui est ouverte). Le résultat est aussi écrit à côté de la case « Vérifier la semaine ».
+function plgVerifier_(ss, onglet) {
+  const sh = onglet || plgSemaineActive_(ss);
+  plgTachesParDefaut_(ss);
+  const listes = plgListes_(ss);
   plgRefaireChoix_(ss, listes);
   const r = plVerifier_(plgLireSemaine_(sh), listes.index);
-  plgEcrireSemaine_(ss, sh, r.semaine, listes);
+  // Un onglet resté aux largeurs que posait le programme 1.0 (jamais réglées à la main) prend les nouvelles, plus larges ;
+  // dès qu'une largeur a été réglée à la main, aucune n'est touchée
+  const anciennes = plgLargeurs_(sh).every((x, i) => x === PL_LARGEURS_1_0[i]);
+  plgEcrireSemaine_(ss, sh, r.semaine, listes, anciennes ? PL_LARGEURS : null);
   const v = listes.vehicules.map(x => plNorm_(x.nom));
   r.semaine.pose.forEach(g => { if (plTexte_(g.vehicule) && v.indexOf(plNorm_(g.vehicule)) < 0) r.remarques.push(g.nom + ' : le véhicule « ' + g.vehicule + ' » n’est pas dans la liste (pas de couleur).'); });
+  const resultat = sh.getRange(PL_S.ligPublier, PL_S.colVerifEtat);
+  resultat.setValue(plResumeVerif_(r.remarques, plgQuand_()));
+  if (r.remarques.length) resultat.setNote(r.remarques.slice(0, 40).join('\n'));
   return { nom: sh.getName(), remarques: r.remarques };
 }
 
-// ── Préparer l'affiche A3 : un onglet d'impression à part, refait à chaque fois ──
+// ── Affiche A3, en un geste (menu, ou raccourci clavier d'une macro) : la semaine est vérifiée, l'affiche refaite dans un onglet
+//    à part, et une fenêtre montre les remarques et ouvre le PDF ──
 function menuAffiche() {
-  return plgCommande_('Préparer l’affiche A3', (ss, ui) => {
-    const r = plgAffiche_(ss);
-    ui.alert('Affiche A3 de la semaine ' + r.nom, 'L’onglet « ' + PL_ONGLETS.affiche + ' » est prêt (texte en ' + r.taille + ' points).\n\n'
-      + 'Pour l’imprimer : clique sur le lien « Ouvrir le PDF de l’affiche », en haut à droite de cet onglet, puis imprime en A3.\n'
-      + 'Si le lien ne marche pas : Fichier → Imprimer → « Feuille active », papier A3, paysage, « Ajuster à la page ».\n\n'
-      + 'À refaire après chaque changement du planning.', ui.ButtonSet.OK);
-    return r;
+  return plgCommande_('Affiche A3', (ss, ui) => {
+    const sh = plgSemainePourAffiche_(ss);
+    const v = plgVerifier_(ss, sh);
+    const r = plgAffiche_(ss, sh);
+    plgMontrerAffiche_(ui, r, v.remarques);
+    return { nom: r.nom, taille: r.taille, lignes: r.lignes, remarques: v.remarques };
   });
 }
-function plgAffiche_(ss) {
-  const depuis = plgSemaineActive_(ss), listes = plgListes_(ss);
+// La semaine de l'affiche : l'onglet ouvert si c'est une semaine ; si c'est l'onglet de l'affiche, la semaine qu'il montre
+function plgSemainePourAffiche_(ss) {
+  const actif = ss.getActiveSheet();
+  if (actif && actif.getName() === PL_ONGLETS.affiche) {
+    const m = /(\d{4}-S\d{2})/.exec(plTexte_(actif.getRange(2, 9).getValue())), sh = m && plLundiDeNom_(m[1]) ? ss.getSheetByName(m[1]) : null;
+    if (sh) return sh;
+  }
+  return plgSemaineActive_(ss);
+}
+// La fenêtre de fin : les remarques de la vérification et le bouton du PDF. Si elle ne peut pas s'ouvrir, un simple message.
+function plgMontrerAffiche_(ui, r, remarques) {
+  const titre = 'Affiche A3 — semaine ' + r.nom;
+  try {
+    ui.showModalDialog(HtmlService.createHtmlOutput(plFenetreAffiche_(r.nom, r.adresse, remarques)).setWidth(520).setHeight(remarques.length ? 420 : 230), titre);
+  } catch (err) {
+    console.error('plgMontrerAffiche_ :', err && err.message);
+    ui.alert(titre, (remarques.length ? 'À regarder avant d’imprimer :\n' + remarques.slice(0, 25).join('\n') + '\n\n' : 'Semaine vérifiée : rien à signaler.\n\n')
+      + 'L’onglet « ' + PL_ONGLETS.affiche + ' » est prêt. Pour l’imprimer : clique sur le lien « Ouvrir le PDF de l’affiche », en haut à droite de cet onglet.\n'
+      + 'Si le lien ne marche pas : Fichier → Imprimer → « Feuille active », papier A3, paysage, « Ajuster à la page ».', ui.ButtonSet.OK);
+  }
+}
+// Refait l'onglet de l'affiche pour une semaine (celle qui est ouverte, si « onglet » n'est pas donné)
+function plgAffiche_(ss, onglet) {
+  const depuis = onglet || plgSemaineActive_(ss), listes = plgListes_(ss);
   const a = plAffiche_(plgLireSemaine_(depuis), listes.index);
   let sh = ss.getSheetByName(PL_ONGLETS.affiche);
   if (!sh) sh = ss.insertSheet(PL_ONGLETS.affiche, ss.getSheets().length);
-  const ecrit = plEcrireAffiche_(sh, a, listes.vehicules);
+  const ecrit = plEcrireAffiche_(sh, a, listes.vehicules, listes.index);
   // Le lien est écrit HORS de la zone imprimée (colonne I), avec la semaine préparée et l'heure
-  const adresse = plAdresseExport_(ss.getId(), sh.getSheetId(), 'A3');
-  sh.getRange(1, 9).setFormula('=HYPERLINK("' + adresse + '&range=A1:G' + ecrit.lignes + '";"Ouvrir le PDF de l’affiche")');
+  const adresse = plAdresseExport_(ss.getId(), sh.getSheetId(), 'A3') + '&range=A1:G' + ecrit.lignes;
+  sh.getRange(1, 9).setFormula('=HYPERLINK("' + adresse + '";"Ouvrir le PDF de l’affiche")');
   sh.getRange(2, 9).setValue('Semaine ' + depuis.getName() + ', préparée le ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM') + ' à ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'HH:mm'));
   sh.setColumnWidth(9, 260);
   ss.setActiveSheet(sh);
-  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes };
+  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes, adresse: adresse };
 }
 
 // ── Installer le planning (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe ──
@@ -381,11 +496,12 @@ function plgInstaller_(ss) {
     li = ss.insertSheet(PL_ONGLETS.listes, ss.getSheets().length);
     li.getRange(1, 1, 1, PL_L.nbCol).setValues([PL_L_TITRES]).setFontWeight('bold');
     li.getRange(PL_L.lig1, PL_L.colCas, PL_CAS.length, 1).setValues(PL_CAS.map(c => [c]));
+    li.getRange(PL_L.lig1, PL_L.colTache, PL_TACHES.length, 1).setValues(PL_TACHES.map(t => [t]));
     li.getRange(PL_L.lig1, PL_L.colLibelle).setValue('Mettre à jour maintenant');
     li.getRange(PL_L.lig1, PL_L.colEtat).insertCheckboxes();
     li.getRange(PL_L.lig1, PL_L.colNumero, PL_L.max, 4).setNumberFormat('@');
     li.setFrozenRows(1);
-    faits.push('✅ Onglet ' + PL_ONGLETS.listes + ' créé (à remplir : véhicules et couleurs ; la liste des chantiers arrivera toute seule de l’appli).');
+    faits.push('✅ Onglet ' + PL_ONGLETS.listes + ' créé (à remplir : véhicules et couleurs, tâches de l’atelier ; la liste des chantiers arrivera toute seule de l’appli).');
   } else faits.push('• Onglet ' + PL_ONGLETS.listes + ' : il existait déjà, pas touché.');
   let sal = ss.getSheetByName(PL_ONGLETS.salaries);
   if (!sal) {
@@ -404,7 +520,7 @@ function plgInstaller_(ss) {
   if (!plgOngletsSemaine_(ss).length) {
     const lundi = plLundi_(plgAujourdhui_()), nom = plNomOnglet_(lundi);
     const sh = ss.insertSheet(nom, 0);
-    plgEcrireSemaine_(ss, sh, { lundi: lundi, publier: false, etat: '', pose: [], atelier: [] }, plgListes_(ss));
+    plgEcrireSemaine_(ss, sh, { lundi: lundi, publier: false, etat: '', pose: [], atelier: [] }, plgListes_(ss), PL_LARGEURS.slice());
     ss.setActiveSheet(sh);
     faits.push('✅ Première semaine créée : ' + nom + ' (vide). Ajoute les gars par le menu « Ajouter un gars… ».');
   } else faits.push('• Il y a déjà des semaines : aucune n’a été créée.');

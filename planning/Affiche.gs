@@ -2,31 +2,31 @@
 // PLANNING LOUÉ — ÉCRIRE L'AFFICHE COMPACTE DANS UN ONGLET (lot 11.1)
 //
 // Partagé par les deux programmes : « Préparer l'affiche A3 » (programme du planning) et le PDF publié pour les gars
-// (programme de publication). Une ligne par gars, le texte le plus gros possible, la case de la couleur du véhicule du jour.
+// (programme de publication). Une ligne par gars, le texte le plus gros possible, la ligne de la couleur du véhicule du gars,
+// le numéro du chantier plus petit que son nom.
 // L'affiche n'est PAS reliée au planning par des formules : elle est refaite à chaque fois.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// sh : un onglet vide (ou à refaire) ; a : ce que rend plAffiche_ ; vehicules : [{ nom, couleur }]
-function plEcrireAffiche_(sh, a, vehicules) {
+// sh : un onglet vide (ou à refaire) ; a : ce que rend plAffiche_ ; vehicules : [{ nom, couleur }] ; index : les listes (pour
+// écrire le numéro du chantier plus petit que son nom)
+function plEcrireAffiche_(sh, a, vehicules, index) {
   const m = plMesuresAffiche_(a), nbLignes = a.lignes.length + 1, nbCol = 7;
   sh.clear();
   // 1. Les valeurs : la ligne de titre, puis le tableau
   const titre = [a.titre, '', '', '', '', '', ''];
   sh.getRange(1, 1, nbLignes, nbCol).setNumberFormat('@').setValues([titre].concat(a.lignes));
-  // 2. Les couleurs
+  // 2. Les couleurs : toute la ligne d'un gars de la pose a la couleur de son véhicule de la semaine (l'équipe, pas le chantier)
   const fonds = [], textes = [], gras = [];
   for (let i = 0; i < nbLignes; i++) {
-    const sorte = i === 0 ? 'titre' : a.sortes[i - 1], veh = i === 0 ? null : a.vehicules[i - 1];
+    const sorte = i === 0 ? 'titre' : a.sortes[i - 1];
     const fond = [], texte = [], g = [];
     for (let c = 0; c < nbCol; c++) {
       let f = PL_COULEUR_DEFAUT, t = '#000000', b = 'normal';
       if (sorte === 'titre') { b = 'bold'; }
       else if (sorte === 'entete') { f = PL_COULEUR_ENTETE; b = 'bold'; }
       else if (sorte === 'section') { f = PL_COULEUR_SECTION; t = '#FFFFFF'; b = 'bold'; }
-      else if (sorte === 'pose') {
-        if (c < 2) { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 1 ? 'bold' : 'normal'; }
-        else f = plCouleurVehicule_(veh ? veh[c - 2] : '', vehicules);
-      } else if (sorte === 'atelier' && c === 1) b = 'bold';
+      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 1 ? 'bold' : 'normal'; }
+      else if (sorte === 'atelier' && c === 1) b = 'bold';
       fond.push(f); texte.push(t); g.push(b);
     }
     fonds.push(fond); textes.push(texte); gras.push(g);
@@ -35,12 +35,37 @@ function plEcrireAffiche_(sh, a, vehicules) {
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
     .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(m.lignesParCase > 1)
     .setBorder(true, true, true, true, true, true, '#666666', null);
-  sh.getRange(1, 1, 1, nbCol).setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
-  // 3. Les mesures : tout tient sur la feuille
+  // Le titre (la semaine et ses dates) : centré sur toute la largeur de l'affiche
+  sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
+  // 3. Le numéro du chantier plus petit que son nom (en dernier : un réglage de taille posé après l'effacerait)
+  if (index && a.lignes.length) {
+    const petit = Math.max(6, Math.round(m.taille * 0.7));
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRuns_(t, index, petit, false, true) : []))));
+  }
+  // 4. Les mesures : tout tient sur la feuille
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
   sh.setRowHeights(1, nbLignes, m.hauteurLigne);
   sh.setFrozenRows(2);
   return { lignes: nbLignes, colonnes: nbCol, taille: m.taille };
+}
+// Un texte de case avec des morceaux écrits autrement (runs = [{ debut, fin, taille, gras }], voir plRuns_)
+function plRiche_(texte, runs) {
+  const t = String(texte === null || texte === undefined ? '' : texte);
+  const b = SpreadsheetApp.newRichTextValue().setText(t);
+  (runs || []).forEach(r => {
+    if (!(r.debut >= 0 && r.fin <= t.length && r.fin > r.debut)) return;
+    let style = SpreadsheetApp.newTextStyle();
+    if (r.taille) style = style.setFontSize(r.taille);
+    if (r.gras === true || r.gras === false) style = style.setBold(r.gras);
+    b.setTextStyle(r.debut, r.fin, style.build());
+  });
+  return b.build();
+}
+// Écrit un bloc de cases (textes = [[…]]) à partir de (ligne, colonne), chacune avec ses morceaux (runs, de mêmes mesures)
+function plEcrireRiches_(sh, ligne, colonne, textes, runs) {
+  if (!textes.length || !textes[0].length) return;
+  sh.getRange(ligne, colonne, textes.length, textes[0].length)
+    .setRichTextValues(textes.map((l, i) => l.map((t, j) => plRiche_(t, ((runs || [])[i] || [])[j]))));
 }
 
 // L'adresse qui ouvre le PDF d'UN onglet. ATTENTION : cette adresse d'export n'est décrite sur aucune page officielle de
