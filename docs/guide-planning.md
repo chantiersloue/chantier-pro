@@ -7,34 +7,64 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 | Tu veux | Tu tapes | Tu obtiens |
 |---|---|---|
 | un chantier toute la journée | `901` puis Entrée | 901 LES TILLEULS |
-| deux chantiers dans la journée | `901 + 903` | ½ 901 LES TILLEULS, et dessous ½ 903 LES LILAS |
-| un quart et trois quarts | `1/4 901 + 903` | ¼ 901 …, et dessous ¾ 903 … |
-| trois chantiers | `901 + 903 + 920` | ½, ¼ et ¼ |
+| deux chantiers dans la journée | `901 + 903` | 901 LES TILLEULS, et dessous 903 LES LILAS |
+| trois ou quatre chantiers | `901 + 903 + 920` | les chantiers l'un sous l'autre (4 au plus) |
 | une absence | `abs` | Absent |
 | congés, école, formation, férié | `cong`, `eco`, `for`, `fer` | Congés, École, Formation, Férié |
+| une demi-journée d'absence | `1/2 cong + 901` | ½ Congés, et dessous 901 LES TILLEULS |
 | autre chose (un client, un SAV) | `Mr DUPONT` | accepté tel quel |
 
+- Le **numéro du chantier est écrit plus petit** que son nom : c'est voulu, pour lire le nom de loin.
+- Plus de « ½ » ni de « ¼ » devant les chantiers. La part n'est gardée que devant une **absence** (et devant un texte libre que tu as tapé toi-même, comme « ½ journée chez le client »).
 - Un « + » collé dans un texte n'est pas une coupure : `901 R+1` reste « 901 R+1 ». Pour deux chantiers, mets des espaces (`901 + 903`) ou tape deux numéros (`901+903`).
-- Tu peux aussi choisir dans la liste de la case. Le petit triangle d'avertissement de Google sur une saisie libre est normal : **rien n'est jamais refusé**.
+- Tu peux aussi choisir dans la liste de la case. Le petit triangle rouge de Google sur une saisie libre ou sur une case à plusieurs lignes est normal : **rien n'est jamais refusé**.
 - **Jamais de mot de santé** (maladie, accident, arrêt…) : écris **Absent**. Une case qui en contient un passe en rouge.
 
-## Le véhicule
+## Le véhicule et les couleurs
 
-- **Colonne A** : le véhicule de la semaine. La ligne du gars prend sa couleur.
-- **Ligne fine « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change. La case de ce jour-là prend la couleur de ce véhicule.
+- **Colonne A** : le véhicule de la semaine. **Toute la ligne du gars prend la couleur de ce véhicule**, et sa ligne « véhicule du jour » aussi. Deux gars dans le même véhicule ont la même couleur : on voit les équipes d'un coup d'œil.
+- **Ligne « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change de véhicule. **La case remplie devient grise.**
 
 ## L'atelier
 
-Une case par jour et par gars : jusqu'à 4 tâches, l'une sous l'autre (Ctrl+Entrée pour aller à la ligne), par exemple « Huisseries 901, 903 ».
+Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche d'abord, le chantier dessous**.
+
+| Tu tapes | Tu obtiens |
+|---|---|
+| `hui 901` | Huisseries, et dessous 901 LES TILLEULS |
+| `hui 901 + prep 903` | Huisseries / 901 LES TILLEULS, puis dessous Préparation / 903 LES LILAS |
+
+- La liste des tâches est dans l'onglet *LISTES*, **colonne K** (Huisseries, Préparation, Gaines techniques, Vantaux GT…). Ajoute les tiennes à la suite : elles sont proposées dès les premières lettres (trois au moins).
+- Une tâche qui n'est pas dans la liste est acceptée telle quelle. Le petit triangle rouge de Google sur une case de l'atelier est normal (la case contient deux lignes, la liste n'en connaît qu'une).
+
+## En haut de la semaine
+
+- Le **numéro de la semaine et ses dates** sont centrés au-dessus des cinq jours.
+- **Case « Vérifier la semaine »** (ligne 2, à droite de « Publier ») : coche-la. Le programme complète ce qui ne l'est pas, remet les couleurs et l'ordre, puis écrit le résultat à côté : « ✅ Rien à signaler (08/12 à 14 h 05) » ou « ⚠ 3 remarques… ». **Passe la souris sur ce résultat** pour lire la liste. La case se décoche toute seule. Elle ne bloque rien.
 
 ## Le menu « Planning Loué » (sur PC)
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers. Les absences, congés, école, formation et fériés ne sont pas recopiés |
+| **Vérifier la semaine** | la même chose que la case, avec la liste des remarques dans une fenêtre |
+| **Affiche A3 : vérifier, préparer, ouvrir le PDF** | en un geste : vérifie la semaine, refait l'onglet « AFFICHE A3 », puis ouvre le PDF à imprimer. S'il y a des remarques, elles s'affichent d'abord, avec le bouton **Ouvrir le PDF A3**. **À refaire après chaque changement** |
+| **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences, congés, école, formation et fériés ne sont pas recopiés |
 | **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
-| **Vérifier la semaine** | complète ce qui ne l'est pas, remet les couleurs et l'ordre, et liste ce qui est à regarder. Elle ne bloque rien |
-| **Préparer l'affiche A3** | refait l'onglet « AFFICHE A3 » pour la semaine ouverte ; le lien en haut à droite ouvre le PDF à imprimer. **À refaire après chaque changement** |
+
+### Le raccourci clavier de l'affiche (à régler une fois)
+
+1. **Extensions → Macros → Importer une macro**.
+2. Sur la ligne **menuAffiche**, clique **Ajouter la fonction**, puis ferme.
+3. **Extensions → Macros → Gérer les macros**.
+4. Sur la ligne *menuAffiche*, tape un chiffre (par exemple **1**), puis **Mettre à jour**.
+
+Ensuite : **Ctrl + Alt + Maj + 1** prépare l'affiche et montre une petite fenêtre. Le PDF s'ouvre tout seul si ton navigateur autorise les fenêtres de Google Sheets ; sinon, clique le bouton **Ouvrir le PDF A3** de la fenêtre (un clic).
+
+La première fois, Google demande une **autorisation de plus** pour ce programme : « afficher du contenu dans des fenêtres ». C'est cette petite fenêtre, rien d'autre : le programme ne touche toujours que ce Sheet.
+
+### Les largeurs de colonnes
+
+Règle-les à la main comme tu veux : **le programme n'y touche plus**, et la semaine suivante les reprend. Les hauteurs de lignes, elles, sont réglées par le programme selon ce qui est écrit dans les cases.
 
 ## Publier pour les gars
 
@@ -48,6 +78,7 @@ Publie la semaine en cours et, dès qu'elle est prête, la suivante. Le lundi, l
 ## Les absences acceptées par la direction (lot 14)
 
 - Une demande d'absence **acceptée** s'inscrit toute seule dans les cases du gars : « Congés », « École », « Formation », sinon « Absent ». Dans la nuit, et toujours juste avant une publication.
+- Une **demi-journée** s'ajoute dans la case (« ½ Congés », en haut pour le matin, en bas pour l'après-midi) **sans rien retirer** : s'il y avait deux chantiers ce jour-là, retire toi-même celui qui saute.
 - L'onglet ***ABSENCES*** en tient le journal : ce qui a été inscrit, ce qui était écrit dans la case avant, et **ce qui reste à inscrire à la main** (gars sans compte de l'appli dans *SALARIÉS*, dates illisibles).
 - Tu peux corriger une case après coup : elle ne sera pas réécrite.
 - Une semaine déjà publiée où une absence vient s'inscrire affiche « ⚠ Modifié depuis la publication » : recoche **Publier**.
