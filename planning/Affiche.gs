@@ -3,7 +3,7 @@
 //
 // Partagé par les deux programmes : « Préparer l'affiche A3 » (programme du planning) et le PDF publié pour les gars
 // (programme de publication). Une ligne par gars, le texte le plus gros possible, la ligne de la couleur du véhicule du gars,
-// le numéro du chantier plus petit que son nom.
+// les chantiers en gras et l'un sous l'autre, le numéro du chantier plus petit que son nom.
 // L'affiche n'est PAS reliée au planning par des formules : elle est refaite à chaque fois.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -25,26 +25,26 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
       if (sorte === 'titre') { b = 'bold'; }
       else if (sorte === 'entete') { f = PL_COULEUR_ENTETE; b = 'bold'; }
       else if (sorte === 'section') { f = PL_COULEUR_SECTION; t = '#FFFFFF'; b = 'bold'; }
-      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 1 ? 'bold' : 'normal'; }
-      else if (sorte === 'atelier' && c === 1) b = 'bold';
+      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold'; }   // le nom et les chantiers en gras
+      else if (sorte === 'atelier') b = 'bold';
       fond.push(f); texte.push(t); g.push(b);
     }
     fonds.push(fond); textes.push(texte); gras.push(g);
   }
   const tout = sh.getRange(1, 1, nbLignes, nbCol);
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
-    .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(m.lignesParCase > 1)
+    .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, '#666666', null);
   // Le titre (la semaine et ses dates) : centré sur toute la largeur de l'affiche
   sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
-  // 3. Le numéro du chantier plus petit que son nom (en dernier : un réglage de taille posé après l'effacerait)
+  // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
     const petit = Math.max(6, Math.round(m.taille * 0.7));
-    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRuns_(t, index, petit, false, true) : []))));
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit) : []))));
   }
-  // 4. Les mesures : tout tient sur la feuille
+  // 4. Les mesures : tout tient sur la feuille ; une ligne est d'autant plus haute que sa case la plus remplie a de lignes
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
-  sh.setRowHeights(1, nbLignes, m.hauteurLigne);
+  m.hauteurs.forEach((h, i) => sh.setRowHeight(i + 1, h));
   sh.setFrozenRows(2);
   return { lignes: nbLignes, colonnes: nbCol, taille: m.taille };
 }
