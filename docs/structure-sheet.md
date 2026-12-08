@@ -368,6 +368,30 @@ Onglet *Absences* (d'avant) : avec le lot 14 allumé, les colonnes Imputation, M
 
 Propriété du script facultative : `ADRESSE_APPLI` (adresse des pages pour les liens du mail ; sans elle, l'appli de production, ou la copie d'essai sur la copie TEST).
 
+## Onglet « Séries (journal) » (lot 16 : le journal des numéros de série)
+
+Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'appli seule : ne rien y modifier à la main.** Une ligne par fiche de fabrication ou par « Nouvelle série ».
+
+|Col.|Titre|Contenu|
+|---|---|---|
+|A|Référence|le numéro de la fiche dans le téléphone (une fiche renvoyée retrouve sa ligne) ; pour une « Nouvelle série », le numéro de la demande faite par la page|
+|B à D|N°, Préfixe, Rang|« H-0012 », « H », 12 ; vides tant que la fiche est « à valider »|
+|E à G|Chantier, Type, Semaine souhaitée|ce qui est écrit dans le registre (« 2026-S51 »)|
+|H|État|« à valider », « validée », « annulée »|
+|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates|
+|M|PDF (identifiant Drive)|le PDF définitif, servi par l'appli au compte connecté (jamais de lien public)|
+|N|Registre|« écrit » ou « à écrire » (planning injoignable : rattrapé au passage suivant)|
+|O|Origine|« fiche », « fiche à valider », « bureau »|
+|P, Q|Note du conducteur, Motif d'annulation| |
+|R|Mails|« à envoyer », « envoi en cours … », « partis », « à vérifier » (jamais renvoyé tout seul), « sans objet »|
+|S|Dossier (fiche à valider)|le dossier de `_FICHES À VALIDER` qui garde la fiche en attente|
+|T, U|Auteur, Résumé|ce que la page « Séries d'atelier » affiche|
+|V|Semaine de la fiche|la semaine demandée à l'origine (le délai imprimé ne change que si le conducteur la corrige)|
+
+**Onglet « Réglages », trois lignes du lot 16** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication validées » (case), « Compte du chef d'atelier qui valide lui-même (son identifiant) » (texte).
+
+Propriétés du script écrites par l'appli : `SERIES_DERNIERS` (le dernier rang donné par préfixe : jamais redonné), `SERIES_TYPES` (les types relus une fois par jour dans le planning), `SERIES_JOUR`. Le registre lui-même est dans le Sheet « Planning Loué » (propriété `PLANNING_SHEET_ID`, déjà posée pour le lot 12) : onglets SÉRIES et RÉGLAGES ATELIER, décrits dans `docs/guide-planning.md`.
+
 ## Autres onglets
 
 (Recopie le même tableau pour chaque onglet.)

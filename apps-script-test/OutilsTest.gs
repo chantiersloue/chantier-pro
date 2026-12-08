@@ -100,6 +100,12 @@ function outilTest_(corps) {
       // Lot 12 : poser l'onglet Réglages (relançable, case décochée) ; lire, allumer ou éteindre le réglage « tous les chantiers »
       // de la copie TEST (valeur absente : lecture seule)
       case 'installerLot14': { const r = installer_('Lot 14', 'TEST', etapesLot14_()); if (!r.ok) throw new Error('installation du lot 14 non terminée : ' + r.texte); return ok(r.texte); }
+      // Lot 16 : les trois lignes de l'onglet Réglages (cases décochées), le journal des numéros et le dossier « _FICHES À VALIDER »
+      // (ce geste ÉCRIT dans Drive : même refus que les autres si le dossier racine ne s'appelle pas « … TEST … »)
+      case 'installerLot16': {
+        if (!/TEST/i.test(DriveApp.getFolderById(driveRootId_()).getName())) throw new Error('le dossier racine de ce serveur ne s’appelle pas « … TEST … »');
+        const r = installer_('Lot 16', 'TEST', etapesLot16_()); if (!r.ok) throw new Error('installation du lot 16 non terminée : ' + r.texte); return ok(r.texte);
+      }
       case 'installerLot12': { const r = installer_('Lot 12', 'TEST', etapesLot12_()); if (!r.ok) throw new Error('installation du lot 12 non terminée : ' + r.texte); return ok(r.texte); }
       case 'reglerTousChantiers': return ok('Réglage « tous les chantiers » de la copie TEST', outilTestSousVerrou_(() => outilTestReglerTous_(corps.valeur)));
       case 'installerLot5': { const r = installer_('Lot 5', 'TEST', etapesLot5_()); if (!r.ok) throw new Error('installation du lot 5 non terminée : ' + r.texte); return ok(r.texte); }

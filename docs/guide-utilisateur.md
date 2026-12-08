@@ -60,6 +60,24 @@ Remplis la fiche, signe, touche **Envoyer**.
 
 Sans réseau : pareil. Le relevé attend dans le téléphone et part tout seul.
 
+## Les séries d'atelier (fiche de fabrication)
+
+Une **série** est un numéro de fabrication : **H-0012** (huisseries), **M-0003** (mobilier), **A-0145** (le reste). L'appli le donne toute seule.
+
+**Tu es poseur ou à l'atelier**
+1. Remplis la fiche de fabrication comme d'habitude. « Type de série » : laisse **Automatique**, ou choisis le type.
+2. Touche **Envoyer**. Tu lis : « Envoyée à votre conducteur pour validation (pas encore de numéro de série) ».
+3. Tuile **Séries d'atelier** → **Mes demandes** : *À valider*, puis le numéro, ou *Annulée* avec le motif.
+
+**Tu es conducteur de travaux**
+- Ta propre fiche de fabrication reçoit son numéro tout de suite : « Série H-0012 : fiche enregistrée. »
+- La tuile **Séries d'atelier** porte un chiffre rouge : le nombre de fiches qui t'attendent. Tu reçois aussi un mail « Fiche de fab À VALIDER ».
+- **Voir le PDF** : la fiche telle qu'elle a été envoyée (bandeau « ne pas fabriquer »).
+- **Valider…** : corrige si besoin le chantier, le type, la semaine ; écris une note (elle s'imprime en tête de la fiche) ; touche **Valider et donner le numéro**. Le PDF définitif t'arrive par mail : c'est toi qui l'imprimes.
+- **Annuler la demande…** : le motif est obligatoire. Préviens le gars : il le lira dans « Mes demandes », mais il ne reçoit pas de message.
+- **Nouvelle série** : chantier, type, semaine → un numéro, sans fiche (pour une fiche Excel du bureau). Recopie le numéro sur ta fiche.
+- Il faut du réseau pour valider, annuler ou demander un numéro. Sans réseau, la page montre la dernière liste connue.
+
 ## La note de réunion
 
 Tuile **Note de réunion**. Tu remplis, tu touches **Envoyer la note** : le bureau reçoit un PDF.

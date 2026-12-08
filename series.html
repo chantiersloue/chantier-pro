@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=31612d89b4">
-<link rel="stylesheet" href="commun/fiche.css?v=31612d89b4">
+<link rel="stylesheet" href="commun/style.css?v=6fbed43941">
+<link rel="stylesheet" href="commun/fiche.css?v=6fbed43941">
 <style>
 [hidden]{display:none!important;}
 #info{margin:0 0 12px;font-size:15px;line-height:1.45;}
@@ -114,10 +114,10 @@ a.btn{text-decoration:none;}
   </div>
 </div>
 
-<script src="commun/config.js?v=31612d89b4"></script>
-<script src="commun/api.js?v=31612d89b4"></script>
-<script src="commun/ui.js?v=31612d89b4"></script>
-<script src="commun/hors-ligne.js?v=31612d89b4"></script>
+<script src="commun/config.js?v=6fbed43941"></script>
+<script src="commun/api.js?v=6fbed43941"></script>
+<script src="commun/ui.js?v=6fbed43941"></script>
+<script src="commun/hors-ligne.js?v=6fbed43941"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
@@ -274,7 +274,7 @@ function editeurValider(s) {
   remplirSelect(semaine, optionsSemaines(s.semaine), sais.semaine !== undefined ? sais.semaine : s.semaine);
   const note = el('textarea', 'meta-input'); note.id = 'v-note'; note.maxLength = 500; note.placeholder = 'Facultatif : une consigne pour l’atelier. Elle est imprimée en tête de la fiche.';
   note.value = sais.note || '';
-  e.appendChild(el('div', 'aide', 'Corrigez l’en-tête si besoin. Le numéro de série est donné à la validation ; la fiche part alors à l’atelier, avec votre note en tête.'));
+  e.appendChild(el('div', 'aide', 'Corrigez l’en-tête si besoin. Le numéro de série est donné à la validation ; le PDF définitif part alors par mail, avec votre note en tête.'));
   e.appendChild(champ('Chantier', chantier));
   e.appendChild(champ('Type de série', type));
   e.appendChild(champ('Semaine souhaitée', semaine));
@@ -282,7 +282,7 @@ function editeurValider(s) {
   const msg = el('div', 'msg'); msg.id = 'v-msg'; msg.setAttribute('role', 'status');
   e.appendChild(msg);
   const a = el('div', 'actions');
-  const b = el('button', 'btn btn-green', 'Valider et envoyer à l’atelier'); b.type = 'button'; b.id = 'v-bouton';
+  const b = el('button', 'btn btn-green', 'Valider et donner le numéro'); b.type = 'button'; b.id = 'v-bouton';
   b.addEventListener('click', () => valider(s, b, msg));
   a.appendChild(b);
   e.appendChild(a);
@@ -293,7 +293,7 @@ function editeurAnnuler(s) {
   const sais = SAISIES[s.ref] || {};
   const motif = el('input', 'meta-input'); motif.id = 'a-motif'; motif.maxLength = 200; motif.placeholder = 'Ex : doublon, déjà commandé…'; motif.autocomplete = 'off';
   motif.value = sais.motif || '';
-  e.appendChild(el('div', 'aide', 'La fiche ne partira pas à l’atelier. Le motif est noté dans le registre et montré à la personne qui a fait la demande ; prévenez-la aussi de vive voix.'));
+  e.appendChild(el('div', 'aide', 'Aucun numéro ne sera donné : la fiche ne sera pas fabriquée. Le motif est noté dans le registre et montré à la personne qui a fait la demande ; prévenez-la aussi de vive voix.'));
   e.appendChild(champ('Motif de l’annulation (obligatoire)', motif));
   const msg = el('div', 'msg'); msg.id = 'a-msg'; msg.setAttribute('role', 'status');
   e.appendChild(msg);

@@ -2,6 +2,25 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Lot 16 (A et B) — Les séries d'atelier : numéro automatique, fiche de fab « à valider », registre dans le planning — serveur **v11.5**, appli **10.6** — **construit, testé contre le faux serveur et dans Chrome ; livré ÉTEINT ; rien n'a tourné chez Google**
+
+**Quoi**
+- **Numéro de série donné par le serveur**, sous verrou : `H-0001` (huisseries), `M-0001` (mobilier), `A-0001` (le reste). Journal « Séries (journal) » dans le Sheet de l'appli (référence de la fiche → numéro) : une fiche renvoyée par le téléphone retrouve son numéro, un numéro n'est jamais redonné.
+- **Fiche de fabrication** : nouvelle liste « Type de série » (« Automatique » par défaut ; le brouillon automatique la reprend). Envoyée par un conducteur ou un admin : numéro tout de suite. Envoyée par un poseur ou un gars de l'atelier : **« à valider »**, sans numéro ; PDF barré « ne pas fabriquer » ; mail « Fiche de fab À VALIDER » au conducteur du chantier.
+- **Nouvelle page `series.html`** (tuile « Séries d'atelier », compteur des fiches à valider) : valider (chantier, type, semaine corrigés, note imprimée en tête), annuler avec un motif, **« Nouvelle série »** (un numéro sans fiche), dernières séries, « Mes demandes » pour le poseur, PDF d'une série par le lien du registre. La dernière liste reste lisible hors réseau.
+- **Registre** : l'appli écrit chaque série dans l'onglet **SÉRIES** du Sheet « Planning Loué » (une seule fonction ouvre ce classeur en écriture ; garde-fou TEST / PRODUCTION). Planning injoignable : le numéro est donné quand même, la ligne s'écrit au passage suivant (10 minutes).
+- **Mails** : envoi « pris » sous verrou ; un envoi coupé n'est **jamais renvoyé tout seul** (alerte « à vérifier »). Rappel à l'admin après 2 jours ouvrés sans validation ; plafond de 20 demandes par jour et par compte.
+- **Planning (partie B)** : onglets SÉRIES, SÉRIES FAITES, RÉGLAGES ATELIER (préfixes, 15 types proposés) ; à droite de chaque semaine, « À planifier » et « Séries de la semaine » par formule ; « H12 » tapé dans une case d'atelier est complété et fait passer la série « planifiée » puis « en cours » ; un seul calcul des états (à la frappe, à la demande, la nuit) ; une série faite depuis 7 jours est masquée. **Aucune ligne n'est jamais déplacée ni supprimée par un programme.**
+- **Historique** : `outils/reprise_series.py` (sur le PC, une fois) prépare l'onglet ANCIENNES SÉRIES à partir du classeur Excel : année des semaines retrouvée, **nom de l'opérateur non recopié au-delà de 12 mois**, classeur d'origine jamais modifié, rien écrit dans le dépôt.
+- **Trois réglages** dans l'onglet *Réglages* (posés décochés par `installerLot16Production`) : le lot lui-même, « le chef d'atelier reçoit les fiches validées », « compte du chef d'atelier qui valide lui-même ».
+- Fichiers : `apps-script/Series.gs` (nouveau), `Documents.gs`, `Api.gs`, `Comptes.gs`, `Securite.gs`, `Config.gs`, `modeles/fabrication.js`, `series.html` (nouvelle), `fiche-fabrication.html`, `index.html`, `sw.js`, `commun/config.js`, `planning/Series.gs` (nouveau), `planning/Planning.gs`, `planning/Publication.gs`, `outils/reprise_series.py` (nouveau), `apps-script-test/OutilsTest.gs` ; tests : `tests/lot16-series.test.js`, `tests/lot16-planning.test.js`, `tests/lot16-page.test.js` (vrai Chrome), `tests/test_reprise_series.py`.
+
+**Pourquoi** : demande de Franck du 08/12/2026 — un seul registre des séries, un numéro qui ne dépend plus d'un classeur Excel tenu à la main, et la fiche d'un poseur relue par un conducteur avant de partir à l'atelier.
+
+**Pas vérifié** (seul Google peut le dire) : les formules des listes (« ; »), les couleurs et le masquage dans le Sheet, le verrou avec deux envois au même instant, l'absence de nouvelle autorisation, un vrai téléphone.
+
+**Comment déployer** : `docs/lot16-procedure.md` — après le groupe A ; envoi sur TEST par Franck, installation, case à cocher. **Retour arrière** : décocher la case « Séries d'atelier ».
+
 ## Lot 15 — Réception support : le relevé des huisseries banche — dans le groupe A (serveur **v11.4**, appli **10.5**, numéros inchangés) — **construit, testé contre le faux serveur et dans Chrome, relu par un agent indépendant et corrigé ; rien n'a tourné chez Google**
 
 **Quoi**

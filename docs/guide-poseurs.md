@@ -34,6 +34,8 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 - Tu as fermé la page sans envoyer ? À la réouverture, touche **Restaurer** : rien n'est perdu.
 - Photos : 10 au plus par fiche.
 
+**Fiche de fabrication** (quand les séries d'atelier sont en service) : après l'envoi, tu lis **« Envoyée à votre conducteur pour validation »**. C'est lui qui donne le numéro de série : **l'atelier ne fabrique rien avant**. Tuile **Séries d'atelier** → « Mes demandes » : *À valider*, le numéro une fois validée, ou *Annulée* avec le motif.
+
 **Huisseries banche** : dans *Réception support*, le bouton **Huisseries banche**. Une ligne par huisserie : trois cotes (haut, milieu, pied), l'appli dit « conforme » ou « non conforme », trois photos. Jusqu'à 25 huisseries dans le même relevé.
 
 ## 5. Signaler une casse, un manquant, une chose à recommander

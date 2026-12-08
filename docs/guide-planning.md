@@ -27,6 +27,16 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 
 Une case par jour et par gars : jusqu'à 4 tâches, l'une sous l'autre (Ctrl+Entrée pour aller à la ligne), par exemple « Huisseries 901, 903 ».
 
+### Les séries d'atelier (lot 16)
+
+- **L'onglet SÉRIES** est le registre : une ligne par série. L'appli écrit la ligne, le numéro et le lien du PDF. **Toi**, tu écris l'état « faite » (ou « annulée »), l'opérateur, le temps, le montant des matériaux, les commandes.
+- **Placer une série** : dans la case d'un gars de l'atelier, tape son numéro court, **H12**. Le programme complète (« H12 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours » le jour venu. Tu peux écrire à la suite (« H12 finir les bâtis ») : la série compte quand même.
+- **À droite de chaque semaine** (jamais imprimé, jamais publié) : **« À planifier »** (les séries validées pas encore placées, les plus en retard en haut) et **« Séries de la semaine »**.
+- **Une série est finie** : choisis « faite » dans la colonne État. La date se met toute seule ; sept jours après, la ligne est masquée et se lit dans l'onglet SÉRIES FAITES.
+- **Ne tape jamais un numéro toi-même** dans SÉRIES : demande-le par le lien « Nouvelle série » de l'onglet RÉGLAGES ATELIER. Ne supprime ni ne déplace une ligne.
+- **RÉGLAGES ATELIER** : les préfixes et la liste des types (avec l'abréviation écrite dans le planning). Tu les changes toi-même ; ne touche pas à la case « Environnement ».
+- **ANCIENNES SÉRIES** : l'historique d'avant, avec ses anciens numéros. On ne fait que le consulter.
+
 ## Le menu « Planning Loué » (sur PC)
 
 | Commande | Ce qu'elle fait |
@@ -34,6 +44,7 @@ Une case par jour et par gars : jusqu'à 4 tâches, l'une sous l'autre (Ctrl+Ent
 | **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers. Les absences, congés, école, formation et fériés ne sont pas recopiés |
 | **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
 | **Vérifier la semaine** | complète ce qui ne l'est pas, remet les couleurs et l'ordre, et liste ce qui est à regarder. Elle ne bloque rien |
+| **Vérifier l'atelier (séries)** | relit les cases de l'atelier, met à jour les états du registre et liste ce qui est à regarder (numéro inconnu, numéro écrit deux fois…) |
 | **Préparer l'affiche A3** | refait l'onglet « AFFICHE A3 » pour la semaine ouverte ; le lien en haut à droite ouvre le PDF à imprimer. **À refaire après chaque changement** |
 
 ## Publier pour les gars
