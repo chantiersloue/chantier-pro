@@ -53,7 +53,6 @@ Remplis la fiche, signe, touche **Envoyer**.
 4. La **hauteur** (du trait de niveau au dessous de la traverse) : pareil, **Conforme** ou **Non conforme** + la cote. Elle est facultative.
 5. Si besoin : l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
 6. Huisserie suivante : **+ Ajouter une huisserie**. Le repère d'après est proposé (B101 → B102) : corrige-le s'il n'est pas bon. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
-   - Tu veux noter toutes les cotes ? Touche **Saisir les 3 cotes** : l'appli compare elle-même aux cotes admises et donne l'avis.
 7. **Autres remarques** : ce qui ne va pas ailleurs (pied de feuillure non rebouché…), avec des photos.
 8. **Aperçu** pour relire, signe, **Envoyer**. Le PDF part au conducteur : le tableau d'abord, les photos ensuite.
 9. Après l'envoi, le type de porte reste : tu peux enchaîner sur le niveau suivant.

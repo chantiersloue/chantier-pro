@@ -14,7 +14,7 @@ function creerFaux(options = {}) {
   let compteur = 0;
   const g = { journal: [], classeurs: {}, fichiers: {}, dossiers: {}, proprietes: Object.assign({}, options.proprietes || {}), declencheurs: [],
     maintenant: options.maintenant || Date.UTC(2026, 10, 19, 15, 10), exports: [], exportCode: 200, exportErreur: null,
-    ui: { reponses: [], alertes: [], menus: [] }, verrouOccupe: false, flush: 0, crees: [] };
+    ui: { reponses: [], alertes: [], menus: [], fenetres: [], fenetrePanne: false }, verrouOccupe: false, flush: 0, crees: [] };
 
   const tolerant = (cible, nom) => {
     const p = new Proxy(cible, { get(t, k) {
@@ -34,9 +34,19 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {} };
+      validations: [], protections: [], cachees: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, texteBrut: {}, riches: {}, notes: {}, fusions: [] };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
+    const commeSheets = (r, c, v) => {
+      // Hypothèse prudente (pas vérifiée chez Google) : « vrai » écrit dans une case au format texte devient le texte « TRUE »
+      if (typeof v === 'boolean' && f.texteBrut[r + ':' + c]) return v ? 'TRUE' : 'FALSE';
+      if (typeof v !== 'string' || f.texteBrut[r + ':' + c]) return v;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) || (x => (x ? [x[0], x[3], x[2], x[1]] : null))(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v));
+      if (!m) return v;
+      const a = Number(m[1]), mo = Number(m[2]), j = Number(m[3]), utc = new Date(Date.UTC(a, mo - 1, j));
+      if (utc.getUTCMonth() !== mo - 1 || utc.getUTCDate() !== j) return v;                     // « 2026-02-31 » reste un texte
+      return [1, 2].map(h => new Date(utc.getTime() - h * 3600000)).filter(d => formatDate(d, 'Europe/Paris', 'HH') === '00')[0] || v;   // minuit à Paris
+    };
     const plage = (r, c, nr = 1, nc = 1) => {
       if (!(r >= 1 && c >= 1 && nr >= 1 && nc >= 1) || r + nr - 1 > Math.max(f.maxLignes, f.lignes.length)) throw new Error('Those rows are out of bounds.');
       const chaque = fn => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) fn(r + i, c + j, i, j); };
@@ -45,8 +55,18 @@ function creerFaux(options = {}) {
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cel(r + i, c + j))),
         getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cel(r + i, c + j)))),
         getValue: () => cel(r, c),
-        setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, m[i][j])); return p; },
-        setValue: v => { chaque((l, k) => ecrire(l, k, v)); return p; },
+        // Comme le vrai Sheets : un texte en forme de date (« 2026-12-07 », « 07/12/2026 ») écrit dans une case qui n'est PAS au
+        // format texte « @ » devient une date (minuit, heure du Sheet). C'est le défaut trouvé sur le Sheet TEST le 08/12/2026.
+        setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, commeSheets(l, k, m[i][j]))); return p; },
+        setValue: v => { chaque((l, k) => ecrire(l, k, commeSheets(l, k, v))); return p; },
+        setNumberFormat: fmt => { chaque((l, k) => { if (fmt === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
+        // Texte avec des morceaux écrits autrement (numéro du chantier en petit) : le texte est écrit, les morceaux sont gardés dans f.riches
+        setRichTextValues: m => { matrice(m, 'setRichTextValues'); chaque((l, k, i, j) => { const x = m[i][j]; if (!x || typeof x.getText !== 'function') throw new Error('setRichTextValues attend des RichTextValue');
+          ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
+        setRichTextValue: x => { chaque((l, k) => { ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
+        setNote: t => { chaque((l, k) => { if (t) f.notes[l + ':' + k] = String(t); else delete f.notes[l + ':' + k]; }); return p; },
+        clearNote: () => { chaque((l, k) => { delete f.notes[l + ':' + k]; }); return p; },
+        merge: () => { f.fusions.push([r, c, nr, nc].join(':')); return p; },
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
         insertCheckboxes: () => { chaque((l, k) => { f.cases[l + ':' + k] = true; if (typeof cel(l, k) !== 'boolean') ecrire(l, k, false); }); return p; },
@@ -55,7 +75,7 @@ function creerFaux(options = {}) {
         setBackgrounds: m => { matrice(m, 'setBackgrounds'); chaque((l, k, i, j) => { f.fonds[l + ':' + k] = m[i][j]; }); return p; },
         setBackground: v => { chaque((l, k) => { f.fonds[l + ':' + k] = v; }); return p; },
         setFontColors: m => { matrice(m, 'setFontColors'); chaque((l, k, i, j) => { f.textes[l + ':' + k] = m[i][j]; }); return p; },
-        setFontWeights: m => { matrice(m, 'setFontWeights'); return p; },
+        setFontWeights: m => { matrice(m, 'setFontWeights'); f.gras = f.gras || {}; chaque((l, k, i, j) => { f.gras[l + ':' + k] = m[i][j]; }); return p; },
         setFontSize: n => { chaque((l, k) => { f.tailles[l + ':' + k] = n; }); return p; },
         protect: () => { const pr = { description: '', editeurs: ['franck@loue.test', 'chef@loue.test'], domaine: true, r, c, nr, nc };
           pr.api = { setDescription: d => { pr.description = d; return pr.api; }, getEditors: () => pr.editeurs.slice(), removeEditors: l => { pr.editeurs = pr.editeurs.filter(e => l.indexOf(e) < 0); return pr.api; },
@@ -77,9 +97,10 @@ function creerFaux(options = {}) {
       insertRowsAfter: (apres, nb) => { f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + nb; return f.api; },
       deleteRows: (debut, nb) => { f.ecritures++; f.lignes.splice(debut - 1, nb); return f.api; },
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
-      clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; return f.api; },
+      clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; f.riches = {}; f.notes = {}; f.fusions = []; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
+      getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
     }, 'Sheet');
@@ -100,6 +121,7 @@ function creerFaux(options = {}) {
         return o.api;
       },
       deleteSheet: api => { const i = c.onglets.findIndex(o => o.api === api); if (i < 0) throw new Error('onglet inconnu'); if (c.onglets.length === 1) throw new Error('You can\'t remove all the sheets in a document.'); c.onglets.splice(i, 1); },
+      getSpreadsheetTimeZone: () => 'Europe/Paris',
       getActiveSheet: () => (c.actif && c.onglets.indexOf(c.actif) > -1 ? c.actif.api : (c.onglets[0] ? c.onglets[0].api : null)),
       setActiveSheet: api => { c.actif = c.onglets.filter(o => o.api === api)[0] || null; return api; },
     }, 'Spreadsheet');
@@ -132,6 +154,7 @@ function creerFaux(options = {}) {
     prompt: (titre, texte) => { const r = g.ui.reponses.length ? g.ui.reponses.shift() : { bouton: Button.CANCEL, texte: '' };
       g.ui.alertes.push({ titre: titre, texte: String(texte || ''), question: true });
       return { getSelectedButton: () => (r.bouton || Button.OK), getResponseText: () => String(r.texte || '') }; },
+    showModalDialog: (sortie, titre) => { if (g.ui.fenetrePanne) throw new Error('fenêtre refusée'); g.ui.fenetres.push({ titre: titre, html: sortie.html, largeur: sortie.largeur, hauteur: sortie.hauteur }); },
     createMenu: nom => { const m = { nom: nom, items: [] }; const api = { addItem: (t, f) => { m.items.push([t, f]); return api; }, addSeparator: () => api, addToUi: () => { g.ui.menus.push(m); } }; return api; } };
 
   // ── Le reste ──
@@ -142,6 +165,10 @@ function creerFaux(options = {}) {
     return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute);
   };
   const validation = () => { const v = { plage: null, invalide: false }; const api = tolerant({ requireValueInRange: p => { v.plage = p; return api; }, setAllowInvalid: b => { v.invalide = b; return api; }, build: () => v }, 'DataValidationBuilder'); return api; };
+  const richTexte = () => { const v = { texte: '', runs: [] }; const api = { setText: t => { if (typeof t !== 'string') throw new Error('setText attend un texte'); v.texte = t; return api; },
+    setTextStyle: (debut, fin, style) => { if (!(debut >= 0 && fin <= v.texte.length && fin > debut)) throw new Error('setTextStyle : positions hors du texte (' + debut + ', ' + fin + ')'); v.runs.push(Object.assign({ debut: debut, fin: fin }, style)); return api; },
+    build: () => ({ getText: () => v.texte, runs: v.runs.slice() }) }; return api; };
+  const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, build: () => Object.assign({}, s) }; return api; };
   const verrou = () => ({ tryLock: () => !g.verrouOccupe, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
     SpreadsheetApp: {
@@ -149,7 +176,7 @@ function creerFaux(options = {}) {
       openById: id => { const c = g.classeurs[id]; if (!c || c.enPanne) throw new Error('Document ' + id + ' is missing (perhaps it was deleted, or you don’t have read access?)'); c.ouvertures++; return c.api; },
       create: nom => { const id = 'classeur' + (++compteur); const c = creerClasseur(id, nom, { 'Feuille 1': [] }); g.crees.push(id);
         g.fichiers[id] = { id: id, nom: nom, contenu: '', mime: 'application/vnd.google-apps.spreadsheet', corbeille: false, dossier: '' }; return c.api; },
-      flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation,
+      flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation, newRichTextValue: richTexte, newTextStyle: styleTexte,
     },
     DriveApp: DriveApp,
     UrlFetchApp: { fetch: (url, o) => { g.exports.push({ url: url, entetes: (o && o.headers) || {} }); if (g.exportErreur) throw new Error(g.exportErreur);
@@ -160,6 +187,7 @@ function creerFaux(options = {}) {
       newTrigger: fn => { const t = { fonction: fn, regle: [] }; const b = { timeBased: () => b, everyMinutes: n => { t.regle.push('minutes:' + n); return b; }, atHour: h => { t.regle.push('heure:' + h); return b; },
         everyDays: n => { t.regle.push('jours:' + n); return b; }, create: () => { g.declencheurs.push(t); return t; } }; return b; } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
+    HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
     LockService: { getScriptLock: verrou, getDocumentLock: verrou },
     Utilities: { formatDate: formatDate },
     Session: { getScriptTimeZone: () => 'Europe/Paris' },

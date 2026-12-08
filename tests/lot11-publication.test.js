@@ -28,7 +28,7 @@ const CHANTIERS_APPLI = () => [['Nom', 'Référence', 'Statut', 'Conducteur', 'N
   ['CHANTIER TEST 1', 'LIEU 1', 'En cours', 'Sébastien ESSAI', '0501', 'Test un'], ['CHANTIER TEST 2', 'LIEU 2', 'En cours', 'Franck ESSAI', '0502', 'Test deux'],
   ['CHANTIER FINI', 'LIEU 3', 'Terminé', '', '0503', ''], ['CHANTIER 901', 'LIEU 9', 'En cours', '', '901', ''], ['CHANTIER NEUF', 'LIEU 10', 'En cours', '', '0510', '']];
 const semaineModele = lundi => ({ lundi: lundi, publier: false, etat: '',
-  pose: [{ nom: 'Kévin E.', vehicule: 'Plateau 1', jours: ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '½ 0501 CHANTIER TEST 1\n½ 0502 CHANTIER TEST 2', 'Absent', 'Mr DUPONT'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] },
+  pose: [{ nom: 'Kévin E.', vehicule: 'Plateau 1', jours: ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1\n0502 CHANTIER TEST 2', 'Absent', 'Mr DUPONT'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] },
     { nom: 'Sans C.', vehicule: '', jours: ['901 CHANTIER 901', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] },
     { nom: 'Thomas E.', vehicule: 'Fourgon 2', jours: ['901 CHANTIER 901', 'Congés', '', '', ''], vehiculesJour: ['', '', '', '', ''] }],
   atelier: [{ nom: 'Marc E.', jours: ['Huisseries 0501', '', '', '', ''] }] });
@@ -80,7 +80,7 @@ test('« Publier » coché : le PDF est dans le dossier Planning, au nom clair ;
   egal(m.g.crees.map(id => m.g.fichiers[id].corbeille), [true]);
   const affiche = m.g.classeurs[m.g.crees[0]].onglets[0].lignes;
   egal(affiche[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
-  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '½ 0501 Test 1 / ½ 0502 CHANTIER TEST 2 [Fou.]']);
+  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1 [Fou.]\n0502 CHANTIER TEST 2']);
 });
 test('… et l’onglet APPLI dit à l’appli qui est planifié où (pose seulement, gars avec un compte, chantiers à numéro)', () => {
   const m = monde(); m.cocher('2026-S47'); m.ctx.passagePublication();
@@ -127,6 +127,12 @@ test('une semaine passée cochée par erreur n’est pas publiée ; une semaine 
   egal([m.pdf(), m.coche('2026-S46'), m.coche('2027-S01')], [[], false, false], 'les deux cases sont décochées : aucune ne reste cochée sans un mot');
   assert.ok(/Semaine passée/.test(m.etat('2026-S46')));
   assert.ok(/^⚠ Trop tôt : on ne publie que de la semaine en cours à 5 semaines devant/.test(m.etat('2027-S01')), m.etat('2027-S01'));
+});
+test('un onglet créé avant la correction du 08/12 (sa date du lundi est devenue une date pour Google) est publié quand même', () => {
+  const m = monde(); m.cocher('2026-S47');
+  m.f('2026-S47').texteBrut = {}; m.f('2026-S47').lignes[0][7] = new Date(Date.UTC(2026, 10, 15, 23));   // minuit à Paris, lundi 16/11/2026
+  egal(m.ctx.passagePublication(), '2026-S47 : publiée');
+  egal([m.pdf().length, m.coche('2026-S47'), m.appli().length > 0], [1, false, true]);
 });
 test('onglet illisible (colonne H effacée) : pas publié, la case est décochée, l’état dit quoi faire', () => {
   const m = monde(); m.cocher('2026-S47');
@@ -188,7 +194,7 @@ test('une saisie collée, pas encore complétée (« 0501+0502 »), est publiée
   m.f('2026-S47').api.getRange(5, 7).setValue('0501+0502');
   m.cocher('2026-S47'); m.ctx.passagePublication();
   egal(m.f('2026-S47').lignes[4][6], '0501+0502');
-  egal(m.g.classeurs[m.g.crees[0]].onglets[0].lignes[3][6], '½ 0501 Test 1 / ½ 0502 CHANTIER TEST 2');
+  egal(m.g.classeurs[m.g.crees[0]].onglets[0].lignes[3][6], '0501 Test 1\n0502 CHANTIER TEST 2');
   m.ctx.passagePublication();
   egal(m.etat('2026-S47'), 'Publié le 19/11 à 16 h 10', 'pas de faux « modifié depuis »');
 });
@@ -272,7 +278,7 @@ test('une semaine de plus de deux mois va dans HISTORIQUE (une ligne par gars) e
   const h = m.f('HISTORIQUE').lignes;
   egal(h[0].slice(0, 4), ['Lundi', 'Équipe', 'Nom', 'Lundi']);
   egal(h.slice(1).map(l => l.slice(0, 3)), [['2026-09-07', 'Pose', 'Kévin E.'], ['2026-09-07', 'Pose', 'Sans C.'], ['2026-09-07', 'Pose', 'Thomas E.'], ['2026-09-07', 'Atelier', 'Marc E.']]);
-  egal(h[1].slice(3, 6), ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '½ 0501 CHANTIER TEST 1 / ½ 0502 CHANTIER TEST 2']);
+  egal(h[1].slice(3, 6), ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1 / 0502 CHANTIER TEST 2']);
 });
 test('… une vieille semaine illisible n’est PAS supprimée ; l’historique de plus de 12 mois est effacé', () => {
   const m = monde({ semaines: ['2026-09-07', '2026-08-31', '2026-11-16'] });
@@ -283,7 +289,9 @@ test('… une vieille semaine illisible n’est PAS supprimée ; l’historique 
   const r = m.ctx.passageDeNuit();
   assert.ok(/1 semaine\(s\) rangée\(s\), 2 ligne\(s\) de plus de 12 mois effacée\(s\)/.test(r), r);
   egal(m.g.noms('PLANNING').filter(n => /^\d{4}-S/.test(n)).sort(), ['2026-S36', '2026-S47']);
-  egal(m.f('HISTORIQUE').lignes.slice(1).map(l => l[0]), ['2025-11-24', '2026-09-07', '2026-09-07', '2026-09-07', '2026-09-07']);
+  // (les trois vieilles lignes, écrites à la main sans format texte, sont des DATES pour Google : le programme les lit quand même)
+  const iso = x => (typeof x === 'string' ? x : new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(x));
+  egal(m.f('HISTORIQUE').lignes.slice(1).map(l => iso(l[0])), ['2025-11-24', '2026-09-07', '2026-09-07', '2026-09-07', '2026-09-07']);
 });
 
 console.log('Lot 11.1 — installer et vérifier');
