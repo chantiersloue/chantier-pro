@@ -204,6 +204,13 @@ test('une formule effacée ou écrasée est reposée par « Vérifier l’atelie
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal(r.posees, 1);
   egal(p.sem('2026-S48').lignes[2][9], p.ctx.srFormules_('2026-S48').aPlanifier);
+  assert.ok(!/SÉRIES FAITES/.test(r.message), 'la formule des séries faites, intacte, n’est pas signalée : ' + r.message);
+  // la formule de l'onglet des séries faites, cassée par une colonne supprimée (« #REF! ») : remise, et dite
+  const fa = p.ss.getSheetByName('SÉRIES FAITES');
+  fa.getRange(2, 1).setFormula('=IFERROR(FILTER(#REF!;#REF!="faite");"")');
+  const r2 = p.ctx.plgVerifierAtelier_(p.ss);
+  assert.ok(/sa formule avait été effacée ou cassée ; elle est remise/.test(r2.message), r2.message);
+  egal(String(fa.getRange(2, 1).getFormula()).replace(/[;,]/g, ';'), p.ctx.srFormules_('').faites.replace(/[;,]/g, ';'));
 });
 
 console.log('Lot 16 — placer une série, et le calcul des états dans le Sheet');

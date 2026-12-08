@@ -68,6 +68,7 @@ Une **série** est un numéro de fabrication : **H-0012** (huisseries), **M-0003
 1. Remplis la fiche de fabrication comme d'habitude. « Type de série » : laisse **Automatique**, ou choisis le type.
 2. Touche **Envoyer**. Tu lis : « Envoyée à votre conducteur pour validation (pas encore de numéro de série) ».
 3. Tuile **Séries d'atelier** → **Mes demandes** : *À valider*, puis le numéro, ou *Annulée* avec le motif.
+4. Si ton téléphone renvoie la fiche plus tard (réseau coupé au mauvais moment), il te dit où elle en est : « déjà validée : série H-0012 », ou « annulée » avec le motif. Rien ne part en double.
 
 **Tu es conducteur de travaux**
 - Ta propre fiche de fabrication reçoit son numéro tout de suite : « Série H-0012 : fiche enregistrée. »
@@ -76,7 +77,11 @@ Une **série** est un numéro de fabrication : **H-0012** (huisseries), **M-0003
 - **Valider…** : corrige si besoin le chantier, le type, la semaine ; écris une note (elle s'imprime en tête de la fiche) ; touche **Valider et donner le numéro**. Le PDF définitif t'arrive par mail : c'est toi qui l'imprimes.
 - **Annuler la demande…** : le motif est obligatoire. Préviens le gars : il le lira dans « Mes demandes », mais il ne reçoit pas de message.
 - **Nouvelle série** : chantier, type, semaine → un numéro, sans fiche (pour une fiche Excel du bureau). Recopie le numéro sur ta fiche.
-- Il faut du réseau pour valider, annuler ou demander un numéro. Sans réseau, la page montre la dernière liste connue.
+- Il faut du réseau pour valider, annuler ou demander un numéro. Sans réseau, la page montre la dernière liste connue ; ce que tu étais en train d'écrire reste à l'écran.
+- **« Fiche encore en cours de réception »** sur une fiche : attends quelques minutes et touche **Actualiser** ; elle se valide ensuite normalement.
+- **Chantier pas dans la liste** : la page te demande de confirmer (souvent une faute de frappe).
+- **« déjà validée par … »** : un autre conducteur a validé avant toi ; c'est sa version qui est partie.
+- **« Son envoi est à vérifier par le bureau »** : le numéro est donné, mais le mail n'est peut-être pas parti. Franck reçoit une alerte et s'en occupe ; ne refais pas la fiche.
 
 ## La note de réunion
 

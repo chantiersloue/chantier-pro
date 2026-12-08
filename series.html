@@ -138,6 +138,18 @@ let enCours = 0;
 let OUVERT = null;            // { ref, mode: 'valider' | 'annuler' } : l'éditeur ouvert (un seul à la fois), gardé pendant une actualisation
 const SAISIES = {};           // ref → ce qui est tapé dans l'éditeur (pas perdu si la liste est redessinée)
 let ID_NOUVELLE = '';         // numéro de la demande « Nouvelle série » en cours : deux appuis = un seul numéro de série
+// … gardé aussi dans l'onglet du navigateur tant que la réponse n'est pas arrivée : une page rechargée redemande le MÊME numéro
+const CLE_NOUVELLE = 'loue_series_nouvelle_' + (LOUE.env || 'prod');
+function idNouvelleGardee(cle) {
+  try { const g = JSON.parse(sessionStorage.getItem(CLE_NOUVELLE) || 'null'); return g && g.cle === cle && g.id ? String(g.id) : ''; } catch (e) { return ''; }
+}
+function garderIdNouvelle(cle, id) { try { if (id) sessionStorage.setItem(CLE_NOUVELLE, JSON.stringify({ cle: cle, id: id })); else sessionStorage.removeItem(CLE_NOUVELLE); } catch (e) {} }
+// Un chantier tapé qui n'est pas dans la liste (faute de frappe ?) : on demande avant de continuer. Liste pas chargée : pas de question.
+function chantierConfirme(nom) {
+  const connus = Array.from($('n-chantiers').options).map(o => o.value);
+  if (!connus.length || connus.indexOf(nom) > -1) return true;
+  return window.confirm('« ' + nom + ' » n’est pas dans la liste des chantiers (faute de frappe ?).\n\nContinuer quand même avec ce nom ?');
+}
 
 function el(balise, classe, texte) {
   const e = document.createElement(balise);
@@ -187,17 +199,19 @@ function afficher() {
   if (!d) return;
   if (!d.allume) { $('info').textContent = ''; vide('Les séries d’atelier ne sont pas encore en service. Les fiches de fabrication partent comme d’habitude.', true); return; }
   $('zone-vide').textContent = '';
-  $('info').textContent = DU_TELEPHONE ? 'Liste du ' + quand(DATE_LISTE) + ' gardée dans le téléphone (pas de réseau). Pour valider ou donner un numéro, il faut du réseau.' : '';
-  // À valider
+  $('info').textContent = DU_TELEPHONE ? 'Liste du ' + quand(DATE_LISTE) + ' gardée dans le téléphone (pas de réseau). Pour valider ou donner un numéro, il faut du réseau.'
+    : d.eteint ? 'Les séries d’atelier sont éteintes : les nouvelles fiches de fabrication partent comme avant. Il reste des fiches à valider ou à annuler ci-dessous.' : '';
+  // À valider. La carte dont l'éditeur est ouvert n'est PAS redessinée (on n'efface pas ce qui est en train d'être tapé).
   $('bloc-a-valider').hidden = !d.valideur;
   const zone = $('liste-a-valider');
+  const gardee = OUVERT ? Array.from(zone.children).filter(c => c.dataset && c.dataset.ref === OUVERT.ref && c.dataset.mode === OUVERT.mode)[0] : null;
   zone.textContent = '';
   const n = (d.aValider || []).length;
   $('nb-a-valider').hidden = !n; $('nb-a-valider').textContent = String(n);
   if (d.valideur && !n) zone.appendChild(el('div', 'vide', 'Aucune fiche à valider.'));
-  (d.aValider || []).forEach(s => zone.appendChild(carteAValider(s)));
-  // Nouvelle série
-  $('bloc-nouvelle').hidden = !d.valideur;
+  (d.aValider || []).forEach(s => zone.appendChild(gardee && gardee.dataset.ref === s.ref ? gardee : carteAValider(s)));
+  // Nouvelle série (pas quand le réglage est éteint : le serveur ne donne plus de numéro)
+  $('bloc-nouvelle').hidden = !d.valideur || !!d.eteint;
   if (d.valideur) {
     remplirSelect($('n-type'), [{ valeur: '', texte: '— Choisir —' }].concat(optionsTypes()));
     remplirSelect($('n-semaine'), optionsSemaines(''), $('n-semaine').value || d.semaine);
@@ -242,9 +256,13 @@ function carteAValider(s) {
   c.appendChild(el('div', 'carte-info', 'Par ' + (s.auteur || '—') + (s.le ? ', le ' + s.le : '')));
   if (s.resume) c.appendChild(el('div', 'carte-info', s.resume));
   const ouvert = OUVERT && OUVERT.ref === s.ref ? OUVERT.mode : '';
+  c.dataset.mode = ouvert;
+  // Le serveur n'a pas fini de recevoir cette fiche (ses données ne sont pas encore rangées) : pas de numéro pour l'instant
+  if (s.prete === false) c.appendChild(el('div', 'carte-info', '⏳ Fiche encore en cours de réception : elle pourra être validée dans quelques minutes (touchez « Actualiser »).'));
   const actions = el('div', 'actions');
   if (s.pdf) actions.appendChild(boutonPdf(s, 'Voir le PDF'));
   const bv = el('button', 'btn btn-green', ouvert === 'valider' ? 'Fermer' : 'Valider…'); bv.type = 'button';
+  bv.disabled = s.prete === false;
   bv.addEventListener('click', () => { memoriser(); OUVERT = ouvert === 'valider' ? null : { ref: s.ref, mode: 'valider' }; afficher(); });
   const ba = el('button', 'btn btn-rouge', ouvert === 'annuler' ? 'Fermer' : 'Annuler la demande…'); ba.type = 'button';
   ba.addEventListener('click', () => { memoriser(); OUVERT = ouvert === 'annuler' ? null : { ref: s.ref, mode: 'annuler' }; afficher(); });
@@ -334,7 +352,7 @@ function charger() {
     afficher();
   }).catch(err => {
     if (moi !== enCours) return;
-    if (DONNEES) { DU_TELEPHONE = true; afficher(); }
+    if (DONNEES) { memoriser(); DU_TELEPHONE = true; afficher(); }
     else { vide('Rien n’est gardé dans le téléphone. Réessayez avec du réseau.'); $('info').textContent = 'Liste indisponible : ' + clair(err) + '.'; }
   }).finally(() => { if (moi === enCours) $('btn-actualiser').disabled = false; });
   chargerChantiers();
@@ -356,6 +374,7 @@ function valider(s, bouton, msg) {
   memoriser();
   const sais = SAISIES[s.ref] || {};
   if (!String(sais.chantier || '').trim()) { msg.className = 'msg erreur'; msg.textContent = 'Le chantier est vide.'; return; }
+  if (!chantierConfirme(String(sais.chantier).trim())) return;
   bouton.disabled = true;
   msg.className = 'msg'; msg.textContent = '⏳ Validation en cours (le PDF est fabriqué : jusqu’à une minute)… Gardez la page ouverte.';
   LOUE.appeler({ action: 'serieValider', ref: s.ref, chantier: sais.chantier, type: sais.type, semaine: sais.semaine, note: sais.note || '' }, 150000).then(rep => {
@@ -399,7 +418,12 @@ function nouvelleSerie() {
   if (!chantier || !type || !semaine) { msg.className = 'msg erreur'; msg.textContent = 'Choisissez le chantier, le type et la semaine.'; return; }
   // Le même numéro de demande tant que rien ne change : un second appui (réponse perdue) rend le même numéro de série
   const cle = chantier + '|' + type + '|' + semaine;
-  if (!ID_NOUVELLE || nouvelleSerie.cle !== cle) { ID_NOUVELLE = LOUE.nouvelId('serie'); nouvelleSerie.cle = cle; }
+  if (!ID_NOUVELLE || nouvelleSerie.cle !== cle) {
+    const dejaDemande = idNouvelleGardee(cle);
+    if (!dejaDemande && !chantierConfirme(chantier)) return;
+    ID_NOUVELLE = dejaDemande || LOUE.nouvelId('serie'); nouvelleSerie.cle = cle;
+    garderIdNouvelle(cle, ID_NOUVELLE);
+  }
   bouton.disabled = true;
   msg.className = 'msg'; msg.textContent = '⏳ Demande du numéro…';
   $('n-resultat').hidden = true;
@@ -412,7 +436,7 @@ function nouvelleSerie() {
       + ' Recopiez ce numéro sur la fiche du bureau.';
     $('n-resultat').hidden = false;
     msg.className = 'msg ok'; msg.textContent = d.deja ? 'Numéro déjà donné pour cette demande : le même.' : '';
-    ID_NOUVELLE = ''; $('n-chantier').value = ''; $('n-type').value = '';
+    ID_NOUVELLE = ''; garderIdNouvelle('', ''); $('n-chantier').value = ''; $('n-type').value = '';
     $('n-resultat').scrollIntoView({ block: 'nearest' });
     charger();
   }).catch(err => {

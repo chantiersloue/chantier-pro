@@ -11,11 +11,13 @@ Ce que fait le programme (sur le PC, une seule fois) :
     - le classeur n'écrit pas l'année des semaines (« S 50 ») : le programme la retrouve d'après l'ordre des lignes
       (les plus récentes en haut) et l'écrit dans une colonne « Année (estimée) » ;
     - règle décidée par Franck (08/12/2026) : au-delà de 12 mois, LE NOM DE L'OPÉRATEUR N'EST PAS RECOPIÉ.
+      DANS LE DOUTE, il n'est pas recopié non plus : ligne sans semaine, ligne dont la semaine ne suit pas l'ordre du classeur.
+      Sur ces mêmes lignes, les remarques écrites dans les colonnes sans titre ne sont pas recopiées (un nom peut s'y trouver).
 Ensuite, c'est Franck qui importe ce fichier dans le Sheet du planning (Fichier → Importer → « Insérer de nouvelles feuilles »).
 
 Règles : rien n'est envoyé nulle part ; le fichier de sortie n'est jamais écrit dans le dépôt (il contient de vrais noms),
 sauf dans son dossier _prive/ ; un fichier qui existe déjà n'est jamais écrasé.
-Codes de sortie : 0 = fait ; 1 = --verifier a trouvé quelque chose à regarder ; 2 = refus (rien n'est écrit).
+Codes de sortie : 0 = fait ; 1 = --verifier a trouvé quelque chose à regarder (lis le compte rendu) ; 2 = refus (rien n'est écrit).
 Aucun chemin, aucun nom de chantier, de salarié ou de fournisseur n'est écrit ici : tout est passé en argument.
 """
 import argparse
@@ -29,6 +31,8 @@ import unicodedata
 ONGLET_SORTIE = "ANCIENNES SÉRIES"
 MOIS_AVEC_OPERATEUR = 12      # au-delà, le nom de l'opérateur n'est pas recopié
 LIGNES_DE_TITRES_MAX = 10     # la ligne des titres est cherchée dans les 10 premières lignes
+SAUT = 26                     # deux semaines qui se suivent à plus de 26 semaines d'écart : on a changé d'année
+LIGNES_DE_CONFIRMATION = 3    # un changement d'année n'est retenu que si les 3 lignes datées suivantes vont dans le même sens
 # Les colonnes reconnues, d'après leur titre (sans accent, en minuscules). L'ordre est celui du fichier de sortie.
 COLONNES = [
     ("chantier", "Chantier", ("reference chantier", "chantier")),
@@ -88,10 +92,12 @@ def trouver_titres(lignes):
         positions = {}
         for cle, _, ecritures in COLONNES:
             for k, titre in enumerate(titres):
-                if titre in ecritures and k not in positions.values():
+                if (titre in ecritures or (cle == "operateur" and "operateur" in titre)) and k not in positions.values():
                     positions[cle] = k
                     break
         if all(cle in positions for cle in OBLIGATOIRES):
+            # toute AUTRE colonne dont le titre contient « operateur » (« 2e operateur »…) porte aussi des noms
+            positions["_noms"] = [k for k, titre in enumerate(titres) if "operateur" in titre and k != positions["operateur"]]
             return rang, positions
     raise Refus("ligne des titres introuvable : il faut au moins les colonnes « reference chantier », « N° fab » et « operateur » "
                 "dans les %d premières lignes" % LIGNES_DE_TITRES_MAX)
@@ -99,7 +105,7 @@ def trouver_titres(lignes):
 
 def colonne_des_semaines(lignes, debut, positions, largeur):
     """La colonne des semaines n'a pas de titre : c'est celle où l'on lit le plus souvent « S 12 »."""
-    prises = set(positions.values())
+    prises = set(v for c, v in positions.items() if c != "_noms") | set(positions.get("_noms", []))
     meilleur, compte = None, 0
     for k in range(largeur):
         if k in prises:
@@ -125,78 +131,134 @@ def lire(chemin):
         classeur.close()
 
 
+def suite_tient(suivantes, semaine, monte):
+    """Après un saut jusqu'à « semaine », les lignes datées suivantes ne repartent pas dans l'autre sens.
+    Aucune ligne après : on ne peut pas le savoir, donc non."""
+    if not suivantes:
+        return False
+    courante = semaine
+    for n in suivantes:
+        if abs(n - courante) > SAUT and ((n < courante) if monte else (n > courante)):
+            return False
+        courante = n
+    return True
+
+
 def preparer(lignes, aujourdhui, annee_du_haut=None):
     """Les lignes à écrire, et le compte rendu. Ne lit ni n'écrit aucun fichier."""
     rang_titres, positions = trouver_titres(lignes)
     debut = rang_titres + 1
     largeur = max((len(ligne) for ligne in lignes), default=0)
     col_semaine = colonne_des_semaines(lignes, debut, positions, largeur)
+    colonnes_de_noms = set(positions.pop("_noms", []))
     connues = set(positions.values()) | {col_semaine}
-    # Les autres colonnes (sans titre) qui portent quelque chose : recopiées telles quelles, sous « Autre 1 », « Autre 2 »…
+    # Les autres colonnes (sans titre, ou au titre inconnu) qui portent quelque chose : recopiées sous « Autre 1 », « Autre 2 »…
     autres = [k for k in range(largeur) if k not in connues
               and any(k < len(ligne) and not vide(ligne[k]) for ligne in lignes[debut:])]
 
     limite = aujourdhui - datetime.timedelta(days=round(MOIS_AVEC_OPERATEUR * 365.25 / 12))
     semaine_iso = aujourdhui.isocalendar()[1]
-    annee = None
-    haut = None
-    precedente = None
-    sorties, rapport = [], {
-        "series": 0, "vides": 0, "sans_semaine": 0, "operateurs_retires": 0, "operateurs_gardes": 0,
-        "autres_anciennes": [], "annees": {}, "doubles": [], "changements": 0,
+    rapport = {
+        "series": 0, "vides": 0, "sans_semaine": 0, "operateurs_retires": 0, "operateurs_gardes": 0, "douteuses": [],
+        "remarques_retirees": [], "annees": {}, "doubles": [], "changements": 0, "premieres": [], "limite": limite,
     }
-    vus = {}
+
+    # 1. Les lignes pleines, et leur semaine
+    rangs = []
     for rang, ligne in enumerate(lignes[debut:], start=debut + 1):
-        cel = lambda k: ligne[k] if k is not None and k < len(ligne) else None   # noqa: E731
         if all(vide(c) for c in ligne):
             rapport["vides"] += 1
             continue
+        cel = lambda k, ligne=ligne: ligne[k] if k is not None and k < len(ligne) else None   # noqa: E731
         semaine = semaine_de(cel(col_semaine))
         if semaine is None:
             # une ancienne partie du classeur écrit parfois la semaine une colonne plus à gauche
             for k in autres:
-                semaine = semaine_de(cel(k))
-                if semaine is not None:
+                if k not in colonnes_de_noms and semaine_de(cel(k)) is not None:
+                    semaine = semaine_de(cel(k))
                     break
-        if semaine is not None:
-            if annee is None:
-                # la première semaine lue, tout en haut : cette année, sauf si elle est loin devant (classeur relu en janvier)
-                annee = annee_du_haut if annee_du_haut else (aujourdhui.year - 1 if semaine - semaine_iso > 26 else aujourdhui.year)
-                haut = annee
-            elif semaine - precedente > 26:
-                annee -= 1            # en descendant : de la semaine 1 à la semaine 51 = l'année d'avant
-                rapport["changements"] += 1
-            elif precedente - semaine > 26 and annee < haut:
-                annee += 1            # une ligne mal rangée (une semaine 1 au milieu des 51) : on revient, jamais plus haut que la première ligne
-            precedente = semaine
-        else:
+        rangs.append({"rang": rang, "cel": cel, "semaine": semaine, "annee": None, "douteuse": False})
+
+    # 2. L'année de chaque ligne datée, d'après l'ordre du classeur (les plus récentes en haut)
+    datees = [r for r in rangs if r["semaine"] is not None]
+    annee = haut = precedente = None
+    decalage = 0      # un passage à l'année d'après qui n'a pas pu être compté (jamais plus haut que la première ligne)
+    for pos, r in enumerate(datees):
+        semaine = r["semaine"]
+        if annee is None:
+            # la première semaine lue, tout en haut : cette année ; sauf si elle est loin derrière la semaine en cours
+            # (classeur relu en janvier : l'année d'avant) ou loin devant (une semaine 3 lue en décembre : l'année d'après)
+            if annee_du_haut:
+                annee = annee_du_haut
+            elif semaine - semaine_iso > SAUT:
+                annee = aujourdhui.year - 1
+            elif semaine_iso - semaine > SAUT:
+                annee = aujourdhui.year + 1
+            else:
+                annee = aujourdhui.year
+            haut = annee
+        elif abs(semaine - precedente) > SAUT:
+            monte = semaine > precedente       # en descendant, de la semaine 1 à la semaine 51 : l'année d'avant
+            suivantes = [x["semaine"] for x in datees[pos + 1:pos + 1 + LIGNES_DE_CONFIRMATION]]
+            if not suite_tient(suivantes, semaine, monte):
+                # une ligne isolée, mal rangée : son année est estimée, mais rien ne change pour les lignes d'après
+                r["annee"], r["douteuse"] = (annee - 1 if monte else annee + 1), True
+                continue
+            if monte:
+                if decalage:
+                    decalage -= 1
+                else:
+                    annee -= 1
+                    rapport["changements"] += 1
+            elif annee < haut:
+                annee += 1
+            else:
+                decalage += 1
+        r["annee"], r["douteuse"] = annee, decalage > 0
+        precedente = semaine
+    rapport["premieres"] = [(r["rang"], r["semaine"], r["annee"]) for r in datees[:5]]
+
+    # 3. Les lignes à écrire
+    sorties, vus = [], {}
+    for r in rangs:
+        cel, semaine, rang = r["cel"], r["semaine"], r["rang"]
+        if semaine is None:
             rapport["sans_semaine"] += 1
-        date = lundi(annee, precedente) if annee is not None and precedente is not None else None
-        ancienne = date is not None and date < limite
+        elif r["douteuse"]:
+            rapport["douteuses"].append(rang)
+        else:
+            rapport["annees"][r["annee"]] = rapport["annees"].get(r["annee"], 0) + 1
+        # Le nom n'est recopié que si la ligne est SÛREMENT à moins de 12 mois : datée, à sa place, récente
+        recente = semaine is not None and not r["douteuse"] and lundi(r["annee"], semaine) >= limite
         operateur = cel(positions.get("operateur"))
-        if ancienne and not vide(operateur):
-            operateur = None
-            rapport["operateurs_retires"] += 1
-        elif not vide(operateur):
-            rapport["operateurs_gardes"] += 1
-        if ancienne and any(texte_libre(cel(k)) for k in autres):
-            rapport["autres_anciennes"].append(rang)
+        if not vide(operateur):
+            if recente:
+                rapport["operateurs_gardes"] += 1
+            else:
+                operateur = None
+                rapport["operateurs_retires"] += 1
         numero = re.sub(r"\s+", " ", str(cel(positions["numero"]) or "")).strip()
         cle = numero.replace(" ", "").upper()
         if cle:
             if cle in vus:
                 rapport["doubles"].append(numero)
             vus[cle] = True
-        if annee is not None:
-            rapport["annees"][annee] = rapport["annees"].get(annee, 0) + 1
         sortie = []
         for cle_col, _, _ in COLONNES:
             valeur = operateur if cle_col == "operateur" else (numero if cle_col == "numero" else cel(positions.get(cle_col)))
             sortie.append(valeur.strip() if isinstance(valeur, str) else valeur)
             if cle_col == "numero":
                 sortie.append(("S %02d" % semaine) if semaine is not None else None)
-                sortie.append(annee if semaine is not None else None)
-        sortie.extend(cel(k) for k in autres)
+                sortie.append(r["annee"] if semaine is not None else None)
+        retire = False
+        for k in autres:
+            valeur = cel(k)
+            # hors des lignes sûrement récentes : ni les autres colonnes de noms, ni les remarques écrites (un nom peut s'y trouver)
+            if not recente and not vide(valeur) and (k in colonnes_de_noms or texte_libre(valeur)):
+                valeur, retire = None, True
+            sortie.append(valeur)
+        if retire:
+            rapport["remarques_retirees"].append(rang)
         sorties.append(sortie)
         rapport["series"] += 1
 
@@ -206,7 +268,6 @@ def preparer(lignes, aujourdhui, annee_du_haut=None):
         if cle_col == "numero":
             titres.extend(["Semaine", "Année (estimée)"])
     titres.extend("Autre %d" % (n + 1) for n in range(len(autres)))
-    rapport["limite"] = limite
     return titres, sorties, rapport
 
 
@@ -254,22 +315,37 @@ def ecrire(chemin, titres, sorties):
     classeur.save(chemin)
 
 
+def lignes_citees(rangs):
+    return ", ".join(str(n) for n in rangs[:15]) + (" …" if len(rangs) > 15 else "")
+
+
+def a_regarder(rapport):
+    """Vrai s'il y a quelque chose à relire avant d'importer (le code de sortie 1 de --verifier)."""
+    return bool(rapport["doubles"] or rapport["remarques_retirees"] or rapport["douteuses"] or rapport["sans_semaine"])
+
+
 def compte_rendu(rapport, ecrit):
     lignes = [
         "%d série(s) lue(s), %d ligne(s) vide(s) retirée(s)." % (rapport["series"], rapport["vides"]),
-        "Opérateur : gardé sur %d ligne(s), NON recopié sur %d ligne(s) (semaines d'avant le %s : plus de %d mois)." % (
+        "Opérateur : gardé sur %d ligne(s), NON recopié sur %d ligne(s) (semaines d'avant le %s : plus de %d mois ; "
+        "et, dans le doute, lignes sans semaine ou mal rangées)." % (
             rapport["operateurs_gardes"], rapport["operateurs_retires"], rapport["limite"].strftime("%d/%m/%Y"), MOIS_AVEC_OPERATEUR),
-        "Années retrouvées (à vérifier d'un coup d'œil : le classeur commence-t-il bien cette année-là ?) : " + (
+        "Premières lignes datées du classeur (À VÉRIFIER : est-ce la bonne année ? sinon relance avec --annee) : " + (
+            " ; ".join("ligne %d : S %02d → %d" % p for p in rapport["premieres"]) or "aucune"),
+        "Années retrouvées : " + (
             ", ".join("%d : %d" % (a, rapport["annees"][a]) for a in sorted(rapport["annees"], reverse=True)) or "aucune"),
     ]
     if rapport["sans_semaine"]:
-        lignes.append("%d ligne(s) sans semaine : elles prennent la date de la ligne du dessus." % rapport["sans_semaine"])
+        lignes.append("%d ligne(s) sans semaine : dans le doute, le nom de l'opérateur n'y est pas recopié." % rapport["sans_semaine"])
+    if rapport["douteuses"]:
+        lignes.append("%d ligne(s) dont la semaine ne suit pas l'ordre du classeur (lignes %s) : leur année est estimée, "
+                      "le nom de l'opérateur n'y est pas recopié." % (len(rapport["douteuses"]), lignes_citees(rapport["douteuses"])))
     if rapport["doubles"]:
         lignes.append("%d numéro(s) en double, laissés tels quels : %s" % (len(rapport["doubles"]), ", ".join(rapport["doubles"][:10])))
-    if rapport["autres_anciennes"]:
-        lignes.append("À RELIRE : %d ligne(s) de plus de %d mois portent une remarque dans une colonne sans titre (lignes %s du classeur) : "
-                      "vérifie qu'aucun nom n'y est écrit." % (len(rapport["autres_anciennes"]), MOIS_AVEC_OPERATEUR,
-                                                             ", ".join(str(n) for n in rapport["autres_anciennes"][:15])))
+    if rapport["remarques_retirees"]:
+        lignes.append("%d ligne(s) portaient une remarque écrite dans une colonne sans titre (lignes %s du classeur) : "
+                      "ces remarques ne sont PAS recopiées (un nom peut s'y trouver). Les nombres et les semaines le sont." % (
+                          len(rapport["remarques_retirees"]), lignes_citees(rapport["remarques_retirees"])))
     lignes.append(("Fichier écrit : " + ecrit) if ecrit else "Rien n'est écrit (--verifier).")
     return "\n".join(lignes)
 
@@ -291,7 +367,7 @@ def main(arguments=None, aujourdhui=None):
             raise Refus("aucune série trouvée sous la ligne des titres")
         if choix.verifier:
             print(compte_rendu(rapport, None))
-            return 1 if (rapport["doubles"] or rapport["autres_anciennes"]) else 0
+            return 1 if a_regarder(rapport) else 0
         ecrire(choix.sortie, titres, sorties)
         print(compte_rendu(rapport, choix.sortie))
         return 0

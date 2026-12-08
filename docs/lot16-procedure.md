@@ -77,7 +77,10 @@ L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (co
 6. Publie les pages (fusion vers `main`, c'est toi).
 7. **Le jour où tu veux commencer** : coche la case « Séries d'atelier ». Les premiers numéros seront H-0001, M-0001, A-0001.
 
-**Retour arrière** : décoche la case. Tout redevient comme avant dans la minute ; les séries déjà données restent dans le registre, rien n'est effacé.
+**Retour arrière** : décoche la case. Les **nouvelles** fiches repartent comme avant dans la minute ; les séries déjà données restent dans le registre, rien n'est effacé.
+Les fiches **déjà « à valider »** ne sont pas abandonnées : la tuile et la page « Séries d'atelier » restent visibles pour les conducteurs tant qu'il en reste, et chacune se valide (elle reçoit son numéro et part) ou s'annule normalement. La colonne C de la ligne du réglage te dit combien il en reste. Seul « Nouvelle série » est fermé.
+
+**À savoir** : la case ne suffit pas si le planning n'est pas branché (propriété `PLANNING_SHEET_ID`) : l'appli reste alors éteinte et l'écrit en colonne C (« Case cochée, MAIS le planning n'est pas réglé »).
 
 ## L'historique : l'onglet ANCIENNES SÉRIES (une seule fois, 10 minutes)
 
@@ -90,12 +93,13 @@ Le classeur n'écrit pas l'année des semaines (« S 50 ») : un petit programme
    ```
    python outils\reprise_series.py --classeur "<chemin de ton classeur Excel>" --verifier
    ```
-   Regarde la ligne « Années retrouvées » : la plus ancienne doit être l'année où le classeur a commencé. Si la première année est fausse, ajoute `--annee 2026` (l'année de la première ligne).
+   Regarde la ligne **« Premières lignes datées »** : elle donne l'année comprise pour les premières lignes du classeur (« ligne 4 : S 50 → 2026 »). Si elle est fausse, ajoute `--annee 2026` (l'année de la première ligne datée). Regarde aussi « Années retrouvées » : la plus ancienne doit être l'année où le classeur a commencé.
+   Le compte rendu se termine souvent par des lignes « à regarder » (numéros en double, lignes sans semaine, lignes mal rangées) : c'est normal, lis-les.
 3. Puis pour de bon (le fichier s'écrit **hors du dépôt**, par exemple sur ton Bureau) :
    ```
    python outils\reprise_series.py --classeur "<chemin de ton classeur Excel>" --sortie "<ton Bureau>\anciennes-series.xlsx"
    ```
-4. Si le compte rendu dit **« À RELIRE »** : ouvre le fichier écrit, va aux lignes citées, et vérifie qu'aucun nom n'est écrit dans les colonnes « Autre ».
+4. **Dans le doute, le nom n'est pas recopié** : sur une ligne sans semaine, ou dont la semaine ne suit pas l'ordre du classeur (une « S 51 » perdue au milieu des « S 10 »), le programme ne peut pas dater la ligne à coup sûr ; il retire le nom de l'opérateur, comme au-delà de 12 mois. Sur ces mêmes lignes et sur les lignes anciennes, les remarques écrites dans les colonnes sans titre ne sont pas recopiées non plus (un nom peut s'y trouver) ; les nombres et les semaines le sont. Le compte rendu donne les numéros de lignes.
 5. Dans le Sheet « Planning Loué » : **Fichier → Importer → Importer** (choisis `anciennes-series.xlsx`) → **« Insérer de nouvelles feuilles »**. L'onglet s'appelle déjà ANCIENNES SÉRIES.
 6. Clic droit sur l'onglet → **Protéger la feuille** → « Afficher un avertissement » (personne n'a à y écrire).
 7. Supprime `anciennes-series.xlsx` de ton Bureau.
@@ -106,8 +110,10 @@ Si la commande répond qu'il manque « openpyxl » : `pip install openpyxl` (gra
 
 | Ce que tu vois | Ce que ça veut dire |
 |---|---|
-| Mail d'alerte « registre » | l'appli n'a pas pu écrire dans SÉRIES (planning injoignable, onglet renommé, ou environnement TEST / PRODUCTION qui ne correspond pas). Le numéro est donné et gardé ; la ligne s'écrira toute seule dès que c'est réparé |
-| Mail d'alerte « envoi à vérifier » | un envoi a été coupé en plein milieu : l'appli ne sait pas si le mail est parti, **elle ne le renvoie pas**. Regarde « Messages envoyés » ; le PDF est dans le dossier Drive du chantier |
-| Rappel « fiches à valider » | une demande attend depuis 2 jours ouvrés |
+| Mail d'alerte « Registre des séries (planning) : à vérifier » | l'appli n'arrive pas à écrire dans SÉRIES depuis plus d'une heure (planning injoignable, onglet renommé, environnement TEST / PRODUCTION qui ne correspond pas), ou le registre a été trié pendant une écriture. Le numéro est donné et gardé ; la ligne s'écrira toute seule dès que c'est réparé |
+| Mail d'alerte « Fiche de fabrication : envoi à vérifier » | **soit** un envoi a été coupé par Google après la fabrication du PDF : l'appli ne sait pas si le mail est parti, **elle ne le renvoie pas** (regarde « Messages envoyés » ; le PDF est dans le dossier Drive du chantier) ; **soit** le PDF n'a pas pu être fabriqué 3 fois de suite : plus rien n'est retenté. Dans les deux cas la ligne de l'onglet « Séries (journal) » dit « à vérifier » dans la colonne « Mails », et les données de la fiche sont gardées dans le dossier Drive `_FICHES À VALIDER` |
+| Relancer un envoi « à vérifier » | dans « Séries (journal) », sur la ligne de la fiche : écris `à envoyer` dans la colonne « Mails » et vide la colonne « Essais d'envoi ». L'appli renvoie la fiche dans les 10 minutes. Si le mail était bien parti : écris `partis` (le rappel s'arrête) |
+| Rappel « Fiches de fabrication : à valider ou à vérifier » | du lundi au vendredi : une demande attend depuis 2 jours ouvrés, ou un envoi est « à vérifier » |
+| Sur la page : « Fiche encore en cours de réception » | le serveur n'a pas fini de ranger les données de cette fiche : elle se valide quelques minutes plus tard (aucun numéro n'est donné avant) |
 | Une ligne rouge dans SÉRIES | un état a été écrit à la main sur une ligne sans numéro : seule l'appli donne un numéro (« Nouvelle série ») |
-| « Serveur occupé » sur une fiche à valider | le même compte a déjà envoyé 20 demandes aujourd'hui (plafond contre les erreurs) : la fiche reste dans le téléphone et repartira demain |
+| « Serveur occupé » sur une fiche à valider | le même compte a déjà envoyé 20 demandes aujourd'hui (plafond contre les erreurs) : la fiche reste dans le téléphone ; toucher « Réessayer » le lendemain |

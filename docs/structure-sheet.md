@@ -383,10 +383,11 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 |N|Registre|« écrit » ou « à écrire » (planning injoignable : rattrapé au passage suivant)|
 |O|Origine|« fiche », « fiche à valider », « bureau »|
 |P, Q|Note du conducteur, Motif d'annulation| |
-|R|Mails|« à envoyer », « envoi en cours … », « partis », « à vérifier » (jamais renvoyé tout seul), « sans objet »|
-|S|Dossier (fiche à valider)|le dossier de `_FICHES À VALIDER` qui garde la fiche en attente|
+|R|Mails|« à envoyer » → « envoi en cours … » (le PDF se fabrique : rien n'est parti, l'envoi peut être refait) → « envoi des mails … » (rangement et mails : coupé là, rien n'est refait) → « partis » ; « à vérifier » (jamais renvoyé tout seul) ; « sans objet ». **Seule cellule que Franck peut corriger à la main** : `à envoyer` pour relancer un envoi « à vérifier », `partis` s'il était bien parti|
+|S|Dossier (données de la fiche)|le dossier de `_FICHES À VALIDER` qui garde les données de la fiche tant qu'elle n'est pas partie (fiche à valider, ou fiche d'un conducteur en cours d'envoi). Vide : la fiche n'est pas encore validable|
 |T, U|Auteur, Résumé|ce que la page « Séries d'atelier » affiche|
 |V|Semaine de la fiche|la semaine demandée à l'origine (le délai imprimé ne change que si le conducteur la corrige)|
+|W|Essais d'envoi|nombre d'envois en échec ; à 3, plus rien n'est retenté (« à vérifier », alerte). À vider pour relancer|
 
 **Onglet « Réglages », trois lignes du lot 16** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication validées » (case), « Compte du chef d'atelier qui valide lui-même (son identifiant) » (texte).
 

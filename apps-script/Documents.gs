@@ -206,11 +206,15 @@ function envoyerEmailCotes(data, horodatage, brut) {
 // Lot 16 : contexte = ce que le serveur sait de la fiche (numéro, compte). Réglage « Séries d'atelier » ÉTEINT (ou absent) :
 // tout se passe exactement comme avant ce lot. Allumé : numéro automatique ou fiche « à valider » (Series.gs).
 function traiterFicheFabrication(data, brut, contexte) {
+  // Ce que seul le serveur écrit (la validation d'un conducteur) n'est jamais pris d'un téléphone
+  ['validePar', 'noteConducteur', 'aValider'].forEach(k => { delete brut[k]; delete data[k]; });
   if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
+  delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
   fabEnregistrerEtEnvoyer_(data, brut);
 }
 // La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
-// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries.
+// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries ;
+//   { avantRangement } = fonction appelée quand le PDF est prêt, juste avant son rangement dans Drive et les mails.
 function fabEnregistrerEtEnvoyer_(data, brut, options) {
   const now = new Date();
 
@@ -250,6 +254,7 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
   // Lot 1 : PDF fabriqué par le modèle unique (modeles/fabrication.js, copié dans Modeles.gs), le même que l'aperçu de la page
   const nomPDF = nomFichier_(`Fab_${brut.chantier||'—'}${brut.serie?'_S'+brut.serie:''}_${brut.date||''}.pdf`);
   const blobPdf = pdfDuModele_(modele_fabrication, validerImages_(brut), nomPDF);
+  if (options && typeof options.avantRangement === 'function') options.avantRangement();   // lot 16 : à partir d'ici, rien ne sera refait
 
   // Classement automatique (lot 1.5 : dossier « fabrication » de dossiers.json, 07 - ATELIER par défaut)
   let fichier = null;

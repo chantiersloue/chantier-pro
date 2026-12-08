@@ -61,7 +61,8 @@ function scenario() {
   await page.goto(ACCUEIL); await page.waitForTimeout(2500);
   r.eteintAccueil = await accueil();
   await page.goto(FICHE); await page.waitForTimeout(2500);
-  r.eteintFiche = await page.evaluate(() => ({ zone: getComputedStyle(document.getElementById('zone-type-serie')).display, options: document.getElementById('type-serie').options.length }));
+  r.eteintFiche = await page.evaluate(() => ({ zone: getComputedStyle(document.getElementById('zone-type-serie')).display, options: document.getElementById('type-serie').options.length,
+    auto: document.getElementById('chef-auto').textContent, sous: document.getElementById('send-sub').textContent }));
   await page.goto(SERIES); await page.waitForTimeout(2500);
   r.eteintPage = await vue();
 
@@ -72,7 +73,8 @@ function scenario() {
   await page.goto(FICHE); await page.waitForTimeout(2500);
   r.ficheAllumee = await page.evaluate(() => ({ zone: getComputedStyle(document.getElementById('zone-type-serie')).display,
     options: Array.from(document.getElementById('type-serie').options).map(o => o.value), largeur: document.documentElement.scrollWidth <= innerWidth,
-    haut: Math.round(document.getElementById('type-serie').getBoundingClientRect().height) }));
+    haut: Math.round(document.getElementById('type-serie').getBoundingClientRect().height),
+    auto: document.getElementById('chef-auto').textContent, sous: document.getElementById('send-sub').textContent }));
   await page.fill('#meta-chantier', 'CHANTIER TEST 1'); await page.fill('#meta-auteur', 'Thomas TEST');
   await page.evaluate(() => { onChantierFabChange('CHANTIER TEST 1'); addBloc('porte', 'huisserie'); setDelaiType('semaine'); document.getElementById('delai-sem-val').value = '51'; });
   await page.selectOption('#type-serie', 'Mobilier');
@@ -111,6 +113,14 @@ function scenario() {
   await page.fill('#v-note', 'Chêne clair, pas hêtre.');
   await page.evaluate(() => charger()); await page.waitForTimeout(1500);   // une actualisation pendant la saisie ne perd rien
   r.saisieGardee = await page.evaluate(() => document.getElementById('v-note') ? [document.getElementById('v-note').value, document.getElementById('v-type').value] : null);
+  // plus de réseau pendant la saisie : l'actualisation échoue, rien n'est perdu et la carte n'est pas redessinée
+  await page.evaluate(() => { window.__note = document.getElementById('v-note'); window.__note.value += ' Voir plan 3.'; });
+  await ctx.setOffline(true);
+  await page.evaluate(() => charger()); await page.waitForTimeout(3000);
+  r.saisieSansReseau = await page.evaluate(() => [document.getElementById('v-note') ? document.getElementById('v-note').value : null, document.getElementById('v-note') === window.__note,
+    document.getElementById('info').textContent]);
+  await ctx.setOffline(false); await page.waitForTimeout(1000);
+  await page.evaluate(() => charger()); await page.waitForTimeout(1500);
   await page.evaluate(() => document.getElementById('v-bouton').click()); await page.waitForTimeout(3000);
   r.apresValidation = await vue();
   e = await etat();
@@ -120,9 +130,17 @@ function scenario() {
   // 4. « Nouvelle série » depuis le bureau : formulaire incomplet, puis le numéro en gros
   await toucher('Donner un numéro'); await page.waitForTimeout(400);
   r.incomplet = await page.evaluate(() => document.getElementById('n-msg').textContent);
+  // un chantier qui n'est pas dans la liste (faute de frappe) : la page demande avant ; « Annuler » ne crée rien
+  await page.fill('#n-chantier', 'CHANTIER TSET 2'); await page.selectOption('#n-type', 'Mobilier');
+  // (la question est relevée dans la page : l'outil de test bloque sur une vraie boîte de dialogue)
+  await page.evaluate(() => { window.__question = ''; window.confirm = m => { window.__question = String(m); return false; }; });
+  await toucher('Donner un numéro'); await page.waitForTimeout(1500);
+  r.question = await page.evaluate(() => window.__question);
+  r.apresQuestion = [(await etat()).series.length, await page.evaluate(() => document.getElementById('n-resultat').hidden)];
   await page.fill('#n-chantier', 'CHANTIER TEST 2'); await page.selectOption('#n-type', 'Mobilier');
   await page.evaluate(() => { document.getElementById('n-semaine').selectedIndex = 2; });
   await toucher('Donner un numéro'); await page.waitForTimeout(2500);
+  r.idGardee = await page.evaluate(() => Object.keys(sessionStorage).filter(k => k.indexOf('loue_series_nouvelle') === 0).length);
   r.nouvelle = await page.evaluate(() => ({ visible: !document.getElementById('n-resultat').hidden, numero: document.getElementById('n-numero').textContent, detail: document.getElementById('n-detail').textContent,
     taille: parseFloat(getComputedStyle(document.getElementById('n-numero')).fontSize), largeur: document.documentElement.scrollWidth <= innerWidth }));
   e = await etat(); r.registre3 = e.registre; r.mails3 = e.mails.length;
@@ -216,13 +234,16 @@ setTimeout(() => {
     console.log(' Réglage éteint');
     verifier('rien ne change : pas de tuile à l’accueil, pas de liste « Type de série » sur la fiche, la page dit que ce n’est pas en service',
       r.connexion === 'CONNECTE' && r.eteintAccueil.tuile === false && r.eteintFiche.zone === 'none' && r.eteintFiche.options === 1
-      && /pas encore en service/.test(r.eteintPage.vide) && !r.eteintPage.aValider && !r.eteintPage.nouvelle && !r.eteintPage.miennes, j([r.eteintAccueil, r.eteintFiche, r.eteintPage]));
+      && /pas encore en service/.test(r.eteintPage.vide) && !r.eteintPage.aValider && !r.eteintPage.nouvelle && !r.eteintPage.miennes
+      && r.eteintFiche.auto === '✓ auto' && /au chef d’atelier/.test(r.eteintFiche.sous), j([r.eteintAccueil, r.eteintFiche, r.eteintPage]));
     console.log(' Le poseur');
     verifier('allumé : la tuile « Séries d’atelier » apparaît (sans compteur, « Mes demandes de fabrication »), sans défilement horizontal',
       r.poseurAccueil.tuile === true && r.poseurAccueil.badge === '' && r.poseurAccueil.sous === 'Mes demandes de fabrication' && r.poseurAccueil.largeur, j(r.poseurAccueil));
     verifier('la fiche de fabrication propose « Type de série » (Automatique + les types), champ de 44 px au moins, sans défilement horizontal',
       r.ficheAllumee.zone !== 'none' && r.ficheAllumee.options[0] === '' && r.ficheAllumee.options.indexOf('Huisseries') > -1 && r.ficheAllumee.options.indexOf('Mobilier') > -1
       && r.ficheAllumee.options.length >= 5 && r.ficheAllumee.largeur, j(r.ficheAllumee));
+    verifier('la fiche ne promet plus « chef d’atelier ✓ auto » : elle dit que la fiche part au conducteur et attend sa validation',
+      r.ficheAllumee.auto === '— après validation' && /conducteur du chantier/.test(r.ficheAllumee.sous) && /validation/.test(r.ficheAllumee.sous), j([r.ficheAllumee.auto, r.ficheAllumee.sous]));
     verifier('le brouillon automatique garde le type choisi (et le reste) : page rechargée, « Restaurer », tout revient',
       r.banniere === true && r.brouillon.type === 'Mobilier' && r.brouillon.chantier === 'CHANTIER TEST 1' && r.brouillon.blocs === 1, j([r.banniere, r.brouillon]));
     verifier('à l’envoi : « rangée dans le téléphone », puis « Envoyée à votre conducteur pour validation » ; le type est remis à « Automatique »',
@@ -245,6 +266,8 @@ setTimeout(() => {
     verifier('« Valider… » ouvre l’en-tête de la fiche (chantier, type, semaine déjà remplis) ; gros bouton ; une actualisation ne perd pas la saisie',
       r.editeur.chantier === 'CHANTIER TEST 1' && r.editeur.type === 'Mobilier' && /^\d{4}-S\d{2}$/.test(r.editeur.semaine) && r.editeur.haut >= 52 && r.editeur.largeur
       && j(r.saisieGardee) === j(['Chêne clair, pas hêtre.', 'Huisseries']), j([r.editeur, r.saisieGardee]));
+    verifier('plus de réseau pendant la saisie : l’actualisation échoue, la note tapée reste, la carte n’est pas redessinée, la page dit que la liste vient du téléphone',
+      r.saisieSansReseau[0] === 'Chêne clair, pas hêtre. Voir plan 3.' && r.saisieSansReseau[1] === true && /gardée dans le téléphone/.test(r.saisieSansReseau[2]), j(r.saisieSansReseau));
     verifier('validée : la fiche quitte « à valider », la série H-0001 apparaît dans « Dernières séries », le message le dit',
       r.apresValidation.nb === '' && /Aucune fiche à valider/.test(j(r.apresValidation)) === false && r.apresValidation.cartesAValider.length === 0
       && r.apresValidation.cartesRecentes.length === 1 && /H-0001/.test(r.apresValidation.cartesRecentes[0]) && /Série H-0001 : validée/.test(r.apresValidation.message), j(r.apresValidation));
@@ -252,6 +275,8 @@ setTimeout(() => {
       r.mails2.length >= 1 && r.mails2.every(m => /Série H-0001 — CHANTIER TEST 1/.test(m[1])) && r.mails2.some(m => m[0] === 'seb@loue.test')
       && /H-0001/.test(r.pdf2) && /Note du conducteur \(Sébastien TEST\)/.test(r.pdf2) && /Chêne clair, pas hêtre\./.test(r.pdf2) && /Type : Huisseries/.test(r.pdf2) && !/FICHE À VALIDER/.test(r.pdf2)
       && j(r.registre2.map(l => [l[0], l[1], l[2], l[4]])) === j([['H-0001', 'CHANTIER TEST 1', 'Huisseries', 'à planifier']]) && r.series2[0][4] === 'validée' && r.series2[0][6] === 'partis', j([r.mails2, r.pdf2.slice(0, 600), r.registre2, r.series2]));
+    verifier('« Nouvelle série » avec un chantier hors liste : la page demande avant ; « Annuler » ne crée aucune série ; après le numéro, la demande gardée est effacée',
+      /« CHANTIER TSET 2 » n’est pas dans la liste des chantiers/.test(r.question) && r.apresQuestion[0] === 1 && r.apresQuestion[1] === true && r.idGardee === 0, j([r.question, r.apresQuestion, r.idGardee]));
     verifier('« Nouvelle série » : formulaire incomplet refusé ; rempli : le numéro M-0001 s’affiche en gros, la série est dans le registre, aucun mail',
       /Choisissez le chantier, le type et la semaine/.test(r.incomplet) && r.nouvelle.visible && r.nouvelle.numero === 'M-0001' && r.nouvelle.taille >= 40 && r.nouvelle.largeur
       && /CHANTIER TEST 2 — Mobilier/.test(r.nouvelle.detail) && /dans le registre du planning/.test(r.nouvelle.detail)

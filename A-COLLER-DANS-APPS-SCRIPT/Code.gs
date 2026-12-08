@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 11d38f87c5 (pages 6fbed43941)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 01dfda336a (pages 6fbed43941)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '11d38f87c5';
+const EMPREINTE_SERVEUR = '01dfda336a';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -421,9 +421,9 @@ function alerte_(texte, sorte) {
       absence   : '[Loué App] Demande d’absence partie comme avant — adresses de la direction absentes (onglet Réglages)',
       absenceenvoi: '[Loué App] Demande d’absence pas encore partie vers la direction',
       absencecorbeille: '[Loué App] Mail d’absence à supprimer à la main dans « Messages envoyés »',
-      series: '[Loué App] Fiche de fabrication coupée pendant son envoi — à vérifier',
-      seriesregistre: '[Loué App] Registre des séries : à vérifier (lignes déplacées pendant une écriture)',
-      seriesrappel: '[Loué App] Fiches de fabrication à valider',
+      series: '[Loué App] Fiche de fabrication : envoi à vérifier',
+      seriesregistre: '[Loué App] Registre des séries (planning) : à vérifier',
+      seriesrappel: '[Loué App] Fiches de fabrication : à valider ou à vérifier',
       series60: '[Loué App] Fiches de fabrication à valider depuis plus de 60 jours',
     }[sorte] || "[Loué App] Envoi refusé — voir l'onglet Journal";
     GmailApp.sendEmail(emailAdmin_(), sujet,
@@ -2095,11 +2095,15 @@ function envoyerEmailCotes(data, horodatage, brut) {
 // Lot 16 : contexte = ce que le serveur sait de la fiche (numéro, compte). Réglage « Séries d'atelier » ÉTEINT (ou absent) :
 // tout se passe exactement comme avant ce lot. Allumé : numéro automatique ou fiche « à valider » (Series.gs).
 function traiterFicheFabrication(data, brut, contexte) {
+  // Ce que seul le serveur écrit (la validation d'un conducteur) n'est jamais pris d'un téléphone
+  ['validePar', 'noteConducteur', 'aValider'].forEach(k => { delete brut[k]; delete data[k]; });
   if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
+  delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
   fabEnregistrerEtEnvoyer_(data, brut);
 }
 // La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
-// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries.
+// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries ;
+//   { avantRangement } = fonction appelée quand le PDF est prêt, juste avant son rangement dans Drive et les mails.
 function fabEnregistrerEtEnvoyer_(data, brut, options) {
   const now = new Date();
 
@@ -2139,6 +2143,7 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
   // Lot 1 : PDF fabriqué par le modèle unique (modeles/fabrication.js, copié dans Modeles.gs), le même que l'aperçu de la page
   const nomPDF = nomFichier_(`Fab_${brut.chantier||'—'}${brut.serie?'_S'+brut.serie:''}_${brut.date||''}.pdf`);
   const blobPdf = pdfDuModele_(modele_fabrication, validerImages_(brut), nomPDF);
+  if (options && typeof options.avantRangement === 'function') options.avantRangement();   // lot 16 : à partir d'ici, rien ne sera refait
 
   // Classement automatique (lot 1.5 : dossier « fabrication » de dossiers.json, 07 - ATELIER par défaut)
   let fichier = null;
@@ -4904,12 +4909,14 @@ function planifMarquer_(compte, chantiers) {
 const SHEET_SERIES_JOURNAL = 'Séries (journal)';
 const SER_J_ENTETES = ['Référence', 'N°', 'Préfixe', 'Rang', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Demandée par (compte)', 'Demandée le',
   'Validée par (compte)', 'Validée le', 'PDF (identifiant Drive)', 'Registre', 'Origine', 'Note du conducteur', 'Motif d’annulation', 'Mails',
-  'Dossier (fiche à valider)', 'Auteur', 'Résumé', 'Semaine de la fiche'];
+  'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi'];
 const COL_SJ = { ref: 1, numero: 2, prefixe: 3, rang: 4, chantier: 5, type: 6, semaine: 7, etat: 8, demandeePar: 9, demandeeLe: 10, valideePar: 11,
-  valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, nb: 22 };
+  valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23, nb: 23 };
 const SER_ETAT = { aValider: 'à valider', validee: 'validée', annulee: 'annulée' };
 const SER_REG = { ecrit: 'écrit', aEcrire: 'à écrire' };
-const SER_MAILS = { aEnvoyer: 'à envoyer', partis: 'partis', sans: 'sans objet', enCours: 'envoi en cours ', aVerifier: 'à vérifier' };
+// La colonne « Mails » du journal : « à envoyer » → « envoi en cours <heure> » (le PDF se fabrique : RIEN n'est encore parti, tout peut
+// être refait) → « envoi des mails <heure> » (le PDF est fait : rangement dans Drive et mails ; coupé ici, rien n'est refait) → « partis ».
+const SER_MAILS = { aEnvoyer: 'à envoyer', partis: 'partis', sans: 'sans objet', enCours: 'envoi en cours ', enMails: 'envoi des mails ', aVerifier: 'à vérifier' };
 const SER_ORIGINE = { fiche: 'fiche', demande: 'fiche à valider', bureau: 'bureau' };
 // Le registre, dans le Sheet « Planning Loué » (mêmes colonnes que planning/Series.gs : un test les compare)
 const SER_ONGLET_SERIES = 'SÉRIES';
@@ -4928,7 +4935,8 @@ const SER_MAX_PAR_JOUR = 20;                 // fiches « à valider » par comp
 const SER_RAPPEL_JOURS_OUVRES = 2;           // une fiche qui attend depuis 2 jours ouvrés : rappel quotidien à Franck seul
 const SER_ALERTE_JOURS = 60;                 // … depuis 60 jours : alerte (rien n'est supprimé sans lui)
 const SER_PDF_MAX_OCTETS = 10 * 1024 * 1024;
-const SER_COUPE_MS = 15 * 60 * 1000;         // un envoi « en cours » depuis plus de 15 minutes a été coupé : Franck vérifie
+const SER_COUPE_MS = 15 * 60 * 1000;         // un envoi « en cours » depuis plus de 15 minutes a été coupé par Google
+const SER_ESSAIS_MAX = 3;                    // un envoi qui échoue 3 fois n'est plus retenté : « à vérifier », Franck est prévenu
 const SER_PROP_TYPES = 'SERIES_TYPES';       // { jour, prefixes: ['H'…], types: [[type, préfixe]…] } : la copie de RÉGLAGES ATELIER
 const SER_PROP_DERNIERS = 'SERIES_DERNIERS'; // { H: 12, … } : le plus grand rang donné par préfixe (le journal fait foi ; ceci le double)
 const SER_PROP_JOUR = 'SERIES_JOUR';         // le jour du dernier passage quotidien (types, rappel)
@@ -4946,7 +4954,7 @@ function serNet_(t) { return String(t === null || t === undefined ? '' : t).repl
 // Les trois lignes : { lot: { ligne, valeur }, chefRecoit, chefValide, sh } ; une ligne absente ou écrite deux fois : { ligne: 0, valeur: '' }
 function serReglages_() {
   if (SERIES_LU_) return SERIES_LU_;
-  const r = { sh: null, lot: { ligne: 0, valeur: '' }, chefRecoit: { ligne: 0, valeur: '' }, chefValide: { ligne: 0, valeur: '' } };
+  const r = { sh: null, lot: { ligne: 0, valeur: '' }, chefRecoit: { ligne: 0, valeur: '' }, chefValide: { ligne: 0, valeur: '' }, planning: false, reste: null };
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES);
   if (sh && sh.getLastRow() >= 2) {
     r.sh = sh;
@@ -4957,11 +4965,30 @@ function serReglages_() {
       if (trouvees.length === 1) r[x[0]] = { ligne: trouvees[0] + 2, valeur: lignes[trouvees[0]][1] };
     });
   }
+  if (r.lot.valeur === true) r.planning = !!String(propriete_(PLANIF_PROP_ID) || '').trim();
   SERIES_LU_ = r;
   return r;
 }
-// Vrai seulement si la case de la ligne « Séries d'atelier » est cochée. Une panne de lecture du Sheet remonte (le téléphone réessaie).
-function seriesAllume_() { return serReglages_().lot.valeur === true; }
+// Vrai seulement si la case de la ligne « Séries d'atelier » est cochée ET si le planning est réglé (sans registre, pas de
+// numéro automatique). Une panne de lecture du Sheet remonte (le téléphone réessaie).
+function seriesAllume_() { const r = serReglages_(); return r.lot.valeur === true && r.planning; }
+// Ce qui reste en route dans le journal : { aValider, aEnvoyer }. Lu une fois par requête.
+function serReste_() {
+  const r = serReglages_();
+  if (r.reste) return r.reste;
+  const reste = { aValider: 0, aEnvoyer: 0 };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, COL_SJ.mails).getValues().forEach(l => {
+    const etat = String(l[COL_SJ.etat - 1]), mails = String(l[COL_SJ.mails - 1]);
+    if (etat === SER_ETAT.aValider) reste.aValider++;
+    else if (etat === SER_ETAT.validee && mails !== SER_MAILS.partis && mails !== SER_MAILS.sans && mails !== SER_MAILS.aVerifier) reste.aEnvoyer++;
+  });
+  r.reste = reste;
+  return reste;
+}
+// « En service » : allumé, OU éteint avec encore des fiches à valider. Éteindre le réglage n'abandonne aucune fiche : celles
+// qui attendent restent visibles, se valident et s'annulent ; seules les NOUVELLES fiches repartent comme avant.
+function serEnService_() { return seriesAllume_() || serReste_().aValider > 0; }
 // Qui valide : tout Conducteur ou Admin, et le compte du chef d'atelier écrit dans le réglage (décision de Franck du 08/12/2026)
 function serPeutValider_(compte) {
   if (!compte || !compte.id || compte.etiquette) return false;
@@ -5083,6 +5110,7 @@ function serObjet_(r, ligne) {
   Object.keys(COL_SJ).forEach(k => { if (k !== 'nb') o[k] = r[COL_SJ[k] - 1]; });
   ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche']
     .forEach(k => { o[k] = String(o[k] === null || o[k] === undefined ? '' : o[k]); });
+  o.essais = Number(o.essais) || 0;
   return o;
 }
 // La série d'une référence (ou d'un numéro), ou null
@@ -5125,7 +5153,7 @@ function serInscrire_(ref, infos, mode) {
     if (mode === 'demande') {
       const jour = serAujourdhui_(), n = lignes.filter(r => String(r[COL_SJ.demandeePar - 1]) === infos.demandeePar && String(r[COL_SJ.origine - 1]) === SER_ORIGINE.demande
         && serMs_(r[COL_SJ.demandeeLe - 1]) && Utilities.formatDate(r[COL_SJ.demandeeLe - 1], 'Europe/Paris', 'yyyy-MM-dd') === jour).length;
-      if (n >= SER_MAX_PAR_JOUR) { const e = new Error('Trop de fiches à valider aujourd’hui pour ce compte (' + SER_MAX_PAR_JOUR + ') : celle-ci est gardée dans le téléphone et partira demain.'); e.occupe = true; throw e; }
+      if (n >= SER_MAX_PAR_JOUR) { const e = new Error('Trop de fiches à valider aujourd’hui pour ce compte (' + SER_MAX_PAR_JOUR + ') : celle-ci reste dans le téléphone. Touchez « Réessayer » demain.'); e.occupe = true; throw e; }
     }
     const l = new Array(COL_SJ.nb).fill('');
     const poser = (k, v) => { l[COL_SJ[k] - 1] = v; };
@@ -5147,12 +5175,16 @@ function serInscrire_(ref, infos, mode) {
     return { serie: serie, nouveau: true };
   } finally { verrou.releaseLock(); }
 }
+// Depuis combien de temps un envoi est « en cours » (ms), ou -1 si la case ne dit pas cela
+function serAge_(mails, marque) { return String(mails).indexOf(marque) === 0 ? maintenant_() - (Number(String(mails).slice(marque.length)) || 0) : -1; }
 // Prendre l'envoi d'une série (PDF et mails), SOUS VERROU : un seul traitement à la fois. Rend false si un autre l'a déjà pris.
-function serPrendreEnvoi_(ref) {
+// Un envoi « en cours » depuis plus de 15 minutes a été coupé AVANT le rangement et les mails : il se reprend.
+// etat : l'état que la série doit avoir (l'annonce « à valider » ne prend jamais l'envoi d'une fiche validée entre-temps).
+function serPrendreEnvoi_(ref, etat) {
   const verrou = serVerrou_();
   try {
     const sh = serJournal_(), s = serTrouver_(sh, ref);
-    if (!s || s.mails !== SER_MAILS.aEnvoyer) return false;
+    if (!s || s.etat !== etat || !(s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS)) return false;
     serEcrire_(sh, s.ligne, { mails: SER_MAILS.enCours + maintenant_() });
     SpreadsheetApp.flush();
     return true;
@@ -5162,6 +5194,34 @@ function serNoter_(ref, valeurs) {
   const sh = serJournal_(), s = serTrouver_(sh, ref);
   if (s) serEcrire_(sh, s.ligne, valeurs);
 }
+// Un envoi a échoué AVANT tout mail : il sera retenté (par le téléphone, ou par le passage de 10 minutes), SER_ESSAIS_MAX fois
+// au plus. Ensuite « à vérifier » : plus rien n'est retenté, Franck est prévenu, les données restent dans Drive.
+// etat (facultatif) : ne rien écrire si la série a changé d'état entre-temps (fiche validée pendant son annonce).
+function serEchec_(ref, err, etat) {
+  try {
+    const sh = serJournal_(), s = serTrouver_(sh, ref);
+    if (!s || (etat && s.etat !== etat)) return;
+    const essais = s.essais + 1;
+    if (essais < SER_ESSAIS_MAX) { serEcrire_(sh, s.ligne, { essais: essais, mails: SER_MAILS.aEnvoyer }); return; }
+    serEcrire_(sh, s.ligne, { essais: essais, mails: SER_MAILS.aVerifier });
+    alerte_('La fiche de fabrication ' + (s.numero ? 'de la série ' + s.numero : 'à valider') + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») n’a pas pu être envoyée après '
+      + essais + ' essais (' + String(err && err.message).slice(0, 200) + '). Plus rien n’est retenté. Ses données sont gardées dans Drive (dossier « ' + SER_DOSSIER + ' »). '
+      + 'Pour relancer l’envoi : dans l’onglet « ' + SHEET_SERIES_JOURNAL + ' », sur la ligne de cette fiche, écrivez « ' + SER_MAILS.aEnvoyer + ' » dans la colonne « Mails » '
+      + 'et videz la colonne « Essais d’envoi ».', 'series');
+  } catch (e) { console.error('serEchec_ :', e.message); }
+}
+// Garder les données d'une fiche dans Drive (dossier « _FICHES À VALIDER/<référence> ») ; le dossier n'est noté dans le journal
+// qu'UNE FOIS le fichier écrit : « dossier noté » veut dire « données à l'abri ». Rend le dossier.
+function serGarder_(ref, brut) {
+  const dossier = trouverOuCreerSousDossier(serDossier_(true), ref);
+  const it = dossier.getFilesByName(SER_FICHIER_DONNEES);
+  while (it.hasNext()) it.next().setTrashed(true);
+  dossier.createFile(Utilities.newBlob(JSON.stringify(brut), 'application/json', SER_FICHIER_DONNEES));
+  serNoter_(ref, { dossier: dossier.getId() });
+  SpreadsheetApp.flush();
+  return dossier;
+}
+function serJeter_(idDossier) { if (idDossier) { try { DriveApp.getFolderById(idDossier).setTrashed(true); } catch (e) {} } }   // corbeille : récupérable 30 jours
 
 // ── LA FICHE DE FABRICATION, réglage allumé (appelée par traiterFicheFabrication) ──
 function serTraiterFiche_(data, brut, contexte) {
@@ -5176,45 +5236,88 @@ function serTraiterFiche_(data, brut, contexte) {
     resume: ('Délai : ' + String(brut.delai || '—') + (brut.delaiPrecision ? ' (' + String(brut.delaiPrecision) + ')' : '') + ' — ' + nbBlocs + ' bloc(s), ' + nbPhotos + ' photo(s)'
       + (brut.zone ? ' — Zone : ' + String(brut.zone) : '')).slice(0, 300) };
   brut.typeSerie = type; data.typeSerie = esc_(type);
-  // Validée tout de suite : le compte qui envoie peut valider, et c'est bien lui qui a rangé la fiche (téléphone prêté : à valider)
-  const direct = serPeutValider_(compte) && (!contexte.saisiPar || contexte.saisiPar === compte.id);
+  // Validée tout de suite : le compte qui envoie peut valider, et c'est bien lui qui a rangé la fiche (téléphone prêté, ou
+  // téléphone qui ne dit pas qui a rangé : à valider)
+  const direct = serPeutValider_(compte) && contexte.saisiPar === compte.id;
   if (!direct) return serDemander_(data, brut, contexte, ref, infos);
-  const s = serInscrire_(ref, infos, 'fiche').serie;
-  if (s.etat === SER_ETAT.annulee) { const e = new Error('Cette série a été annulée.'); e.refusDefinitif = true; throw e; }
+  let s = serInscrire_(ref, infos, 'fiche').serie;
+  if (s.etat === SER_ETAT.annulee) { const e = new Error('Cette fiche a été annulée' + (s.motif ? ' (' + s.motif + ')' : '') + '.'); e.refusDefinitif = true; throw e; }
+  // Cette fiche est déjà arrivée « à valider » (compte devenu conducteur entre deux essais) : elle le reste
+  if (s.etat === SER_ETAT.aValider) return serDemander_(data, brut, contexte, ref, infos);
   // Le numéro du serveur, jamais celui du téléphone
   brut.serie = s.numero; data.serie = esc_(s.numero);
-  serEnvoyer_(s, data, brut, compte.nom || '');
-  try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
   contexte.serie = s.numero;
+  // Un nouvel essai du téléphone (réponse perdue, traitement coupé) : on dit ce qui est VRAI, sans rien doubler
+  const occupe = () => { const e = new Error('Série ' + s.numero + ' : envoi en cours, nouvel essai automatique'); e.occupe = true; return e; };
+  if (s.mails === SER_MAILS.partis) { contexte.message = 'Série ' + s.numero + ' : fiche enregistrée.'; return; }
+  if (serAge_(s.mails, SER_MAILS.enMails) > SER_COUPE_MS) { serCoupe_(s); s.mails = SER_MAILS.aVerifier; }
+  if (s.mails === SER_MAILS.aVerifier) { contexte.message = 'Série ' + s.numero + ' : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).'; return; }
+  if (serAge_(s.mails, SER_MAILS.enMails) >= 0 || (serAge_(s.mails, SER_MAILS.enCours) >= 0 && serAge_(s.mails, SER_MAILS.enCours) <= SER_COUPE_MS)) throw occupe();
+  // Les données sont mises à l'abri AVANT l'envoi : si Google coupe le traitement, le passage de 10 minutes finit le travail
+  if (!s.dossier) { serGarder_(ref, brut); s = serTrouver_(serJournal_(), ref) || s; }
+  if (!serEnvoyer_(s, data, brut, compte.nom || '')) throw occupe();
+  serJeter_(s.dossier);
+  try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
   contexte.message = 'Série ' + s.numero + ' : fiche enregistrée.';
 }
 // Le PDF définitif, son rangement, les mails, la ligne de l'onglet Fabrication : UNE fois par série (pris sous verrou).
-// Une panne avant le premier mail rend la main (nouvel essai) ; coupé en plein envoi : rien n'est refait, Franck vérifie.
+// Tant que le PDF se fabrique, rien n'est parti : une panne (ou une coupure) rend la main, l'envoi sera refait. Dès que le PDF
+// est prêt (rangement dans Drive, puis mails), plus rien n'est refait : coupé là, la série passe « à vérifier ».
 function serEnvoyer_(s, data, brut, nomValideur) {
-  if (!serPrendreEnvoi_(s.ref)) return false;
+  if (!serPrendreEnvoi_(s.ref, SER_ETAT.validee)) return false;
   try {
-    const fichier = fabEnregistrerEtEnvoyer_(data, brut, { adresses: serDestinataires_(brut, nomValideur) });
+    const fichier = fabEnregistrerEtEnvoyer_(data, brut, { adresses: serDestinataires_(brut, nomValideur),
+      avantRangement: () => { serNoter_(s.ref, { mails: SER_MAILS.enMails + maintenant_() }); SpreadsheetApp.flush(); } });
     serNoter_(s.ref, { pdf: fichier ? fichier.getId() : '', mails: SER_MAILS.partis, registre: SER_REG.aEcrire });
     return true;
   } catch (err) {
-    serNoter_(s.ref, { mails: mailsPartis_() ? SER_MAILS.aVerifier : SER_MAILS.aEnvoyer });
+    if (mailsPartis_()) {
+      serNoter_(s.ref, { mails: SER_MAILS.aVerifier });
+      alerte_('La fiche de fabrication de la série ' + s.numero + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») est partie EN PARTIE (' + String(err && err.message).slice(0, 200)
+        + '). Rien n’est renvoyé (les premiers destinataires l’ont reçue) : voir le Journal des mails et l’onglet « ' + SHEET_SERIES_JOURNAL + ' ».', 'series');
+    } else serEchec_(s.ref, err);
     throw err;
   }
+}
+// Un envoi coupé par Google APRÈS la fabrication du PDF (rangement, mails) : rien n'est refait, Franck vérifie
+function serCoupe_(s) {
+  serNoter_(s.ref, { mails: SER_MAILS.aVerifier });
+  alerte_('La fiche de fabrication ' + (s.numero ? 'de la série ' + s.numero : 'à valider') + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») a été coupée pendant son envoi. '
+    + 'Rien n’a été refait (pour ne rien doubler). À vérifier : le PDF est-il rangé dans Drive, le mail est-il parti ? Voir l’onglet « ' + SHEET_SERIES_JOURNAL + ' ».', 'series');
 }
 // Une fiche « à valider » : ses données et son PDF provisoire attendent dans Drive ; le conducteur du chantier est prévenu.
 function serDemander_(data, brut, contexte, ref, infos) {
   const s = serInscrire_(ref, infos, 'demande').serie;
+  // Une fiche renvoyée (réponse perdue, traitement coupé) : on dit ce qui est VRAI
+  if (s.etat === SER_ETAT.validee) { contexte.serie = s.numero; contexte.message = 'Cette fiche a déjà été validée : série ' + s.numero + '.'; return; }
+  if (s.etat === SER_ETAT.annulee) { const e = new Error('Cette fiche a été annulée par le conducteur' + (s.motif ? ' (' + s.motif + ')' : '') + '.'); e.refusDefinitif = true; throw e; }
   contexte.message = 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).';
-  if (s.etat !== SER_ETAT.aValider || s.mails !== SER_MAILS.aEnvoyer) return;   // déjà rangée et annoncée (fiche renvoyée après une réponse perdue)
   brut.serie = ''; data.serie = '';
-  const dossier = trouverOuCreerSousDossier(serDossier_(true), ref);
-  const vider = nom => { const it = dossier.getFilesByName(nom); while (it.hasNext()) it.next().setTrashed(true); };
-  vider(SER_FICHIER_DONNEES); vider(SER_FICHIER_PDF);
-  dossier.createFile(SER_FICHIER_DONNEES, JSON.stringify(brut), 'application/json');
-  const blob = pdfDuModele_(modele_fabrication, Object.assign({}, validerImages_(brut), { aValider: true }), SER_FICHIER_PDF);
-  const pdf = dossier.createFile(blob);
-  serNoter_(ref, { dossier: dossier.getId() });
-  if (!serPrendreEnvoi_(ref)) return;
+  // 1. Les données, à l'abri AVANT tout le reste : une fiche n'est validable que si son dossier est noté dans le journal
+  const dossier = s.dossier ? DriveApp.getFolderById(s.dossier) : serGarder_(ref, brut);
+  // 2. Déjà annoncée (ou annonce à vérifier par le bureau) : la fiche est dans la liste des conducteurs, rien à refaire
+  if (s.mails === SER_MAILS.partis || s.mails === SER_MAILS.aVerifier) return;
+  if (serAge_(s.mails, SER_MAILS.enMails) >= 0 || (serAge_(s.mails, SER_MAILS.enCours) >= 0 && serAge_(s.mails, SER_MAILS.enCours) <= SER_COUPE_MS)) {
+    const e = new Error('Fiche en cours d’envoi, nouvel essai automatique'); e.occupe = true; throw e;
+  }
+  // 3. Le PDF provisoire et le mail au conducteur. Un PDF qui ne se fabrique pas n'empêche pas de valider (3 essais, puis Franck est prévenu).
+  let blob, pdf;
+  try {
+    blob = pdfDuModele_(modele_fabrication, Object.assign({}, validerImages_(brut), { aValider: true }), SER_FICHIER_PDF);
+    const it = dossier.getFilesByName(SER_FICHIER_PDF);
+    while (it.hasNext()) it.next().setTrashed(true);
+    pdf = dossier.createFile(blob);
+  } catch (err) { serEchec_(ref, err, SER_ETAT.aValider); throw err; }
+  if (!serPrendreEnvoi_(ref, SER_ETAT.aValider)) return;   // annonce déjà prise, ou fiche validée pendant la fabrication du PDF provisoire
+  // La fin de l'annonce n'est notée que si la fiche est toujours « à valider » et que l'envoi est toujours le nôtre : une
+  // fiche validée pendant ces quelques secondes garde son « à envoyer » (son PDF définitif part bien).
+  const finAnnonce = valeurs => {
+    const verrou = serVerrou_();
+    try {
+      const sh = serJournal_(), x = serTrouver_(sh, ref);
+      if (x && x.etat === SER_ETAT.aValider && serAge_(x.mails, SER_MAILS.enCours) >= 0) serEcrire_(sh, x.ligne, valeurs);
+    } finally { verrou.releaseLock(); }
+  };
   try {
     const adresses = decouperAdresses_(emailConducteurChantier_(brut.chantier) || emailContact_(brut.conducteur));
     const lien = absAdresseAppli_() + 'series.html';
@@ -5232,9 +5335,9 @@ function serDemander_(data, brut, contexte, ref, infos) {
         + '). Elle n’a pas encore de numéro de série.\n\nPour valider : ' + lien + '\n\nLoué App',
       fichier: pdf, nomPDF: nomFichier_('Fab A VALIDER ' + (brut.chantier || '') + '.pdf'), faireBlob: () => blob,
     });
-    serNoter_(ref, { mails: SER_MAILS.partis });
+    finAnnonce({ mails: SER_MAILS.partis });
   } catch (err) {
-    serNoter_(ref, { mails: mailsPartis_() ? SER_MAILS.aVerifier : SER_MAILS.aEnvoyer });
+    if (mailsPartis_()) { try { finAnnonce({ mails: SER_MAILS.aVerifier }); } catch (e) {} } else serEchec_(ref, err, SER_ETAT.aValider);
     throw err;
   }
   try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
@@ -5256,11 +5359,11 @@ function serFichier_(idDossier, nom) {
 // ── VALIDER une fiche à valider (action « serieValider ») : le numéro tombe ici, sous verrou ──
 function serValider_(compte, corps) {
   const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
-  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serEnService_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
   if (!serPeutValider_(compte)) return refus('INTERDIT', 'Seul un conducteur valide une fiche de fabrication.');
   const ref = String(corps.ref || '');
   if (!idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Fiche inconnue');
-  let s, numero = '';
+  let s, numero = '', autre = '';
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
   try {
@@ -5269,6 +5372,11 @@ function serValider_(compte, corps) {
     if (!s) return refus('INTROUVABLE', 'Cette fiche n’est plus dans la liste : actualisez la page.');
     if (s.etat === SER_ETAT.annulee) return refus('DEJA_ANNULEE', 'Cette fiche a été annulée' + (s.motif ? ' (' + s.motif + ')' : '') + '.');
     if (s.etat === SER_ETAT.aValider) {
+      // Pas de numéro tant que les données de la fiche ne sont pas à l'abri dans Drive (fiche encore en cours de réception)
+      let donnees = null;
+      try { donnees = s.dossier ? serFichier_(s.dossier, SER_FICHIER_DONNEES) : null; } catch (e) { donnees = null; }
+      if (!s.dossier) return refus('PAS_PRETE', 'Cette fiche est encore en cours de réception : réessayez dans quelques minutes.');
+      if (!donnees) return refus('DONNEES_PERDUES', 'Les données de cette fiche sont introuvables dans Drive : aucun numéro n’est donné. Annulez-la et demandez à son auteur de la refaire.');
       // Les corrections du conducteur (niveau 1 : l'en-tête et une note). Une valeur illisible garde celle de la fiche.
       const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120) || s.chantier;
       const type = serTypeConnu_(corps.type) || serTypeConnu_(s.type) || SER_TYPE_SECOURS;
@@ -5277,33 +5385,51 @@ function serValider_(compte, corps) {
       numero = serNumero_(prefixe, rang);
       serEcrire_(sh, s.ligne, { numero: numero, prefixe: prefixe, rang: rang, chantier: chantier, type: type, semaine: semaine, etat: SER_ETAT.validee,
         valideePar: compte.id, valideeLe: new Date(maintenant_()), note: String(corps.note || '').replace(/\r/g, '').trim().slice(0, 500),
-        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer });
+        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '' });
       SpreadsheetApp.flush();
-    } else numero = s.numero;   // déjà validée (par un autre conducteur, ou la réponse s'était perdue) : le même numéro
+    } else {
+      // Déjà validée : le même numéro. Par un AUTRE conducteur : les corrections de celui-ci ne sont pas prises, on le lui dit.
+      numero = s.numero;
+      if (s.valideePar !== compte.id) { const u = utilisateurs_().parId[s.valideePar]; autre = u && u.nom ? u.nom : (s.valideePar || 'un autre conducteur'); }
+    }
   } finally { verrou.releaseLock(); }
   // Le PDF définitif et les mails. S'ils échouent, le passage de 10 minutes les refait : le numéro, lui, est acquis.
-  let fini = true;
-  try { serFinir_(ref, compte.nom || ''); } catch (err) { fini = false; console.error('serFinir_ :', err.message); }
-  return avecJeton_({ ok: true, code: 'OK', message: 'Série ' + numero + (fini ? ' : validée, la fiche est partie.' : ' : validée. Le PDF partira dans quelques minutes.'),
-    data: { numero: numero, parti: fini } }, compte);
+  if (!autre) { try { serFinir_(ref, compte.nom || ''); } catch (err) { console.error('serFinir_ :', err.message); } }
+  const apres = serTrouver_(serJournal_(), ref) || s, parti = apres.mails === SER_MAILS.partis;
+  const suite = autre ? ' : déjà validée par ' + autre + '. Vos corrections ne sont pas prises en compte.'
+    : parti ? ' : validée, la fiche est partie.'
+    : apres.mails === SER_MAILS.aVerifier ? ' : validée. Son envoi est à vérifier par le bureau (il est prévenu).'
+    : ' : validée. Le PDF partira dans quelques minutes.';
+  return avecJeton_({ ok: true, code: 'OK', message: 'Série ' + numero + suite, data: { numero: numero, parti: parti, deja: !!autre } }, compte);
 }
-// Finir une fiche validée : relire ses données dans Drive, y porter le numéro et les corrections, envoyer, écrire le registre.
+// Finir une série validée dont la fiche n'est pas partie : relire ses données gardées dans Drive, y porter le numéro (et, pour
+// une fiche « à valider », les corrections du conducteur), envoyer, écrire le registre. Sert à la validation, et au passage de
+// 10 minutes pour TOUTE fiche restée en route (fiche à valider, ou fiche d'un conducteur coupée pendant son envoi).
 function serFinir_(ref, nomValideur) {
   const s = serTrouver_(serJournal_(), ref);
   if (!s || s.etat !== SER_ETAT.validee) return 'rien à faire';
-  if (s.origine === SER_ORIGINE.demande && s.mails === SER_MAILS.aEnvoyer) {
-    const fichier = s.dossier ? serFichier_(s.dossier, SER_FICHIER_DONNEES) : null;
-    if (!fichier) throw new Error('les données de la fiche à valider sont introuvables dans Drive (série ' + s.numero + ')');
+  const aFaire = s.origine !== SER_ORIGINE.bureau && (s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS);
+  if (aFaire && (s.dossier || s.origine === SER_ORIGINE.demande)) {   // une fiche de conducteur sans dossier : son téléphone la renverra
+    let fichier = null;
+    try { fichier = s.dossier ? serFichier_(s.dossier, SER_FICHIER_DONNEES) : null; } catch (e) { fichier = null; }
+    if (!fichier) {
+      const err = new Error('les données de la fiche sont introuvables dans Drive (série ' + s.numero + ')');
+      serEchec_(ref, err);
+      throw err;
+    }
     const brut = JSON.parse(fichier.getBlob().getDataAsString());
-    // Le délai imprimé suit la semaine si le conducteur l'a changée à la validation
-    if (s.semaine && s.semaineFiche && s.semaine !== s.semaineFiche) brut.delai = 'Semaine S' + s.semaine.slice(6);
-    brut.serie = s.numero; brut.chantier = s.chantier; brut.typeSerie = s.type; brut.noteConducteur = s.note;
+    brut.serie = s.numero;
     if (!nomValideur) { const u = utilisateurs_().parId[s.valideePar]; nomValideur = u ? u.nom : ''; }
-    brut.validePar = nomValideur || s.valideePar;
+    if (s.origine === SER_ORIGINE.demande) {
+      // Le délai imprimé suit la semaine si le conducteur l'a changée à la validation
+      if (s.semaine && s.semaineFiche && s.semaine !== s.semaineFiche) brut.delai = 'Semaine S' + s.semaine.slice(6);
+      brut.chantier = s.chantier; brut.typeSerie = s.type; brut.noteConducteur = s.note;
+      brut.validePar = nomValideur || s.valideePar;
+    }
     const propre = RAPPORT_ === null;
     if (propre) RAPPORT_ = {};
     try {
-      if (serEnvoyer_(s, preparerDonnees_(brut), brut, nomValideur)) { try { DriveApp.getFolderById(s.dossier).setTrashed(true); } catch (e) {} }
+      if (serEnvoyer_(s, preparerDonnees_(brut), brut, nomValideur)) serJeter_(s.dossier);
     } finally { if (propre) RAPPORT_ = null; }
   }
   serRegistreSynchroniser_(ref);
@@ -5313,7 +5439,7 @@ function serFinir_(ref, nomValideur) {
 // ── ANNULER une demande (action « serieAnnuler ») : un motif, écrit dans le registre ; le poseur est prévenu par Franck ──
 function serAnnuler_(compte, corps) {
   const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
-  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serEnService_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
   if (!serPeutValider_(compte)) return refus('INTERDIT', 'Seul un conducteur annule une demande.');
   const ref = String(corps.ref || ''), motif = String(corps.motif || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (!motif) return refus('DONNEES_INVALIDES', 'Écrivez le motif de l’annulation (il est noté dans le registre).');
@@ -5327,7 +5453,7 @@ function serAnnuler_(compte, corps) {
     if (s.etat === SER_ETAT.validee) return refus('DEJA_VALIDEE', 'Cette fiche a déjà été validée (série ' + s.numero + '). Pour annuler une série validée : choisissez « annulée » dans le registre du planning.');
     if (s.etat === SER_ETAT.aValider) serEcrire_(sh, s.ligne, { etat: SER_ETAT.annulee, motif: motif, valideePar: compte.id, valideeLe: new Date(maintenant_()), registre: SER_REG.aEcrire });
   } finally { verrou.releaseLock(); }
-  if (s.dossier) { try { DriveApp.getFolderById(s.dossier).setTrashed(true); } catch (e) {} }   // corbeille : récupérable 30 jours
+  serJeter_(s.dossier);
   try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
   return avecJeton_({ ok: true, code: 'OK', message: 'Demande annulée. Pensez à prévenir la personne qui l’avait faite.', data: { ref: ref } }, compte);
 }
@@ -5354,17 +5480,17 @@ function serNouvelle_(compte, corps) {
 // ── LISTES pour l'appli (action « series ») ──
 // Un valideur : les fiches à valider et les dernières séries ; tout compte : ses propres demandes (avec le motif d'une annulation).
 function serLister_(compte) {
-  if (!seriesAllume_()) return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: { allume: false } }, compte);
-  const valideur = serPeutValider_(compte);
+  if (!serEnService_()) return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: { allume: false } }, compte);
+  const valideur = serPeutValider_(compte), eteint = !seriesAllume_();   // éteint, mais il reste des fiches à valider
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
   const toutes = sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : [];
   const le = v => (serMs_(v) ? texteDate_(serMs_(v)) : '');
   const limite = maintenant_() - 60 * 86400000;
   const carte = s => ({ ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: s.semaine, etat: s.etat, auteur: s.auteur, le: le(s.demandeeLe),
-    resume: s.resume, motif: s.motif, pdf: s.etat === SER_ETAT.aValider ? !!s.dossier : !!s.pdf });
+    resume: s.resume, motif: s.motif, pdf: s.etat === SER_ETAT.aValider ? !!s.dossier : !!s.pdf, prete: s.etat !== SER_ETAT.aValider || !!s.dossier });
   const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
   return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
-    allume: true, valideur: valideur,
+    allume: true, valideur: valideur, eteint: eteint,
     aValider: valideur ? toutes.filter(s => s.etat === SER_ETAT.aValider).map(carte) : [],
     recentes: valideur ? toutes.filter(s => s.etat === SER_ETAT.validee).slice(-12).reverse().map(carte) : [],
     miennes: toutes.filter(s => s.demandeePar === compte.id && s.origine === SER_ORIGINE.demande && serMs_(s.demandeeLe) >= limite).slice(-30).reverse().map(carte),
@@ -5373,14 +5499,9 @@ function serLister_(compte) {
 // Pour l'accueil (action « moi ») : { allume, valideur, aValider (nombre) } ; éteint ou illisible : { allume: false }
 function serPourAccueil_(compte) {
   try {
-    if (!seriesAllume_()) return { allume: false };
+    if (!serEnService_()) return { allume: false };
     const valideur = serPeutValider_(compte);
-    let n = 0;
-    if (valideur) {
-      const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
-      if (sh && sh.getLastRow() > 1) n = sh.getRange(2, COL_SJ.etat, sh.getLastRow() - 1, 1).getValues().filter(r => String(r[0]) === SER_ETAT.aValider).length;
-    }
-    return { allume: true, valideur: valideur, aValider: n };
+    return { allume: true, valideur: valideur, aValider: valideur ? serReste_().aValider : 0 };
   } catch (err) { console.error('serPourAccueil_ :', err.message); return { allume: false }; }
 }
 
@@ -5389,8 +5510,8 @@ function serPourAccueil_(compte) {
 // ou toute personne qui peut ouvrir le chantier.
 function serPdf_(compte, corps) {
   const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
-  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
+  if (!seriesAllume_() && !(sh && sh.getLastRow() > 1)) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');   // éteint : les PDF des séries déjà données restent ouvrables
   const numero = String(corps.numero || '').trim().toUpperCase(), ref = String(corps.ref || '');
   if (!/^[A-Z]{1,3}-\d{4,6}$/.test(numero) && !idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Série inconnue');
   const s = sh ? (numero ? serTrouver_(sh, numero, true) : serTrouver_(sh, ref)) : null;
@@ -5453,7 +5574,12 @@ function serRegistreEcrire_(s, o) {
     ligne = chercher();
     if (!ligne) throw new Error('la ligne de la série n’a pas pu être écrite dans le registre');
   } else {
-    const r = sh.getRange(ligne, 1, 1, SER_C.nb).getValues()[0];
+    let r = sh.getRange(ligne, 1, 1, SER_C.nb).getValues()[0];
+    if (String(r[SER_C.ref - 1]).trim() !== s.ref) {   // la ligne a bougé entre la recherche et la lecture (un tri) : on la recherche une fois
+      ligne = chercher();
+      r = ligne ? sh.getRange(ligne, 1, 1, SER_C.nb).getValues()[0] : [];
+      if (!ligne || String(r[SER_C.ref - 1]).trim() !== s.ref) throw new Error('le registre bouge pendant l’écriture : nouvel essai au prochain passage');
+    }
     const ecrire = (col, v) => { if (String(r[col - 1]) !== String(v)) sh.getRange(ligne, col).setValue(cellule_(v)); };
     Object.keys(voulu).forEach(c => ecrire(Number(c), voulu[c]));
     const etatLu = serNet_(r[SER_C.etat - 1]);
@@ -5477,13 +5603,18 @@ function serRegistreEcrire_(s, o) {
     }
   } catch (err) { console.error('dernier numéro :', err.message); }
 }
-// Mettre le registre à jour pour UNE série, d'après le journal ; la marque « écrit » n'est posée que si tout a réussi
+// Mettre le registre à jour pour UNE série, d'après le journal ; la marque « écrit » n'est posée que si tout a réussi.
+// SOUS VERROU : deux traitements en même temps (le téléphone et le passage de 10 minutes) n'écrivent jamais deux lignes
+// pour la même série. Le journal est relu sous le verrou : c'est son dernier état qui est écrit.
 function serRegistreSynchroniser_(ref, o) {
-  const sh = serJournal_(), s = serTrouver_(sh, ref);
-  if (!s) return false;
-  serRegistreEcrire_(s, o);
-  serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit });
-  return true;
+  const verrou = serVerrou_();
+  try {
+    const sh = serJournal_(), s = serTrouver_(sh, ref);
+    if (!s) return false;
+    serRegistreEcrire_(s, o);
+    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit });
+    return true;
+  } finally { verrou.releaseLock(); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -5494,48 +5625,80 @@ function seriesPassage_() {
     SERIES_LU_ = null;
     const reglages = serReglages_();
     if (!reglages.lot.ligne) return 'pas installé';
-    if (reglages.lot.valeur !== true) { serEtatReglage_(reglages, 'Éteint : les fiches de fabrication partent comme avant (numéro donné à la main)'); return 'éteint'; }
+    const allume = seriesAllume_();
     const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
     const toutes = sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : [];
     const maintenant = maintenant_(), bilan = [];
-    // 1. Un envoi coupé en route (Google a arrêté le traitement) : rien n'est refait, Franck vérifie
-    toutes.filter(s => s.mails.indexOf(SER_MAILS.enCours) === 0 && maintenant - Number(s.mails.slice(SER_MAILS.enCours.length)) > SER_COUPE_MS).forEach(s => {
-      serEcrire_(sh, s.ligne, { mails: SER_MAILS.aVerifier });
-      alerte_('La fiche de fabrication ' + (s.numero ? 'de la série ' + s.numero : 'à valider') + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») a été coupée pendant son envoi. '
-        + 'Rien n’a été refait (pour ne rien doubler). À vérifier : le PDF est-il rangé dans Drive, le mail est-il parti ? Voir l’onglet « ' + SHEET_SERIES_JOURNAL + ' ».', 'series');
-      bilan.push('coupé : ' + (s.numero || s.ref));
+    const enRoute = s => s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) >= 0 || serAge_(s.mails, SER_MAILS.enMails) >= 0;
+    const attente = toutes.filter(s => s.etat === SER_ETAT.aValider);
+    // Éteint : les fiches déjà en route sont menées au bout (validation, envoi, registre) ; sans rien en route, on ne fait rien
+    if (!allume) {
+      const reste = attente.length + toutes.filter(s => (s.etat === SER_ETAT.validee && enRoute(s)) || s.registre !== SER_REG.ecrit).length;
+      const texte = reglages.lot.valeur === true
+        ? 'Case cochée, MAIS le planning n’est pas réglé (propriété ' + PLANIF_PROP_ID + ') : les séries restent ÉTEINTES, les fiches partent comme avant'
+        : 'Éteint : les fiches de fabrication partent comme avant (numéro donné à la main)';
+      serEtatReglage_(reglages, texte + (attente.length ? '. ATTENTION : il reste ' + attente.length + ' fiche(s) à valider ou à annuler dans l’appli (« Séries d’atelier »)' : ''));
+      if (!reste) return 'éteint';
+    }
+    // 1. Un envoi coupé par Google. Avant le rangement du PDF : rien n'est parti, il sera refait (compté comme un essai).
+    //    Pendant le rangement ou les mails : rien n'est refait (pour ne rien doubler), Franck vérifie.
+    toutes.filter(s => serAge_(s.mails, SER_MAILS.enMails) > SER_COUPE_MS).forEach(s => { serCoupe_(s); s.mails = SER_MAILS.aVerifier; bilan.push('coupé : ' + (s.numero || s.ref)); });
+    toutes.filter(s => serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS).forEach(s => {
+      serEchec_(s.ref, new Error('traitement coupé par Google pendant la fabrication du PDF'));
+      const relu = serTrouver_(sh, s.ref);
+      s.mails = relu ? relu.mails : s.mails; s.essais = relu ? relu.essais : s.essais;
+      bilan.push('coupé avant l’envoi : ' + (s.numero || s.ref));
     });
-    // 2. Une fiche validée dont le PDF n'est pas parti (panne à la validation) : deux au plus par passage
-    toutes.filter(s => s.etat === SER_ETAT.validee && s.origine === SER_ORIGINE.demande && s.mails === SER_MAILS.aEnvoyer && maintenant - serMs_(s.valideeLe) > 2 * 60 * 1000)
-      .slice(0, 2).forEach(s => { try { serFinir_(s.ref, ''); bilan.push('envoyé : ' + s.numero); } catch (err) { console.error('seriesPassage_, envoi :', err.message); bilan.push('envoi en échec : ' + s.numero); } });
+    // 2. Une série validée dont la fiche n'est pas partie (panne à la validation, envoi d'un conducteur coupé) : ses données
+    //    sont dans Drive, le passage finit le travail. Deux au plus par passage.
+    toutes.filter(s => s.etat === SER_ETAT.validee && s.origine !== SER_ORIGINE.bureau && s.mails === SER_MAILS.aEnvoyer && s.dossier && maintenant - serMs_(s.valideeLe) > 2 * 60 * 1000)
+      .slice(0, 2).forEach(s => {
+        try { serFinir_(s.ref, ''); s.registre = SER_REG.ecrit; bilan.push('envoyé : ' + s.numero); }   // serFinir_ a écrit le registre
+        catch (err) { console.error('seriesPassage_, envoi :', err.message); bilan.push('envoi en échec : ' + s.numero); }
+      });
     // 3. Le registre : les lignes pas encore écrites (planning en panne au moment de la fiche). Un seul accès au planning.
-    const aEcrire = toutes.filter(s => s.registre !== SER_REG.ecrit && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 1000).slice(0, 15);
+    //    Une série dont l'envoi est en cours n'est pas prise : le traitement qui l'envoie écrit sa ligne lui-même.
+    const aEcrire = toutes.filter(s => s.registre !== SER_REG.ecrit && serAge_(s.mails, SER_MAILS.enCours) < 0 && serAge_(s.mails, SER_MAILS.enMails) < 0
+      && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 1000).slice(0, 15);
     const jour = serAujourdhui_(), quotidien = propriete_(SER_PROP_JOUR) !== jour;
-    let etat = 'Allumé';
-    if (aEcrire.length || quotidien) {
+    if (aEcrire.length || (quotidien && allume)) {
+      let etat;
       try {
         const o = serRegistreOuvrir_();
         aEcrire.forEach(s => { serRegistreSynchroniser_(s.ref, o); bilan.push('registre : ' + (s.numero || s.ref)); });
-        if (quotidien) bilan.push('types : ' + serRafraichirTypes_());
+        if (quotidien && allume) bilan.push('types : ' + serRafraichirTypes_());
         etat = 'Allumé : le registre du planning est joignable (vu le ' + texteDate_(maintenant) + ')';
       } catch (err) {
         console.error('seriesPassage_, registre :', err.message);
         etat = 'Allumé, MAIS le registre n’est pas joignable (' + String(err.message).slice(0, 160) + ') : les numéros sont donnés quand même, les lignes seront écrites dès que possible';
         bilan.push('registre en échec');
+        // Des lignes attendent depuis plus d'une heure : Franck est prévenu (un mail par jour au plus)
+        const vieilles = aEcrire.filter(s => maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 60 * 1000);
+        if (vieilles.length) alerte_('Le registre des séries (onglet ' + SER_ONGLET_SERIES + ' du planning) n’est pas joignable depuis plus d’une heure : ' + String(err.message).slice(0, 200)
+          + '. Les numéros sont donnés quand même et les fiches partent ; ' + vieilles.length + ' ligne(s) attendent d’être écrites dans le registre (elles le seront toutes seules dès qu’il répondra). '
+          + 'À vérifier : le planning existe-t-il toujours, les onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES + ' ont-ils été renommés ?', 'seriesregistre');
       }
-      serEtatReglage_(reglages, etat);
+      if (allume) serEtatReglage_(reglages, etat);
     }
-    // 4. Une fois par jour : le rappel des fiches qui attendent (à Franck seul, un seul mail pour toutes)
+    // 4. Une fois par jour, du lundi au vendredi : le rappel des fiches qui attendent (à Franck seul, un seul mail pour toutes)
     if (quotidien) {
       PropertiesService.getScriptProperties().setProperty(SER_PROP_JOUR, jour);
-      const attente = toutes.filter(s => s.etat === SER_ETAT.aValider && serMs_(s.demandeeLe));
-      const vieilles = attente.filter(s => serJoursOuvres_(serMs_(s.demandeeLe), maintenant) >= SER_RAPPEL_JOURS_OUVRES);
-      const tresVieilles = attente.filter(s => maintenant - serMs_(s.demandeeLe) > SER_ALERTE_JOURS * 86400000);
-      if (tresVieilles.length) alerte_(tresVieilles.length + ' fiche(s) de fabrication attendent une validation depuis plus de ' + SER_ALERTE_JOURS + ' jours. Rien n’est supprimé : '
+      const ouvre = (serDate_(jour).getUTCDay() + 6) % 7 < 5;
+      const datees = attente.filter(s => serMs_(s.demandeeLe));
+      const vieilles = datees.filter(s => serJoursOuvres_(serMs_(s.demandeeLe), maintenant) >= SER_RAPPEL_JOURS_OUVRES);
+      const tresVieilles = datees.filter(s => maintenant - serMs_(s.demandeeLe) > SER_ALERTE_JOURS * 86400000);
+      const aVerifier = toutes.filter(s => s.mails === SER_MAILS.aVerifier && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) < 15 * 86400000);
+      if (ouvre && tresVieilles.length) alerte_(tresVieilles.length + ' fiche(s) de fabrication attendent une validation depuis plus de ' + SER_ALERTE_JOURS + ' jours. Rien n’est supprimé : '
         + 'validez-les ou annulez-les dans l’appli (« Séries d’atelier »).', 'series60');
-      else if (vieilles.length) alerte_(vieilles.length + ' fiche(s) de fabrication attendent une validation depuis au moins ' + SER_RAPPEL_JOURS_OUVRES + ' jours ouvrés :\n'
-        + vieilles.slice(0, 15).map(s => '• ' + s.chantier.slice(0, 60) + ' — ' + s.type + ' — ' + s.auteur + ' — reçue le ' + texteDate_(serMs_(s.demandeeLe))).join('\n')
-        + '\n\nPour valider ou annuler : « Séries d’atelier » dans l’appli.', 'seriesrappel');
+      if (ouvre && (vieilles.length || aVerifier.length)) alerte_(
+        (vieilles.length ? vieilles.length + ' fiche(s) de fabrication attendent une validation depuis au moins ' + SER_RAPPEL_JOURS_OUVRES + ' jours ouvrés :\n'
+          + vieilles.slice(0, 15).map(s => '• ' + s.chantier.slice(0, 60) + ' — ' + s.type + ' — ' + s.auteur + ' — reçue le ' + texteDate_(serMs_(s.demandeeLe))).join('\n')
+          + '\n\nPour valider ou annuler : « Séries d’atelier » dans l’appli.' : '')
+        + (vieilles.length && aVerifier.length ? '\n\n' : '')
+        + (aVerifier.length ? aVerifier.length + ' fiche(s) dont l’envoi est « à vérifier » (onglet « ' + SHEET_SERIES_JOURNAL + ' », colonne « Mails ») :\n'
+          + aVerifier.slice(0, 15).map(s => '• ' + (s.numero || 'à valider') + ' — ' + s.chantier.slice(0, 60) + ' — ' + s.type).join('\n')
+          + '\n\nQuand c’est vérifié : écrivez « ' + SER_MAILS.partis + ' » dans la colonne « Mails » de la ligne (ce rappel s’arrête), ou « ' + SER_MAILS.aEnvoyer
+          + ' » en vidant « Essais d’envoi » pour que l’appli renvoie la fiche.' : ''), 'seriesrappel');
     }
     return bilan.length ? bilan.join(' ; ') : 'rien à faire';
   } catch (e) { console.error('seriesPassage_ :', e.message); return 'erreur : ' + e.message; }
@@ -5579,7 +5742,14 @@ function etapesLot16_() {
       action: ajouter(SER_REGLAGE_CHEF_RECOIT, true, 'Décochée : la fiche validée part au conducteur du chantier et à la personne qui valide') },
     { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + SER_REGLAGE_CHEF_VALIDE + ' » (vide)', fait: () => !!ligneDe(SER_REGLAGE_CHEF_VALIDE),
       action: ajouter(SER_REGLAGE_CHEF_VALIDE, false, 'Vide : seuls les conducteurs et les admins valident. Écrire ici l’identifiant du compte du chef d’atelier pour qu’il valide lui-même.') },
-    { nom: 'Onglet « ' + SHEET_SERIES_JOURNAL + ' » (le journal des numéros)', fait: () => !!ss.getSheetByName(SHEET_SERIES_JOURNAL), action: () => { serJournal_(); return 'onglet créé'; } },
+    { nom: 'Onglet « ' + SHEET_SERIES_JOURNAL + ' » (le journal des numéros)', fait: () => !!ss.getSheetByName(SHEET_SERIES_JOURNAL), action: () => {
+      const sh = serJournal_();
+      // Tout au format texte (un chantier « 0501 », une référence « 12e5 » ne deviennent jamais des nombres), sauf les dates et les compteurs
+      sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), COL_SJ.nb).setNumberFormat('@');
+      [COL_SJ.demandeeLe, COL_SJ.valideeLe].forEach(c => sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('dd/MM/yyyy HH:mm'));
+      [COL_SJ.rang, COL_SJ.essais].forEach(c => sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('0'));
+      return 'onglet créé';
+    } },
     { nom: 'Dossier « ' + SER_DOSSIER + ' » dans le Drive de l’appli', fait: () => !!serDossier_(false), action: () => { serDossier_(true); return 'dossier créé'; } },
   ];
 }

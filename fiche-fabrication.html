@@ -392,7 +392,7 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
       <div>
         <div class="send-title">Envoyer la fiche de fabrication</div>
-        <div class="send-sub">Envoyé automatiquement au chef d'atelier + conducteur sélectionné</div>
+        <div class="send-sub" id="send-sub">Envoyé automatiquement au chef d'atelier + conducteur sélectionné</div>
       </div>
       <div class="send-btns">
         <button class="btn btn-secondary btn-lg" onclick="openPreview()">
@@ -409,7 +409,7 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);">
       <!-- Chef d'atelier : automatique -->
       <div style="display:flex;flex-direction:column;gap:3px;">
-        <span style="font-size:10.5px;color:var(--muted);font-weight:500">Chef d'atelier <span style="color:var(--green);font-weight:700">✓ auto</span></span>
+        <span style="font-size:10.5px;color:var(--muted);font-weight:500">Chef d'atelier <span id="chef-auto" style="color:var(--green);font-weight:700">✓ auto</span></span>
         <div class="stag stag-default" id="tag-chef-atelier">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="label-chef-atelier">Chargement…</span>
@@ -541,6 +541,13 @@ function remplirTypesSerie(types) {
   sel.value = liste.indexOf(choisi) > -1 ? choisi : '';
   document.getElementById('zone-type-serie').style.display = liste.length ? '' : 'none';
   SERIES_EN_SERVICE = liste.length > 0;
+  // Séries en service : c'est un conducteur qui valide ; l'atelier ne reçoit la fiche qu'après (on ne promet plus « ✓ auto »)
+  document.getElementById('send-sub').textContent = SERIES_EN_SERVICE
+    ? 'Envoyée au conducteur du chantier. Rédigée par un poseur, elle attend sa validation avant d’avoir un numéro de série.'
+    : 'Envoyé automatiquement au chef d’atelier + conducteur sélectionné';
+  const auto = document.getElementById('chef-auto');
+  auto.textContent = SERIES_EN_SERVICE ? '— après validation' : '✓ auto';
+  auto.style.color = SERIES_EN_SERVICE ? 'var(--muted)' : 'var(--green)';
 }
 
 // ── Listes (chantiers, rédacteurs, conducteurs, matériaux…) : réseau, sinon dernière liste gardée dans le téléphone ──

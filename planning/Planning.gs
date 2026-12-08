@@ -410,6 +410,16 @@ function plgVerifierAtelier_(ss) {
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true });
   const remarques = reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.').concat(r.remarques);
   if (['TEST', 'PRODUCTION'].indexOf(reglages.env) < 0) remarques.unshift('RÉGLAGES ATELIER : la case « Environnement » doit contenir TEST ou PRODUCTION (sinon l’appli n’écrit plus dans le registre).');
+  // L'onglet des séries faites : sa formule est remise si elle a été effacée ou cassée (« #REF! » après une colonne supprimée dans SÉRIES)
+  const fa = ss.getSheetByName(SR_ONGLETS.faites);
+  if (!fa) remarques.push('Onglet ' + SR_ONGLETS.faites + ' introuvable : menu Planning Loué → Installer les séries d’atelier (le recrée, sans rien toucher d’autre).');
+  else {
+    const voulue = srFormules_('').faites, normal = t => String(t).replace(/[;,]/g, ';');
+    if (normal(fa.getRange(2, 1).getFormula()) !== normal(voulue)) {
+      srgFormule_(fa.getRange(2, 1), voulue);
+      remarques.push('Onglet ' + SR_ONGLETS.faites + ' : sa formule avait été effacée ou cassée ; elle est remise (case A2 : ne rien écrire dans cet onglet).');
+    }
+  }
   return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees,
     message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
       + (posees ? ', zones reposées dans ' + posees + ' semaine(s)' : '') + '.\n\n'
