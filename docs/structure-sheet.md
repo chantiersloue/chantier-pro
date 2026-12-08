@@ -127,6 +127,29 @@ La liste des choses à faire de chaque chantier. Écrits par l'appli seulement. 
 - **Chantier renommé dans l'onglet *Chantiers*** : sa liste reste sous l'ancien nom. Remplace-le aussi dans la colonne B de l'onglet *Notes* (Édition → Rechercher et remplacer, dans cette feuille seulement).
 - Ne modifie rien d'autre à la main dans ces trois onglets.
 
+## Onglet « Comptes rendus » (lot 8 — créé par `installerLot8Test` / `installerLot8Production`, ou à la première note)
+
+Une ligne par note de réunion reçue, écrite **en une fois** par l'appli. Un compte rendu se désigne par sa **date de réunion** (il n'a pas de numéro).
+
+|Colonne|Titre|Contenu|
+|-|-|-|
+|A|Numéro de fiche|Créé par le téléphone ; sert à ne jamais compter deux fois la même note|
+|B|Chantier|Le nom de l'onglet *Chantiers* (ou le nom tapé, si le chantier est hors liste)|
+|C|N° du chantier|Colonne E de l'onglet *Chantiers*, s'il est rempli|
+|D|Date de la réunion|Telle qu'elle est sur la note (jj/mm/aaaa)|
+|E|Objet||
+|F|Rédigé par|Le nom affiché sur la note|
+|G|Compte qui a envoyé|« Nom (identifiant) », vérifié par le serveur, ou « sans compte »|
+|H|Nom du PDF|Le fichier rangé dans Drive|
+|I|Reçu le|Heure du serveur|
+|J|Remarque de l'appli|« chantier hors liste », « reçu après le compte rendu du … »…|
+
+- Colonnes de texte en « texte brut » ; une formule tapée dans l'objet ou un nom reste du texte.
+- **Ne change pas la ligne de titres.** Si elle change, l'appli n'écrit plus rien dans l'onglet : les notes partent quand même (PDF et mails), mais sans ligne ici, et Franck reçoit un mail (un par jour au plus). Remets les titres : tout reprend.
+- Tu peux trier l'onglet : l'appli retrouve une note par son numéro de fiche, jamais par sa place.
+- **Aucune adresse de destinataire** n'est gardée ici. Ni le texte de la note ni ses **photos** ne sont gardés ici : ils sont dans le PDF.
+- Les colonnes K à N (« Points ouverts… », « Données de l'appli ») n'existent que sur la copie TEST : elles datent des points (lot 8c), retirés le 19/11/2026 avant toute mise en production. Le serveur ne les lit pas.
+
 ## Onglet « Installation » (outillage)
 
 Bilan des fonctions d'installation (`installerLot7…`, `controlerInstallationLot2`) : date, lot, environnement, mode, ligne du bilan. Les 50 dernières lignes sont gardées. Peut être supprimé sans risque.

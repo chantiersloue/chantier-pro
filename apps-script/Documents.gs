@@ -50,16 +50,32 @@ function infoPdf_(blob) {
 // ═══════════════════════════════════════════════════════════════
 // NOTE DE RÉUNION
 // ═══════════════════════════════════════════════════════════════
-function traiterNoteReunion(data, brut) {
+// contexte (lot 8b) : { id (numéro de fiche créé par le téléphone), auteurId, auteurNom }. Absent pour une page d'avant le
+// lot 1 (aucun numéro de fiche : la note part comme avant, sans numéro de compte rendu, car on ne saurait pas la reconnaître
+// si elle était renvoyée).
+function traiterNoteReunion(data, brut, contexte) {
   const now = new Date();
   // Lot 1 : PDF fabriqué par le modèle unique (modeles/note.js, copié dans Modeles.gs), le même que l'aperçu de la page
   const d = validerImages_(brut);
   if (!d.date) d.date = Utilities.formatDate(now, 'Europe/Paris', 'dd/MM/yyyy');
+
+  // Lot 8 : la note est notée dans l'onglet « Comptes rendus » AVANT le PDF (une ligne, jamais deux fois la même fiche).
+  // Serveur occupé (verrou) : rien n'est fabriqué ni envoyé, le téléphone garde la note et réessaie. Onglet illisible :
+  // la note part quand même.
+  const idFiche = contexte && contexte.id ? String(contexte.id) : '';
+  const qui = contexte ? (contexte.auteurId ? (contexte.auteurNom || contexte.auteurId) + ' (' + contexte.auteurId + ')' : 'sans compte') : 'sans compte';
+  if (idFiche) crEnregistrer_(idFiche, Object.assign({}, brut, { date: d.date }), qui);
+  // Nouvelle page : « remarques » est le texte saisi, « commentaires » en est une copie lisible par un ancien serveur.
+  // Ancienne page, ancienne fiche en attente : « commentaires » est le texte saisi.
+  if (typeof brut.remarques === 'string') d.commentaires = brut.remarques;
+  delete d.remarques;
+
   const nomPDF = nomFichier_(`Note_${brut.chantier||'—'}_${String(d.date).replace(/\//g,'-')}.pdf`);
   const blob   = pdfDuModele_(modele_note, d, nomPDF);   // fabriqué une seule fois (contrôlé : R1)
 
   // Classement Drive (lot 1.5 : dossier « note » de dossiers.json, 05 - CHANTIER/COMPTE RENDU par défaut)
   const fichier = classerDocument_('note', blob, brut.chantier, d.date);
+  if (idFiche && fichier) crNoterPdf_(idFiche, fichier.getName());
 
   // Mail : textes échappés (data), le PDF en pièce jointe
   const chantier = data.chantier || '—', auteur = data.auteur || '—';
@@ -79,6 +95,9 @@ function traiterNoteReunion(data, brut) {
 
   // Destinataires choisis dans la page + copie au conducteur du chantier calculée par le serveur (sinon Franck) :
   // toujours au moins un destinataire, même chantier tapé à la main (comme le quitus, D1-13) — contrôlés par distribuer_
+  // Lot 8 : le moteur des mails n'est PAS changé (un mail par adresse connue, toutes servies : lot 0). Le plafond de
+  // 10 adresses connues par note est tenu par la page (« + Ajouter » refusé) : une note déjà en attente dans un téléphone
+  // garde donc tous ses destinataires.
   const adresses = (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(brut.chantier) || emailAdmin_()]);
   distribuer_({
     fiche: 'note', chantier: brut.chantier, adresses: adresses,

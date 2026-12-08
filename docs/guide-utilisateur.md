@@ -40,6 +40,27 @@ Remplis la fiche, signe, touche **Envoyer**.
 
 **Rare : « le téléphone n'a pas pu garder la fiche »** (navigation privée, mémoire pleine) : l'appli l'envoie directement, **page ouverte**. Si elle demande de se connecter, une petite fenêtre de connexion s'ouvre **dans la page** : connecte-toi là, sans quitter la fiche, et elle part.
 
+## La note de réunion
+
+Tuile **Note de réunion**. Tu remplis, tu touches **Envoyer la note** : le bureau reçoit un PDF.
+
+- **Chantier et « Rédigé par »** : obligatoires. Le reste est facultatif.
+- **Destinataires** : le conducteur du chantier reçoit toujours une copie. Ajoute les autres si besoin. Sous la liste, l'appli te dit combien de mails vont partir. Pas plus de 10 adresses de la liste par note.
+- **Notes et commentaires** : écris ce qui s'est dit, à la suite, ou **dicte-le** avec le micro du clavier.
+- **Sans réseau** : écris ta note, envoie : elle attend dans le téléphone et part toute seule. Ne refais jamais une note.
+- **Le message de fin** : « ✓ Compte rendu du 06/11/2026 envoyé — 3 mails envoyés ».
+- **Photos** : « 📷 Photo » ou « 🖼 Galerie ». Tu peux écrire une légende sous chaque photo.
+- **Dessiner sur une photo** : touche la photo (ou « ✏️ Annoter »).
+  - ✏️ stylo, ↗ flèche, ▭ rectangle, six couleurs, taille du trait.
+  - 🧽 **gomme** : elle efface tes traits, **pas la photo**.
+  - ↶ : annule le dernier trait.
+  - **Valider** garde le dessin. **Annuler** ne change rien.
+  - Un doigt à la fois : si la paume ou un autre doigt touche l'écran pendant un trait, l'appli n'en tient pas compte.
+  - **Tu peux y revenir** : touche de nouveau la photo, tes traits sont là, tu les modifies ou tu les effaces. Jusqu'à l'envoi.
+  - Photo annotée avant la mise à jour de l'appli : ses anciens traits ne s'effacent plus (l'appli te le dit). Les nouveaux, si.
+  - **« ⚠ à vérifier »** à côté d'une photo (rare, après un brouillon restauré) : touche la photo puis **Valider**. L'appli ne laisse pas partir la note avant.
+- **Aperçu** (en haut) : le PDF tel qu'il partira. Le numéro n'y est pas encore : « donné à l'envoi ».
+
 ## Signaler une casse, un manquant, une chose à recommander
 
 Dans un chantier, touche **Signaler**.

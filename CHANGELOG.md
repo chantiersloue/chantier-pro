@@ -2,7 +2,45 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
-## Lot 5c — Le planning lisible par les seuls comptes de l'appli — serveur **v10.1**, appli **9.1** — **construit, testé contre le faux serveur et dans Chrome seulement**
+## Lot 4c — retouche du 17/11/2026 : dossiers du Drive à ignorer (programme du PC seulement)
+
+**Quoi** : une ligne facultative `"ignorer"` dans `_prive\depot.json` (numéros de chantier ou noms exacts de dossiers du Drive). Ces dossiers ne sont plus copiés, plus déposés, et ne reviennent plus dans « A VOIR ».
+**Pourquoi** : un chantier archivé et des dossiers d'essai revenaient à chaque passage.
+**Déployer** : rien à installer ; ajouter la ligne (voir `docs/lot4c-procedure.md`). Sans cette ligne, rien ne change. 79 tests.
+## Lot 8 — Note de réunion : onglet « Comptes rendus », compteur de mails — serveur **v11.0**, appli **10.1** — **les points (8c) sont retirés** (décision de Franck du 19/11/2026)
+
+**Quoi**
+- **La note de réunion reste un texte libre, des photos, un PDF par réunion.** Ni numéro de compte rendu, ni présents (réponses de Franck du 16/11/2026), ni points. Un compte rendu se désigne par sa **date de réunion** : « ✓ Compte rendu du 06/11/2026 envoyé — 3 mails envoyés ».
+- **Onglet *Comptes rendus*** : une ligne par note, écrite en une fois sous verrou, jamais deux fois la même fiche ; 10 colonnes. Vérifié avant chaque écriture : titres changés → la note part quand même, Franck est prévenu.
+- **Destinataires** : compteur « x mails partiront », 11e adresse de la liste refusée. (L'alerte « moins de 20 mails restants dans la journée », annoncée ici par erreur, appartenait aux points retirés : elle n'existe pas dans cette livraison. La réserve de 20 mails pour Franck, côté serveur, existe toujours.)
+- **Retiré le 19/11/2026, avant toute mise en production** : la note « en points » (nouveau point, clore, compléter, rouvrir, reprise des points ouverts d'une réunion à l'autre), le serveur v11.1 et l'appli 10.2 qui la portaient, `commun/comptes-rendus.js`, la page de repli `outils/repli-lot8/`, les tests `tests/lot8-points.test.js` et `tests/lot8c-page.test.js`. Les fichiers sont revenus à l'état relu le 16/11 (enregistrement `d3040a0`) ; le travail retiré reste dans l'historique Git (`baa2a4b`, `01e9956`).
+- Fichiers : `apps-script/ComptesRendus.gs`, `Documents.gs`, `Api.gs`, `Modeles.gs`, `Securite.gs`, `Config.gs` ; `modeles/note.js` ; `note-reunion.html` ; `commun/api.js`, `commun/ui.js`, `commun/config.js` ; tests `tests/lot8-note.test.js`, `tests/lot8-page.test.js`, `tests/reel-lot8.js`.
+
+**Pourquoi** : Franck doute de l'utilité des points, et ils alourdissaient la note pour les gars. Il préfère le fonctionnement d'avant, plus un récapitulatif des notes par chantier (lot 8d, `docs/lot8d-plan.md`, pas construit).
+
+**Pas vérifié** : le vrai verrou de Google avec le serveur v11.0 (`tests/reel-lot8.js`, à relancer sur la copie TEST : les essais réels du 18/11 ont tourné avec le serveur des points) ; gants, soleil, dictée, vrais mails, une barre de réseau (essais de Franck).
+
+**Comment déployer** : `docs/lot8-procedure.md` (une seule livraison : serveur puis pages ; chaque moitié marche avec l'ancienne version de l'autre).
+
+## Lot 8a — Note de réunion : annotation des photos qu'on peut rouvrir — pages seules — **construit, testé contre le faux serveur seulement** (sort avec le lot 8, appli 10.1)
+
+**Quoi**
+- Dans la note de réunion, une photo déjà annotée peut être **rouverte** : ses traits reviennent un par un ; la gomme et « annuler le dernier trait » agissent aussi sur les anciens traits. Tous les traits retirés : la photo redevient la photo d'origine.
+- La page garde, pour chaque photo annotée, la **photo d'origine** et la **liste des traits**. À chaque « Valider », l'image envoyée est **refaite depuis l'origine** : la photo n'est plus recompressée à chaque validation (avant : les traits étaient fondus dans la photo dès le premier « Valider »).
+- Le brouillon automatique garde la photo, son origine et ses traits. Les traits sont allégés avant d'être gardés (points arrondis au pixel, tracé élagué) : 20 traits pèsent environ 1 400 caractères (mesuré par `tests/lot8-page.test.js`).
+- Aucune photo de plus de 1,4 Mo n'est gardée par la page (le serveur refuse au-delà de 1,5 Mo) : qualité baissée si besoin, sinon message clair.
+- Une photo annotée **avant** la mise à jour garde ses anciens traits pour de bon ; la page le dit : « Les anciens traits de cette photo ne s'effacent plus. » Les nouveaux traits, eux, se modifient.
+- Boutons de l'annotation portés à 48 px (gants).
+- Fichiers : `note-reunion.html` seulement (plus `commun/config.js` pour la version). `commun/brouillon.js` et `commun/photos.js` ne sont pas modifiés ; les autres fiches ne sont pas touchées.
+
+**Pourquoi** : sur un chantier, on se trompe de trait, ou on veut compléter une photo dix minutes plus tard. Jusqu'ici il fallait reprendre la photo (exigence 12 du plan, `docs/lot8-plan.md`).
+
+**Compatibilité vérifiée par `tests/lot8-page.test.js`** : un brouillon de l'ancienne page se restaure tel quel ; l'ancienne page (9.0) relit un brouillon de la nouvelle : texte et photo annotée reviennent, l'image finale étant à sa place habituelle (essai fait avec un brouillon de la page 10.1). **Non vérifié par un test** : que ce que la page 10.0 envoie au serveur est resté identique octet pour octet (le serveur d'avant accepte ses notes : c'est ce qui est testé).
+
+**Après relecture** : un seul trait à la fois (second doigt ou paume ignorés) ; flèche ou rectangle touché sans glisser : rien n'est gardé ; plafond des traits à 30 000 caractères par photo ; une image qui n'a pas pu être refaite après un brouillon restauré est marquée « ⚠ à vérifier » et retient l'envoi.
+
+**Comment déployer** : `docs/lot8-procedure.md` (pages seules : rien à faire dans Apps Script).
+## Lot 5c — Le planning lisible par les seuls comptes de l'appli — serveur **v10.1**, appli **9.1** — **en production depuis le 19/11/2026** (déploiement « Lot 5c — production » ; essai réel sur la copie TEST : `tests/reel-lot5c.js`)
 
 **Quoi** : le serveur ne met plus aucun fichier du dossier *Planning* en partage par lien, et remet en privé ceux qui le sont (le dossier compris). Le téléphone demande le document au serveur avec son compte (nouvelle action `planningFichier`) ; un premier toucher le télécharge, un second l'ouvre. Sans compte, le planning n'est plus servi, même pendant la période sans compte. 5 Mo au plus par document. La liste montre le poids du document, elle est relue à chaque ouverture et effacée à la déconnexion. Fichiers Google envoyés en PDF, raccourcis écartés. Mail à Franck si un partage ne peut pas être retiré ; fonction `fermerPartagesPlanning` à lancer une fois.
 **Pourquoi** : demande de Franck du 18/11/2026 : « Seuls les comptes de l'appli doivent pouvoir lire le PDF du planning. » Avant, quiconque avait le lien d'un PDF du planning pouvait le lire sans compte.
