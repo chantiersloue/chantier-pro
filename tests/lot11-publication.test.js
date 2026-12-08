@@ -80,7 +80,7 @@ test('« Publier » coché : le PDF est dans le dossier Planning, au nom clair ;
   egal(m.g.crees.map(id => m.g.fichiers[id].corbeille), [true]);
   const affiche = m.g.classeurs[m.g.crees[0]].onglets[0].lignes;
   egal(affiche[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
-  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1 / 0502 CHANTIER TEST 2 [Fou.]']);
+  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1 [Fou.]\n0502 CHANTIER TEST 2']);
 });
 test('… et l’onglet APPLI dit à l’appli qui est planifié où (pose seulement, gars avec un compte, chantiers à numéro)', () => {
   const m = monde(); m.cocher('2026-S47'); m.ctx.passagePublication();
@@ -194,7 +194,7 @@ test('une saisie collée, pas encore complétée (« 0501+0502 »), est publiée
   m.f('2026-S47').api.getRange(5, 7).setValue('0501+0502');
   m.cocher('2026-S47'); m.ctx.passagePublication();
   egal(m.f('2026-S47').lignes[4][6], '0501+0502');
-  egal(m.g.classeurs[m.g.crees[0]].onglets[0].lignes[3][6], '0501 Test 1 / 0502 CHANTIER TEST 2');
+  egal(m.g.classeurs[m.g.crees[0]].onglets[0].lignes[3][6], '0501 Test 1\n0502 CHANTIER TEST 2');
   m.ctx.passagePublication();
   egal(m.etat('2026-S47'), 'Publié le 19/11 à 16 h 10', 'pas de faux « modifié depuis »');
 });

@@ -429,27 +429,31 @@ test('largeurs de départ plus larges ; celles réglées à la main ne sont plus
 });
 
 console.log('Lot 11.1 (planning 1.1) — l’affiche A3 en un geste (menu ou raccourci clavier)');
-test('« Affiche A3 » vérifie d’abord la semaine, refait l’affiche, puis montre les remarques et le bouton du PDF', () => {
+test('« Affiche A3 » vérifie d’abord la semaine, refait l’affiche, puis montre les remarques et le bouton qui imprime (le PDF en secours)', () => {
   const p = avecSemaine();
   p.sh.getRange(7, 3).setValue('901+903');
   const r = p.ctx.menuAffiche();
   egal([r.nom, r.remarques.length], ['2026-S47', 1]);
   egal(p.f.lignes[6][2], '901 LES TILLEULS\n903 LES LILAS', 'la semaine a été vérifiée avant');
-  egal(p.g.onglet('PLANNING', 'AFFICHE A3').lignes[4][2], '901 Tilleuls / 903 LES LILAS', 'l’affiche part de la semaine vérifiée');
+  egal(p.g.onglet('PLANNING', 'AFFICHE A3').lignes[4][2], '901 Tilleuls\n903 LES LILAS', 'l’affiche part de la semaine vérifiée');
   egal([p.g.ui.fenetres.length, p.g.ui.alertes.length], [1, 0]);
   const fen = p.g.ui.fenetres[0];
   egal(fen.titre, 'Affiche A3 — semaine 2026-S47');
-  assert.ok(fen.html.indexOf('Mr DUPONT') > -1 && fen.html.indexOf('Ouvrir le PDF A3') > -1 && fen.html.indexOf('window.open') < 0, fen.html);
+  assert.ok(fen.html.indexOf('Mr DUPONT') > -1 && fen.html.indexOf('onclick="imprimer()"') > -1 && fen.html.indexOf('ouvre le PDF A3') > -1, fen.html);
+  assert.ok(fen.html.indexOf('window.open') < 0 && fen.html.indexOf('setTimeout(imprimer') < 0, 'avec des remarques, rien ne s’ouvre tout seul');
+  assert.ok(fen.html.indexOf('@page{size:A3 landscape') > -1 && fen.html.indexOf('<span class="n">901</span> Tilleuls<br><span class="n">903</span> LES LILAS') > -1, 'la fenêtre porte l’affiche à imprimer, de la semaine vérifiée');
+  egal(r.remarques.length > 0 && fen.hauteur > 400, true);
   assert.ok(/export\?format=pdf&amp;gid=\d+&amp;size=A3.*&amp;range=A1:G7"/.test(fen.html), fen.html);
   assert.ok(/^⚠ 1 remarque \(19\/11 à 16 h 10\)/.test(p.f.lignes[1][6]));
 });
-test('… sans remarque, le PDF s’ouvre tout seul ; relancée depuis l’onglet de l’affiche, c’est la MÊME semaine qui est refaite (pas la dernière créée)', () => {
+test('… sans remarque, la fenêtre d’impression s’ouvre toute seule ; relancée depuis l’onglet de l’affiche, c’est la MÊME semaine qui est refaite (pas la dernière créée)', () => {
   const p = avecSemaine();
   p.sh.getRange(5, 4).setValue('920');
   p.ctx.plgCreerSuivante_(p.ss);
   p.ss.setActiveSheet(p.sh);
   p.ctx.menuAffiche();
-  assert.ok(p.g.ui.fenetres[0].html.indexOf('window.open("https://docs.google.com/spreadsheets/d/PLANNING/export?format=pdf') > -1, p.g.ui.fenetres[0].html);
+  assert.ok(/setTimeout\(imprimer,400\);<\/script>$/.test(p.g.ui.fenetres[0].html) && p.g.ui.fenetres[0].html.indexOf('window.open') < 0, p.g.ui.fenetres[0].html.slice(-400));
+  assert.ok(p.g.ui.fenetres[0].html.indexOf('href="https://docs.google.com/spreadsheets/d/PLANNING/export?format=pdf') > -1, 'le lien du PDF reste là, en secours');
   egal(p.ss.getActiveSheet().getName(), 'AFFICHE A3');
   const r = p.ctx.menuAffiche();
   egal([r.nom, p.g.ui.fenetres[1].titre], ['2026-S47', 'Affiche A3 — semaine 2026-S47']);
@@ -472,17 +476,22 @@ test('… onglet illisible : rien n’est préparé, le message dit pourquoi', (
 });
 
 console.log('Lot 11.1 — l’affiche A3');
-test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, lien vers le PDF hors de la zone imprimée', () => {
+test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, chantiers en gras et l’un sous l’autre, lien vers le PDF hors de la zone imprimée', () => {
   const p = avecSemaine();
   const r = p.ctx.plgAffiche_(p.ss);
   const a = p.g.onglet('PLANNING', 'AFFICHE A3');
   egal(a.lignes[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
   egal(a.lignes.slice(1).map(l => l[1]), ['Nom', '', 'Bruno M.', 'Kévin L.', '', 'Thomas R.']);
-  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls / 903 LES LILAS [Fou.]', 'Absent', 'Congés']);
+  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls [Fou.]\n903 LES LILAS', 'Absent', 'Congés']);
   egal(a.lignes[6].slice(1, 3), ['Thomas R.', 'Huisseries 901, 903']);
   egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:5']], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9'], 'toute la ligne a la couleur du véhicule du gars ; le changement du mercredi est dit par « [Fou.] »');
   egal(a.fusions, ['1:1:1:7'], 'le titre (semaine et dates) est centré sur toute la largeur');
-  egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.taille < r.taille]), [[0, 3, true]], 'le numéro du chantier plus petit que son nom');
+  egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.gras, x.taille ? x.taille < r.taille : null]), [[0, 3, false, true], [3, 12, true, null]], 'le numéro du chantier petit et maigre, son nom en gras');
+  egal(a.riches['5:5'].map(x => [x.debut, x.fin, x.gras]), [[0, 3, false], [3, 20, true], [20, 23, false], [23, 33, true]], 'deux chantiers l’un sous l’autre');
+  egal([a.gras['5:1'], a.gras['5:2'], a.gras['5:3'], a.gras['7:2'], a.gras['7:3']], ['normal', 'bold', 'bold', 'bold', 'bold'], 'le nom du gars et ses chantiers en gras, à la pose comme à l’atelier');
+  assert.ok(a.hauteurs[5] > a.hauteurs[4] * 1.5, 'la ligne de Kévin (deux chantiers le mercredi) est plus haute que celle de Bruno : ' + a.hauteurs[5] + ' / ' + a.hauteurs[4]);
+  assert.ok(Math.abs(Object.keys(a.hauteurs).slice(0, 7).reduce((s, l) => s + a.hauteurs[l], 0) - Math.round(281 * 3.7795)) <= 7, 'les sept lignes remplissent la feuille A3');
+  assert.ok(r.html.indexOf('<table id="affiche"') === 0 && r.html.indexOf('Kévin L.') > -1, 'la même affiche, en page à imprimer');
   egal(a.riches['2:3'], [], 'les titres des jours ne sont pas touchés');
   assert.ok(/^=HYPERLINK\("https:\/\/docs\.google\.com\/spreadsheets\/d\/PLANNING\/export\?format=pdf&gid=\d+&size=A3&portrait=false&scale=4.*&range=A1:G7";"Ouvrir le PDF de l’affiche"\)$/.test(a.formules['1:9']), a.formules['1:9']);
   assert.ok(/Semaine 2026-S47, préparée le 19\/11 à 16:10/.test(a.lignes[1][8]), a.lignes[1][8]);

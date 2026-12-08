@@ -86,7 +86,7 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 | Commande | Ce qu'elle fait |
 |---|---|
 | **Vérifier la semaine** | la même chose que la case, avec la liste des remarques dans une fenêtre |
-| **Affiche A3 : vérifier, préparer, ouvrir le PDF** | en un geste : vérifie la semaine, refait l'onglet « AFFICHE A3 », puis ouvre le PDF à imprimer. S'il y a des remarques, elles s'affichent d'abord, avec le bouton **Ouvrir le PDF A3**. **À refaire après chaque changement** |
+| **Affiche A3 : vérifier, préparer, imprimer** | en un geste : vérifie la semaine, refait l'onglet « AFFICHE A3 », puis ouvre **la fenêtre d'impression du navigateur**, déjà réglée en A3 paysage : il reste à cliquer **Imprimer**. S'il y a des remarques, elles s'affichent d'abord, avec le bouton **Imprimer l'affiche**. **À refaire après chaque changement** |
 | **Vérifier l'atelier (séries, commandes)** | relit les cases de l'atelier, met à jour les états du registre, remet une formule effacée ou cassée (listes à droite des semaines, onglet SÉRIES FAITES) et liste ce qui est à regarder (numéro inconnu, numéro écrit deux fois…). Pour les commandes : refait le calcul, masque les lignes reçues depuis 15 jours, liste chaque alerte, et relit FOURNISSEURS |
 | **Afficher toutes les commandes** | remontre les lignes masquées de COMMANDES (jusqu'à la nuit suivante) |
 | **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences, congés, école, formation et fériés ne sont pas recopiés |
@@ -99,7 +99,15 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 3. **Extensions → Macros → Gérer les macros**.
 4. Sur la ligne *menuAffiche*, tape un chiffre (par exemple **1**), puis **Mettre à jour**.
 
-Ensuite : **Ctrl + Alt + Maj + 1** prépare l'affiche et montre une petite fenêtre. Le PDF s'ouvre tout seul si ton navigateur autorise les fenêtres de Google Sheets ; sinon, clique le bouton **Ouvrir le PDF A3** de la fenêtre (un clic).
+Ensuite : **Ctrl + Alt + Maj + 1** prépare l'affiche et ouvre la fenêtre d'impression. **Sur un clavier français (AZERTY), c'est le 1 du pavé numérique** (à droite du clavier) qui marche, pas celui de la rangée du haut.
+
+### Imprimer l'affiche
+
+- Dans la fenêtre d'impression : choisis l'imprimante, vérifie **A3** et **Paysage** (ils sont demandés par le programme ; l'imprimante doit avoir du papier A3), puis clique **Imprimer**. La petite fenêtre se ferme toute seule.
+- Les couleurs des véhicules ne sortent pas ? Dans la fenêtre d'impression : **Plus de paramètres** → coche **Graphiques d'arrière-plan** (Chrome s'en souvient).
+- Sur l'affiche : les chantiers sont **en gras**, leur numéro en petit ; deux chantiers le même jour sont **l'un sous l'autre** ; à l'atelier, la tâche est **au-dessus** de son chantier, comme dans le planning. Tout tient toujours sur **une** feuille : plus il y a de lignes, plus le texte est petit.
+- **Pour un texte plus gros** : donne un **nom court** aux chantiers dont le nom est long (onglet *LISTES*, colonne C). C'est le nom le plus long de la semaine qui décide de la taille du texte.
+- Rien ne s'ouvre, ou la feuille sort mal ? Dans la petite fenêtre, clique **ouvre le PDF A3** et imprime ce PDF (c'est l'ancienne façon ; elle marche toujours).
 
 La première fois, Google demande une **autorisation de plus** pour ce programme : « afficher du contenu dans des fenêtres ». C'est cette petite fenêtre, rien d'autre : le programme ne touche toujours que ce Sheet.
 
