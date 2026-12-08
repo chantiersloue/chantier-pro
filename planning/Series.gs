@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — LES SÉRIES D'ATELIER (lot 16)
 //
-// Ce fichier est recopié dans les DEUX programmes du planning (outils/construire-planning.js), après Regles.gs :
+// Ce fichier est recopié dans les DEUX programmes du planning (outils/construire-planning.js), après Regles.gs (et avant
+// Commandes.gs, les commandes d'atelier du lot 16 C, qui s'appuie sur lui) :
 //   - le programme du planning (menu, saisie) ;
 //   - le programme de publication (passage de nuit).
 // Il contient les règles (« sr…_ » : des calculs, testés sans Google) et les gestes sur le Sheet (« srg…_ »).
@@ -287,11 +288,14 @@ function srgPoserSemaine_(ss, sh) {
   if (!ss.getSheetByName(SR_ONGLETS.series)) return false;
   const nom = sh.getName();
   if (!plLundiDeNom_(nom)) return false;
+  // Lot 16 C : à droite de « Séries de la semaine », les deux cases de commande (seulement si les commandes d'atelier sont installées)
+  let commandes = false;
+  try { commandes = cdgPoserSemaine_(ss, sh); } catch (err) { console.error('srgPoserSemaine_, commandes :', err && err.message); }
   const f = srFormules_(nom), a = SR_S.colAPlanifier, b = SR_S.colSemaine;
   const attendu = [[a, f.aPlanifier], [b, f.semaine]];
   const normal = t => String(t).replace(/[;,]/g, ';');
   const enPlace = attendu.every(x => normal(sh.getRange(SR_S.ligFormule, x[0]).getFormula()) === normal(x[1]));
-  if (enPlace) return false;
+  if (enPlace) return commandes;
   const premiere = !sh.getRange(SR_S.ligEntetes, a).getValue();
   sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
   sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);

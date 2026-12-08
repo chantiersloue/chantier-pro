@@ -2,7 +2,7 @@
 // Aucun appel réseau : tout est en mémoire. Utilisé par tests/lot11-*.test.js.
 //   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': [[…]] } } }, actif: 'PLANNING',
 //                         dossiers: { DOSSIER: 'Planning' }, proprietes: { … } });
-//   const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
+//   const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
 // Les méthodes de présentation (setFontSize, setBorder…) que le faux ne connaît pas sont acceptées et notées dans g.journal ;
 // une méthode de LECTURE inconnue lève une erreur (pour ne pas laisser passer une faute de frappe).
 'use strict';
@@ -34,7 +34,7 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {} };
+      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, affiches: {} };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
     const plage = (r, c, nr = 1, nc = 1) => {
@@ -43,7 +43,8 @@ function creerFaux(options = {}) {
       const matrice = (m, quoi) => { if (!Array.isArray(m) || m.length !== nr || m.some(l => !Array.isArray(l) || l.length !== nc)) throw new Error('The number of rows or columns in the data does not match the range (' + quoi + ' : attendu ' + nr + ' × ' + nc + ').'); };
       const p = tolerant({
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cel(r + i, c + j))),
-        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cel(r + i, c + j)))),
+        // lot 16 C : f.affiches['ligne:colonne'] = ce que la cellule AFFICHE (le faux ne calcule pas les formules)
+        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const k = (r + i) + ':' + (c + j); return k in f.affiches ? String(f.affiches[k]) : String(cel(r + i, c + j)); })),
         getValue: () => cel(r, c),
         setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, m[i][j])); return p; },
         setValue: v => { chaque((l, k) => ecrire(l, k, v)); return p; },

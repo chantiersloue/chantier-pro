@@ -21,12 +21,16 @@ function onOpen() {
     .addSeparator()
     .addItem('Vérifier la semaine', 'menuVerifier')
     .addItem('Préparer l’affiche A3', 'menuAffiche')
-    .addItem('Vérifier l’atelier (séries)', 'menuVerifierAtelier')
+    .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
+    .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
     .addSeparator()
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
     .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
+    .addItem('Installer les commandes d’atelier (une seule fois)', 'menuInstallerCommandes')
     .addItem('À propos', 'menuAPropos')
     .addToUi();
+  // Lot 16 C : à l'ouverture, le calcul des commandes, une fois par jour (« en retard », « ARC manquant » changent avec les jours)
+  try { cdgOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, commandes :', err && err.message); }
 }
 
 // ── À chaque saisie dans une semaine : compléter, colorer. Ne lève jamais d'erreur, ne refuse jamais rien. ──
@@ -36,6 +40,8 @@ function onEdit(e) {
     const sh = e.range.getSheet(), ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
     // Lot 16 : un état changé à la main dans SÉRIES (« faite ») → le calcul des états (la date « Faite le » se met seule)
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
+    // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états sont recalculés
+    if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_()); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     plgSurEdition_(ss, sh, e.range);
   } catch (err) { console.error('onEdit :', err && err.message); }
@@ -79,6 +85,7 @@ function plgSurEdition_(ss, sh, plage) {
           }
         }
         srgCalculer_(ss, plgAujourdhui_());
+        cdgCalculer_(ss, plgAujourdhui_());   // lot 16 C : une série placée avant sa livraison → « ⚠ »
       }
     } catch (err) { console.error('séries :', err && err.message); }
   }
@@ -91,6 +98,7 @@ function plgSurEditionSeries_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
   if (plage.getRow() + plage.getNumRows() - 1 < 2 || c1 > SR_C.etat || c2 < SR_C.etat) return 'hors de la colonne État';
   srgCalculer_(ss, plgAujourdhui_());
+  try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
   return 'fait';
 }
 function plgColorer_(sh, valeurs, listes) {
@@ -393,8 +401,24 @@ function menuInstallerSeries() {
     return r;
   });
 }
+// ── Lot 16 C : les commandes d'atelier ──
+function menuInstallerCommandes() {
+  return plgCommande_('Installer les commandes d’atelier', (ss, ui) => {
+    const r = cdgInstaller_(ss, plgAujourdhui_());
+    ui.alert('Installer les commandes d’atelier', r.join('\n'), ui.ButtonSet.OK);
+    return r;
+  });
+}
+function menuAfficherCommandes() {
+  return plgCommande_('Afficher toutes les commandes', (ss, ui) => {
+    const fait = cdgAfficherTout_(ss);
+    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues ou annulées depuis plus de ' + CD_MASQUER_JOURS
+      + ' jours seront masquées de nouveau au prochain passage de nuit (ou à « Vérifier l’atelier »).' : 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.', ui.ButtonSet.OK);
+    return fait;
+  });
+}
 // Vérifier l'atelier : repose les deux zones des semaines si elles ont été abîmées, refait le calcul des états, masque les
-// séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque jamais rien.
+// séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque jamais rien. Lot 16 C : fait de même pour les commandes.
 function menuVerifierAtelier() {
   return plgCommande_('Vérifier l’atelier', (ss, ui) => {
     const r = plgVerifierAtelier_(ss);
@@ -420,13 +444,18 @@ function plgVerifierAtelier_(ss) {
       remarques.push('Onglet ' + SR_ONGLETS.faites + ' : sa formule avait été effacée ou cassée ; elle est remise (case A2 : ne rien écrire dans cet onglet).');
     }
   }
-  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees,
+  // Lot 16 C : les commandes (après les séries : leur rappel « ⚠ » lit les semaines que le calcul des séries vient d'écrire)
+  let commandes = null;
+  try { commandes = cdgVerifier_(ss, plgAujourdhui_()); }
+  catch (err) { remarques.push('Commandes d’atelier : le contrôle n’a pas pu se faire (' + String(err && err.message).slice(0, 120) + ').'); }
+  if (commandes) commandes.remarques.forEach(x => remarques.push(x));
+  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes,
     message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
-      + (posees ? ', zones reposées dans ' + posees + ' semaine(s)' : '') + '.\n\n'
+      + (posees ? ', zones reposées dans ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
       + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };
 }
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

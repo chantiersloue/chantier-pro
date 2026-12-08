@@ -23,7 +23,7 @@ const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’
 // « Aujourd'hui » du faux Google : jeudi 19/11/2026 (semaine 2026-S47, lundi 16/11)
 function planning(fichiers) {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
-  const ctx = charger(g, fichiers || ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, fichiers || ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
   return { g: g, ctx: ctx, ss: g.classeurs.PLANNING.api };
 }
 const semaine = (lundi, atelier) => ({ lundi: lundi, publier: false, etat: '',
@@ -182,7 +182,7 @@ test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, pose 
 });
 test('un Sheet nommé « … TEST … » est installé en environnement TEST, avec le lien de la copie d’essai', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué TEST', onglets: { 'LISTES': LISTES() } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
   ctx.srgInstaller_(g.classeurs.PLANNING.api);
   const re = g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal([re.lignes[1][1], re.lignes[2][1]], ['TEST', 'https://loue-essai.github.io/chantier-pro/series.html?nouvelle=1']);
@@ -310,7 +310,7 @@ test('« Créer la semaine suivante » ne recopie pas la série, et la nouvelle 
 
 console.log('Lot 16 — la nuit (programme de publication), et les garde-fous');
 test('le passage de nuit refait le même calcul et masque les séries faites ; sans SÉRIES, il dit « pas installées »', () => {
-  const p = installe(null, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']), ctx = p.ctx;
+  const p = installe(null, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']), ctx = p.ctx;
   p.g.proprietes.PLANNING_ID = 'PLANNING';
   const sh = p.ss.getSheetByName('2026-S47');
   sh.getRange(p.ligneDe('2026-S47', 'Thomas R.'), 3).setValue('H12 Huiss. 901');   // lundi 16/11 : un jour passé, écrit sans frappe (collage)
@@ -319,7 +319,7 @@ test('le passage de nuit refait le même calcul et masque les séries faites ; s
   assert.ok(/séries d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
   egal(p.serie('H-0012')[4], 'en cours');
   egal(p.series.masquees, { 3: true });
-  const sans = planning(['Regles.gs', 'Series.gs', 'Affiche.gs', 'Publication.gs']);
+  const sans = planning(['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Publication.gs']);
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
   assert.ok(/séries d’atelier : pas installées/.test(sans.ctx.pubNuit_()));
 });

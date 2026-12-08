@@ -29,7 +29,7 @@ const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’
 // Un classeur « Planning Loué » avec une semaine (2026-S47, celle du 16/11/2026 : « aujourd'hui » est le jeudi 19/11/2026)
 function planning(extra) {
   const g = creerFaux(Object.assign({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' }, extra || {}));
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
   g.ss = g.classeurs.PLANNING.api;
   return { g: g, ctx: ctx, ss: g.ss };
 }
@@ -50,7 +50,7 @@ const valeurs = f => f.lignes.map(l => Array.from({ length: 8 }, (_, i) => (l[i]
 console.log('Lot 11.1 — installer le planning');
 test('dans un classeur vide : LISTES, SALARIÉS et la semaine en cours sont créés ; la colonne « Compte de l’appli » est verrouillée', () => {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
-  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
   const r = ctx.plgInstaller_(g.classeurs.PLANNING.api);
   egal(g.noms('PLANNING'), ['2026-S47', 'Feuille 1', 'LISTES', 'SALARIÉS']);
   assert.ok(r.every(l => /^✅/.test(l)), r.join('\n'));
@@ -70,9 +70,10 @@ test('relancé : rien n’est remplacé (ni les listes, ni les salariés, ni les
   assert.ok(r.every(l => /^•/.test(l)), r.join('\n'));
   egal(j([p.g.onglet('PLANNING', 'LISTES').lignes, p.g.onglet('PLANNING', 'SALARIÉS').lignes, p.f.lignes]), avant);
 });
-test('le menu « Planning Loué » propose les neuf commandes (lot 16 : deux de plus pour les séries d’atelier)', () => {
+test('le menu « Planning Loué » propose les onze commandes (lot 16 : deux de plus pour les séries d’atelier, deux pour les commandes)', () => {
   const p = planning(); p.ctx.onOpen();
-  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars', 'menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuInstaller', 'menuInstallerSeries', 'menuAPropos']);
+  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars', 'menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuAfficherCommandes',
+    'menuInstaller', 'menuInstallerSeries', 'menuInstallerCommandes', 'menuAPropos']);
   p.g.ui.menus[0].items.forEach(i => assert.strictEqual(typeof p.ctx[i[1]], 'function', i[1]));
 });
 
@@ -278,7 +279,7 @@ test('le programme du planning n’appelle ni Drive, ni mail, ni adresse extéri
   egal([Object.keys(p.g.fichiers).length, p.g.exports.length, p.g.crees.length, p.g.classeurs.PLANNING.ouvertures], [0, 0, 0, 0]);
 });
 test('aucun nom réel, aucun identifiant, aucune adresse dans les fichiers du planning (le dépôt est public)', () => {
-  ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs'].forEach(f => {
+  ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'planning', f), 'utf8');
     assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(code), f + ' : une adresse e-mail');
     assert.ok(!/[-\w]{40,}/.test(code.replace(/═+/g, '')), f + ' : une longue chaîne qui ressemble à un identifiant Google');
