@@ -255,6 +255,8 @@ function pubNuit_() {
   etape('PDF des semaines terminées', () => pubRetirerTerminees_(etat, lundiCourant));
   etape('historique', () => pubRanger_(ss, etat, aujourdhui));
   etape('journal des absences', () => pubPurgerAbsences_(ss, aujourdhui));
+  // Lot 16 : le calcul des états des séries d'atelier (le même que dans le planning), et le masquage des séries faites depuis 7 jours
+  etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   etat.nuit = aujourdhui;
   pubGarderEtat_(etat);
   return bilan.join(' ; ');

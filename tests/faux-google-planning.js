@@ -2,7 +2,7 @@
 // Aucun appel réseau : tout est en mémoire. Utilisé par tests/lot11-*.test.js.
 //   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': [[…]] } } }, actif: 'PLANNING',
 //                         dossiers: { DOSSIER: 'Planning' }, proprietes: { … } });
-//   const ctx = charger(g, ['Regles.gs', 'Affiche.gs', 'Planning.gs']);
+//   const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']);
 // Les méthodes de présentation (setFontSize, setBorder…) que le faux ne connaît pas sont acceptées et notées dans g.journal ;
 // une méthode de LECTURE inconnue lève une erreur (pour ne pas laisser passer une faute de frappe).
 'use strict';
@@ -34,7 +34,7 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {} };
+      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {} };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
     const plage = (r, c, nr = 1, nc = 1) => {
@@ -48,6 +48,7 @@ function creerFaux(options = {}) {
         setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, m[i][j])); return p; },
         setValue: v => { chaque((l, k) => ecrire(l, k, v)); return p; },
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
+        getFormula: () => (cel(r, c) === f.formules[r + ':' + c] ? f.formules[r + ':' + c] : ''),   // lot 16 : une valeur écrite par-dessus efface la formule
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
         insertCheckboxes: () => { chaque((l, k) => { f.cases[l + ':' + k] = true; if (typeof cel(l, k) !== 'boolean') ecrire(l, k, false); }); return p; },
         setDataValidation: v => { f.validations.push({ r, c, nr, nc, v }); return p; },
@@ -79,6 +80,10 @@ function creerFaux(options = {}) {
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
       clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
+      // Lot 16 : lignes masquées (jamais supprimées) et mises en forme conditionnelles
+      hideRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) f.masquees[l + i] = true; return f.api; },
+      showRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) delete f.masquees[l + i]; return f.api; },
+      getConditionalFormatRules: () => f.regles.slice(), setConditionalFormatRules: r => { f.regles = r.slice(); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
@@ -141,7 +146,7 @@ function creerFaux(options = {}) {
     const p = {}; paris.formatToParts(d).forEach(x => { p[x.type] = x.value; });
     return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute);
   };
-  const validation = () => { const v = { plage: null, invalide: false }; const api = tolerant({ requireValueInRange: p => { v.plage = p; return api; }, setAllowInvalid: b => { v.invalide = b; return api; }, build: () => v }, 'DataValidationBuilder'); return api; };
+  const validation = () => { const v = { plage: null, invalide: false }; const api = tolerant({ requireValueInRange: p => { v.plage = p; return api; }, requireValueInList: l => { v.liste = l.slice(); return api; }, setAllowInvalid: b => { v.invalide = b; return api; }, build: () => v }, 'DataValidationBuilder'); return api; };
   const verrou = () => ({ tryLock: () => !g.verrouOccupe, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
     SpreadsheetApp: {
@@ -150,6 +155,9 @@ function creerFaux(options = {}) {
       create: nom => { const id = 'classeur' + (++compteur); const c = creerClasseur(id, nom, { 'Feuille 1': [] }); g.crees.push(id);
         g.fichiers[id] = { id: id, nom: nom, contenu: '', mime: 'application/vnd.google-apps.spreadsheet', corbeille: false, dossier: '' }; return c.api; },
       flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation,
+      // Lot 16 : une règle de mise en forme conditionnelle (la formule et les plages sont gardées pour les tests)
+      newConditionalFormatRule: () => { const r = { formule: '', plages: [] }; const api = tolerant({ whenFormulaSatisfied: t => { r.formule = t; return api; }, build: () => r }, 'ConditionalFormatRuleBuilder');
+        api.setRanges = l => { r.plages = l.map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]); return api; }; return api; },
     },
     DriveApp: DriveApp,
     UrlFetchApp: { fetch: (url, o) => { g.exports.push({ url: url, entetes: (o && o.headers) || {} }); if (g.exportErreur) throw new Error(g.exportErreur);

@@ -21,8 +21,10 @@ function onOpen() {
     .addSeparator()
     .addItem('Vérifier la semaine', 'menuVerifier')
     .addItem('Préparer l’affiche A3', 'menuAffiche')
+    .addItem('Vérifier l’atelier (séries)', 'menuVerifierAtelier')
     .addSeparator()
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
+    .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
     .addItem('À propos', 'menuAPropos')
     .addToUi();
 }
@@ -31,9 +33,11 @@ function onOpen() {
 function onEdit(e) {
   try {
     if (!e || !e.range) return;
-    const sh = e.range.getSheet();
+    const sh = e.range.getSheet(), ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
+    // Lot 16 : un état changé à la main dans SÉRIES (« faite ») → le calcul des états (la date « Faite le » se met seule)
+    if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
-    plgSurEdition_(e.source || SpreadsheetApp.getActiveSpreadsheet(), sh, e.range);
+    plgSurEdition_(ss, sh, e.range);
   } catch (err) { console.error('onEdit :', err && err.message); }
 }
 function plgSurEdition_(ss, sh, plage) {
@@ -53,8 +57,40 @@ function plgSurEdition_(ss, sh, plage) {
       }
     }
   }
-  // 2. Les couleurs de tout le tableau (véhicule du jour, mots à éviter en rouge)
+  // 2. Lot 16 : les cases d'ATELIER modifiées. « H12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
+  //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
+  //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
+  let atelier = false;
+  for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb) && !atelier; l++) atelier = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier && c2 >= PL_S.colJour1;
+  if (atelier) {
+    try {
+      const reg = srgRegistre_(ss);
+      if (reg) {
+        if ((l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
+          const types = srgReglages_(ss).types;
+          for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb); l++) {
+            if (plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) !== PL_M.atelier) continue;
+            for (let c = Math.max(c1, PL_S.colJour1); c <= Math.min(c2, PL_S.colJour1 + 4); c++) {
+              const avant = valeurs[l - 1][c - 1], texte = String(avant === null || avant === undefined ? '' : avant);
+              if (!srLireNumero_(plMorceaux_(texte)[0] || '') && texte.indexOf('\n') < 0) continue;   // rien qui ressemble à un numéro : la case n'est pas touchée
+              const propre = srCompleterAtelier_(texte, reg.parNumero, types, listes.index);
+              if (propre !== plMorceaux_(texte).join('\n')) { sh.getRange(l, c).setNumberFormat('@').setValue(propre); valeurs[l - 1][c - 1] = propre; }
+            }
+          }
+        }
+        srgCalculer_(ss, plgAujourdhui_());
+      }
+    } catch (err) { console.error('séries :', err && err.message); }
+  }
+  // 3. Les couleurs de tout le tableau (véhicule du jour, mots à éviter en rouge)
   plgColorer_(sh, valeurs, listes);
+  return 'fait';
+}
+// Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
+function plgSurEditionSeries_(ss, plage) {
+  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  if (plage.getRow() + plage.getNumRows() - 1 < 2 || c1 > SR_C.etat || c2 < SR_C.etat) return 'hors de la colonne État';
+  srgCalculer_(ss, plgAujourdhui_());
   return 'fait';
 }
 function plgColorer_(sh, valeurs, listes) {
@@ -127,6 +163,8 @@ function plgEcrireSemaine_(ss, sh, s, listes) {
   sh.hideColumns(PL_S.colMarque);
   sh.setFrozenRows(PL_S.ligEntetes); sh.setFrozenColumns(2);
   plgColorer_(sh, grille, listes);
+  // Lot 16 : « À planifier » et « Séries de la semaine », à droite (colonnes J et suivantes), si le registre existe
+  try { srgPoserSemaine_(ss, sh); } catch (err) { console.error('séries, zones de la semaine :', err && err.message); }
 }
 // Lire la semaine d'un onglet ; lève une erreur claire s'il n'est pas lisible
 function plgLireSemaine_(sh) {
@@ -172,14 +210,17 @@ function menuSemaineSuivante() {
 }
 function plgCreerSuivante_(ss) {
   const depuis = plgSemaineActive_(ss), s = plgLireSemaine_(depuis), listes = plgListes_(ss);
-  const suivante = plSemaineSuivante_(s, listes.index), nom = plNomOnglet_(suivante.lundi);
+  // Lot 16 : une tâche d'atelier qui porte un numéro de série n'est PAS recopiée (elle se replace à la main)
+  const reg = srgRegistre_(ss);
+  const suivante = plSemaineSuivante_(s, listes.index, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) : null), nom = plNomOnglet_(suivante.lundi);
   const deja = ss.getSheetByName(nom);
   if (deja) { ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes);
   ss.setActiveSheet(sh);
   return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules et les chantiers de chacun. '
-    + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.' };
+    + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
+    + (reg ? ' Les séries d’atelier (H12…) non plus : celles qui continuent se replacent à la main.' : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──
@@ -344,8 +385,38 @@ function plgInstaller_(ss) {
   } else faits.push('• Il y a déjà des semaines : aucune n’a été créée.');
   return faits;
 }
+// ── Lot 16 : les séries d'atelier ──
+function menuInstallerSeries() {
+  return plgCommande_('Installer les séries d’atelier', (ss, ui) => {
+    const r = srgInstaller_(ss);
+    ui.alert('Installer les séries d’atelier', r.join('\n'), ui.ButtonSet.OK);
+    return r;
+  });
+}
+// Vérifier l'atelier : repose les deux zones des semaines si elles ont été abîmées, refait le calcul des états, masque les
+// séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque jamais rien.
+function menuVerifierAtelier() {
+  return plgCommande_('Vérifier l’atelier', (ss, ui) => {
+    const r = plgVerifierAtelier_(ss);
+    ui.alert('Vérifier l’atelier', r.message, ui.ButtonSet.OK);
+    return r;
+  });
+}
+function plgVerifierAtelier_(ss) {
+  if (!ss.getSheetByName(SR_ONGLETS.series)) return { ok: false, remarques: [], message: 'Les séries d’atelier ne sont pas installées : menu Planning Loué → Installer les séries d’atelier.' };
+  let posees = 0;
+  ss.getSheets().forEach(sh => { if (plLundiDeNom_(sh.getName()) && srgPoserSemaine_(ss, sh)) posees++; });
+  const reglages = srgReglages_(ss);
+  const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true });
+  const remarques = reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.').concat(r.remarques);
+  if (['TEST', 'PRODUCTION'].indexOf(reglages.env) < 0) remarques.unshift('RÉGLAGES ATELIER : la case « Environnement » doit contenir TEST ou PRODUCTION (sinon l’appli n’écrit plus dans le registre).');
+  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees,
+    message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
+      + (posees ? ', zones reposées dans ' + posees + ' semaine(s)' : '') + '.\n\n'
+      + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };
+}
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

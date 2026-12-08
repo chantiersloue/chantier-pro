@@ -276,7 +276,10 @@ function plTrier_(gars) { return gars.slice().sort((a, b) => plNorm_(a.nom).loca
 // La semaine SUIVANTE, à partir d'une semaine : mêmes gars, mêmes véhicules de la semaine ; les chantiers de chacun sont
 // recopiés (on ne change que ce qui bouge), SAUF les absences, congés, école, formation et fériés ; le véhicule du jour
 // (une exception) n'est pas recopié. La case « Publier » repart décochée.
-function plSemaineSuivante_(s, index) {
+// estSerie (lot 16, facultatif) : dit si une ligne de tâche d'atelier porte un numéro de série ; ces lignes-là ne sont pas
+// recopiées (la série se replace à la main), les autres tâches de la case le sont.
+function plSemaineSuivante_(s, index, estSerie) {
+  const sansSeries = valeur => (typeof estSerie === 'function' ? plMorceaux_(valeur).filter(l => !estSerie(l)).join('\n') : valeur);
   const garder = valeur => {
     if (!PL_RECOPIER_CHANTIERS) return '';
     const lus = plLireCase_(valeur, index).morceaux;
@@ -286,7 +289,7 @@ function plSemaineSuivante_(s, index) {
   };
   return { lundi: plDecaler_(s.lundi, 7), publier: false, etat: '',
     pose: s.pose.map(g => ({ nom: g.nom, vehicule: g.vehicule, jours: g.jours.map(garder), vehiculesJour: ['', '', '', '', ''] })),
-    atelier: s.atelier.map(g => ({ nom: g.nom, jours: g.jours.map(garder) })) };
+    atelier: s.atelier.map(g => ({ nom: g.nom, jours: g.jours.map(j => garder(sansSeries(j))) })) };
 }
 // Ajouter un gars (équipe : 'pose' ou 'atelier'), à sa place dans l'ordre alphabétique. Rend { ok, message, semaine }.
 function plAjouterGars_(s, nom, equipe, vehicule) {
