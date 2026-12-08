@@ -37,10 +37,10 @@ function avecSemaine() {
   const p = planning();
   const s = { lundi: '2026-11-16', publier: false, etat: '',
     pose: [{ nom: 'Bruno M.', vehicule: 'Fourgon 2', jours: ['903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié'], vehiculesJour: ['', '', '', '', ''] },
-      { nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '½ 901 LES TILLEULS\n½ 903 LES LILAS', 'Absent', 'Congés'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] }],
+      { nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', 'Absent', 'Congés'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] }],
     atelier: [{ nom: 'Thomas R.', jours: ['Huisseries 901, 903', '', 'Bureau', '', ''] }] };
   const sh = p.ss.insertSheet('2026-S47', 0);
-  p.ctx.plgEcrireSemaine_(p.ss, sh, s, p.ctx.plgListes_(p.ss));
+  p.ctx.plgEcrireSemaine_(p.ss, sh, s, p.ctx.plgListes_(p.ss), p.ctx.lire('PL_LARGEURS'));   // un onglet neuf : les largeurs de départ
   p.ss.setActiveSheet(sh);
   p.sh = sh; p.f = p.g.onglet('PLANNING', '2026-S47');
   return p;
@@ -72,7 +72,7 @@ test('relancé : rien n’est remplacé (ni les listes, ni les salariés, ni les
 });
 test('le menu « Planning Loué » propose les neuf commandes (lot 16 : deux de plus pour les séries d’atelier)', () => {
   const p = planning(); p.ctx.onOpen();
-  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars', 'menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuInstaller', 'menuInstallerSeries', 'menuAPropos']);
+  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars', 'menuInstaller', 'menuInstallerSeries', 'menuAPropos'], '« Vérifier » et « Affiche A3 » en tête : ce sont les plus utilisées');
   p.g.ui.menus[0].items.forEach(i => assert.strictEqual(typeof p.ctx[i[1]], 'function', i[1]));
 });
 
@@ -82,12 +82,28 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
   const s = p.ctx.plgLireSemaine_(p.sh);
   egal(s.pose.map(g => g.nom), ['Bruno M.', 'Kévin L.']);
   egal(s.pose[1].vehiculesJour, ['', '', 'Fourgon 2', '', '']);
-  egal(p.f.lignes[1].slice(0, 3), ['Publier pour les gars', false, 'Pas encore publié']);
-  assert.ok(p.f.cases['2:2'], 'B2 est une vraie case à cocher');
+  egal(p.f.lignes[1].slice(0, 7), ['Publier pour les gars', false, 'Pas encore publié', '', 'Vérifier la semaine ➜', false, '']);
+  assert.ok(p.f.cases['2:2'] && p.f.cases['2:6'], 'B2 (« Publier ») et F2 (« Vérifier ») sont de vraies cases à cocher');
+  // la semaine et ses dates : en C1, centrées au-dessus des cinq jours (C1 à G1 réunies), plus dans la case B1
+  egal([p.f.lignes[0][0], p.f.lignes[0][1], p.f.lignes[0][2]], ['PLANNING LOUÉ', '', 'Semaine 47 — du 16 au 20/11/2026']);
+  egal(p.f.fusions, ['1:3:1:5', '2:3:1:2'], 'C1 à G1 (le titre), C2 et D2 (l’état de la publication, qui doit se lire en entier)');
+  egal(p.f.hauteurs[2], 36, 'la ligne 2 a la place de deux lignes de texte');
   egal(p.f.cachees, [8]);
   assert.ok(p.f.validations.length >= 5 && p.f.validations.every(v => v.v.invalide === true), 'la saisie libre est toujours acceptée');
-  // une case de pose : la couleur du véhicule du jour (mercredi : Fourgon 2), sinon de la semaine (Plateau 1)
-  egal([p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['5:3']], ['#FFE0B2', '#C8E6C9', '#C8E6C9']);
+  // couleurs par véhicule : toute la ligne de Kévin en Plateau 1 (même le mercredi, où il prend le Fourgon 2), celle de Bruno en Fourgon 2
+  egal([p.f.fonds['7:1'], p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['7:7'], p.f.fonds['5:3']], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9']);
+  // sa ligne « véhicule du jour » : la même couleur, et la case du mercredi (remplie) grisée
+  egal([p.f.fonds['8:2'], p.f.fonds['8:3'], p.f.fonds['8:5']], ['#FFE0B2', '#FFE0B2', '#B7B7B7']);
+  // le numéro du chantier est écrit plus petit que son nom ; hauteurs : gars plus hauts, « véhicule du jour » plus fin
+  egal(p.f.riches['7:3'], [{ debut: 0, fin: 3, taille: 8, gras: false }]);
+  egal(p.f.riches['7:5'].map(x => [x.debut, x.fin]), [[0, 3], [17, 20]]);
+  egal(p.f.riches['7:6'], [], '« Absent » : rien de petit');
+  egal([p.f.hauteurs[7], p.f.hauteurs[8], p.f.hauteurs[10]], [52, 18, 62]);
+  // les cases de l'atelier proposent les tâches de LISTES (colonne K) ; les largeurs ne sont pas touchées quand on ne les donne pas
+  assert.ok(p.f.validations.some(v => v.r === 10 && v.c === 3 && v.nc === 5 && v.v.plage.getColumn() === 11), 'liste des tâches sur la ligne de l’atelier');
+  p.f.largeurs[4] = 310;
+  p.ctx.plgEcrireSemaine_(p.ss, p.sh, s, p.ctx.plgListes_(p.ss));
+  egal(p.f.largeurs, { 1: 110, 2: 140, 3: 230, 4: 310, 5: 230, 6: 230, 7: 230 });
 });
 // Défaut trouvé sur le Sheet TEST le 08/12/2026 : la ligne 1 n'était pas au format texte, Google convertissait « 2026-12-07 » en
 // date, et « Vérifier la semaine » disait « l'onglet n'est pas lisible ». Le faux Google convertit maintenant comme le vrai.
@@ -121,22 +137,42 @@ test('un onglet créé AVANT la correction (sa date du lundi est devenue une dat
   r.f.lignes[0][7] = new Date(Date.UTC(2026, 10, 17, 23));
   assert.throws(() => r.ctx.plgLireSemaine_(r.sh), /n’est pas lisible : la date de la semaine/);
 });
-test('saisie : « 901 » devient « 901 LES TILLEULS », « 901 + 920 » deux demi-journées ; une saisie libre reste telle quelle', () => {
+test('saisie : « 901 » devient « 901 LES TILLEULS », « 901 + 920 » les deux chantiers l’un sous l’autre (sans « ½ ») ; une saisie libre reste telle quelle', () => {
   const p = avecSemaine();
   const taper = (l, c, v) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss }); return p.f.lignes[l - 1][c - 1]; };
   egal(taper(5, 4, 901), '901 LES TILLEULS');
-  egal(taper(5, 5, '901 + 920'), '½ 901 LES TILLEULS\n½ 920 MAIRIE');
+  egal(p.f.riches['5:4'], [{ debut: 0, fin: 3, taille: 8, gras: false }], 'le numéro en petit dès la saisie');
+  egal(taper(5, 5, '901 + 920'), '901 LES TILLEULS\n920 MAIRIE');
   egal(taper(5, 6, 'cong'), 'Congés');
   egal(taper(5, 7, 'Mr MARTIN, 12 rue des Lilas'), 'Mr MARTIN, 12 rue des Lilas');
-  egal(taper(9, 3, '901'), '901', 'une case de l’atelier n’est pas complétée');
+  egal(taper(5, 3, '901 + 903 + 920'), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  egal(p.f.hauteurs[5], 66, 'la ligne grandit avec le nombre de chantiers');
+  egal(taper(9, 3, '901'), '901', 'la ligne de titre « ATELIER » n’est pas complétée');
 });
-test('saisie : un mot à éviter passe en rouge ; le véhicule du jour change la couleur de la case', () => {
+test('saisie à l’atelier : « hui 901 » → la tâche (en gras) et, dessous, le chantier (numéro en petit) ; plusieurs tâches l’une sous l’autre', () => {
+  const p = avecSemaine();
+  const taper = (l, c, v) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss }); return p.f.lignes[l - 1][c - 1]; };
+  egal(taper(10, 4, 'hui 901'), 'Huisseries\n901 LES TILLEULS');
+  egal(p.f.riches['10:4'], [{ debut: 0, fin: 10, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }]);
+  egal(taper(10, 5, 'plac 903 + hui 920'), 'Placards\n903 LES LILAS\nHuisseries\n920 MAIRIE', 'les tâches viennent de LISTES, colonne K');
+  egal(p.f.hauteurs[10], 74);
+  egal(taper(10, 6, 'Huisseries'), 'Huisseries', 'choisie dans la liste déroulante');
+  egal(taper(10, 7, 'rangement de l’atelier'), 'rangement de l’atelier');
+  // « Vérifier la semaine » range aussi ce qui avait été collé à l'atelier
+  p.sh.getRange(10, 3).setValue('hui 903');
+  p.ctx.plgVerifier_(p.ss);
+  egal(p.ctx.plLireSemaine_(valeurs(p.f)).atelier[0].jours[0], 'Huisseries\n903 LES LILAS');
+});
+test('saisie : un mot à éviter passe en rouge ; un véhicule du jour choisi GRISE sa case, la ligne du gars garde la couleur de son véhicule', () => {
   const p = avecSemaine();
   p.sh.getRange(5, 3).setValue('arrêt maladie'); p.ctx.onEdit({ range: p.sh.getRange(5, 3), source: p.ss });
   egal(p.f.textes['5:3'], '#CC0000');
   egal(p.f.lignes[4][2], 'arrêt maladie', 'jamais refusé ni effacé : seulement signalé');
   p.sh.getRange(6, 4).setValue('Plateau 1'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
-  egal([p.f.fonds['5:4'], p.f.fonds['5:5']], ['#FFE0B2', '#C8E6C9'], 'mardi en Plateau 1, mercredi toujours en Fourgon 2');
+  egal([p.f.fonds['5:4'], p.f.fonds['5:5']], ['#C8E6C9', '#C8E6C9'], 'Bruno reste en Fourgon 2 sur toute sa ligne');
+  egal([p.f.fonds['6:3'], p.f.fonds['6:4']], ['#C8E6C9', '#B7B7B7'], 'la case « véhicule du jour » du mardi est grisée');
+  p.sh.getRange(6, 4).setValue(''); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
+  egal(p.f.fonds['6:4'], '#C8E6C9', 'vidée, elle reprend la couleur du véhicule');
 });
 test('saisie hors d’une semaine (LISTES), sans événement, ou dans un onglet illisible : rien ne se passe, aucune erreur', () => {
   const p = avecSemaine();
@@ -164,7 +200,7 @@ test('nouvel onglet « 2026-S48 », juste après ; chantiers recopiés, absences
   egal(p.g.noms('PLANNING').slice(0, 2), ['2026-S47', '2026-S48']);
   const s = p.ctx.plLireSemaine_(valeurs(p.g.onglet('PLANNING', '2026-S48')));
   egal([s.lundi, s.publier], ['2026-11-23', false]);
-  egal(s.pose[1].jours, ['901 LES TILLEULS', '901 LES TILLEULS', '½ 901 LES TILLEULS\n½ 903 LES LILAS', '', '']);
+  egal(s.pose[1].jours, ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', '', '']);
   egal(s.pose[1].vehiculesJour, ['', '', '', '', '']);
   egal(s.pose[0].jours, ['903 LES LILAS', 'Mr DUPONT', '', '', '']);
   egal(p.g.onglet('PLANNING', '2026-S48').lignes[2].slice(2, 4), ['Lundi 23/11', 'Mardi 24/11']);
@@ -187,7 +223,7 @@ test('passage d’année : la semaine suivante de 2026-S53 est 2027-S01', () => 
   p.ctx.plgEcrireSemaine_(p.ss, sh, { lundi: '2026-12-28', publier: false, etat: '', pose: [], atelier: [] }, p.ctx.plgListes_(p.ss));
   p.ss.setActiveSheet(sh);
   egal(p.ctx.plgCreerSuivante_(p.ss).nom, '2027-S01');
-  egal(p.g.onglet('PLANNING', '2027-S01').lignes[0][1], 'Semaine 1 — du 04 au 08/01/2027');
+  egal(p.g.onglet('PLANNING', '2027-S01').lignes[0][2], 'Semaine 1 — du 04 au 08/01/2027');
 });
 test('onglet de semaine illisible (colonne H effacée) : la commande s’arrête avec un message clair, rien n’est créé', () => {
   const p = avecSemaine();
@@ -267,12 +303,171 @@ test('saisies complétées, ordre alphabétique rétabli, liste de saisie refait
   p.g.ui.reponses = ['OK'];
   const r = p.ctx.menuVerifier();
   const s = p.ctx.plLireSemaine_(valeurs(p.f));
-  egal(s.pose[1].jours[0], '½ 901 LES TILLEULS\n½ 903 LES LILAS', 'une saisie collée sans passer par la complétion est rattrapée');
+  egal(s.pose[1].jours[0], '901 LES TILLEULS\n903 LES LILAS', 'une saisie collée sans passer par la complétion est rattrapée');
   const tout = r.remarques.join(' | ');
   assert.ok(/Bruno M\., mardi : le mot « accident »/.test(tout), tout);
   assert.ok(/Bruno M\. : le véhicule « Camion X » n’est pas dans la liste/.test(tout), tout);
   egal(p.g.onglet('PLANNING', 'LISTES').lignes.slice(1, 5).map(l => l[3]), ['901 LES TILLEULS', '903 LES LILAS', '920 MAIRIE', 'Absent']);
   assert.ok(/remise d’aplomb/.test(p.g.ui.alertes[0].texte));
+  // le résultat est aussi écrit à côté de la case « Vérifier la semaine » (G2), la liste complète dans la note de la case
+  assert.ok(/^⚠ \d+ remarques \(19\/11 à 16 h 10\) : passe la souris ici pour les lire$/.test(p.f.lignes[1][6]), p.f.lignes[1][6]);
+  assert.ok(/accident/.test(p.f.notes['2:7']) && /Camion X/.test(p.f.notes['2:7']), p.f.notes['2:7']);
+});
+
+console.log('Lot 11.1 (planning 1.1) — la case « Vérifier la semaine », en haut de la semaine');
+test('cocher la case lance la vérification : la case se décoche, le résultat est écrit à côté, aucune fenêtre ; la décocher ne fait rien', () => {
+  const p = avecSemaine();
+  p.sh.getRange(7, 3).setValue('901+903');
+  p.sh.getRange(2, 6).setValue(true); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal(p.f.lignes[1][5], false, 'la case est décochée');
+  egal(p.f.lignes[1][6], '⚠ 1 remarque (19/11 à 16 h 10) : passe la souris ici pour la lire');
+  egal(p.f.notes['2:7'], 'Bruno M., mardi : « Mr DUPONT » n’est pas dans la liste (accepté tel quel).', 'la remarque est dans la note de la case');
+  egal(p.f.lignes[6][2], '901 LES TILLEULS\n903 LES LILAS', 'la semaine a été remise d’aplomb');
+  egal([p.g.ui.alertes.length, p.g.ui.fenetres.length], [0, 0], 'lancée par une saisie, elle n’ouvre aucune fenêtre');
+  // plus rien à signaler : c'est dit, et la note de la fois d'avant est effacée
+  p.sh.getRange(5, 4).setValue('920'); p.ctx.onEdit({ range: p.sh.getRange(5, 4), source: p.ss });
+  p.sh.getRange(2, 6).setValue(true); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal([p.f.lignes[1][5], p.f.lignes[1][6], p.f.notes['2:7']], [false, '✅ Rien à signaler (19/11 à 16 h 10)', undefined]);
+  const ecritures = p.f.ecritures;
+  p.sh.getRange(2, 6).setValue(false); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal(p.f.ecritures, ecritures + 1, 'décochée à la main : rien d’autre n’est écrit');
+});
+test('… quelqu’un d’autre lance une commande, ou l’onglet n’est pas lisible : la case se décoche et dit pourquoi, rien n’est abîmé', () => {
+  const p = avecSemaine();
+  p.g.verrouOccupe = true;
+  p.sh.getRange(2, 6).setValue(true); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal([p.f.lignes[1][5], p.f.lignes[1][6]], [false, 'Quelqu’un d’autre lance une commande : recoche dans une minute.']);
+  p.g.verrouOccupe = false;
+  p.f.lignes.forEach(l => { if (l.length > 7) l[7] = ''; });
+  p.f.lignes[0][7] = '2026-11-16';
+  const avant = j(p.f.lignes.map(l => l.slice(0, 5)));
+  p.sh.getRange(2, 6).setValue(true); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal(p.f.lignes[1][5], false);
+  assert.ok(/^⚠ Pas vérifiée : l’onglet « 2026-S47 » n’est pas lisible/.test(p.f.lignes[1][6]), p.f.lignes[1][6]);
+  egal(j(p.f.lignes.map(l => l.slice(0, 5))), avant, 'aucune case du planning n’a changé');
+});
+
+console.log('Lot 11.1 (planning 1.1) — un Sheet installé avec la version 1.0 se met à niveau');
+// Un classeur comme la version 1.0.1 l'a laissé : titre en B1, « ½ » devant les chantiers, pas de case « Vérifier », toute la
+// ligne 2 au format texte (sauf « Publier »), colonnes aux anciennes largeurs, LISTES sans la colonne des tâches.
+function ancien() {
+  const listes = LISTES().map(l => l.map((x, i) => (i === 10 ? '' : x)));
+  const onglet = [
+    ['PLANNING LOUÉ', 'Semaine 47 — du 16 au 20/11/2026', '', '', '', '', '', '2026-11-16'],
+    ['Publier pour les gars', false, 'Pas encore publié', '', '', '', '', 'Planning Loué 1.0.1'],
+    ['Véhicule', 'Nom', 'Lundi 16/11', 'Mardi 17/11', 'Mercredi 18/11', 'Jeudi 19/11', 'Vendredi 20/11', ''],
+    ['POSE', '', '', '', '', '', '', 'T'],
+    ['Plateau 1', 'Kévin L.', '½ 901 LES TILLEULS\n½ 903 LES LILAS', '¼ 901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS', '', '', 'P'],
+    ['', 'véhicule du jour', '', '', '', '', '', 'V'],
+    ['ATELIER', '', '', '', '', '', '', 'T'],
+    ['', 'Thomas R.', 'hui 901', '', '', '', '', 'A']];
+  const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { '2026-S47': onglet, 'LISTES': listes, 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api, f = g.onglet('PLANNING', '2026-S47');
+  for (let l = 1; l <= 8; l++) for (let c = 1; c <= 8; c++) if (!(l === 2 && c === 2)) f.texteBrut[l + ':' + c] = true;
+  [110, 130, 190, 190, 190, 190, 190].forEach((x, i) => { f.largeurs[i + 1] = x; });
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  return { g: g, ctx: ctx, ss: ss, f: f, sh: ss.getSheetByName('2026-S47') };
+}
+test('« Vérifier la semaine » (menu) : titre centré, « ½ » retirés devant les chantiers, atelier rangé, colonnes élargies, tâches de départ en colonne K', () => {
+  const p = ancien();
+  p.g.ui.reponses = ['OK'];
+  p.ctx.menuVerifier();
+  egal([p.f.lignes[0][1], p.f.lignes[0][2]], ['', 'Semaine 47 — du 16 au 20/11/2026']);
+  egal(p.f.lignes[4].slice(2, 5), ['901 LES TILLEULS\n903 LES LILAS', '901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS'], 'la part reste devant le texte libre : rien n’est perdu');
+  egal(p.f.lignes[7][2], 'Huisseries\n901 LES TILLEULS');
+  egal(p.f.largeurs, { 1: 110, 2: 140, 3: 230, 4: 230, 5: 230, 6: 230, 7: 230 }, 'les largeurs posées par la version 1.0 (jamais réglées à la main) deviennent les nouvelles');
+  egal(p.g.onglet('PLANNING', 'LISTES').lignes.slice(0, 5).map(l => l[10]), ['Tâches de l’atelier', 'Huisseries', 'Préparation', 'Gaines techniques', 'Vantaux GT']);
+  // la case « Vérifier » : une vraie case à cocher, qui marche (au format texte, elle rendrait le texte « TRUE »)
+  assert.ok(p.f.cases['2:6'] && !p.f.texteBrut['2:6'] && !p.f.texteBrut['2:2'], 'F2 et B2 ne sont plus au format texte');
+  p.sh.getRange(5, 3).setValue('903');
+  p.sh.getRange(2, 6).setValue(true);
+  egal(p.f.lignes[1][5], true, 'cochée : la valeur est bien « vrai »');
+  p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal([p.f.lignes[1][5], p.f.lignes[4][2]], [false, '903 LES LILAS']);
+  // une liste de tâches déjà remplie n'est jamais touchée ; une largeur réglée à la main bloque toute remise aux largeurs de départ
+  p.g.onglet('PLANNING', 'LISTES').lignes[1][10] = 'Placards';
+  p.f.largeurs[3] = 300;
+  p.ctx.plgVerifier_(p.ss);
+  egal([p.g.onglet('PLANNING', 'LISTES').lignes[1][10], p.f.largeurs[3]], ['Placards', 300]);
+});
+test('… une largeur déjà réglée à la main sur l’ancien onglet : aucune largeur n’est changée ; « Créer la semaine suivante » sans avoir vérifié : cases rangées quand même', () => {
+  const p = ancien();
+  p.f.largeurs[4] = 260;
+  p.ctx.plgCreerSuivante_(p.ss);
+  const n = p.g.onglet('PLANNING', '2026-S48');
+  egal(n.lignes[4].slice(2, 5), ['901 LES TILLEULS\n903 LES LILAS', '901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS']);
+  egal(n.lignes[7][2], 'Huisseries\n901 LES TILLEULS');
+  egal(n.largeurs, { 1: 110, 2: 130, 3: 190, 4: 260, 5: 190, 6: 190, 7: 190 }, 'les largeurs de l’onglet de départ, telles quelles');
+  p.ctx.plgVerifier_(p.ss, p.sh);
+  egal(p.f.largeurs, { 1: 110, 2: 130, 3: 190, 4: 260, 5: 190, 6: 190, 7: 190 });
+});
+test('… si Google rend le texte « TRUE » pour la case cochée (case restée au format texte) : la vérification part quand même', () => {
+  const p = avecSemaine();
+  p.sh.getRange(7, 3).setValue('901+903');
+  p.f.texteBrut['2:6'] = true; p.sh.getRange(2, 6).setValue(true);
+  egal(p.f.lignes[1][5], 'TRUE');
+  p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss });
+  egal([p.f.lignes[1][5], p.f.lignes[6][2]], [false, '901 LES TILLEULS\n903 LES LILAS']);
+});
+
+console.log('Lot 11.1 (planning 1.1) — les largeurs des colonnes');
+test('largeurs de départ plus larges ; celles réglées à la main ne sont plus écrasées (« Vérifier », « Ajouter un gars ») et sont reprises par la semaine suivante', () => {
+  const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'Feuille 1': [] } } }, actif: 'PLANNING' });
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Affiche.gs', 'Planning.gs']), ss = g.classeurs.PLANNING.api;
+  ctx.plgInstaller_(ss);
+  const f = g.onglet('PLANNING', '2026-S47');
+  egal(f.largeurs, { 1: 110, 2: 140, 3: 230, 4: 230, 5: 230, 6: 230, 7: 230 }, 'à l’installation : les largeurs de départ');
+  egal(g.onglet('PLANNING', 'LISTES').lignes.slice(1, 5).map(l => l[10]), ['Huisseries', 'Préparation', 'Gaines techniques', 'Vantaux GT'], 'LISTES, colonne K : des tâches de départ');
+  f.largeurs[2] = 180; f.largeurs[4] = 310;                         // Franck élargit deux colonnes à la main
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  ctx.plgAjouter_(ss, 'Kévin L.', 'pose');
+  ctx.plgVerifier_(ss);
+  egal(f.largeurs, { 1: 110, 2: 180, 3: 230, 4: 310, 5: 230, 6: 230, 7: 230 }, 'rien n’est écrasé');
+  ctx.plgCreerSuivante_(ss);
+  egal(g.onglet('PLANNING', '2026-S48').largeurs, { 1: 110, 2: 180, 3: 230, 4: 310, 5: 230, 6: 230, 7: 230 }, 'la semaine suivante reprend les largeurs réglées');
+});
+
+console.log('Lot 11.1 (planning 1.1) — l’affiche A3 en un geste (menu ou raccourci clavier)');
+test('« Affiche A3 » vérifie d’abord la semaine, refait l’affiche, puis montre les remarques et le bouton du PDF', () => {
+  const p = avecSemaine();
+  p.sh.getRange(7, 3).setValue('901+903');
+  const r = p.ctx.menuAffiche();
+  egal([r.nom, r.remarques.length], ['2026-S47', 1]);
+  egal(p.f.lignes[6][2], '901 LES TILLEULS\n903 LES LILAS', 'la semaine a été vérifiée avant');
+  egal(p.g.onglet('PLANNING', 'AFFICHE A3').lignes[4][2], '901 Tilleuls / 903 LES LILAS', 'l’affiche part de la semaine vérifiée');
+  egal([p.g.ui.fenetres.length, p.g.ui.alertes.length], [1, 0]);
+  const fen = p.g.ui.fenetres[0];
+  egal(fen.titre, 'Affiche A3 — semaine 2026-S47');
+  assert.ok(fen.html.indexOf('Mr DUPONT') > -1 && fen.html.indexOf('Ouvrir le PDF A3') > -1 && fen.html.indexOf('window.open') < 0, fen.html);
+  assert.ok(/export\?format=pdf&amp;gid=\d+&amp;size=A3.*&amp;range=A1:G7"/.test(fen.html), fen.html);
+  assert.ok(/^⚠ 1 remarque \(19\/11 à 16 h 10\)/.test(p.f.lignes[1][6]));
+});
+test('… sans remarque, le PDF s’ouvre tout seul ; relancée depuis l’onglet de l’affiche, c’est la MÊME semaine qui est refaite (pas la dernière créée)', () => {
+  const p = avecSemaine();
+  p.sh.getRange(5, 4).setValue('920');
+  p.ctx.plgCreerSuivante_(p.ss);
+  p.ss.setActiveSheet(p.sh);
+  p.ctx.menuAffiche();
+  assert.ok(p.g.ui.fenetres[0].html.indexOf('window.open("https://docs.google.com/spreadsheets/d/PLANNING/export?format=pdf') > -1, p.g.ui.fenetres[0].html);
+  egal(p.ss.getActiveSheet().getName(), 'AFFICHE A3');
+  const r = p.ctx.menuAffiche();
+  egal([r.nom, p.g.ui.fenetres[1].titre], ['2026-S47', 'Affiche A3 — semaine 2026-S47']);
+  assert.ok(/Semaine 2026-S47, préparée/.test(p.g.onglet('PLANNING', 'AFFICHE A3').lignes[1][8]));
+});
+test('… si la fenêtre ne peut pas s’ouvrir : un message simple, avec les remarques et le chemin du PDF', () => {
+  const p = avecSemaine();
+  p.g.ui.fenetrePanne = true;
+  p.ctx.menuAffiche();
+  egal(p.g.ui.fenetres.length, 0);
+  const a = p.g.ui.alertes[p.g.ui.alertes.length - 1];
+  assert.ok(a.titre === 'Affiche A3 — semaine 2026-S47' && /Mr DUPONT/.test(a.texte) && /Ouvrir le PDF de l’affiche/.test(a.texte), j(a));
+});
+test('… onglet illisible : rien n’est préparé, le message dit pourquoi', () => {
+  const p = avecSemaine();
+  p.f.lignes[0][7] = '';
+  egal(p.ctx.menuAffiche(), null);
+  assert.ok(/Pas fait : l’onglet « 2026-S47 » n’est pas lisible/.test(p.g.ui.alertes[0].texte), p.g.ui.alertes[0].texte);
+  egal(p.g.onglet('PLANNING', 'AFFICHE A3'), null);
 });
 
 console.log('Lot 11.1 — l’affiche A3');
@@ -282,9 +477,12 @@ test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, li
   const a = p.g.onglet('PLANNING', 'AFFICHE A3');
   egal(a.lignes[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
   egal(a.lignes.slice(1).map(l => l[1]), ['Nom', '', 'Bruno M.', 'Kévin L.', '', 'Thomas R.']);
-  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '½ 901 Tilleuls / ½ 903 LES LILAS [Fou.]', 'Absent', 'Congés']);
+  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls / 903 LES LILAS [Fou.]', 'Absent', 'Congés']);
   egal(a.lignes[6].slice(1, 3), ['Thomas R.', 'Huisseries 901, 903']);
-  egal([a.fonds['5:5'], a.fonds['5:3']], ['#C8E6C9', '#FFE0B2'], 'couleur du véhicule du jour');
+  egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:5']], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9'], 'toute la ligne a la couleur du véhicule du gars ; le changement du mercredi est dit par « [Fou.] »');
+  egal(a.fusions, ['1:1:1:7'], 'le titre (semaine et dates) est centré sur toute la largeur');
+  egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.taille < r.taille]), [[0, 3, true]], 'le numéro du chantier plus petit que son nom');
+  egal(a.riches['2:3'], [], 'les titres des jours ne sont pas touchés');
   assert.ok(/^=HYPERLINK\("https:\/\/docs\.google\.com\/spreadsheets\/d\/PLANNING\/export\?format=pdf&gid=\d+&size=A3&portrait=false&scale=4.*&range=A1:G7";"Ouvrir le PDF de l’affiche"\)$/.test(a.formules['1:9']), a.formules['1:9']);
   assert.ok(/Semaine 2026-S47, préparée le 19\/11 à 16:10/.test(a.lignes[1][8]), a.lignes[1][8]);
   assert.ok(r.taille >= 14, 'texte en ' + r.taille + ' points');

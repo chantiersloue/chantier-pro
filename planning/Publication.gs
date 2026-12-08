@@ -86,7 +86,8 @@ function pubListes_(ss) {
   const chantiers = v.map(r => ({ numero: plTexte_(r[PL_L.colNumero - 1]), nom: plTexte_(r[PL_L.colNom - 1]), court: plTexte_(r[PL_L.colCourt - 1]) })).filter(c => c.numero);
   const vehicules = v.map(r => ({ nom: plTexte_(r[PL_L.colVehicule - 1]), couleur: plTexte_(r[PL_L.colCouleur - 1]) })).filter(x => x.nom);
   const casLus = v.map(r => plTexte_(r[PL_L.colCas - 1])).filter(Boolean), cas = casLus.length ? casLus : PL_CAS;
-  return { sh: sh, chantiers: chantiers, vehicules: vehicules, cas: cas, index: plIndex_(chantiers, cas),
+  const taches = v.map(r => plTexte_(r[PL_L.colTache - 1])).filter(Boolean);
+  return { sh: sh, chantiers: chantiers, vehicules: vehicules, cas: cas, index: plIndex_(chantiers, cas, taches),
     demande: n ? v[0][PL_L.colEtat - 1] === true : false };
 }
 
@@ -150,8 +151,9 @@ function pubPublier_(ss, x, etat, listes, lundiCourant) {
   try {
     const nom = plNomFichier_(s.lundi);
     // Ce qui est publié est lu comme « Vérifier la semaine » le lirait (une saisie collée, pas encore complétée) ; l'onglet n'est pas modifié
-    const lu = { lundi: s.lundi, pose: s.pose.map(g => ({ nom: g.nom, vehicule: g.vehicule, vehiculesJour: g.vehiculesJour, jours: g.jours.map(j => plCompleter_(j, listes.index)) })), atelier: s.atelier };
-    const pdf = pubPdf_(plAffiche_(lu, listes.index), listes.vehicules, nom);
+    const lu = { lundi: s.lundi, pose: s.pose.map(g => ({ nom: g.nom, vehicule: g.vehicule, vehiculesJour: g.vehiculesJour, jours: g.jours.map(j => plCompleter_(j, listes.index)) })),
+      atelier: s.atelier.map(g => ({ nom: g.nom, jours: g.jours.map(j => plCompleterAtelier_(j, listes.index)) })) };
+    const pdf = pubPdf_(plAffiche_(lu, listes.index), listes.vehicules, nom, listes.index);
     const nouveau = DriveApp.getFolderById(pubProp_(PUB_PROP.dossier)).createFile(pdf);
     const ancien = etat.semaines[s.lundi] ? etat.semaines[s.lundi].fichier : '';
     const quand = pubQuand_();
@@ -187,11 +189,11 @@ function pubSurveiller_(x, etat, etatAffiche) {
 }
 // Le PDF de l'affiche compacte : écrite dans un classeur provisoire (mis à la corbeille ensuite), exportée en A4 paysage.
 // D'abord par l'adresse d'export (non garantie par Google) ; si elle échoue, par la méthode officielle (getAs), moins bien cadrée.
-function pubPdf_(affiche, vehicules, nom) {
+function pubPdf_(affiche, vehicules, nom, index) {
   const tmp = SpreadsheetApp.create('Planning (provisoire) ' + nom);
   try {
     const sh = tmp.getSheets()[0];
-    plEcrireAffiche_(sh, affiche, vehicules);
+    plEcrireAffiche_(sh, affiche, vehicules, index);
     SpreadsheetApp.flush();
     let pdf = null;
     try {
@@ -461,7 +463,7 @@ function pubAbsences_(ss) {
           if (!valeursLigne) { enAttente++; return; }
         }
         const col = PL_S.colJour1 + (plDate_(jour).getUTCDay() + 6) % 7;
-        const a = plAvecAbsence_(valeursLigne[col - 1], duree, libelle);
+        const a = plAvecAbsence_(valeursLigne[col - 1], duree, libelle, plTexte_(valeursLigne[PL_S.colMarque - 1]) === PL_M.atelier);
         if (a.change) { x.sh.getRange(ligne, col).setNumberFormat('@').setValue(a.valeur); if (a.avant) ecrits += (ecrits ? ' ; ' : '') + plJjmm_(jour) + ' : ' + a.avant; }
         faits.push(jour); inscrits++;
       });

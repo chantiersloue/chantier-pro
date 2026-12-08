@@ -14,7 +14,7 @@ function creerFaux(options = {}) {
   let compteur = 0;
   const g = { journal: [], classeurs: {}, fichiers: {}, dossiers: {}, proprietes: Object.assign({}, options.proprietes || {}), declencheurs: [],
     maintenant: options.maintenant || Date.UTC(2026, 10, 19, 15, 10), exports: [], exportCode: 200, exportErreur: null,
-    ui: { reponses: [], alertes: [], menus: [] }, verrouOccupe: false, flush: 0, crees: [] };
+    ui: { reponses: [], alertes: [], menus: [], fenetres: [], fenetrePanne: false }, verrouOccupe: false, flush: 0, crees: [] };
 
   const tolerant = (cible, nom) => {
     const p = new Proxy(cible, { get(t, k) {
@@ -34,10 +34,12 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, texteBrut: {} };
+      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, texteBrut: {}, riches: {}, notes: {}, fusions: [] };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
     const commeSheets = (r, c, v) => {
+      // Hypothèse prudente (pas vérifiée chez Google) : « vrai » écrit dans une case au format texte devient le texte « TRUE »
+      if (typeof v === 'boolean' && f.texteBrut[r + ':' + c]) return v ? 'TRUE' : 'FALSE';
       if (typeof v !== 'string' || f.texteBrut[r + ':' + c]) return v;
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) || (x => (x ? [x[0], x[3], x[2], x[1]] : null))(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v));
       if (!m) return v;
@@ -58,6 +60,13 @@ function creerFaux(options = {}) {
         setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, commeSheets(l, k, m[i][j]))); return p; },
         setValue: v => { chaque((l, k) => ecrire(l, k, commeSheets(l, k, v))); return p; },
         setNumberFormat: fmt => { chaque((l, k) => { if (fmt === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
+        // Texte avec des morceaux écrits autrement (numéro du chantier en petit) : le texte est écrit, les morceaux sont gardés dans f.riches
+        setRichTextValues: m => { matrice(m, 'setRichTextValues'); chaque((l, k, i, j) => { const x = m[i][j]; if (!x || typeof x.getText !== 'function') throw new Error('setRichTextValues attend des RichTextValue');
+          ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
+        setRichTextValue: x => { chaque((l, k) => { ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
+        setNote: t => { chaque((l, k) => { if (t) f.notes[l + ':' + k] = String(t); else delete f.notes[l + ':' + k]; }); return p; },
+        clearNote: () => { chaque((l, k) => { delete f.notes[l + ':' + k]; }); return p; },
+        merge: () => { f.fusions.push([r, c, nr, nc].join(':')); return p; },
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
         getFormula: () => (cel(r, c) === f.formules[r + ':' + c] ? f.formules[r + ':' + c] : ''),   // lot 16 : une valeur écrite par-dessus efface la formule
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
@@ -89,13 +98,14 @@ function creerFaux(options = {}) {
       insertRowsAfter: (apres, nb) => { f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + nb; return f.api; },
       deleteRows: (debut, nb) => { f.ecritures++; f.lignes.splice(debut - 1, nb); return f.api; },
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
-      clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; return f.api; },
+      clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; f.riches = {}; f.notes = {}; f.fusions = []; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
       // Lot 16 : lignes masquées (jamais supprimées) et mises en forme conditionnelles
       hideRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) f.masquees[l + i] = true; return f.api; },
       showRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) delete f.masquees[l + i]; return f.api; },
       getConditionalFormatRules: () => f.regles.slice(), setConditionalFormatRules: r => { f.regles = r.slice(); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
+      getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
     }, 'Sheet');
@@ -149,6 +159,7 @@ function creerFaux(options = {}) {
     prompt: (titre, texte) => { const r = g.ui.reponses.length ? g.ui.reponses.shift() : { bouton: Button.CANCEL, texte: '' };
       g.ui.alertes.push({ titre: titre, texte: String(texte || ''), question: true });
       return { getSelectedButton: () => (r.bouton || Button.OK), getResponseText: () => String(r.texte || '') }; },
+    showModalDialog: (sortie, titre) => { if (g.ui.fenetrePanne) throw new Error('fenêtre refusée'); g.ui.fenetres.push({ titre: titre, html: sortie.html, largeur: sortie.largeur, hauteur: sortie.hauteur }); },
     createMenu: nom => { const m = { nom: nom, items: [] }; const api = { addItem: (t, f) => { m.items.push([t, f]); return api; }, addSeparator: () => api, addToUi: () => { g.ui.menus.push(m); } }; return api; } };
 
   // ── Le reste ──
@@ -159,6 +170,10 @@ function creerFaux(options = {}) {
     return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute);
   };
   const validation = () => { const v = { plage: null, invalide: false }; const api = tolerant({ requireValueInRange: p => { v.plage = p; return api; }, requireValueInList: l => { v.liste = l.slice(); return api; }, setAllowInvalid: b => { v.invalide = b; return api; }, build: () => v }, 'DataValidationBuilder'); return api; };
+  const richTexte = () => { const v = { texte: '', runs: [] }; const api = { setText: t => { if (typeof t !== 'string') throw new Error('setText attend un texte'); v.texte = t; return api; },
+    setTextStyle: (debut, fin, style) => { if (!(debut >= 0 && fin <= v.texte.length && fin > debut)) throw new Error('setTextStyle : positions hors du texte (' + debut + ', ' + fin + ')'); v.runs.push(Object.assign({ debut: debut, fin: fin }, style)); return api; },
+    build: () => ({ getText: () => v.texte, runs: v.runs.slice() }) }; return api; };
+  const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, build: () => Object.assign({}, s) }; return api; };
   const verrou = () => ({ tryLock: () => !g.verrouOccupe, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
     SpreadsheetApp: {
@@ -166,7 +181,7 @@ function creerFaux(options = {}) {
       openById: id => { const c = g.classeurs[id]; if (!c || c.enPanne) throw new Error('Document ' + id + ' is missing (perhaps it was deleted, or you don’t have read access?)'); c.ouvertures++; return c.api; },
       create: nom => { const id = 'classeur' + (++compteur); const c = creerClasseur(id, nom, { 'Feuille 1': [] }); g.crees.push(id);
         g.fichiers[id] = { id: id, nom: nom, contenu: '', mime: 'application/vnd.google-apps.spreadsheet', corbeille: false, dossier: '' }; return c.api; },
-      flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation,
+      flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation, newRichTextValue: richTexte, newTextStyle: styleTexte,
       // Lot 16 : une règle de mise en forme conditionnelle (la formule et les plages sont gardées pour les tests)
       newConditionalFormatRule: () => { const r = { formule: '', plages: [] }; const api = tolerant({ whenFormulaSatisfied: t => { r.formule = t; return api; }, build: () => r }, 'ConditionalFormatRuleBuilder');
         api.setRanges = l => { r.plages = l.map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]); return api; }; return api; },
@@ -180,6 +195,7 @@ function creerFaux(options = {}) {
       newTrigger: fn => { const t = { fonction: fn, regle: [] }; const b = { timeBased: () => b, everyMinutes: n => { t.regle.push('minutes:' + n); return b; }, atHour: h => { t.regle.push('heure:' + h); return b; },
         everyDays: n => { t.regle.push('jours:' + n); return b; }, create: () => { g.declencheurs.push(t); return t; } }; return b; } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
+    HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
     LockService: { getScriptLock: verrou, getDocumentLock: verrou },
     Utilities: { formatDate: formatDate },
     Session: { getScriptTimeZone: () => 'Europe/Paris' },
