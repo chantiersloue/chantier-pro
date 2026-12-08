@@ -16,7 +16,7 @@ const LIVRAISONS = [
   { fichier: '1-Programme-du-planning.gs', sources: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs'],
     // @OnlyCurrentDoc : Google ne donne à ce programme que le droit de toucher CE Sheet (rien d'autre dans le Drive)
     tete: '/**\n * @OnlyCurrentDoc\n */\n// PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).\n' },
-  { fichier: '2-Programme-de-publication.gs', sources: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Publication.gs'],
+  { fichier: '2-Programme-de-publication.gs', sources: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs'],
     tete: '// PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.\n' },
 ];
 
