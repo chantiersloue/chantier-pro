@@ -127,8 +127,8 @@ test('un « + » dans un texte n’est PAS une coupure : « 901 R+1 », un chant
     egal(R.plCompleter_(R.plCompleter_(t, avecPlus), avecPlus), t, t);
     egal(R.plLireCase_(t, avecPlus).morceaux.length, t.split('\n').length, t);
   });
-  egal(R.plTexteAffiche_('905 RÉSIDENCE A+B\n901 LES TILLEULS', avecPlus), '905 RÉSIDENCE A+B / 901 Tilleuls');
-  egal(R.plTexteAffiche_('½ 905 RÉSIDENCE A+B\n½ Congés', avecPlus), '905 RÉSIDENCE A+B / ½ Congés', 'ancienne case : la part du chantier n’est plus affichée, celle de l’absence oui');
+  egal(R.plTexteAffiche_('905 RÉSIDENCE A+B\n901 LES TILLEULS', avecPlus), '905 RÉSIDENCE A+B\n901 Tilleuls');
+  egal(R.plTexteAffiche_('½ 905 RÉSIDENCE A+B\n½ Congés', avecPlus), '905 RÉSIDENCE A+B\n½ Congés', 'ancienne case : la part du chantier n’est plus affichée, celle de l’absence oui');
   const s = { lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Thomas R.', jours: ['Débit R+1', '', '', '', ''] }] };
   egal(R.plVerifier_(s, avecPlus).semaine.atelier[0].jours[0], 'Débit R+1');
 });
@@ -348,22 +348,23 @@ test('une part écrite devant un TEXTE LIBRE est gardée (jamais un morceau de t
   egal(R.plCompleter_('1/2 Bureau', index), 'Bureau');
   egal(R.plCompleter_('½ 901 pose des plinthes', index), '901 pose des plinthes', 'une ligne qui commence par un chantier de la liste');
   egal(R.plCompleterAtelier_('1/2 journée de rangement', indexA), '½ journée de rangement');
-  egal(R.plTexteAffiche_('½ journée chez le client\n½ 901 LES TILLEULS', index), '½ journée chez le client / 901 Tilleuls');
+  egal(R.plTexteAffiche_('½ journée chez le client\n½ 901 LES TILLEULS', index), '½ journée chez le client\n901 Tilleuls');
   ['1/2 journée chez le client', '½ Mr DUPONT + 901', '3/4 h de trajet'].forEach(x => egal(R.plCompleter_(R.plCompleter_(x, index), index), R.plCompleter_(x, index), 'stable : ' + x));
 });
 
 console.log('Lot 11.1 — l’affiche compacte');
-test('une ligne par gars ; nom court ; plusieurs chantiers dans la même case, sans part ; marque du véhicule du jour quand il diffère', () => {
+test('une ligne par gars ; nom court ; plusieurs chantiers dans la même case : l’un SOUS l’autre, sans part ; marque du véhicule du jour quand il diffère', () => {
   const a = R.plAffiche_(semaine(), index);
   egal(a.titre, 'PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026');
   egal(a.sortes, ['entete', 'section', 'pose', 'pose', 'section', 'atelier']);
-  egal(a.lignes[2], ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls / 903 LES LILAS [Fou.]', 'Absent', 'Congés']);
+  egal(a.lignes[2], ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls [Fou.]\n903 LES LILAS', 'Absent', 'Congés']);
   egal(a.lignes[3], ['Fourgon 2', 'Bruno M.', '903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié']);
-  egal(a.lignes[5], ['', 'Thomas R.', 'Huisseries 901, 903 / Placards 920', '', 'Bureau', '', 'Congés']);
+  egal(a.lignes[5], ['', 'Thomas R.', 'Huisseries 901, 903\nPlacards 920', '', 'Bureau', '', 'Congés']);
   assert.ok(a.lignes.every(l => l.length === 7));
-  // l'atelier rangé (tâche, et dessous le chantier) : un bloc = « tâche chantier », les blocs séparés par « / »
-  egal(R.plTexteAfficheAtelier_('Huisseries\n901 LES TILLEULS\nPréparation\n903 LES LILAS', indexA), 'Huisseries 901 Tilleuls / Préparation 903 LES LILAS');
-  egal(R.plTexteAfficheAtelier_('½ Congés\nHuisseries\n901 LES TILLEULS', indexA), '½ Congés / Huisseries 901 Tilleuls');
+  // l'atelier (planning 1.2) : la tâche AU-DESSUS de son chantier, comme dans le planning ; les blocs l'un sous l'autre
+  egal(R.plTexteAfficheAtelier_('Huisseries\n901 LES TILLEULS\nPréparation\n903 LES LILAS', indexA), 'Huisseries\n901 Tilleuls\nPréparation\n903 LES LILAS');
+  egal(R.plTexteAfficheAtelier_('½ Congés\nHuisseries\n901 LES TILLEULS', indexA), '½ Congés\nHuisseries\n901 Tilleuls');
+  egal(a.plusLong, '901 Tilleuls [Fou.]'.length, 'la plus longue LIGNE de texte, pas la case entière');
 });
 test('taille du texte : environ 16 points pour 12 poseurs et 4 gars d’atelier, plus petit mais lisible pour 20 + 7', () => {
   const faire = (np, na) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
@@ -372,13 +373,71 @@ test('taille du texte : environ 16 points pour 12 poseurs et 4 gars d’atelier,
     return R.plMesuresAffiche_(R.plAffiche_(s, index)); };
   const ordinaire = faire(12, 4), pire = faire(20, 7);
   assert.ok(ordinaire.taille >= 14 && ordinaire.taille <= 24, 'ordinaire : ' + ordinaire.taille);
-  assert.ok(pire.taille >= 9 && pire.taille < ordinaire.taille, 'pire cas : ' + pire.taille);
+  assert.ok(pire.taille >= 9 && pire.taille <= ordinaire.taille, 'pire cas : ' + pire.taille);
   // tout tient sur la feuille A3 paysage : 404 mm × 281 mm utiles, à 96 points par pouce
   [ordinaire, pire].forEach(m => {
     assert.ok(m.largeurs.reduce((s, x) => s + x, 0) <= Math.round(404 * 3.7795) + 7, 'largeur');
     assert.strictEqual(m.largeurs.length, 7);
+    assert.ok(Math.abs(m.largeursMm.reduce((s, x) => s + x, 0) - 404) < 0.01, 'les sept colonnes font la largeur de la feuille');
+    egal(m.lignesParCase, 1, 'ni le véhicule, ni le nom, ni un chantier ne passe à la ligne');
   });
-  assert.ok(pire.hauteurLigne * (20 + 7 + 4) <= Math.round(281 * 3.7795) + 31, 'hauteur : ' + pire.hauteurLigne);
+  // les colonnes « Véhicule » et « Nom » prennent la largeur de leur texte : un nom long élargit sa colonne, dans une limite
+  const noms = nom => R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: nom, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }] }, index));
+  assert.ok(noms('Jean-Baptiste L.').largeursMm[1] > noms('Léo M.').largeursMm[1]);
+  assert.ok(noms('Un nom beaucoup trop long pour une affiche').largeursMm[1] <= 60);
+  [ordinaire, pire].forEach(m => {
+    const total = m.hauteurs.reduce((s, x) => s + x, 0);
+    assert.ok(Math.abs(total - Math.round(281 * 3.7795)) <= m.hauteurs.length, 'la feuille est remplie, sans dépasser : ' + total);
+    assert.ok(Math.abs(m.hauteursMm.reduce((s, x) => s + x, 0) - 281) < 0.01);
+  });
+  egal(pire.hauteurs.length, 1 + 3 + 20 + 7, 'une hauteur par ligne : le titre, les jours, POSE, ATELIER et les gars');
+});
+test('planning 1.2 — deux chantiers l’un sous l’autre : la ligne du gars est plus haute, et le texte rétrécit s’il le faut pour tenir sur la feuille', () => {
+  const faire = (np, jour) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? jour : '901 LES TILLEULS', '901 LES TILLEULS', '903 LES LILAS', '903 LES LILAS', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
+    return R.plMesuresAffiche_(R.plAffiche_(s, index)); };
+  const simple = faire(12, '901 LES TILLEULS'), double = faire(12, '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  // les lignes : 0 titre, 1 jours, 2 POSE, 3 le premier gars, 4 le suivant
+  assert.ok(Math.abs(simple.hauteurs[3] - simple.hauteurs[4]) <= 1, 'un chantier par jour : toutes les lignes ont la même hauteur');
+  assert.ok(double.hauteurs[3] > 2 * double.hauteurs[4], 'trois chantiers : ' + double.hauteurs[3] + ' contre ' + double.hauteurs[4]);
+  egal([simple.lignesParCase, double.lignesParCase], [1, 3]);
+  // 20 gars avec, chacun, trois chantiers par jour : le texte est réduit, mais tout tient
+  const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+  for (let i = 0; i < 20; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const plein = R.plMesuresAffiche_(R.plAffiche_(s, index));
+  assert.ok(plein.taille >= 7 && plein.taille < simple.taille, 'texte réduit : ' + plein.taille + ' contre ' + simple.taille);
+  assert.ok(plein.hauteursMm.reduce((x, y) => x + y, 0) <= 281.01, 'tout tient sur la feuille');
+  // un nom de chantier très long : au-dessus de 11 points on réduit le texte plutôt que de le couper ; il n'est jamais perdu
+  const longNom = R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: 'Poseur', vehicule: 'Plateau 1', vehiculesJour: ['', '', '', '', ''],
+    jours: ['Un texte libre vraiment très long qui ne tient pas dans la colonne', '', '', '', ''] }] }, index));
+  assert.ok(longNom.taille >= 7 && longNom.taille <= 24);
+});
+test('planning 1.2 — sur l’affiche tout est en gras (les noms des chantiers se lisent de loin), sauf le numéro, petit et maigre', () => {
+  egal(R.plRunsAffiche_('901 Tilleuls\n903 LES LILAS', index, 8), [{ debut: 0, fin: 3, taille: 8, gras: false }, { debut: 3, fin: 13, gras: true }, { debut: 13, fin: 16, taille: 8, gras: false }, { debut: 16, fin: 26, gras: true }]);
+  egal(R.plRunsAffiche_('Huisseries\n901 Tilleuls', indexA, 8), [{ debut: 0, fin: 11, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }, { debut: 14, fin: 23, gras: true }], 'la tâche et le nom du chantier en gras');
+  egal(R.plRunsAffiche_('Congés', index, 8), [{ debut: 0, fin: 6, gras: true }]);
+  egal(R.plRunsAffiche_('', index, 8), []);
+});
+test('planning 1.2 — l’affiche en page à imprimer : une feuille A3 en paysage, mêmes lignes et mêmes couleurs, chantiers l’un sous l’autre, rien de tapé ne casse la page', () => {
+  const a = R.plAffiche_(semaine(), index);
+  const html = R.plHtmlAffiche_(a, [{ nom: 'Plateau 1', couleur: '#FFE0B2' }, { nom: 'Fourgon 2', couleur: 'rouge' }], index);
+  assert.ok(/^<table id="affiche" style="font-size:\d+pt"><colgroup>(<col style="width:[\d.]+mm">){7}<\/colgroup>/.test(html), html.slice(0, 300));
+  egal((html.match(/<tr /g) || []).length, a.lignes.length + 1, 'le titre, puis une ligne par ligne de l’affiche');
+  assert.ok(html.indexOf('<td colspan="7" class="t">PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026</td>') > -1);
+  assert.ok(html.indexOf('<span class="n">901</span> Tilleuls [Fou.]<br><span class="n">903</span> LES LILAS') > -1, 'deux chantiers : l’un sous l’autre, le numéro en petit');
+  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFE0B2"><td class="v">Plateau 1<\/td><td>Kévin L\.<\/td>/.test(html), 'la ligne a la couleur du véhicule');
+  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFFFFF"><td class="v">Fourgon 2/.test(html), 'une couleur mal écrite dans LISTES n’entre pas dans la page');
+  assert.ok(html.indexOf('<tr class="section" style="height:') > -1 && html.indexOf('<td colspan="7">ATELIER</td>') > -1);
+  const somme = (html.match(/<tr [^>]*height:([\d.]+)mm/g) || []).map(x => Number(/height:([\d.]+)mm/.exec(x)[1])).reduce((s, x) => s + x, 0);
+  assert.ok(somme > 270 && somme <= 277.5, 'les hauteurs remplissent la feuille en laissant la place des traits : ' + somme);
+  // une affiche trop chargée pour la taille mini (20 gars, 4 chantiers par jour) : les hauteurs tiennent quand même sur une feuille
+  const plein = { lundi: '2026-11-23', atelier: [], pose: [] };
+  for (let i = 0; i < 20; i++) plein.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', vehiculesJour: ['', '', '', '', ''], jours: ['901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\n921 MAISON DUPONT', '', '', '', ''] });
+  const charge = R.plHtmlAffiche_(R.plAffiche_(plein, index), [], index);
+  const sommeCharge = (charge.match(/<tr [^>]*height:([\d.]+)mm/g) || []).map(x => Number(/height:([\d.]+)mm/.exec(x)[1])).reduce((s, x) => s + x, 0);
+  assert.ok(sommeCharge > 270 && sommeCharge <= 277.5, 'affiche très chargée : ' + sommeCharge);
+  const mechant = R.plHtmlAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: '<b>x</b>', vehicule: '"><script>', vehiculesJour: ['', '', '', '', ''], jours: ['</td><script>alert(1)</script>', '', '', '', ''] }] }, index), [], index);
+  assert.ok(mechant.indexOf('<script') < 0 && mechant.indexOf('<b>') < 0 && mechant.indexOf('&lt;script&gt;alert(1)') > -1, mechant);
 });
 
 console.log('Lot 11.1 — ce que lit l’appli (onglet APPLI)');
@@ -497,6 +556,23 @@ test('la fenêtre de « Affiche A3 » : sans remarque le PDF s’ouvre seul ; av
   assert.ok(R.plFenetreAffiche_('2026-S48', 'https://x/</script><b>', []).indexOf('</script><b>') < 0, 'une adresse ne peut pas fermer la balise du script');
   const beaucoup = R.plFenetreAffiche_('2026-S48', adresse, Array.from({ length: 30 }, (_, i) => 'remarque ' + i));
   assert.ok(beaucoup.indexOf('remarque 24') > -1 && beaucoup.indexOf('remarque 25') < 0 && beaucoup.indexOf('et 5 autre(s)') > -1);
+});
+test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre d’impression s’ouvre seule (A3 paysage) ; avec des remarques, un bouton « Imprimer » ; le PDF reste en secours', () => {
+  const adresse = 'https://docs.google.com/spreadsheets/d/ID/export?format=pdf&gid=1&range=A1:G9';
+  const affiche = R.plHtmlAffiche_(R.plAffiche_(semaine(), index), [], index);
+  const sans = R.plFenetreAffiche_('2026-S48', adresse, [], affiche);
+  assert.ok(sans.indexOf('@page{size:A3 landscape;margin:8mm}') > -1, 'la feuille demandée au navigateur : A3 en paysage');
+  assert.ok(sans.indexOf('@media print{.ecran{display:none!important}') > -1 && sans.indexOf('<div id="zone"><table id="affiche"') > -1, 'à l’impression, on ne voit que l’affiche');
+  assert.ok(/setTimeout\(imprimer,400\);<\/script>$/.test(sans) && sans.indexOf('window.print()') > -1, 'la fenêtre d’impression s’ouvre toute seule');
+  assert.ok(sans.indexOf('window.open') < 0, 'le PDF ne s’ouvre plus tout seul');
+  assert.ok(sans.indexOf('onclick="imprimer()"') > -1 && sans.indexOf('Imprimer l’affiche (A3 paysage)') > -1);
+  assert.ok(sans.indexOf('href="https://docs.google.com/spreadsheets/d/ID/export?format=pdf&amp;gid=1&amp;range=A1:G9" target="_blank"') > -1 && sans.indexOf('ouvre le PDF A3') > -1, 'le PDF reste en secours');
+  assert.ok(sans.indexOf('window.onafterprint') > -1 && sans.indexOf('google.script.host.close()') > -1, 'la fenêtre se ferme après l’impression');
+  const avec = R.plFenetreAffiche_('2026-S48', adresse, ['Kévin L., lundi : « <b>x</b> » n’est pas dans la liste'], affiche);
+  assert.ok(avec.indexOf('setTimeout(imprimer') < 0, 'avec des remarques, rien ne s’ouvre tout seul');
+  assert.ok(avec.indexOf('onclick="imprimer()"') > -1 && avec.indexOf('&lt;b&gt;x&lt;/b&gt;') > -1 && avec.indexOf('<b>x</b>') < 0, avec.slice(0, 900));
+  // les balises sont équilibrées : la fenêtre ne peut pas être cassée par l'affiche
+  ['table', 'tr', 'td', 'div', 'span', 'script', 'style'].forEach(b => egal((sans.match(new RegExp('<' + b + '[ >]', 'g')) || []).length, (sans.match(new RegExp('</' + b + '>', 'g')) || []).length, b));
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

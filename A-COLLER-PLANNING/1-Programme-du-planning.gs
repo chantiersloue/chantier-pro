@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte cbe12f74b3
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte f20c70c959
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.1';
+const PL_VERSION = 'Planning Loué 1.2';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -49,7 +49,7 @@ const PL_PARTS = { 1: '¼', 2: '½', 3: '¾' };       // en quarts de journée ;
 const PL_LARGEURS = [110, 140, 230, 230, 230, 230, 230];   // largeurs de départ des 7 colonnes (ensuite, celles que Franck règle sont gardées)
 const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que posait le programme 1.0 : un onglet resté ainsi prend les nouvelles
 const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
-const PL_SEPARATEUR_AFFICHE = ' / ';
+const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
 // ── Textes ──
@@ -433,51 +433,126 @@ function plCourt_(texte, index) {
   const numero = plNumero_(texte, index), c = numero ? index.parNumero[plNorm_(numero)] : null;
   return c && plNorm_(texte) === plNorm_(c.libelle) ? c.numero + ' ' + (c.court || c.nom) : plTexte_(texte);
 }
-// Le texte court d'une case de la pose : « 901 Tilleuls » ; plusieurs chantiers : « 901 Tilleuls / 903 Lilas »
+// Le texte court d'une case de la pose : « 901 Tilleuls » ; plusieurs chantiers : l'un SOUS l'autre, une ligne chacun
+// (demande de Franck du 08/12/2026 : jamais côte à côte)
 function plTexteAffiche_(valeur, index) {
-  return plLireCase_(valeur, index).morceaux.map(m => plPartDevant_(m.quarts, m.texte, index) + plCourt_(m.texte, index)).join(PL_SEPARATEUR_AFFICHE);
+  return plLireCase_(valeur, index).morceaux.map(m => plPartDevant_(m.quarts, m.texte, index) + plCourt_(m.texte, index)).join('\n');
 }
-// Le texte court d'une case de l'atelier : « Huisseries 405 Upad / Préparation 406 Lilas »
+// Le texte court d'une case de l'atelier : la tâche et, DESSOUS, son chantier, comme dans le planning ; plusieurs tâches :
+// l'une sous l'autre
 function plTexteAfficheAtelier_(valeur, index) {
   const court = l => { const p = plPart_(l); return plPartDevant_(p.quarts, p.texte, index) + plCourt_(p.texte, index); };
-  return plBlocsAtelier_(valeur, index).map(b => [b.tache ? court(b.tache) : '', b.chantier ? court(b.chantier) : ''].filter(Boolean).join(' ')).join(PL_SEPARATEUR_AFFICHE);
+  const lignes = [];
+  plBlocsAtelier_(valeur, index).forEach(b => { if (b.tache) lignes.push(court(b.tache)); if (b.chantier) lignes.push(court(b.chantier)); });
+  return lignes.join('\n');
 }
 // Marque courte d'un véhicule : « Plateau 2 » → « Pla. » (4 lettres au plus)
 function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t : t.slice(0, 3) + '.'; }
 // Le tableau de l'affiche : { titre, lignes: [[véhicule, nom, lundi…vendredi]], sortes: ['entete'|'section'|'pose'|'atelier'],
-//   plusLong: longueur du plus long texte d'une case }. La couleur d'une ligne de pose est celle du véhicule de la semaine
-//   (première colonne) ; un jour où le gars change de véhicule est marqué « [Pla.] » dans sa case.
+//   plusLong: longueur de la plus longue ligne de texte d'une case }. Une case peut avoir plusieurs lignes (séparées par \n).
+//   La couleur d'une ligne de pose est celle du véhicule de la semaine (première colonne) ; un jour où le gars change de
+//   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case.
 function plAffiche_(s, index) {
   const lignes = [plEntetes_(s.lundi)], sortes = ['entete'];
   let plusLong = 0;
-  const pousser = (l, sorte) => { lignes.push(l); sortes.push(sorte); l.slice(2).forEach(t => { plusLong = Math.max(plusLong, String(t).length); }); };
+  const pousser = (l, sorte) => { lignes.push(l); sortes.push(sorte); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
   if (s.pose.length) pousser(['POSE', '', '', '', '', '', ''], 'section');
   s.pose.forEach(g => {
     const duJour = g.vehiculesJour.map(v => plTexte_(v) || g.vehicule);
     pousser([g.vehicule, g.nom].concat(g.jours.map((j, i) => {
       const t = plTexteAffiche_(j, index);
-      return t && plNorm_(duJour[i]) !== plNorm_(g.vehicule) ? t + ' [' + plMarqueVehicule_(duJour[i]) + ']' : t;
+      if (!t || plNorm_(duJour[i]) === plNorm_(g.vehicule)) return t;
+      const l = t.split('\n');
+      l[0] += ' [' + plMarqueVehicule_(duJour[i]) + ']';
+      return l.join('\n');
     })), 'pose');
   });
   if (s.atelier.length) pousser(['ATELIER', '', '', '', '', '', ''], 'section');
   s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier'));
   return { titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong };
 }
+// Largeur estimée d'un texte en gras (Arial), en nombre de fois la taille du texte : une capitale est plus large qu'une minuscule
+function plLargeurTexte_(t) {
+  let w = 0;
+  String(t === null || t === undefined ? '' : t).split('').forEach(c => {
+    if (c === ' ') w += 0.28;
+    else if (/[MWmw]/.test(c)) w += 0.9;
+    else if (/[iIjlftr.,;:'’!|\/()\[\]-]/.test(c)) w += 0.36;
+    else if (/[A-ZÀ-Þ]/.test(c)) w += 0.72;
+    else w += 0.58;
+  });
+  return w;
+}
 // Taille du texte et mesures de l'affiche sur une A3 en paysage (420 × 297 mm, marges de 8 mm) : le plus gros possible.
-// Estimation (largeur moyenne d'une lettre = 0,5 × la taille) : à mesurer sur une vraie impression.
+// Les colonnes « Véhicule » et « Nom » prennent la largeur de leur texte le plus long (un nom ne passe pas à la ligne), les
+// cinq jours se partagent le reste.
+// Chaque ligne du tableau a la hauteur de sa case la plus remplie (deux chantiers l'un sous l'autre = deux lignes de texte) ;
+// si tout ne tient pas, c'est la taille du texte qui baisse (7 points au moins). Tant que le texte reste à 11 points ou plus,
+// aucun chantier n'est coupé en deux lignes ; en dessous, on préfère le laisser passer à la ligne plutôt que réduire encore.
+// Estimation (largeur des lettres, voir plLargeurTexte_) : à mesurer sur une vraie impression.
+// Rend { taille, lignesParCase, largeurs et hauteurs (points d'écran de Google Sheets), largeursMm et hauteursMm } ; la
+// première hauteur est celle de la ligne de titre.
 function plMesuresAffiche_(a) {
   const largeurUtile = 404, hauteurUtile = 281, mmParPoint = 0.3528;
-  const nb = a.lignes.length + 1;                               // + la ligne de titre
-  const colVehicule = 30, colNom = 38, colJour = (largeurUtile - colVehicule - colNom) / 5;
-  const parHauteur = (hauteurUtile / nb) / (1.45 * mmParPoint);                          // une ligne de texte par gars
-  const parLargeur = (colJour - 3) / (Math.max(8, a.plusLong) * 0.5 * mmParPoint);        // le plus long texte tient sur la ligne
-  // sous 9 points, on préfère écrire sur deux lignes dans la case plutôt que de réduire encore
-  let taille = Math.floor(Math.min(parHauteur, parLargeur, 24));
-  let lignesParCase = 1;
-  if (taille < 11) { taille = Math.floor(Math.min((hauteurUtile / nb) / (2 * 1.3 * mmParPoint), (colJour - 3) / (Math.max(8, a.plusLong / 2) * 0.5 * mmParPoint), 24)); lignesParCase = 2; }
-  taille = Math.max(7, taille);
-  const px = mm => Math.round(mm * 3.7795);                      // 96 points par pouce : ce que comptent les largeurs de Google Sheets
-  return { taille: taille, lignesParCase: lignesParCase, hauteurLigne: px(hauteurUtile / nb), largeurs: [px(colVehicule), px(colNom)].concat(PL_JOURS.map(() => px(colJour))) };
+  const texteDe = t => String(t === null || t === undefined ? '' : t);
+  // Les largeurs des 7 colonnes (en mm) à une taille donnée : le véhicule et le nom à leur mesure, dans des limites
+  const plusLarge = c => { let w = 0; a.lignes.forEach((l, i) => { if (a.sortes[i] !== 'section') texteDe(l[c]).split('\n').forEach(x => { w = Math.max(w, plLargeurTexte_(x)); }); }); return w; };
+  const largeVehicule = plusLarge(0), largeNom = plusLarge(1);
+  const colonnes = taille => {
+    const mesure = (w, mini, maxi) => Math.min(maxi, Math.max(mini, Math.ceil(w * taille * mmParPoint + 3.5)));
+    const v = mesure(largeVehicule, 20, 48), n = mesure(largeNom, 26, 60);
+    return [v, n].concat(PL_JOURS.map(() => (largeurUtile - v - n) / 5));
+  };
+  // Le nombre de lignes de texte de chaque ligne du tableau, à une taille donnée. retourJours faux : rend null si le texte
+  // d'un jour devait passer à la ligne (un véhicule ou un nom plus long que la limite de sa colonne, lui, le peut toujours).
+  const lignesDe = (taille, retourJours) => {
+    const cols = colonnes(taille);
+    let coupe = false;
+    const n = a.lignes.map((l, i) => {
+      if (a.sortes[i] !== 'pose' && a.sortes[i] !== 'atelier') return 1;
+      let max = 1;
+      l.forEach((t, c) => {
+        const place = (cols[c] - 3) / (taille * mmParPoint);
+        let k = 0;
+        texteDe(t).split('\n').forEach(x => {
+          const w = plLargeurTexte_(x);
+          const tours = w <= place ? 1 : Math.ceil(w * 1.15 / place);
+          if (tours > 1 && c >= 2) coupe = true;
+          k += tours;
+        });
+        max = Math.max(max, k);
+      });
+      return max;
+    });
+    return coupe && !retourJours ? null : n;
+  };
+  const hauteurs = (taille, n) => [1.5 * Math.min(26, taille + 4) * mmParPoint].concat(n.map(k => (1.2 * k + 0.3) * taille * mmParPoint));
+  const somme = h => h.reduce((s, x) => s + x, 0);
+  const chercher = retourJours => {
+    for (let t = 24; t >= 7; t--) { const n = lignesDe(t, retourJours); if (n && somme(hauteurs(t, n)) <= hauteurUtile) return t; }
+    return 0;
+  };
+  let taille = chercher(false);
+  if (taille < 11) taille = chercher(true) || 7;
+  const n = lignesDe(taille, true), cols = colonnes(taille);
+  let h = hauteurs(taille, n);
+  const facteur = Math.max(1, hauteurUtile / somme(h));          // la feuille est remplie : la place qui reste est partagée
+  h = h.map(x => x * facteur);
+  const px = mm => Math.round(mm * 3.7795);                      // 96 points par pouce : ce que comptent les mesures de Google Sheets
+  return { taille: taille, lignesParCase: Math.max.apply(null, n.concat([1])), largeurs: cols.map(px), hauteurs: h.map(px), largeursMm: cols, hauteursMm: h };
+}
+// Les morceaux d'une case de l'AFFICHE (voir plRuns_) : tout est en gras, pour se lire de loin, sauf le numéro du chantier,
+// petit et maigre (demande de Franck du 08/12/2026 : les noms des chantiers en gras, le numéro reste petit)
+function plRunsAffiche_(texte, index, petit) {
+  const t = texte === null || texte === undefined ? '' : String(texte), runs = [];
+  let pos = 0;
+  plRuns_(t, index, petit, false, true).sort((x, y) => x.debut - y.debut).forEach(x => {
+    if (x.debut < pos) return;
+    if (x.debut > pos) runs.push({ debut: pos, fin: x.debut, gras: true });
+    runs.push(x); pos = x.fin;
+  });
+  if (t.length > pos) runs.push({ debut: pos, fin: t.length, gras: true });
+  return runs;
 }
 
 // ── Ce que lit l'appli (onglet « APPLI ») : les semaines publiées et qui y est planifié sur quel chantier ──
@@ -627,21 +702,80 @@ function plHauteur_(marque, ligne, largeurs) {
   }
   return atelier ? Math.max(62, 10 + 16 * n) : Math.max(52, 12 + 18 * n);
 }
-// ── La fenêtre de « Affiche A3 » : les remarques de la vérification, et le bouton qui ouvre le PDF ──
+// ── L'affiche en page à imprimer (planning 1.2) ──
+// Le texte d'une case en HTML : les sauts de ligne gardés, le numéro du chantier dans <span class="n"> (petit et maigre)
+function plHtmlCase_(texte, index) {
+  const t = texte === null || texte === undefined ? '' : String(texte), brut = x => plHtml_(x).replace(/\n/g, '<br>');
+  let html = '', pos = 0;
+  plRuns_(t, index, 1, false, true).sort((x, y) => x.debut - y.debut).forEach(x => {
+    if (x.debut < pos) return;
+    html += brut(t.slice(pos, x.debut)) + '<span class="n">' + brut(t.slice(x.debut, x.fin)) + '</span>';
+    pos = x.fin;
+  });
+  return html + brut(t.slice(pos));
+}
+// Le tableau de l'affiche en HTML, aux mesures d'une A3 en paysage (en millimètres) : mêmes lignes, mêmes couleurs et même
+// taille de texte que l'onglet « AFFICHE A3 ». Les hauteurs font ensemble 277 mm : une feuille, moins 4 mm pour les traits
+// (même quand l'affiche est trop chargée pour la taille mini : c'est alors le texte qui est réduit à l'impression).
+function plHtmlAffiche_(a, vehicules, index) {
+  const m = plMesuresAffiche_(a), mm = x => (Math.round(x * 100) / 100) + 'mm', reduit = 277 / m.hauteursMm.reduce((s, x) => s + x, 0);
+  const lignes = ['<tr style="height:' + mm(m.hauteursMm[0] * reduit) + '"><td colspan="7" class="t">' + plHtml_(a.titre) + '</td></tr>'];
+  a.lignes.forEach((l, i) => {
+    const sorte = a.sortes[i], gars = sorte === 'pose' || sorte === 'atelier';
+    const fond = sorte === 'pose' ? plCouleurVehicule_(l[0], vehicules) : '';
+    const cases = sorte === 'section' ? '<td colspan="7">' + plHtml_(l[0]) + '</td>'
+      : l.map((t, c) => '<td' + (gars && c === 0 ? ' class="v"' : '') + '>' + (gars && c >= 2 ? plHtmlCase_(t, index) : plHtml_(t)) + '</td>').join('');
+    lignes.push('<tr class="' + sorte + '" style="height:' + mm(m.hauteursMm[i + 1] * reduit) + (fond ? ';background:' + fond : '') + '">' + cases + '</tr>');
+  });
+  const cols = m.largeursMm.map(x => '<col style="width:' + mm(x) + '">').join('');
+  return '<table id="affiche" style="font-size:' + m.taille + 'pt"><colgroup>' + cols + '</colgroup>' + lignes.join('') + '</table>';
+}
+// La mise en page de l'affiche imprimée. « @page » demande au navigateur une feuille A3 en paysage ; à l'écran l'affiche est
+// rangée hors de la vue (elle doit exister à ses vraies mesures pour être mesurée), à l'impression on ne voit qu'elle.
+const PL_STYLE_AFFICHE = '<style>@page{size:A3 landscape;margin:8mm}html,body{margin:0;padding:0}'
+  + '#affiche{border-collapse:collapse;table-layout:fixed;width:404mm;font-family:Arial,Helvetica,sans-serif;line-height:1.2;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+  + '#affiche td{border:0.25mm solid #666;padding:0 1.5mm;vertical-align:middle;font-weight:bold;overflow-wrap:anywhere}'
+  + '#affiche td.v{font-weight:normal}#affiche .n{font-size:70%;font-weight:normal}'
+  + '#affiche td.t{text-align:center;font-size:1.2em;border:none;border-bottom:0.25mm solid #666}'
+  + '#affiche tr.entete td{background:#E8EEF7;text-align:center}#affiche tr.section td{background:#1A4A8A;color:#fff}'
+  + '@media screen{#zone{position:absolute;left:-30000px;top:0;width:404mm}}'
+  + '@media print{.ecran{display:none!important}#zone{position:static}}</style>';
+// Ce que fait la fenêtre : « ajuster » réduit le texte, par demi-point, tant que l'affiche dépasse la hauteur d'une feuille
+// (281 mm) ; « imprimer » ouvre la fenêtre d'impression du navigateur ; après l'impression, la petite fenêtre se ferme.
+const PL_SCRIPT_AFFICHE = 'function ajuster(){var t=document.getElementById("affiche");if(!t)return;var max=281*96/25.4,s=parseFloat(t.style.fontSize)||10,n=0;'
+  + 'while(t.offsetHeight>max&&s>5&&n<80){s-=0.5;t.style.fontSize=s+"pt";n++;}}'
+  + 'function imprimer(){try{ajuster();window.print();}catch(e){}}'
+  + 'window.onafterprint=function(){try{google.script.host.close();}catch(e){}};';
+
+// ── La fenêtre de « Affiche A3 » : les remarques de la vérification, le bouton qui imprime, et le PDF en secours ──
 function plHtml_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-// Sans remarque, le PDF s'ouvre tout seul (si le navigateur le permet) et la fenêtre se ferme ; sinon le bouton reste là.
-// Avec des remarques, rien ne s'ouvre tout seul : elles sont à lire d'abord.
-function plFenetreAffiche_(nom, adresse, remarques) {
+// affiche : le tableau de plHtmlAffiche_. Sans remarque, la fenêtre d'impression du navigateur s'ouvre toute seule (A3,
+// paysage) : il reste à cliquer « Imprimer ». Avec des remarques, rien ne s'ouvre tout seul : elles sont à lire d'abord, et
+// le bouton « Imprimer l'affiche » est dessous. Le lien du PDF reste là, en secours.
+// Sans « affiche » (ancien appel) : sans remarque le PDF s'ouvre tout seul, si le navigateur le permet.
+function plFenetreAffiche_(nom, adresse, remarques, affiche) {
   const r = remarques || [];
   const liste = r.slice(0, 25).map(x => '<li>' + plHtml_(x) + '</li>').join('');
   const haut = r.length
     ? '<p><b>Semaine ' + plHtml_(nom) + ' vérifiée. À regarder avant d’imprimer :</b></p><ul>' + liste + '</ul>' + (r.length > 25 ? '<p>… et ' + (r.length - 25) + ' autre(s).</p>' : '')
     : '<p><b>Semaine ' + plHtml_(nom) + ' vérifiée : rien à signaler.</b></p>';
-  const bouton = '<p><a href="' + plHtml_(adresse) + '" target="_blank" onclick="setTimeout(function(){google.script.host.close();},800)" '
-    + 'style="display:inline-block;padding:12px 22px;background:#1A4A8A;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:6px">Ouvrir le PDF A3</a></p>';
-  const bas = '<p style="color:#666666;font-size:12px">L’affiche est dans l’onglet « ' + plHtml_(PL_ONGLETS.affiche) + ' ». Si le PDF ne s’ouvre pas : Fichier → Imprimer → « Feuille active », papier A3, paysage, « Ajuster à la page ».</p>';
-  const seul = r.length ? '' : '<script>try{var w=window.open(' + JSON.stringify(String(adresse)).replace(/</g, '\\u003c') + ',"_blank");if(w){google.script.host.close();}}catch(e){}</script>';
-  return '<div style="font-family:Arial,sans-serif;font-size:14px">' + haut + bouton + bas + '</div>' + seul;
+  const fermer = 'onclick="setTimeout(function(){google.script.host.close();},800)"';
+  const gros = 'display:inline-block;padding:12px 22px;background:#1A4A8A;color:#FFFFFF;font-weight:bold;font-size:15px;text-decoration:none;border:none;border-radius:6px;cursor:pointer';
+  const pdf = '<a href="' + plHtml_(adresse) + '" target="_blank" ' + fermer + ' ';
+  if (!affiche) {
+    const bouton = '<p>' + pdf + 'style="' + gros + '">Ouvrir le PDF A3</a></p>';
+    const bas = '<p style="color:#666666;font-size:12px">L’affiche est dans l’onglet « ' + plHtml_(PL_ONGLETS.affiche) + ' ». Si le PDF ne s’ouvre pas : Fichier → Imprimer → « Feuille active », papier A3, paysage, « Ajuster à la page ».</p>';
+    const seul = r.length ? '' : '<script>try{var w=window.open(' + JSON.stringify(String(adresse)).replace(/</g, '\\u003c') + ',"_blank");if(w){google.script.host.close();}}catch(e){}</script>';
+    return '<div style="font-family:Arial,sans-serif;font-size:14px">' + haut + bouton + bas + '</div>' + seul;
+  }
+  const boutons = '<p><button type="button" onclick="imprimer()" style="' + gros + '">Imprimer l’affiche (A3 paysage)</button></p>'
+    + '<p style="font-size:13px">Dans la fenêtre d’impression : choisis l’imprimante, vérifie <b>A3</b> et <b>Paysage</b>, puis clique <b>Imprimer</b>. '
+    + 'Si les couleurs manquent : « Plus de paramètres » → coche « Graphiques d’arrière-plan ».</p>';
+  const bas = '<p style="color:#666666;font-size:12px">Si rien ne s’ouvre, ou si la feuille sort mal : ' + pdf + '>ouvre le PDF A3</a> et imprime-le. '
+    + 'L’affiche est aussi dans l’onglet « ' + plHtml_(PL_ONGLETS.affiche) + ' ».</p>';
+  const seul = r.length ? '' : 'setTimeout(imprimer,400);';
+  return PL_STYLE_AFFICHE + '<div class="ecran" style="font-family:Arial,sans-serif;font-size:14px">' + haut + boutons + bas + '</div>'
+    + '<div id="zone">' + affiche + '</div><script>' + PL_SCRIPT_AFFICHE + seul + '</script>';
 }
 // Une date et une heure écrites pour Franck : « 20/11 à 16 h 10 » (d = objet Date, fuseau de Paris géré par l'appelant)
 function plQuand_(jj, mm, hh, mi) { return plDeux_(jj) + '/' + plDeux_(mm) + ' à ' + hh + ' h ' + plDeux_(mi); }
@@ -1080,7 +1214,7 @@ function srgInstaller_(ss) {
 //
 // Partagé par les deux programmes : « Préparer l'affiche A3 » (programme du planning) et le PDF publié pour les gars
 // (programme de publication). Une ligne par gars, le texte le plus gros possible, la ligne de la couleur du véhicule du gars,
-// le numéro du chantier plus petit que son nom.
+// les chantiers en gras et l'un sous l'autre, le numéro du chantier plus petit que son nom.
 // L'affiche n'est PAS reliée au planning par des formules : elle est refaite à chaque fois.
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1102,26 +1236,26 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
       if (sorte === 'titre') { b = 'bold'; }
       else if (sorte === 'entete') { f = PL_COULEUR_ENTETE; b = 'bold'; }
       else if (sorte === 'section') { f = PL_COULEUR_SECTION; t = '#FFFFFF'; b = 'bold'; }
-      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 1 ? 'bold' : 'normal'; }
-      else if (sorte === 'atelier' && c === 1) b = 'bold';
+      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold'; }   // le nom et les chantiers en gras
+      else if (sorte === 'atelier') b = 'bold';
       fond.push(f); texte.push(t); g.push(b);
     }
     fonds.push(fond); textes.push(texte); gras.push(g);
   }
   const tout = sh.getRange(1, 1, nbLignes, nbCol);
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
-    .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(m.lignesParCase > 1)
+    .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, '#666666', null);
   // Le titre (la semaine et ses dates) : centré sur toute la largeur de l'affiche
   sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
-  // 3. Le numéro du chantier plus petit que son nom (en dernier : un réglage de taille posé après l'effacerait)
+  // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
     const petit = Math.max(6, Math.round(m.taille * 0.7));
-    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRuns_(t, index, petit, false, true) : []))));
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit) : []))));
   }
-  // 4. Les mesures : tout tient sur la feuille
+  // 4. Les mesures : tout tient sur la feuille ; une ligne est d'autant plus haute que sa case la plus remplie a de lignes
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
-  sh.setRowHeights(1, nbLignes, m.hauteurLigne);
+  m.hauteurs.forEach((h, i) => sh.setRowHeight(i + 1, h));
   sh.setFrozenRows(2);
   return { lignes: nbLignes, colonnes: nbCol, taille: m.taille };
 }
@@ -1175,7 +1309,7 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Planning Loué')
     .addItem('Vérifier la semaine', 'menuVerifier')
-    .addItem('Affiche A3 : vérifier, préparer, ouvrir le PDF', 'menuAffiche')
+    .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries)', 'menuVerifierAtelier')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
@@ -1607,7 +1741,7 @@ function plgSemainePourAffiche_(ss) {
 function plgMontrerAffiche_(ui, r, remarques) {
   const titre = 'Affiche A3 — semaine ' + r.nom;
   try {
-    ui.showModalDialog(HtmlService.createHtmlOutput(plFenetreAffiche_(r.nom, r.adresse, remarques)).setWidth(520).setHeight(remarques.length ? 420 : 230), titre);
+    ui.showModalDialog(HtmlService.createHtmlOutput(plFenetreAffiche_(r.nom, r.adresse, remarques, r.html)).setWidth(560).setHeight(remarques.length ? 480 : 300), titre);
   } catch (err) {
     console.error('plgMontrerAffiche_ :', err && err.message);
     ui.alert(titre, (remarques.length ? 'À regarder avant d’imprimer :\n' + remarques.slice(0, 25).join('\n') + '\n\n' : 'Semaine vérifiée : rien à signaler.\n\n')
@@ -1628,7 +1762,8 @@ function plgAffiche_(ss, onglet) {
   sh.getRange(2, 9).setValue('Semaine ' + depuis.getName() + ', préparée le ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM') + ' à ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'HH:mm'));
   sh.setColumnWidth(9, 260);
   ss.setActiveSheet(sh);
-  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes, adresse: adresse };
+  // html : la même affiche en page à imprimer directement depuis le navigateur (A3 paysage)
+  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes, adresse: adresse, html: plHtmlAffiche_(a, listes.vehicules, listes.index) };
 }
 
 // ── Installer le planning (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe ──

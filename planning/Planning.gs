@@ -17,7 +17,7 @@
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Planning Loué')
     .addItem('Vérifier la semaine', 'menuVerifier')
-    .addItem('Affiche A3 : vérifier, préparer, ouvrir le PDF', 'menuAffiche')
+    .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries)', 'menuVerifierAtelier')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
@@ -449,7 +449,7 @@ function plgSemainePourAffiche_(ss) {
 function plgMontrerAffiche_(ui, r, remarques) {
   const titre = 'Affiche A3 — semaine ' + r.nom;
   try {
-    ui.showModalDialog(HtmlService.createHtmlOutput(plFenetreAffiche_(r.nom, r.adresse, remarques)).setWidth(520).setHeight(remarques.length ? 420 : 230), titre);
+    ui.showModalDialog(HtmlService.createHtmlOutput(plFenetreAffiche_(r.nom, r.adresse, remarques, r.html)).setWidth(560).setHeight(remarques.length ? 480 : 300), titre);
   } catch (err) {
     console.error('plgMontrerAffiche_ :', err && err.message);
     ui.alert(titre, (remarques.length ? 'À regarder avant d’imprimer :\n' + remarques.slice(0, 25).join('\n') + '\n\n' : 'Semaine vérifiée : rien à signaler.\n\n')
@@ -470,7 +470,8 @@ function plgAffiche_(ss, onglet) {
   sh.getRange(2, 9).setValue('Semaine ' + depuis.getName() + ', préparée le ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM') + ' à ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'HH:mm'));
   sh.setColumnWidth(9, 260);
   ss.setActiveSheet(sh);
-  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes, adresse: adresse };
+  // html : la même affiche en page à imprimer directement depuis le navigateur (A3 paysage)
+  return { nom: depuis.getName(), taille: ecrit.taille, lignes: ecrit.lignes, adresse: adresse, html: plHtmlAffiche_(a, listes.vehicules, listes.index) };
 }
 
 // ── Installer le planning (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe ──
