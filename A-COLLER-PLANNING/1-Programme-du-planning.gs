@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 9066d5692b
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 47466f992e
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1265,7 +1265,7 @@ function srgInstaller_(ss) {
 // RIEN N'EST ENVOYÉ À PERSONNE par ce programme. Aucun nom réel, aucun identifiant ici : le dépôt est public.
 // Plan : docs/lot16c-plan.md.
 // ═══════════════════════════════════════════════════════════════════════════════
-const CD_VERSION = 'Commandes d’atelier 2.0';
+const CD_VERSION = 'Commandes d’atelier 2.1';
 const CD_ONGLETS = { commandes: 'COMMANDES', aCommander: 'À COMMANDER', recevoir: 'CDE À RECEVOIR', recues: 'CDE REÇUES', fournisseurs: 'FOURNISSEURS' };
 const CD_TITRES = ['Commandée le', 'Fournisseur', 'Famille', 'Chantier', 'Série(s)', 'Résumé', 'N° devis', 'N° cde fournisseur', 'ARC reçu le', 'Livraison (ARC)', 'Besoin',
   'État', 'Alerte', 'Reçu', 'Reçue le', 'N° BL', 'Reliquat', 'Bon', 'Annulée', 'Remarque', 'Réf.', 'Séries (ne pas modifier)', 'Signal (ne pas modifier)'];
@@ -1282,7 +1282,12 @@ const CD_FAM = { portes: 'Portes', vitrage: 'Vitrage' };
 const CD_ETATS = { annulee: 'annulée', recue: 'reçue', partielle: 'reçue partiellement', arc: 'ARC reçu', commandee: 'commandée', aCommander: 'à commander' };
 // Les alertes : des MOTS FIXES aussi. Une seule est montrée, la plus grave ; réglée, la suivante apparaît.
 const CD_ALERTES = { semaine: 'semaine à vérifier', remplacee: 'remplacée : à annuler', retard: 'en retard', arcModifie: 'ARC modifié', arcManquant: 'ARC manquant',
-  apresBesoin: 'après le besoin', aEnvoyer: 'à envoyer' };
+  apresBesoin: 'après le besoin', aEnvoyer: 'à envoyer',
+  // lot 17, les délais habituels des fournisseurs : sans ARC, la semaine estimée est passée ; elle tombe après le besoin ;
+  // l'ARC annonce plus d'une semaine de plus que d'habitude (rien de bloquant : cela se voit, c'est tout)
+  habituelDepasse: 'délai habituel dépassé', estimeeApres: 'estimée après le besoin', plusLong: 'plus long que d’habitude' };
+const CD_ESTIMEE = ' ?';           // écrit après une semaine de livraison ESTIMÉE d'après le délai habituel (« 2027-S03 ? ») : pas un ARC
+const CD_TOLERANCE_SEMAINES = 1;   // un ARC à une semaine de plus que d'habitude n'est pas signalé
 const CD_SANS = 'sans';            // tapé dans « Commande portes » de SÉRIES : rien à commander pour cette série
 const CD_SANS_RELIQUAT = ['0', 'ras', 'non', '-', '—', 'aucun', 'rien', 'neant'];   // dans « Reliquat » : il ne manque rien
 const CD_ARC_JOURS = 5;            // jours du lundi au vendredi après la commande ; au-delà, sans ARC : « ARC manquant »
@@ -1354,6 +1359,12 @@ function cdSemainesEntre_(jour, lundi) { return Math.round((plDate_(lundi) - plD
 // Rend { code: '2027-S02' }, { code: '' } pour une case vide, ou { erreur: true } : semaine impossible ou incohérente (JAMAIS devinée).
 //   « 2 », « S2 », « s02 » → l'année est déduite de la date de commande ; « 2027-S02 » → gardée ; une date → sa semaine.
 function cdSemaine_(valeur, reference) {
+  // Lot 17 : une semaine suivie de « ? » est une ESTIMATION (délai habituel du fournisseur, ou prévision tapée par Franck) :
+  // { code, estimee: true }. Elle ne vaut jamais un ARC.
+  if (typeof valeur === 'string' && /\?\s*$/.test(valeur)) {
+    const r = cdSemaine_(valeur.replace(/\s*\?\s*$/, '').replace(/^[≈~]\s*/, ''), reference);
+    return r.erreur || !r.code ? { erreur: true } : { code: r.code, estimee: true };
+  }
   const jour = srIso_(valeur);
   if (jour) return { code: plNomOnglet_(plLundi_(jour)) };
   const t = plTexte_(valeur);
@@ -1419,17 +1430,25 @@ function cdEtat_(c) {
   return CD_ETATS.aCommander;
 }
 // L'ALERTE d'une commande : la plus grave, dans cet ordre ; '' quand tout va bien. Une commande reçue ou annulée n'en a plus.
-// c = { semaine: cdSemaine_ (livraison), besoin: cdSemaine_, signal: cdSignal_, commandeeLe } ; delai = semaines avant le besoin
+// c = { semaine: cdSemaine_ (livraison ; estimee : d'après le délai habituel), besoin: cdSemaine_, signal: cdSignal_, commandeeLe,
+//       habituelle: la semaine que donnerait le délai habituel du fournisseur, ou '' } ; delai = semaines avant le besoin
+// Lot 17 : une semaine ESTIMÉE ne vaut jamais un ARC. Passée, elle donne « délai habituel dépassé » — AVANT « ARC manquant »,
+// sinon elle ne se verrait jamais (une commande sans ARC a « ARC manquant » au bout de 5 jours).
 function cdAlerte_(c, etat, aujourdhui, delai) {
   const E = CD_ETATS, A = CD_ALERTES;
   if (etat === E.annulee || etat === E.recue) return '';
   if (c.semaine.erreur || c.besoin.erreur) return A.semaine;
   if (c.signal.remplacee) return A.remplacee;
-  if (c.semaine.code && plDecaler_(plLundiDeNom_(c.semaine.code), 4) < aujourdhui) return A.retard;   // le vendredi est passé
-  if (c.signal.arc && c.signal.arc !== c.semaine.code) return A.arcModifie;
+  const estimee = c.semaine.estimee ? c.semaine.code : '', reelle = c.semaine.estimee ? '' : c.semaine.code;
+  const passee = code => plDecaler_(plLundiDeNom_(code), 4) < aujourdhui;   // le vendredi est passé
+  if (reelle && passee(reelle)) return A.retard;
+  if (estimee && passee(estimee)) return A.habituelDepasse;
+  if (c.signal.arc && c.signal.arc !== reelle) return A.arcModifie;
   if (etat === E.commandee && cdJoursOuvres_(c.commandeeLe, aujourdhui) >= CD_ARC_JOURS) return A.arcManquant;
-  if (c.semaine.code && c.besoin.code && c.semaine.code > c.besoin.code) return A.apresBesoin;
+  if (reelle && c.besoin.code && reelle > c.besoin.code) return A.apresBesoin;
+  if (estimee && c.besoin.code && estimee > c.besoin.code) return A.estimeeApres;
   if (etat === E.aCommander && c.besoin.code && cdSemainesEntre_(aujourdhui, plLundiDeNom_(c.besoin.code)) < delai) return A.aEnvoyer;
+  if (reelle && c.habituelle && cdSemainesEntre_(plLundiDeNom_(c.habituelle), plLundiDeNom_(reelle)) > CD_TOLERANCE_SEMAINES) return A.plusLong;
   return '';
 }
 // Un texte écrit par le programme dans « Commande portes / vitrage » de SÉRIES (il commence par ▸ ou ⚠)
@@ -1442,14 +1461,16 @@ function cdAffichage_(commandes, prochaine, finie) {
   if (!commandes || !commandes.length) return '';
   const E = CD_ETATS, A = CD_ALERTES, court = code => (code ? ' S' + code.slice(-2) : '');
   const alerte = a => commandes.filter(c => c.alerte === a), de = e => commandes.filter(c => c.etat === e);
-  const dernier = l => l.map(c => c.code).filter(Boolean).sort().pop() || '';
+  // (une semaine estimée ne compte pas : elle ne retire jamais le « ⚠ » d'une commande que le fournisseur n'a pas confirmée)
+  const dernier = l => l.filter(c => !c.estimee).map(c => c.code).filter(Boolean).sort().pop() || '';
   let texte, grave = true;
   if (alerte(A.semaine).length) texte = A.semaine;
   else if (alerte(A.arcManquant).length) texte = A.arcManquant;
   else if (alerte(A.retard).length) texte = A.retard + court(alerte(A.retard).map(c => c.code).filter(Boolean).sort()[0]);
+  else if (alerte(A.habituelDepasse).length) texte = A.habituelDepasse;
   else if (alerte(A.arcModifie).length) texte = A.arcModifie;
   else if (de(E.aCommander).length) texte = 'bon prêt, pas parti';
-  else if (de(E.commandee).length) texte = E.commandee;
+  else if (de(E.commandee).length) { const d = de(E.commandee).filter(c => c.estimee).map(c => c.code).sort().pop() || ''; texte = E.commandee + (d ? ' ≈' + court(d) + CD_ESTIMEE : ''); }
   else if (de(E.arc).length) { const d = dernier(de(E.arc)); texte = E.arc + court(d); grave = !d || d > prochaine; }
   else if (de(E.partielle).length) { const d = dernier(de(E.partielle)); texte = 'reçue en partie' + court(d); grave = !d || d > prochaine; }
   else { texte = E.recue; grave = false; }
@@ -1530,15 +1551,22 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     let recueLe = lireJour(CD_C.recueLe, 'Reçue le');
     if (recu && !recueLe && !texte(CD_C.recueLe)) { recueLe = aujourdhui; ecrire(CD_C.recueLe, aujourdhui, true); }
     // 5. La semaine de livraison : « 2 » → « 2027-S02 » ; incohérente → laissée telle quelle, et signalée
-    const sem = cdSemaine_(cel(CD_C.livraison), commandeeLe || aujourdhui);
-    if (!sem.erreur && sem.code !== texte(CD_C.livraison)) ecrire(CD_C.livraison, sem.code);
+    const lue = cdSemaine_(cel(CD_C.livraison), commandeeLe || aujourdhui);
+    // Lot 17 : le délai habituel du fournisseur pour cette famille → la semaine où la commande devrait arriver. Elle est PROPOSÉE
+    // dans la case seulement si la case est vide (commande partie, ni reçue ni annulée), suivie de « ? ». Modifiable : une case
+    // remplie n'est jamais remplacée ; vidée, elle est proposée de nouveau.
+    const habituel = f && commandeeLe && typeof frDelaiPour_ === 'function' ? frDelaiPour_(f, famille) : null;
+    const habituelle = habituel ? plNomOnglet_(plDecaler_(plLundi_(commandeeLe), Math.ceil(habituel) * 7)) : '';
+    const sem = !lue.erreur && !lue.code && habituelle && !recu && !annulee ? { code: habituelle, estimee: true } : lue;
+    const semEcrite = sem.erreur ? '' : (sem.code ? sem.code + (sem.estimee ? CD_ESTIMEE : '') : '');
+    if (!sem.erreur && semEcrite !== texte(CD_C.livraison)) ecrire(CD_C.livraison, semEcrite);
     // 6. Le besoin : celui de la série (la plus proche, s'il y en a plusieurs) ; sans série, ce que Franck a tapé
     const besoins = connues.map(n => registre[n].besoin).filter(Boolean).sort();
     let besoin = besoins.length ? { code: besoins[0] } : cdSemaine_(cel(CD_C.besoin), commandeeLe || aujourdhui);
     if (!besoin.erreur && besoin.code !== texte(CD_C.besoin)) ecrire(CD_C.besoin, besoin.code);
     // 7. L'état et l'alerte, en mots fixes
-    const etat = cdEtat_({ annulee: annulee, recu: recu, reliquat: cdReliquat_(cel(CD_C.reliquat)), arcLe: arcLe || !!texte(CD_C.arcLe), livraisonRemplie: !!texte(CD_C.livraison), commandeeLe: commandeeLe });
-    const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe }, etat, aujourdhui, delai);
+    const etat = cdEtat_({ annulee: annulee, recu: recu, reliquat: cdReliquat_(cel(CD_C.reliquat)), arcLe: arcLe || !!texte(CD_C.arcLe), livraisonRemplie: !!texte(CD_C.livraison) && !sem.estimee, commandeeLe: commandeeLe });
+    const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
     if ((etat === E.recue && recueLe && recueLe <= limite) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
@@ -1548,7 +1576,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     if (alerte) bilan.alertes[alerte].push((texte(CD_C.fournisseur) ? texte(CD_C.fournisseur).slice(0, 25) + ', ' : '') + 'ligne ' + ligne);
     if (!commandeeLe && !texte(CD_C.commandeeLe) && texte(CD_C.numero) && etat !== E.annulee && etat !== E.recue)
       remarques.push(ou + 'un n° de commande du fournisseur, mais pas de date « Commandée le » (tape « a » pour aujourd’hui).');
-    if (!annulee && (famille === CD_FAM.portes || famille === CD_FAM.vitrage)) connues.forEach(n => registre[n].cde[famille].push({ etat: etat, alerte: alerte, code: sem.code || '' }));
+    if (!annulee && (famille === CD_FAM.portes || famille === CD_FAM.vitrage)) connues.forEach(n => registre[n].cde[famille].push({ etat: etat, alerte: alerte, code: sem.code || '', estimee: !!sem.estimee }));
   });
   // Les séries : le rappel court de leurs commandes, et ce qu'il reste à commander (le même calcul que la formule de À COMMANDER :
   // une série en sort seulement quand une commande RÉELLEMENT PARTIE — ni annulée, ni encore « à commander » — porte son numéro)
@@ -1989,6 +2017,8 @@ function cdgVerifier_(ss, aujourdhui) {
   dire(A.retard, 'en retard');
   dire(A.arcModifie, 'dont l’ARC a changé (la remarque dit la nouvelle semaine)');
   dire(A.arcManquant, 'sans ARC depuis ' + CD_ARC_JOURS + ' jours');
+  dire(A.habituelDepasse, 'sans ARC, au-delà du délai habituel du fournisseur');
+  dire(A.plusLong, 'dont l’ARC annonce plus long que d’habitude');
   dire(A.apresBesoin, 'annoncée(s) après le besoin');
   dire(A.aEnvoyer, 'prête(s) mais pas partie(s), alors que le besoin approche');
   if (b.fournisseursInconnus.length) remarques.push('COMMANDES : fournisseur(s) absent(s) de l’onglet ' + CD_ONGLETS.fournisseurs + ' : ' + b.fournisseursInconnus.slice(0, 10).join(', ') + '.');
@@ -2050,7 +2080,7 @@ function cdgVerifier_(ss, aujourdhui) {
 // LES COORDONNÉES DES FOURNISSEURS SONT DES DONNÉES RÉELLES : elles ne sont que dans le Sheet, JAMAIS dans ce dépôt (public),
 // ni dans les tests (qui n'utilisent que des noms inventés).
 // ═══════════════════════════════════════════════════════════════════════════════
-const FR_VERSION = 'Fournisseurs 1.0';
+const FR_VERSION = 'Fournisseurs 1.1';
 const FR_TITRES = ['Fournisseur', 'Famille(s)', 'Contact(s)', 'Adresse mail', 'Téléphone', 'Mode de commande', 'Délai habituel (semaines)', 'À consulter', 'Remarque'];
 const FR_C = { nom: 1, familles: 2, contacts: 3, mail: 4, tel: 5, mode: 6, delai: 7, consulter: 8, remarque: 9, nb: 9 };
 const FR_MODES = ['bon joint', 'texte du mail', 'site', 'devis signé'];
@@ -2062,12 +2092,36 @@ const FR_LIGNES_MAX = 500;         // lignes lues dans FOURNISSEURS, au plus
 function frFamilles_(texte) {
   return String(texte === null || texte === undefined ? '' : texte).split(/[,;\n]+/).map(plTexte_).filter((f, k, t) => f && t.indexOf(f) === k);
 }
+// Lot 17 — LE DÉLAI HABITUEL (colonne « Délai habituel (semaines) ») : un nombre de semaines (« 6 », « 6,5 »), ou un délai par
+// famille, en semaines entières (« Portes 6, Vitrage 3 »). Rend { defaut: nombre ou null, parFamille: { portes: 6 }, probleme }.
+// « Portes 6,5 » est ambigu (la virgule sépare les familles) : rien n'est retenu, et c'est dit.
+function frDelais_(texte) {
+  const r = { defaut: null, parFamille: {}, probleme: '' }, bon = n => n > 0 && n <= 60;
+  if (typeof texte === 'number') { if (bon(texte)) r.defaut = texte; else if (texte) r.probleme = String(texte); return r; }
+  const t = plTexte_(texte);
+  if (!t) return r;
+  if (/^\d+([.,]\d+)?$/.test(t)) { const n = Number(t.replace(',', '.')); if (bon(n)) r.defaut = n; else r.probleme = t; return r; }
+  t.split(/[,;\n]+/).map(plTexte_).filter(Boolean).forEach(m => {
+    const x = /^([^\d]*[A-Za-zÀ-ÿ][^\d:=]*?)\s*[:=]?\s*(\d{1,2})$/.exec(m);
+    if (!x || !bon(Number(x[2])) || r.parFamille[plNorm_(x[1])] !== undefined) { r.probleme = r.probleme || m; return; }
+    r.parFamille[plNorm_(x[1])] = Number(x[2]);
+  });
+  if (r.probleme) r.parFamille = {};
+  return r;
+}
+// Le délai habituel d'un fournisseur de l'index pour une famille : celui de la famille, sinon le délai général ; null si rien
+function frDelaiPour_(f, famille) {
+  const d = f && f.delais;
+  if (!d) return null;
+  const k = plNorm_(famille);
+  return k && d.parFamille[k] !== undefined ? d.parFamille[k] : d.defaut;
+}
 // Une adresse mail a-t-elle la forme d'une adresse ? (plusieurs adresses : séparées par une virgule, un point-virgule ou un espace)
 function frMailsMalEcrits_(texte) {
   return plTexte_(texte).split(/[\s,;]+/).filter(a => a && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(a));
 }
 // L'index des fournisseurs. lignes = FOURNISSEURS sans les titres (9 colonnes) ; familles = la liste de RÉGLAGES ATELIER.
-// Rend { parNom: { 'fournisseur a': { nom, familles: [...], consulter, ligne } }, nb, problemes: [textes pour Franck] }.
+// Rend { parNom: { 'fournisseur a': { nom, familles: [...], consulter, ligne, delais: frDelais_ } }, nb, problemes: [textes pour Franck] }.
 // Un nom écrit deux fois : la PREMIÈRE ligne sert, la seconde est signalée.
 function frIndex_(lignes, familles) {
   const parNom = {}, problemes = [];
@@ -2085,7 +2139,10 @@ function frIndex_(lignes, familles) {
     const mode = plTexte_(r[FR_C.mode - 1]);
     if (mode && FR_MODES.indexOf(plNorm_(mode)) < 0) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
     if (frMailsMalEcrits_(r[FR_C.mail - 1]).length) problemes.push(ou + 'l’adresse mail semble mal écrite.');
-    parNom[cle] = { nom: nom, familles: lues, consulter: cdVrai_(r[FR_C.consulter - 1]), ligne: ligne };
+    const delais = frDelais_(r[FR_C.delai - 1]);
+    if (delais.probleme) problemes.push(ou + 'le délai habituel « ' + delais.probleme.slice(0, 25) + ' » n’est pas lisible (un nombre de semaines, ou par famille : « Portes 6, Vitrage 3 »).');
+    Object.keys(delais.parFamille).forEach(k => { if (!cdFamilleConnue_(cdFamille_(k, familles), familles)) problemes.push(ou + 'délai habituel : la famille « ' + k.slice(0, 30) + ' » n’est pas dans la liste de RÉGLAGES ATELIER.'); });
+    parNom[cle] = { nom: nom, familles: lues, consulter: cdVrai_(r[FR_C.consulter - 1]), ligne: ligne, delais: delais };
     nb++;
   });
   return { parNom: parNom, nb: nb, problemes: problemes };

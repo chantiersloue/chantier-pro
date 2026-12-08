@@ -11,7 +11,7 @@
 // LES COORDONNÉES DES FOURNISSEURS SONT DES DONNÉES RÉELLES : elles ne sont que dans le Sheet, JAMAIS dans ce dépôt (public),
 // ni dans les tests (qui n'utilisent que des noms inventés).
 // ═══════════════════════════════════════════════════════════════════════════════
-const FR_VERSION = 'Fournisseurs 1.0';
+const FR_VERSION = 'Fournisseurs 1.1';
 const FR_TITRES = ['Fournisseur', 'Famille(s)', 'Contact(s)', 'Adresse mail', 'Téléphone', 'Mode de commande', 'Délai habituel (semaines)', 'À consulter', 'Remarque'];
 const FR_C = { nom: 1, familles: 2, contacts: 3, mail: 4, tel: 5, mode: 6, delai: 7, consulter: 8, remarque: 9, nb: 9 };
 const FR_MODES = ['bon joint', 'texte du mail', 'site', 'devis signé'];
@@ -23,12 +23,36 @@ const FR_LIGNES_MAX = 500;         // lignes lues dans FOURNISSEURS, au plus
 function frFamilles_(texte) {
   return String(texte === null || texte === undefined ? '' : texte).split(/[,;\n]+/).map(plTexte_).filter((f, k, t) => f && t.indexOf(f) === k);
 }
+// Lot 17 — LE DÉLAI HABITUEL (colonne « Délai habituel (semaines) ») : un nombre de semaines (« 6 », « 6,5 »), ou un délai par
+// famille, en semaines entières (« Portes 6, Vitrage 3 »). Rend { defaut: nombre ou null, parFamille: { portes: 6 }, probleme }.
+// « Portes 6,5 » est ambigu (la virgule sépare les familles) : rien n'est retenu, et c'est dit.
+function frDelais_(texte) {
+  const r = { defaut: null, parFamille: {}, probleme: '' }, bon = n => n > 0 && n <= 60;
+  if (typeof texte === 'number') { if (bon(texte)) r.defaut = texte; else if (texte) r.probleme = String(texte); return r; }
+  const t = plTexte_(texte);
+  if (!t) return r;
+  if (/^\d+([.,]\d+)?$/.test(t)) { const n = Number(t.replace(',', '.')); if (bon(n)) r.defaut = n; else r.probleme = t; return r; }
+  t.split(/[,;\n]+/).map(plTexte_).filter(Boolean).forEach(m => {
+    const x = /^([^\d]*[A-Za-zÀ-ÿ][^\d:=]*?)\s*[:=]?\s*(\d{1,2})$/.exec(m);
+    if (!x || !bon(Number(x[2])) || r.parFamille[plNorm_(x[1])] !== undefined) { r.probleme = r.probleme || m; return; }
+    r.parFamille[plNorm_(x[1])] = Number(x[2]);
+  });
+  if (r.probleme) r.parFamille = {};
+  return r;
+}
+// Le délai habituel d'un fournisseur de l'index pour une famille : celui de la famille, sinon le délai général ; null si rien
+function frDelaiPour_(f, famille) {
+  const d = f && f.delais;
+  if (!d) return null;
+  const k = plNorm_(famille);
+  return k && d.parFamille[k] !== undefined ? d.parFamille[k] : d.defaut;
+}
 // Une adresse mail a-t-elle la forme d'une adresse ? (plusieurs adresses : séparées par une virgule, un point-virgule ou un espace)
 function frMailsMalEcrits_(texte) {
   return plTexte_(texte).split(/[\s,;]+/).filter(a => a && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(a));
 }
 // L'index des fournisseurs. lignes = FOURNISSEURS sans les titres (9 colonnes) ; familles = la liste de RÉGLAGES ATELIER.
-// Rend { parNom: { 'fournisseur a': { nom, familles: [...], consulter, ligne } }, nb, problemes: [textes pour Franck] }.
+// Rend { parNom: { 'fournisseur a': { nom, familles: [...], consulter, ligne, delais: frDelais_ } }, nb, problemes: [textes pour Franck] }.
 // Un nom écrit deux fois : la PREMIÈRE ligne sert, la seconde est signalée.
 function frIndex_(lignes, familles) {
   const parNom = {}, problemes = [];
@@ -46,7 +70,10 @@ function frIndex_(lignes, familles) {
     const mode = plTexte_(r[FR_C.mode - 1]);
     if (mode && FR_MODES.indexOf(plNorm_(mode)) < 0) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
     if (frMailsMalEcrits_(r[FR_C.mail - 1]).length) problemes.push(ou + 'l’adresse mail semble mal écrite.');
-    parNom[cle] = { nom: nom, familles: lues, consulter: cdVrai_(r[FR_C.consulter - 1]), ligne: ligne };
+    const delais = frDelais_(r[FR_C.delai - 1]);
+    if (delais.probleme) problemes.push(ou + 'le délai habituel « ' + delais.probleme.slice(0, 25) + ' » n’est pas lisible (un nombre de semaines, ou par famille : « Portes 6, Vitrage 3 »).');
+    Object.keys(delais.parFamille).forEach(k => { if (!cdFamilleConnue_(cdFamille_(k, familles), familles)) problemes.push(ou + 'délai habituel : la famille « ' + k.slice(0, 30) + ' » n’est pas dans la liste de RÉGLAGES ATELIER.'); });
+    parNom[cle] = { nom: nom, familles: lues, consulter: cdVrai_(r[FR_C.consulter - 1]), ligne: ligne, delais: delais };
     nb++;
   });
   return { parNom: parNom, nb: nb, problemes: problemes };

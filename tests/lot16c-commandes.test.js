@@ -189,7 +189,7 @@ test('l’alerte, la plus grave d’abord ; une commande reçue ou annulée n’
   egal(a({ besoin: { code: '2026-S45' } }, 'à commander'), 'à envoyer', 'le besoin est déjà passé');
   egal(a({}, 'à commander'), '', 'pas de besoin : pas d’alerte (la ligne reste dans « bons prêts »)');
   egal(a({ besoin: { code: '2026-S50' } }, 'commandée'), '', 'partie : ce n’est plus « à envoyer »');
-  egal(Object.keys(R.lire('CD_ALERTES')).length, 7);
+  egal(Object.keys(R.lire('CD_ALERTES')).length, 10);   // 7 du lot 16 C, 3 du lot 17 (délais habituels)
 });
 test('la colonne technique « Signal » (réservée aux skills) : « remplacee », « arc:2027-S05 »', () => {
   egal(R.cdSignal_(''), { remplacee: false, arc: '' });
@@ -252,7 +252,7 @@ test('FOURNISSEURS, les règles : familles séparées par une virgule, un nom é
     ['', '', '', '', '', '', '', false, ''],
   ]), null);
   egal(x.nb, 4);
-  egal(x.parNom['fournisseur a'], { nom: 'FOURNISSEUR A', familles: ['Portes'], consulter: false, ligne: 2 });
+  egal(x.parNom['fournisseur a'], { nom: 'FOURNISSEUR A', familles: ['Portes'], consulter: false, ligne: 2, delais: { defaut: 4, parFamille: {}, probleme: '' } });
   egal([x.parNom['fournisseur b'].familles, x.parNom['fournisseur c'].familles, x.parNom['fournisseur c'].consulter], [['Vitrage'], ['Panneaux et chants', 'Bois massif'], true]);
   const t = x.problemes.join('\n');
   assert.ok(/ligne 5 : « Fournisseur A » est déjà écrit ligne 2/.test(t) && /ligne 6 : la famille « Peinture » n’est pas dans la liste/.test(t)
@@ -485,7 +485,7 @@ test('les alertes en rouge de Franck : livraison après le besoin, pas d’ARC 5
     ['commandée / ARC manquant', 'commandée / ', 'ARC reçu / en retard', 'ARC reçu / semaine à vérifier', 'à commander / ', 'reçue partiellement / en retard', 'ARC reçu / après le besoin', 'à commander / ']);
   egal([v(p.cde.lignes[3], 'liv'), v(p.cde.lignes[4], 'liv'), v(p.cde.lignes[5], 'cmd')], [['2026-S46'], ['fin janvier'], ['12 novembre']], 'une semaine ou une date illisible n’est jamais remplacée');
   egal(r.bilan.alertes, { 'semaine à vérifier': ['FOURNISSEUR B, ligne 5'], 'remplacée : à annuler': [], 'en retard': ['FOURNISSEUR A, ligne 4', 'FOURNISSEUR C, ligne 7'], 'ARC modifié': [],
-    'ARC manquant': ['FOURNISSEUR A, ligne 2'], 'après le besoin': ['FOURNISSEUR C, ligne 8'], 'à envoyer': [] });
+    'ARC manquant': ['FOURNISSEUR A, ligne 2'], 'après le besoin': ['FOURNISSEUR C, ligne 8'], 'à envoyer': [], 'délai habituel dépassé': [], 'estimée après le besoin': [], 'plus long que d’habitude': [] });
   egal([r.bilan.nb, r.bilan.bons], [8, 2]);
   assert.ok(r.remarques.some(x => /ligne 6 : la date « Commandée le » n’est pas lisible/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /ligne 9 : un n° de commande du fournisseur, mais pas de date « Commandée le »/.test(x)), j(r.remarques));
