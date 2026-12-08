@@ -203,7 +203,15 @@ function envoyerEmailCotes(data, horodatage, brut) {
 // ═══════════════════════════════════════════════════════════════
 // FICHE FABRICATION
 // ═══════════════════════════════════════════════════════════════
-function traiterFicheFabrication(data, brut) {
+// Lot 16 : contexte = ce que le serveur sait de la fiche (numéro, compte). Réglage « Séries d'atelier » ÉTEINT (ou absent) :
+// tout se passe exactement comme avant ce lot. Allumé : numéro automatique ou fiche « à valider » (Series.gs).
+function traiterFicheFabrication(data, brut, contexte) {
+  if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
+  fabEnregistrerEtEnvoyer_(data, brut);
+}
+// La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
+// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries.
+function fabEnregistrerEtEnvoyer_(data, brut, options) {
   const now = new Date();
 
   // Enregistrement Sheet — protégé contre les erreurs (données brutes, formules neutralisées)
@@ -226,17 +234,18 @@ function traiterFicheFabrication(data, brut) {
   } catch(err) { console.error('Sheet fabrication:', err.message); }
 
   // Photos uniquement dans le PDF — pas de stockage Drive séparé
-  envoyerEmailFabrication(data, now, brut);
+  return envoyerEmailFabrication(data, now, brut, options);
 }
 
-function envoyerEmailFabrication(data, horodatage, brut) {
+function envoyerEmailFabrication(data, horodatage, brut, options) {
   // Destinataires calculés par le serveur : chef d'atelier (colonne G = O) + conducteur choisi
   const contacts = getContactsRaw();
   const chefRow  = contacts.find(r=>String(r[6]).toUpperCase()==='O');
   const emailChef = chefRow ? chefRow[2] : null;
   const emailCond = emailContact_(brut.conducteur);
-  const destinataires = [...new Set([emailChef,emailCond].filter(Boolean))];
+  let destinataires = [...new Set([emailChef,emailCond].filter(Boolean))];
   if (!destinataires.length) destinataires.push(emailAdmin_());
+  if (options && Array.isArray(options.adresses) && options.adresses.length) destinataires = options.adresses;   // lot 16
 
   // Lot 1 : PDF fabriqué par le modèle unique (modeles/fabrication.js, copié dans Modeles.gs), le même que l'aperçu de la page
   const nomPDF = nomFichier_(`Fab_${brut.chantier||'—'}${brut.serie?'_S'+brut.serie:''}_${brut.date||''}.pdf`);
@@ -257,7 +266,9 @@ function envoyerEmailFabrication(data, horodatage, brut) {
     <table style="font-size:12px;border-collapse:collapse;margin:12px 0">
       ${ligne('Chantier', '<strong>' + chantier + '</strong>')}
       ${data.serie ? ligne('N° Série', '<strong>' + data.serie + '</strong>') : ''}
+      ${data.typeSerie ? ligne('Type', data.typeSerie) : ''}
       ${ligne('Rédigé par', data.auteur||'—')}
+      ${data.validePar ? ligne('Validée par', data.validePar) : ''}
       ${ligne('Date', data.date||'—')}
       ${ligne('Délai', delaiHtml)}
     </table>
@@ -272,6 +283,7 @@ function envoyerEmailFabrication(data, horodatage, brut) {
     texte: `Bonjour,\n\nFiche de fabrication en pièce jointe — ${brut.chantier||'—'}${brut.serie?' — Série '+brut.serie:''}.\n\nLoué App`,
     faireBlob: () => blobPdf,
   });
+  return fichier;
 }
 
 

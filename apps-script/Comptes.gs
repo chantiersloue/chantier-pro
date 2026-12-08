@@ -411,6 +411,7 @@ function moi_(compte) {
   return avecJeton_({ ok: true, code: 'OK', message: 'Bonjour ' + compte.nom, data: {
     profil: { id: compte.id, nom: compte.nom, role: compte.role, tous: compte.tous, conducteur: compte.conducteur },
     chantiers: chantiersVisibles_(compte),
+    series: serPourAccueil_(compte),   // lot 16 : { allume, valideur, aValider } (la tuile « Séries d'atelier » de l'accueil)
     transitionJusquau: finTransition_() } }, compte);
 }
 function listes_(compte) {
@@ -419,6 +420,8 @@ function listes_(compte) {
   // lui demande de confirmer, comme pour tout chantier hors de sa liste
   d.chantiers = chantiersVisibles_(compte).filter(c => compte.tous || String(c.statut || '').trim() !== 'Terminé');
   d.partiel = !compte.tous;   // la page demande confirmation pour un chantier hors de la liste
+  // Lot 16 : les types de série proposés sur la fiche de fabrication (liste vide = réglage éteint : la page ne montre rien)
+  try { d.typesSerie = seriesAllume_() ? serTypes_().types.map(t => t.type) : []; } catch (e) { d.typesSerie = []; }
   return avecJeton_({ ok: true, code: 'OK', message: 'Listes', data: d }, compte);
 }
 function dossiersCompte_(compte, nom) {
@@ -611,6 +614,8 @@ function traiterComptes() {
     planifPassage_();
     // Lot 14 : un mail « absence acceptée » au conducteur qui n'a pas pu partir (ne fait rien s'il n'y en a pas)
     absPassage_();
+    // Lot 16 : les séries d'atelier (registre à rattraper, envoi en panne, rappel) ; ne fait rien si le réglage est éteint
+    seriesPassage_();
   }
 }
 

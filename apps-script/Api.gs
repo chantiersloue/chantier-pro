@@ -257,6 +257,7 @@ function routerV5_(corps) {
   try {
     UTILISATEURS_ = null;   // l'onglet Utilisateurs est relu à chaque requête (un changement agit tout de suite)
     REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;   // lot 12 : le réglage « tous les chantiers » et l'onglet Planifiés aussi
+    SERIES_LU_ = null;                                // lot 16 : les réglages des séries d'atelier aussi
     if (corps.action === 'ping') {
       let fin = null;
       try { fin = finTransition_(); } catch (e) {}
@@ -274,7 +275,8 @@ function routerV5_(corps) {
     if (corps.action === 'absenceVoir')    return absVoir_(corps);
     if (corps.action === 'absenceDecider') return absDecider_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes',
+      'series', 'serieNouvelle', 'serieValider', 'serieAnnuler', 'seriePdf'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
@@ -316,6 +318,12 @@ function routerV5_(corps) {
     // Lot 14 : l'état des demandes d'absence du compte (aucun motif)
     if (corps.action === 'absencesMiennes') return absMiennes_(qui.compte);
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
+    // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
+    if (corps.action === 'series')        return serLister_(qui.compte);
+    if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
+    if (corps.action === 'serieValider')  return serValider_(qui.compte, corps);
+    if (corps.action === 'serieAnnuler')  return serAnnuler_(qui.compte, corps);
+    if (corps.action === 'seriePdf')      return serPdf_(qui.compte, corps);
   } catch (err) {
     console.error('routerV5_:', err.message);
     return { ok: false, code: 'ERREUR', message: 'Erreur du serveur : ' + err.message };
@@ -568,9 +576,11 @@ function recevoirFiche_(corps, compte) {
   // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
   // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
   // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
+  // Lot 16 : message (s'il est rempli par le traitement) remplace « Fiche enregistrée. N mail(s) envoyé(s). » sur le téléphone.
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
     essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
+    saisiPar: saisiPar, message: '', serie: '',   // lot 16 : qui a rangé la fiche (selon le téléphone) ; message et numéro de série rendus au téléphone
     marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
   try {
     traiterFiche_(brut, contexte);
@@ -610,8 +620,8 @@ function recevoirFiche_(corps, compte) {
 
   return {
     ok: true, code: 'ENREGISTRE',
-    message: 'Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.',
-    data: { id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] },
+    message: contexte.message || ('Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.'),
+    data: Object.assign({ id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] }, contexte.serie ? { serie: contexte.serie } : {}),
   };
 }
 
