@@ -23,7 +23,7 @@ const SUIVI_TITRES = ['Numéro', 'Reçue le', 'Compte', 'Demandeur', 'Date d’a
 // Une demande telle que l'appli l'écrit dans « Absences suivi » (aucun motif)
 const demande = (id, compte, du, au, duree, libelle, etat) => [id, new Date(JEUDI), compte, 'Nom complet de ' + compte, 'texte de la date', du, au, duree || 'Journée entière', libelle || 'Congés', etat || 'Acceptée', '', ''];
 const semaineModele = lundi => ({ lundi: lundi, publier: false, etat: '',
-  pose: [{ nom: 'Kévin E.', vehicule: 'Plateau 1', jours: ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '½ 0501 CHANTIER TEST 1\n½ 0502 CHANTIER TEST 2', '', 'Mr DUPONT'], vehiculesJour: ['', '', '', '', ''] },
+  pose: [{ nom: 'Kévin E.', vehicule: 'Plateau 1', jours: ['0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1\n0502 CHANTIER TEST 2', '', 'Mr DUPONT'], vehiculesJour: ['', '', '', '', ''] },
     { nom: 'Thomas E.', vehicule: 'Fourgon 2', jours: ['0502 CHANTIER TEST 2', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }],
   atelier: [{ nom: 'Marc E.', jours: ['Huisseries 0501', '', '', '', ''] }] });
 
@@ -52,25 +52,32 @@ const R = charger(creerFaux(), ['Regles.gs']);
 test('journée entière : la case devient l’appellation ; ce qui y était écrit est rendu pour le journal', () => {
   egal(R.plAvecAbsence_('', 'Journée entière', 'Congés'), { valeur: 'Congés', change: true, avant: '' });
   egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Journée entière', 'Absent'), { valeur: 'Absent', change: true, avant: '0501 CHANTIER TEST 1' });
-  egal(R.plAvecAbsence_('½ 0501 A\n½ 0502 B', 'Journée entière', 'École'), { valeur: 'École', change: true, avant: '½ 0501 A / ½ 0502 B' });
+  egal(R.plAvecAbsence_('0501 A\n0502 B', 'Journée entière', 'École'), { valeur: 'École', change: true, avant: '0501 A / 0502 B' });
   egal(R.plAvecAbsence_('Congés', 'Journée entière', 'Congés').change, false, 'déjà inscrite');
   egal(R.plAvecAbsence_('½ Congés', 'Journée entière', 'Congés'), { valeur: 'Congés', change: true, avant: '½ Congés' }, 'une demi-journée devient la journée');
   egal(R.plAvecAbsence_('0501 X', 'une durée inconnue', 'Absent').valeur, 'Absent', 'durée inconnue = journée entière');
 });
-test('matin : « ½ Congés » en premier ; après-midi : en dernier ; le chantier seul de la case devient « ½ … » ; jamais deux fois', () => {
+test('matin : « ½ Congés » en premier ; après-midi : en dernier ; le chantier de la case reste écrit SANS part ; jamais deux fois', () => {
   egal(R.plAvecAbsence_('', 'Matin', 'Congés').valeur, '½ Congés');
-  egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Matin', 'Congés'), { valeur: '½ Congés\n½ 0501 CHANTIER TEST 1', change: true, avant: '' });
-  egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Après-midi', 'Formation').valeur, '½ 0501 CHANTIER TEST 1\n½ Formation');
-  egal(R.plAvecAbsence_('½ 0501 CHANTIER TEST 1', 'Après-midi', 'Absent').valeur, '½ 0501 CHANTIER TEST 1\n½ Absent');
-  egal(R.plAvecAbsence_('½ 0501 A\n½ 0502 B', 'Matin', 'Absent'), { valeur: '½ Absent\n½ 0502 B', change: true, avant: '½ 0501 A' }, 'journée déjà coupée en deux : l’absence remplace sa moitié');
-  egal(R.plAvecAbsence_('½ 0501 A\n½ 0502 B', 'Après-midi', 'Absent'), { valeur: '½ 0501 A\n½ Absent', change: true, avant: '½ 0502 B' });
-  egal(R.plAvecAbsence_('¼ 0501 A\n¾ 0502 B', 'Matin', 'Absent').valeur, '½ Absent\n¼ 0501 A\n¾ 0502 B', 'autre découpage : ajoutée, « Vérifier la semaine » dira que les parts dépassent');
+  egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Matin', 'Congés'), { valeur: '½ Congés\n0501 CHANTIER TEST 1', change: true, avant: '' });
+  egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Après-midi', 'Formation').valeur, '0501 CHANTIER TEST 1\n½ Formation');
+  egal(R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Après-midi', 'Absent').valeur, '0501 CHANTIER TEST 1\n½ Absent');
+  egal(R.plAvecAbsence_('0501 A\n0502 B', 'Matin', 'Absent'), { valeur: '½ Absent\n0501 A\n0502 B', change: true, avant: '' }, 'deux chantiers dans la journée : l’absence est AJOUTÉE, aucun chantier n’est retiré');
+  egal(R.plAvecAbsence_('0501 A\n0502 B', 'Après-midi', 'Absent'), { valeur: '0501 A\n0502 B\n½ Absent', change: true, avant: '' });
+  egal(R.plAvecAbsence_('0501 A\nMr DUPONT', 'Matin', 'Congés').valeur, '½ Congés\n0501 A\nMr DUPONT', 'un texte libre non plus');
+  egal(R.plAvecAbsence_('0501 A\n0502 B\n0503 C', 'Matin', 'Absent').valeur, '½ Absent\n0501 A\n0502 B\n0503 C', 'trois chantiers : ajoutée devant');
+  egal(R.plAvecAbsence_('0501 A\n0502 B\n0503 C', 'Après-midi', 'Absent').valeur, '0501 A\n0502 B\n0503 C\n½ Absent');
+  // à l'atelier, une case contient la tâche et, dessous, son chantier : la demi-journée est seulement ajoutée, rien n'est remplacé
+  egal(R.plAvecAbsence_('Huisseries\n0501 A', 'Matin', 'Congés', true), { valeur: '½ Congés\nHuisseries\n0501 A', change: true, avant: '' });
+  egal(R.plAvecAbsence_('Huisseries\n0501 A', 'Après-midi', 'Congés', true).valeur, 'Huisseries\n0501 A\n½ Congés');
+  egal(R.plAvecAbsence_('½ Congés\nHuisseries\n0501 A', 'Matin', 'Congés', true).change, false, 'déjà inscrite');
+  egal(R.plAvecAbsence_('Huisseries\n0501 A', 'Journée entière', 'Congés', true), { valeur: 'Congés', change: true, avant: 'Huisseries / 0501 A' });
   const une = R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Matin', 'Congés').valeur;
   egal(R.plAvecAbsence_(une, 'Matin', 'Congés'), { valeur: une, change: false, avant: '' });
 });
 test('deux demandes le même jour (matin, puis après-midi) : la journée entière devient l’absence ; un jour « Férié » reste férié', () => {
   const matin = R.plAvecAbsence_('0501 CHANTIER TEST 1', 'Matin', 'Congés').valeur;
-  egal(R.plAvecAbsence_(matin, 'Après-midi', 'Congés'), { valeur: 'Congés', change: true, avant: '½ 0501 CHANTIER TEST 1' });
+  egal(R.plAvecAbsence_(matin, 'Après-midi', 'Congés'), { valeur: 'Congés', change: true, avant: '0501 CHANTIER TEST 1' });
   egal(R.plAvecAbsence_('½ Congés', 'Après-midi', 'Congés').valeur, 'Congés');
   egal(R.plAvecAbsence_('Congés', 'Matin', 'Congés').change, false, 'déjà absent toute la journée');
   egal(R.plAvecAbsence_('Férié', 'Journée entière', 'Congés'), { valeur: 'Férié', change: false, avant: '' });
@@ -100,7 +107,7 @@ test('absence acceptée de 3 jours : les cases du gars deviennent « Congés » 
   egal(m.cases('2026-S48', 'Thomas E.'), ['0502 CHANTIER TEST 2', '', '', '', ''], 'les autres gars non plus');
   const l = m.journal()[0];
   egal(l.slice(0, 8), ['fiche-0001-abcd', 'Kévin E.', '2026-11-23', '2026-11-25', 'Journée entière', 'Congés', 'inscrite : 3 jour(s)', '2026-11-23 2026-11-24 2026-11-25']);
-  egal(l[8], '23/11 : 0501 CHANTIER TEST 1 ; 24/11 : 0501 CHANTIER TEST 1 ; 25/11 : ½ 0501 CHANTIER TEST 1 / ½ 0502 CHANTIER TEST 2');
+  egal(l[8], '23/11 : 0501 CHANTIER TEST 1 ; 24/11 : 0501 CHANTIER TEST 1 ; 25/11 : 0501 CHANTIER TEST 1 / 0502 CHANTIER TEST 2');
 });
 test('les demandes « En attente » ou « Refusée » ne sont jamais inscrites ; le Sheet de l’appli n’est que lu', () => {
   const m = monde({ demandes: [demande('fiche-0001-abcd', 'kevin', '2026-11-23', '2026-11-23', '', '', 'En attente'), demande('fiche-0002-abcd', 'kevin', '2026-11-24', '2026-11-24', '', '', 'Refusée')] });
@@ -111,7 +118,7 @@ test('les demandes « En attente » ou « Refusée » ne sont jamais inscrites ;
 test('matin ou après-midi : la demi-journée s’ajoute au chantier de la case', () => {
   const m = monde({ demandes: [demande('fiche-0001-abcd', 'kevin', '2026-11-23', '2026-11-23', 'Matin', 'Formation'), demande('fiche-0002-abcd', 'kevin', '2026-11-26', '2026-11-26', 'Après-midi', 'Absent')] });
   m.ctx.passageDeNuit();
-  egal(m.cases('2026-S48', 'Kévin E.'), ['½ Formation\n½ 0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '½ 0501 CHANTIER TEST 1\n½ 0502 CHANTIER TEST 2', '½ Absent', 'Mr DUPONT']);
+  egal(m.cases('2026-S48', 'Kévin E.'), ['½ Formation\n0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1', '0501 CHANTIER TEST 1\n0502 CHANTIER TEST 2', '½ Absent', 'Mr DUPONT']);
 });
 test('RTT et Récupération s’inscrivent avec leur nom ; et ne sont pas recopiés dans la semaine suivante', () => {
   const m = monde({ demandes: [demande('fiche-0001-abcd', 'kevin', '2026-11-23', '2026-11-23', '', 'RTT'), demande('fiche-0002-abcd', 'kevin', '2026-11-24', '2026-11-24', '', 'Récupération')] });
@@ -142,7 +149,7 @@ test('la semaine n’existe pas encore : l’absence attend ; dès que l’ongle
   egal(m.journal()[0][6], 'inscrite : 1 jour(s) ; 2 jour(s) en attente (semaine pas encore créée ou illisible)');
   m.creer('2026-11-30');
   m.ctx.passageDeNuit();
-  egal(m.cases('2026-S49', 'Kévin E.'), ['Congés', 'Congés', '½ 0501 CHANTIER TEST 1\n½ 0502 CHANTIER TEST 2', '', 'Mr DUPONT']);
+  egal(m.cases('2026-S49', 'Kévin E.'), ['Congés', 'Congés', '0501 CHANTIER TEST 1\n0502 CHANTIER TEST 2', '', 'Mr DUPONT']);
   egal([m.journal().length, m.journal()[0][6], m.journal()[0][7]], [1, 'inscrite : 3 jour(s)', '2026-11-27 2026-11-30 2026-12-01']);
 });
 test('le gars n’a pas de compte dans SALARIÉS : « à inscrire à la main », rien n’est écrit au hasard ; la colonne remplie ensuite, l’absence s’inscrit', () => {
