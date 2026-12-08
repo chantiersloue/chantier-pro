@@ -40,8 +40,8 @@ function onEdit(e) {
     const sh = e.range.getSheet(), ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
     // Lot 16 : un état changé à la main dans SÉRIES (« faite ») → le calcul des états (la date « Faite le » se met seule)
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
-    // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états sont recalculés
-    if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_()); return; }
+    // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
+    if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     plgSurEdition_(ss, sh, e.range);
   } catch (err) { console.error('onEdit :', err && err.message); }
@@ -404,9 +404,18 @@ function menuInstallerSeries() {
 // ── Lot 16 C : les commandes d'atelier ──
 function menuInstallerCommandes() {
   return plgCommande_('Installer les commandes d’atelier', (ss, ui) => {
-    const r = cdgInstaller_(ss, plgAujourdhui_());
-    ui.alert('Installer les commandes d’atelier', r.join('\n'), ui.ButtonSet.OK);
-    return r;
+    const r = cdgInstaller_(ss, plgAujourdhui_()), faits = r.faits.slice();
+    // La reprise du premier jour : sans cela, toutes les séries déjà en cours sortiraient dans « À COMMANDER »
+    // (posée une fois, à la première installation allée au bout : une installation coupée en route la repose à la relance)
+    const n = r.premiere && r.aCommander ? r.aCommander[CD_FAM.portes].concat(r.aCommander[CD_FAM.vitrage]).filter((x, k, t) => t.indexOf(x) === k).length : 0;
+    if (n) {
+      const oui = ui.alert('Installer les commandes d’atelier', n + ' série(s) en cours n’ont pas de ligne de commande (' + cdResume_(r.aCommander) + ').\n\n'
+        + 'Les marquer « ' + CD_SANS + ' » (rien à commander) ? Tu effaceras ensuite « ' + CD_SANS + ' » sur les quelques séries réellement à commander '
+        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Commande portes » et « Commande vitrage »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      faits.push(oui ? '✅ ' + cdgMarquerSans_(ss, plgAujourdhui_()) + ' case(s) marquée(s) « ' + CD_SANS + ' » dans ' + SR_ONGLETS.series + '.' : '• Les séries en cours sont laissées dans ' + CD_ONGLETS.aCommander + '.');
+    }
+    ui.alert('Installer les commandes d’atelier', faits.join('\n'), ui.ButtonSet.OK);
+    return faits;
   });
 }
 function menuAfficherCommandes() {
@@ -456,6 +465,6 @@ function plgVerifierAtelier_(ss) {
 }
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

@@ -85,7 +85,7 @@ Sur la ligne de la série (onglet SÉRIES) et à droite de chaque semaine, un ra
 | FOURNISSEUR A | Portes | M. Essai | commandes@fournisseur-a.example | 02 00 00 00 01 | bon joint | 4 | ☐ | |
 | FOURNISSEUR C | Panneaux et chants, Bois massif | Mme Essai | devis@fournisseur-c.example | 02 00 00 00 03 | texte du mail | 1 | ☑ | |
 
-- **Mode de commande** : liste « bon joint / texte du mail / site ». **À consulter** : case à cocher. **Téléphone** : au format texte (le zéro de tête reste).
+- **Mode de commande** : liste « bon joint / texte du mail / site / devis signé ». **À consulter** : case à cocher. **Téléphone** : au format texte (le zéro de tête reste).
 - **Famille(s)** : texte libre, plusieurs familles séparées par une virgule. La liste des familles est dans RÉGLAGES ATELIER (au départ : Portes, Vitrage, Panneaux et chants, Bois massif, Quincaillerie, Machines et consommables, Divers). Une famille mal écrite est signalée par « Vérifier l'atelier ».
 - **Remplissage de départ, sans outil dans le dépôt** : pendant une séance, je fabrique **une fois** un fichier dans `_prive/` à partir de tes deux sources privées. Tu le relis **ligne par ligne** (une liste tirée de mails peut contenir autre chose que des fournisseurs : tu retires ce qui n'a rien à y faire), puis tu **colles les valeurs** dans l'onglet (Ctrl+Maj+V). Pas de « Fichier → Importer », qui pourrait remplacer l'onglet. Ces données réelles ne passent ni par le dépôt, ni par moi dans le Sheet.
 - Ces coordonnées viennent des mails envoyés par le chef d'atelier : je te conseille de le lui dire.
@@ -184,7 +184,7 @@ Inchangés : pas de tri par programme (CDE À RECEVOIR est la liste triée) ; un
 
 | Ordre | Lot | Contenu | Ce qui change | Dépend de |
 |---|---|---|---|---|
-| 0 | **essai préalable** (5 minutes, par toi, sur le planning TEST) | deux formules et un lien à coller : Google les accepte-t-il ? | rien | lot 16 A et B installés sur TEST |
+| 0 | **essai préalable** (5 minutes, par toi, sur le planning TEST) | quatre formules à coller (et, pour C4 seulement, un lien) : Google les accepte-t-il ? Détail dans `docs/lot16c-procedure.md`, étape 0 | rien | lot 16 A et B installés sur TEST |
 | 1 | **C1** | COMMANDES en suivi unique (familles, états, alertes, besoin, Réf.), À COMMANDER, CDE À RECEVOIR, CDE REÇUES, rappels, reprise du premier jour | les deux programmes du planning | lot 16 A et B en service |
 | 2 | **C2** | FOURNISSEURS (onglet, liste de choix, famille d'après le fournisseur) ; le fichier de départ dans `_prive/` | les deux programmes du planning | C1 |
 | 3 | **C3** | le contrat avec les skills : fichiers « commande » et « arc », boîte, retour | le programme du PC, le programme de publication | C1, C2, **et un premier skill réellement prêt** |

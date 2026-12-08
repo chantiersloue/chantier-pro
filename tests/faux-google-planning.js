@@ -2,7 +2,7 @@
 // Aucun appel réseau : tout est en mémoire. Utilisé par tests/lot11-*.test.js.
 //   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': [[…]] } } }, actif: 'PLANNING',
 //                         dossiers: { DOSSIER: 'Planning' }, proprietes: { … } });
-//   const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Affiche.gs', 'Planning.gs']);
+//   const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Affiche.gs', 'Planning.gs']);
 // Les méthodes de présentation (setFontSize, setBorder…) que le faux ne connaît pas sont acceptées et notées dans g.journal ;
 // une méthode de LECTURE inconnue lève une erreur (pour ne pas laisser passer une faute de frappe).
 'use strict';

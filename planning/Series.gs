@@ -2,7 +2,7 @@
 // PLANNING LOUÉ — LES SÉRIES D'ATELIER (lot 16)
 //
 // Ce fichier est recopié dans les DEUX programmes du planning (outils/construire-planning.js), après Regles.gs (et avant
-// Commandes.gs, les commandes d'atelier du lot 16 C, qui s'appuie sur lui) :
+// Commandes.gs et Fournisseurs.gs, le suivi des commandes du lot 16 C, qui s'appuient sur lui) :
 //   - le programme du planning (menu, saisie) ;
 //   - le programme de publication (passage de nuit).
 // Il contient les règles (« sr…_ » : des calculs, testés sans Google) et les gestes sur le Sheet (« srg…_ »).

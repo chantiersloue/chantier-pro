@@ -38,6 +38,34 @@ Une case par jour et par gars : jusqu'à 4 tâches, l'une sous l'autre (Ctrl+Ent
 - **RÉGLAGES ATELIER** : les préfixes et la liste des types (avec l'abréviation écrite dans le planning). Tu les changes toi-même ; ne touche pas à la case « Environnement ».
 - **ANCIENNES SÉRIES** : l'historique d'avant, avec ses anciens numéros. On ne fait que le consulter.
 
+### Les commandes (lot 16 C)
+
+**Un seul suivi, toutes familles** (portes, vitrage, panneaux et chants, bois massif, quincaillerie, machines et consommables) : l'onglet **COMMANDES**, une ligne par commande, la plus récente en bas. **Aucun programme n'envoie quoi que ce soit à un fournisseur.**
+
+| Tu veux | Tu fais | Le programme écrit |
+|---|---|---|
+| noter un bon prêt, pas encore envoyé | une nouvelle ligne : fournisseur, famille, chantier ou série, résumé | état **à commander** |
+| relier la commande à une série | colonne Série(s) : `h12` (plusieurs : `h12 h13`) | « H-0012 », le chantier, la famille et la **semaine du besoin** (celle où la série est placée, sinon sa semaine souhaitée) |
+| dire que la commande est partie | colonne Commandée le : la date, ou `a` (aujourd'hui) | état **commandée** |
+| noter l'ARC | ARC reçu le : la date ou `a` ; Livraison (ARC) : `2` | « 2027-S02 » ; état **ARC reçu** |
+| noter une livraison incomplète | Reliquat : ce qui manque (« 5 panneaux ») ; dans Livraison (ARC), la semaine annoncée du reliquat | état **reçue partiellement** |
+| noter la réception | coche **Reçu** ; tape le n° de BL | la date « Reçue le » ; état **reçue** |
+| annuler une commande | coche **Annulée** (ne supprime pas la ligne) | état **annulée** |
+
+- **Sans série** (panneaux, quincaillerie…) : choisis le chantier dans la liste (ou tape son numéro, `901`) et tape la **semaine du besoin** (`50`).
+- **L'alerte, en rouge** (une seule à la fois, la plus grave) : *semaine à vérifier* · *remplacée : à annuler* · **en retard** (la semaine de livraison est passée, pas de réception) · *ARC modifié* · **ARC manquant** (5 jours du lundi au vendredi après la commande) · **après le besoin** (livraison prévue après la semaine du besoin) · *à envoyer* (un bon prêt, pas parti, dont le besoin est dans moins de 4 semaines).
+- **À COMMANDER** (rien à y écrire) : les séries dont le type demande une commande de portes ou de vitrage et qui n'ont **aucune commande partie**, et les bons prêts pas partis. Rien à commander pour une série (tu as le stock) ? Tape **sans** dans sa case « Commande portes » de l'onglet SÉRIES.
+- **CDE À RECEVOIR** : les commandes parties, triées par semaine de livraison. **CDE REÇUES** : l'archive.
+- **Dans SÉRIES et à droite de chaque semaine** : un rappel court (« ▸ ARC reçu S02 »). **« ⚠ »** : la série est placée dans le planning alors que sa commande n'est pas partie, pas confirmée, en retard, ou annoncée après.
+- Quinze jours après la réception, la ligne est **masquée** (jamais supprimée). Menu **Afficher toutes les commandes** pour tout revoir.
+- **Rien n'est jamais refusé** : un fournisseur ou une famille hors liste, une série inconnue sont acceptés, et dits par **Vérifier l'atelier**.
+- **Tu tapes pendant que le programme calcule ?** Ta frappe gagne toujours : le programme n'écrit pas sur une ligne que tu viens de changer, il la reprend au calcul suivant (une ou deux secondes).
+- **Les 23 titres de COMMANDES** (ligne 1, à ne pas changer) : Commandée le · Fournisseur · Famille · Chantier · Série(s) · Résumé · N° devis · N° cde fournisseur · ARC reçu le · Livraison (ARC) · Besoin · État · Alerte · Reçu · Reçue le · N° BL · Reliquat · Bon · Annulée · Remarque · Réf. · Séries (ne pas modifier) · Signal (ne pas modifier).
+- **À ne pas faire dans COMMANDES** : supprimer ou déplacer une ligne, trier l'onglet, modifier la ligne de titres, écrire dans État, Alerte et les trois dernières colonnes. **Ne tire pas et ne colle pas un bloc par-dessus des lignes masquées** : affiche d'abord toutes les commandes.
+- **FOURNISSEURS** : une ligne par fournisseur (familles séparées par une virgule, contacts, adresse mail, téléphone, mode de commande — bon joint, texte du mail, site ou devis signé —, délai habituel, « à consulter » pour les demandes de prix). Tu le tiens à jour toi-même ; il sert de liste de choix à COMMANDES. Titres à ne pas changer : Fournisseur, Famille(s), Contact(s), Adresse mail, Téléphone, Mode de commande, Délai habituel (semaines), À consulter, Remarque.
+- **RÉGLAGES ATELIER** : colonnes H et I, les types qui demandent une commande de portes ou de vitrage ; colonne K, la liste des familles (« Portes » et « Vitrage » doivent garder ces noms) ; case N6, le délai de l'alerte « à envoyer » ; colonne P, la liste des chantiers (une formule : ne rien y écrire).
+- **Archiver les commandes** (quand **Vérifier l'atelier** dit que l'onglet approche de sa limite — pas avant plusieurs années) : menu **Afficher toutes les commandes** ; clic droit sur l'onglet COMMANDES → Dupliquer, renomme la copie « COMMANDES 2026 » ; puis, dans COMMANDES, supprime à la main les lignes **reçues** de l'année finie.
+
 ## Le menu « Planning Loué » (sur PC)
 
 | Commande | Ce qu'elle fait |
@@ -45,7 +73,8 @@ Une case par jour et par gars : jusqu'à 4 tâches, l'une sous l'autre (Ctrl+Ent
 | **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers. Les absences, congés, école, formation et fériés ne sont pas recopiés |
 | **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
 | **Vérifier la semaine** | complète ce qui ne l'est pas, remet les couleurs et l'ordre, et liste ce qui est à regarder. Elle ne bloque rien |
-| **Vérifier l'atelier (séries)** | relit les cases de l'atelier, met à jour les états du registre, remet une formule effacée ou cassée (listes à droite des semaines, onglet SÉRIES FAITES) et liste ce qui est à regarder (numéro inconnu, numéro écrit deux fois…) |
+| **Vérifier l'atelier (séries, commandes)** | relit les cases de l'atelier, met à jour les états du registre, remet une formule effacée ou cassée (listes à droite des semaines, onglet SÉRIES FAITES) et liste ce qui est à regarder (numéro inconnu, numéro écrit deux fois…). Pour les commandes : refait le calcul, masque les lignes reçues depuis 15 jours, liste chaque alerte, et relit FOURNISSEURS |
+| **Afficher toutes les commandes** | remontre les lignes masquées de COMMANDES (jusqu'à la nuit suivante) |
 | **Préparer l'affiche A3** | refait l'onglet « AFFICHE A3 » pour la semaine ouverte ; le lien en haut à droite ouvre le PDF à imprimer. **À refaire après chaque changement** |
 
 ## Publier pour les gars

@@ -2,6 +2,29 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Lot 16 C1 + C2 — Le suivi unique des commandes et l'onglet FOURNISSEURS — programmes du planning seulement (**Commandes d'atelier 2.0**, **Fournisseurs 1.0**) — **construit et testé contre le faux Google ; rien n'a tourné chez Google**
+
+**Quoi**
+- **Un seul suivi des commandes, toutes familles**, dans le Sheet « Planning Loué » : onglet **COMMANDES**, une ligne par commande (fournisseur, famille, chantier, série(s), résumé, n° de devis, n° de commande du fournisseur, ARC, semaine de livraison, semaine du besoin, réception, BL, reliquat, bon, annulation). Il remplace les trois onglets de l'ancien classeur Excel.
+- **Le programme écrit l'état et l'alerte** (jamais Franck) : 6 états (à commander, commandée, ARC reçu, reçue partiellement, reçue, annulée) et 7 alertes, une seule affichée, la plus grave (semaine à vérifier, remplacée : à annuler, en retard, ARC modifié, ARC manquant, après le besoin, à envoyer).
+- **Saisie courte** : « h12 » devient « H-0012 » et remplit le chantier, la famille et la semaine du besoin (celle où la série est placée dans le planning) ; « a » = aujourd'hui ; « 2 » = « 2027-S02 » ; un numéro de chantier tapé seul est complété ; la famille se remplit d'après le fournisseur quand il n'en a qu'une.
+- **Trois listes par formule**, rien à y écrire : **À COMMANDER** (portes, vitrages, bons prêts pas partis), **CDE À RECEVOIR**, **CDE REÇUES**. Une série ne sort de « à commander » que lorsqu'une commande **réellement partie** porte son numéro.
+- **Rappel dans SÉRIES et à droite de chaque semaine** (« ▸ ARC reçu S02 », « ⚠ en retard S46 »). Ce que Franck tape lui-même dans ces cases (« sans », une note) n'est jamais effacé.
+- **Onglet FOURNISSEURS** (C2) : rempli à la main par Franck, **lu seulement** par le programme (liste de choix, famille automatique, contrôles dans « Vérifier l'atelier »). **Aucune coordonnée de fournisseur dans le dépôt ni dans les tests.**
+- **Aucune ligne déplacée ni supprimée par un programme** : une commande reçue est masquée après 15 jours (menu « Afficher toutes les commandes »). **Rien n'est envoyé à un fournisseur.**
+- **Premier jour** : l'installation propose de marquer « sans » les séries déjà en cours, pour qu'elles ne sortent pas toutes dans À COMMANDER.
+- Fichiers : `planning/Commandes.gs` (réécrit), `planning/Fournisseurs.gs` (nouveau), `planning/Planning.gs` (menu, installation), `outils/construire-planning.js`, les deux fichiers de `A-COLLER-PLANNING/` ; tests : `tests/lot16c-commandes.test.js` (52 tests). L'appli des poseurs, son serveur et ses mails ne changent pas (serveur v11.5, appli 10.6 inchangés).
+
+- **Relecture indépendante du 08/12/2026 (un tour : 1 point bloquant, 9 importants, tous corrigés)** : un calcul parti avant une frappe pouvait remplacer ce que Franck venait de taper (la vraie date de réception remplacée par la date du jour) — le programme n'écrit plus rien sur une ligne qui a changé depuis sa lecture, et la reprend aussitôt ; deux frappes rapprochées se calculent l'une après l'autre (verrou) ; décocher « Reçu » n'efface la date que pour une seule case qui était cochée ; une semaine écrite en entier n'est plus « à vérifier » en vieillissant ; une installation coupée se rattrape à la relance ; un titre changé est nommé ; les cinq listes sont comparées au calcul ; la procédure d'essai ne se contredit plus.
+
+**Pourquoi** : demande de Franck du 08/12/2026 — un seul endroit pour toutes les commandes au lieu de trois onglets Excel, et savoir d'un coup d'œil ce qui n'est pas parti, ce qui est en retard et ce qui arrivera après le besoin.
+
+**Pas vérifié** (seul Google peut le dire) : les formules des listes et celle de la liste des chantiers (essai préalable de 5 minutes dans la procédure), les couleurs, les listes de choix et le masquage dans le Sheet, la vitesse du calcul à la frappe avec plusieurs centaines de lignes, le verrou et le message « titre changé » pendant une frappe, la valeur d'avant d'une case décochée (essai 9 de la procédure), la façon dont Google rend le texte d'une formule (essai 10).
+
+**Comment déployer** : `docs/lot16c-procedure.md` — après le lot 16 A et B ; essai préalable, puis le planning TEST (recoller les deux programmes, « Installer les commandes d'atelier »), puis le vrai planning sur accord de Franck. **Retour arrière** : recoller les deux programmes de la branche `lot-16` ; les onglets restent, plus rien ne les calcule.
+
+**Pas encore construit** : C3 (les skills de commande inscrivent eux-mêmes la ligne et l'ARC, par le pont du PC) et C4 (demandes de prix), voir `docs/lot16c-plan.md`.
+
 ## Lot 16 (A et B) — Les séries d'atelier : numéro automatique, fiche de fab « à valider », registre dans le planning — serveur **v11.5**, appli **10.6** — **construit, testé contre le faux serveur et dans Chrome ; livré ÉTEINT ; rien n'a tourné chez Google**
 
 **Quoi**

@@ -257,7 +257,7 @@ function pubNuit_() {
   etape('journal des absences', () => pubPurgerAbsences_(ss, aujourdhui));
   // Lot 16 : le calcul des états des séries d'atelier (le même que dans le planning), et le masquage des séries faites depuis 7 jours
   etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
-  // Lot 16 C : les commandes d'atelier (états « en retard » et « ARC manquant », masquage des lignes reçues depuis 15 jours)
+  // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes reçues depuis 15 jours)
   etape('commandes d’atelier', () => { const r = cdgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   etat.nuit = aujourdhui;
   pubGarderEtat_(etat);
