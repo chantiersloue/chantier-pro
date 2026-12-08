@@ -128,6 +128,12 @@ test('une semaine passée cochée par erreur n’est pas publiée ; une semaine 
   assert.ok(/Semaine passée/.test(m.etat('2026-S46')));
   assert.ok(/^⚠ Trop tôt : on ne publie que de la semaine en cours à 5 semaines devant/.test(m.etat('2027-S01')), m.etat('2027-S01'));
 });
+test('un onglet créé avant la correction du 08/12 (sa date du lundi est devenue une date pour Google) est publié quand même', () => {
+  const m = monde(); m.cocher('2026-S47');
+  m.f('2026-S47').texteBrut = {}; m.f('2026-S47').lignes[0][7] = new Date(Date.UTC(2026, 10, 15, 23));   // minuit à Paris, lundi 16/11/2026
+  egal(m.ctx.passagePublication(), '2026-S47 : publiée');
+  egal([m.pdf().length, m.coche('2026-S47'), m.appli().length > 0], [1, false, true]);
+});
 test('onglet illisible (colonne H effacée) : pas publié, la case est décochée, l’état dit quoi faire', () => {
   const m = monde(); m.cocher('2026-S47');
   m.f('2026-S47').lignes.forEach((l, i) => { if (i > 1) l[7] = ''; });
@@ -283,7 +289,9 @@ test('… une vieille semaine illisible n’est PAS supprimée ; l’historique 
   const r = m.ctx.passageDeNuit();
   assert.ok(/1 semaine\(s\) rangée\(s\), 2 ligne\(s\) de plus de 12 mois effacée\(s\)/.test(r), r);
   egal(m.g.noms('PLANNING').filter(n => /^\d{4}-S/.test(n)).sort(), ['2026-S36', '2026-S47']);
-  egal(m.f('HISTORIQUE').lignes.slice(1).map(l => l[0]), ['2025-11-24', '2026-09-07', '2026-09-07', '2026-09-07', '2026-09-07']);
+  // (les trois vieilles lignes, écrites à la main sans format texte, sont des DATES pour Google : le programme les lit quand même)
+  const iso = x => (typeof x === 'string' ? x : new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(x));
+  egal(m.f('HISTORIQUE').lignes.slice(1).map(l => iso(l[0])), ['2025-11-24', '2026-09-07', '2026-09-07', '2026-09-07', '2026-09-07']);
 });
 
 console.log('Lot 11.1 — installer et vérifier');

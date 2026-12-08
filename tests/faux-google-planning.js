@@ -34,9 +34,17 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {} };
+      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, texteBrut: {} };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
+    const commeSheets = (r, c, v) => {
+      if (typeof v !== 'string' || f.texteBrut[r + ':' + c]) return v;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) || (x => (x ? [x[0], x[3], x[2], x[1]] : null))(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v));
+      if (!m) return v;
+      const a = Number(m[1]), mo = Number(m[2]), j = Number(m[3]), utc = new Date(Date.UTC(a, mo - 1, j));
+      if (utc.getUTCMonth() !== mo - 1 || utc.getUTCDate() !== j) return v;                     // « 2026-02-31 » reste un texte
+      return [1, 2].map(h => new Date(utc.getTime() - h * 3600000)).filter(d => formatDate(d, 'Europe/Paris', 'HH') === '00')[0] || v;   // minuit à Paris
+    };
     const plage = (r, c, nr = 1, nc = 1) => {
       if (!(r >= 1 && c >= 1 && nr >= 1 && nc >= 1) || r + nr - 1 > Math.max(f.maxLignes, f.lignes.length)) throw new Error('Those rows are out of bounds.');
       const chaque = fn => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) fn(r + i, c + j, i, j); };
@@ -45,8 +53,11 @@ function creerFaux(options = {}) {
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cel(r + i, c + j))),
         getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cel(r + i, c + j)))),
         getValue: () => cel(r, c),
-        setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, m[i][j])); return p; },
-        setValue: v => { chaque((l, k) => ecrire(l, k, v)); return p; },
+        // Comme le vrai Sheets : un texte en forme de date (« 2026-12-07 », « 07/12/2026 ») écrit dans une case qui n'est PAS au
+        // format texte « @ » devient une date (minuit, heure du Sheet). C'est le défaut trouvé sur le Sheet TEST le 08/12/2026.
+        setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, commeSheets(l, k, m[i][j]))); return p; },
+        setValue: v => { chaque((l, k) => ecrire(l, k, commeSheets(l, k, v))); return p; },
+        setNumberFormat: fmt => { chaque((l, k) => { if (fmt === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
         getFormula: () => (cel(r, c) === f.formules[r + ':' + c] ? f.formules[r + ':' + c] : ''),   // lot 16 : une valeur écrite par-dessus efface la formule
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
@@ -105,6 +116,7 @@ function creerFaux(options = {}) {
         return o.api;
       },
       deleteSheet: api => { const i = c.onglets.findIndex(o => o.api === api); if (i < 0) throw new Error('onglet inconnu'); if (c.onglets.length === 1) throw new Error('You can\'t remove all the sheets in a document.'); c.onglets.splice(i, 1); },
+      getSpreadsheetTimeZone: () => 'Europe/Paris',
       getActiveSheet: () => (c.actif && c.onglets.indexOf(c.actif) > -1 ? c.actif.api : (c.onglets[0] ? c.onglets[0].api : null)),
       setActiveSheet: api => { c.actif = c.onglets.filter(o => o.api === api)[0] || null; return api; },
     }, 'Spreadsheet');
