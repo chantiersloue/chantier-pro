@@ -12,6 +12,8 @@ Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaill
 
 **Comment déployer** : `docs/essais-groupe-b.md` (un envoi sur TEST, une séance, une mise en production : `installerLot10Production`, `demarrerPointDuVendredi`).
 
+**Retouche du 08/12/2026 — relevé des huisseries (lot 15), dans le groupe B seulement** : le bouton **« Saisir les 3 cotes »** est retiré, à la demande de Franck après l'essai du groupe A (dont l'empreinte ne change pas). Il reste **Conforme / Non conforme**. Rien n'est perdu : sous « Non conforme », les trois cases se remplissent toujours ; une cote hors de la plage admise est dite par l'appli ; un brouillon commencé avec l'ancien bouton revient avec ses cotes, et l'avis est calculé comme avant. Page seule (`reception-huisseries.html`) : **le serveur ne change pas** (v11.5, même empreinte), l'appli reste **10.6** ; les pages sont lues « réseau d'abord », les téléphones prennent donc la nouvelle page sans changer de numéro. Tests : `lot15-releve` 35, `lot15-page` 40.
+
 ## Lot 10b — le point du vendredi (un mail par semaine à Franck) — serveur **v11.4**, appli inchangée (**10.4**) — **construit, testé contre le faux serveur seulement** (rien n'a tourné chez Google, aucun mail n'est parti)
 
 **Quoi**
