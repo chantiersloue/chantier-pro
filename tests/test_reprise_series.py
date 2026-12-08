@@ -1,0 +1,179 @@
+# -*- coding: utf-8 -*-
+"""Tests de la reprise de l'historique des séries (outils/reprise_series.py).
+
+    python -m unittest tests/test_reprise_series.py        (depuis la racine du dépôt)
+
+Tout se passe dans un dossier temporaire, avec un classeur fabriqué ici (faux chantiers, faux prénoms) :
+jamais le vrai classeur de l'atelier.
+"""
+import contextlib
+import datetime
+import hashlib
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(DEPOT, "outils"))
+
+import openpyxl                 # noqa: E402
+import reprise_series as rs     # noqa: E402
+
+AUJOURDHUI = datetime.date(2026, 12, 8)      # semaine 50 de 2026
+
+# Le classeur d'essai, écrit comme le vrai : un titre, la ligne des titres, une ligne vide, les plus récentes en haut,
+# la colonne des semaines sans titre, pas d'année.
+LIGNES = [
+    ["FABRICATION EN COURS ATELIER", None, None, None, None, None, None, "S 50"],
+    ["reference chantier", "type fab", "N° fab", None, None, "operateur", "temps", "materiaux", "cde porte", "cde vitrage"],
+    [None] * 10,
+    ["CHANTIER ESSAI 1 ", "tablette", "A9924", None, "S50", "Kévin TEST", 7, None, None, None],
+    ["CHANTIER ESSAI 2", "huisserie", "A 9923", 0.75, "S 50", "Thomas TEST", 0.75, 120.5, "cde 12", None],
+    [None] * 10,
+    ["CHANTIER ESSAI 2", "huisserie", "A 9922", None, "S 28", "Thomas TEST", 6, None, None, None],
+    ["CHANTIER ESSAI 3", "etageres", "A 9921", None, "s 2", "Kévin TEST", 2, None, None, "vitrage 3"],     # janvier 2026
+    ["CHANTIER ESSAI 3", "etageres", "A 9920", None, " S 51", "Marc TEST", 4, None, None, None],           # décembre 2025 : moins de 12 mois
+    ["CHANTIER ESSAI 4", "medium", "A 9919", None, "S 1", "Marc TEST", 1, None, None, None, "à refaire"],  # mal rangée : janvier 2026
+    ["CHANTIER ESSAI 4", "medium", "A 9918", None, "S 51", "Marc TEST", 1, None, None, None],              # de nouveau décembre 2025
+    ["CHANTIER ESSAI 5", "trappes", "A 9917", None, "S 49", "Thomas TEST", 3, None, None, None],           # 01/12/2025 : plus de 12 mois
+    ["CHANTIER ESSAI 5", "trappes", "A 9916", None, None, "Thomas TEST", 3, None, None, None],             # sans semaine : comme au-dessus
+    ["CHANTIER ESSAI 5", "trappes", "A 9915", None, "S 26", "Kévin TEST", 3, None, None, None],
+    ["CHANTIER ESSAI 6", "huisseries", "A 9914", None, "S 3", "Kévin TEST", 5, None, None, None, "vu avec Kévin TEST"],   # 2025, ligne 15
+    ["CHANTIER ESSAI 7", "portes", "A9914", None, "S 52", None, 5, None, None, None],                      # 2024, numéro en double
+    ["CHANTIER ESSAI 7", "portes", "A 9913", None, "S 30", "Thomas TEST", 5, None, None, None],
+    ["CHANTIER ESSAI 8", "portes", "P 2623", "S 16", None, "Thomas TEST", 2, None, None, None],            # ancienne écriture : semaine une colonne à gauche
+]
+
+
+def fabriquer(chemin, lignes=None):
+    classeur = openpyxl.Workbook()
+    feuille = classeur.active
+    feuille.title = "FAB"
+    for ligne in (lignes or LIGNES):
+        feuille.append(ligne)
+    classeur.save(chemin)
+
+
+def empreinte(chemin):
+    with open(chemin, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+class Reprise(unittest.TestCase):
+    def setUp(self):
+        self.dossier = tempfile.mkdtemp(prefix="loue-reprise-")
+        self.classeur = os.path.join(self.dossier, "fab.xlsx")
+        self.sortie = os.path.join(self.dossier, "anciennes.xlsx")
+        fabriquer(self.classeur)
+
+    def tearDown(self):
+        shutil.rmtree(self.dossier, ignore_errors=True)
+
+    def lancer(self, *arguments):
+        sortie, erreurs = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(sortie), contextlib.redirect_stderr(erreurs):
+            code = rs.main(list(arguments), aujourdhui=AUJOURDHUI)
+        return code, sortie.getvalue(), erreurs.getvalue()
+
+    def lire_sortie(self):
+        classeur = openpyxl.load_workbook(self.sortie)
+        self.assertEqual(classeur.sheetnames, ["ANCIENNES SÉRIES"])
+        return [list(ligne) for ligne in classeur.active.iter_rows(values_only=True)]
+
+    def test_fichier_ecrit(self):
+        avant = empreinte(self.classeur)
+        code, texte, _ = self.lancer("--classeur", self.classeur, "--sortie", self.sortie)
+        self.assertEqual(code, 0, texte)
+        self.assertEqual(empreinte(self.classeur), avant, "le classeur d'origine n'est jamais modifié")
+        lignes = self.lire_sortie()
+        self.assertEqual(lignes[0], ["Chantier", "Type", "N° (ancien)", "Semaine", "Année (estimée)", "Opérateur", "Temps (h)",
+                                     "Matériaux", "Commande portes", "Commande vitrage", "Autre 1", "Autre 2"])
+        self.assertEqual(len(lignes), 1 + 14, "une ligne par série, les lignes vides retirées")
+        par_numero = {}
+        for ligne in lignes[1:]:
+            par_numero.setdefault(ligne[2], []).append(ligne)
+        # les mêmes numéros, le chantier nettoyé de ses espaces, le type et le temps gardés
+        self.assertEqual(par_numero["A9924"][0][:5], ["CHANTIER ESSAI 1", "tablette", "A9924", "S 50", 2026])
+        self.assertEqual(par_numero["A 9923"][0][5:9], ["Thomas TEST", 0.75, 120.5, "cde 12"])
+        self.assertEqual(par_numero["A 9923"][0][10], 0.75, "la colonne sans titre est recopiée telle quelle")
+        # l'année retrouvée d'après l'ordre des lignes, même avec une ligne mal rangée
+        annees = {numero: [l[4] for l in ls] for numero, ls in par_numero.items()}
+        attendu = {"A9924": 2026, "A 9923": 2026, "A 9922": 2026, "A 9921": 2026, "A 9920": 2025, "A 9919": 2026, "A 9918": 2025,
+                   "A 9917": 2025, "A 9915": 2025, "A 9914": 2025, "A9914": 2024, "A 9913": 2024, "P 2623": 2024}
+        self.assertEqual({numero: a[0] for numero, a in annees.items() if numero != "A 9916"}, attendu)
+        self.assertEqual(par_numero["P 2623"][0][3], "S 16", "la semaine écrite une colonne à gauche est retrouvée")
+
+    def test_operateur_au_dela_de_12_mois(self):
+        self.assertEqual(self.lancer("--classeur", self.classeur, "--sortie", self.sortie)[0], 0)
+        lignes = {l[2]: l for l in self.lire_sortie()[1:]}
+        # moins de 12 mois : le nom reste (semaine 51 de 2025 = 15/12/2025, après le 08/12/2025)
+        for numero in ("A9924", "A 9923", "A 9922", "A 9921", "A 9920", "A 9919", "A 9918"):
+            self.assertTrue(lignes[numero][5], numero)
+        # plus de 12 mois : le nom n'est pas recopié ; le type et le temps restent
+        for numero in ("A 9917", "A 9916", "A 9915", "A 9914", "A 9913", "P 2623"):
+            self.assertIsNone(lignes[numero][5], numero)
+            self.assertTrue(lignes[numero][1], numero)
+            self.assertIsNotNone(lignes[numero][6], numero)
+        self.assertEqual(lignes["A 9916"][3:5], [None, None], "pas de semaine inventée sur une ligne qui n'en a pas")
+
+    def test_compte_rendu(self):
+        code, texte, _ = self.lancer("--classeur", self.classeur, "--verifier")
+        self.assertEqual(code, 1, "un numéro en double et une remarque ancienne : à regarder")
+        self.assertFalse(os.path.exists(self.sortie), "--verifier n'écrit rien")
+        self.assertIn("14 série(s) lue(s), 2 ligne(s) vide(s) retirée(s)", texte)
+        self.assertIn("gardé sur 7 ligne(s), NON recopié sur 6 ligne(s)", texte)
+        self.assertIn("avant le 08/12/2025", texte)
+        self.assertIn("2026 : 5, 2025 : 6, 2024 : 3", texte)
+        self.assertIn("1 ligne(s) sans semaine", texte)
+        self.assertIn("1 numéro(s) en double, laissés tels quels : A9914", texte)
+        self.assertIn("À RELIRE : 1 ligne(s)", texte)
+        self.assertIn("lignes 15 du classeur", texte)
+        self.assertNotIn("TEST", texte, "aucun nom dans le compte rendu")
+
+    def test_annee_forcee_et_classeur_relu_en_janvier(self):
+        titres, sorties, _ = rs.preparer(LIGNES, datetime.date(2027, 1, 5))
+        self.assertEqual(sorties[0][4], 2026, "en janvier, une première ligne en semaine 50 est de l'année d'avant")
+        titres, sorties, _ = rs.preparer(LIGNES, AUJOURDHUI, 2025)
+        self.assertEqual([sorties[0][4], sorties[-1][4]], [2025, 2023])
+
+    def test_refus(self):
+        base = ("--classeur", self.classeur)
+        self.assertEqual(self.lancer(*base)[0], 2, "ni --sortie ni --verifier")
+        self.assertEqual(self.lancer(*base, "--sortie", self.classeur)[0], 2, "jamais le classeur lui-même")
+        self.assertEqual(self.lancer(*base, "--sortie", os.path.join(self.dossier, "anciennes.xls"))[0], 2)
+        self.assertEqual(self.lancer(*base, "--sortie", os.path.join(self.dossier, "absent", "a.xlsx"))[0], 2)
+        self.assertEqual(self.lancer("--classeur", os.path.join(self.dossier, "absent.xlsx"), "--verifier")[0], 2)
+        # jamais dans le dépôt (il est public), sauf dans _prive/
+        code, _, erreurs = self.lancer(*base, "--sortie", os.path.join(DEPOT, "docs", "anciennes-essai.xlsx"))
+        self.assertEqual(code, 2)
+        self.assertIn("ne s'écrit pas dans le dépôt", erreurs)
+        self.assertFalse(os.path.exists(os.path.join(DEPOT, "docs", "anciennes-essai.xlsx")))
+        self.assertFalse(rs.dans_le_depot(os.path.join(DEPOT, "_prive", "anciennes.xlsx")))
+        self.assertTrue(rs.dans_le_depot(os.path.join(DEPOT, "anciennes.xlsx")))
+        # jamais d'écrasement
+        self.assertEqual(self.lancer(*base, "--sortie", self.sortie)[0], 0)
+        avant = empreinte(self.sortie)
+        code, _, erreurs = self.lancer(*base, "--sortie", self.sortie)
+        self.assertEqual(code, 2)
+        self.assertIn("existe déjà", erreurs)
+        self.assertEqual(empreinte(self.sortie), avant)
+
+    def test_classeur_sans_titres(self):
+        autre = os.path.join(self.dossier, "autre.xlsx")
+        fabriquer(autre, [["un", "deux"], ["trois", "quatre"]])
+        code, _, erreurs = self.lancer("--classeur", autre, "--verifier")
+        self.assertEqual(code, 2)
+        self.assertIn("ligne des titres introuvable", erreurs)
+
+    def test_aucun_nom_reel_dans_le_programme(self):
+        with open(os.path.join(DEPOT, "outils", "reprise_series.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertNotRegex(source, r"[A-Za-z]:[\\/]", "aucun chemin de disque dans le programme")
+        self.assertNotIn("read_only=False", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
