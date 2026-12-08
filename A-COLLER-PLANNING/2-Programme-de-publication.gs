@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte be76a7c80c
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte fff7818e41
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -21,7 +21,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.0';
+const PL_VERSION = 'Planning Loué 1.0.1';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -241,6 +241,15 @@ function plLireSemaine_(valeurs) {
   }
   Object.defineProperty(s, 'lignesDe', { value: lignesDe, enumerable: false });   // à part : n'entre ni dans la grille ni dans l'empreinte
   return s;
+}
+// La case du lundi (colonne H cachée, ligne 1) telle que Google la rend : le texte « 2026-12-07 », ou une DATE quand la case
+// n'était pas au format texte (défaut des onglets créés avant le 08/12/2026 : Google convertit « 2026-12-07 » en date).
+// enIso(date) = le jour de cette date dans le fuseau du Sheet. Remet le texte dans le tableau lu ; rend true s'il y avait une date.
+function plRemettreLundi_(valeurs, enIso) {
+  const l = (valeurs || [])[PL_S.ligTitre - 1], x = l ? l[PL_S.colMarque - 1] : null;
+  if (!x || typeof x.getTime !== 'function' || isNaN(x.getTime())) return false;
+  l[PL_S.colMarque - 1] = String(enIso(x));
+  return true;
 }
 // Pourquoi un onglet de semaine n'est pas lisible, en clair ('' s'il l'est) : pour le dire à Franck au lieu de « illisible »
 function plPourquoiIllisible_(valeurs) {
@@ -666,7 +675,18 @@ function pubOngletsSemaine_(ss) {
 }
 function pubLireOnglet_(sh) {
   const nb = sh.getLastRow();
-  return nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
+  return nb >= PL_S.lig1 ? plLireSemaine_(pubValeursSemaine_(sh, nb)) : null;
+}
+// Les valeurs d'un onglet de semaine. La date du lundi (colonne H, ligne 1) rendue comme une DATE par Google (un onglet créé
+// avant la correction du 08/12/2026) est relue comme le texte attendu, dans le fuseau du Sheet.
+function pubValeursSemaine_(sh, nb) {
+  const valeurs = sh.getRange(1, 1, nb, PL_S.nbCol).getValues();
+  plRemettreLundi_(valeurs, d => {
+    let fuseau = 'Europe/Paris';
+    try { fuseau = sh.getParent().getSpreadsheetTimeZone() || fuseau; } catch (err) { /* fuseau par défaut */ }
+    return Utilities.formatDate(d, fuseau, 'yyyy-MM-dd');
+  });
+  return valeurs;
 }
 // Les listes du planning (chantiers, véhicules, autres cas)
 function pubListes_(ss) {
@@ -733,7 +753,7 @@ function pubPublier_(ss, x, etat, listes, lundiCourant) {
   const decocher = () => { sh.getRange(PL_S.ligPublier, PL_S.colCase).setValue(false); };
   if (x.lundi < lundiCourant) { decocher(); dire('⚠ Semaine passée : elle n’est pas publiée.'); return 'semaine passée'; }
   let s = null, valeurs = [];
-  try { const nb = sh.getLastRow(); valeurs = nb >= 1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : []; s = nb >= PL_S.lig1 ? plLireSemaine_(valeurs) : null; } catch (err) { s = null; }
+  try { const nb = sh.getLastRow(); valeurs = nb >= 1 ? pubValeursSemaine_(sh, nb) : []; s = nb >= PL_S.lig1 ? plLireSemaine_(valeurs) : null; } catch (err) { s = null; }
   if (!s || s.lundi !== x.lundi) {
     decocher(); dire('⚠ Onglet illisible, pas publié : ' + (plPourquoiIllisible_(valeurs) || 'il ne porte pas le nom de sa semaine') + '.');
     return 'illisible';
