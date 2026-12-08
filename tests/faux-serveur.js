@@ -16,8 +16,16 @@ const http = require('http');
 const { creerGoogle, chargerScript } = require('./gas-harness');
 
 const port = Number(process.argv[2] || 8790);
+// Lot 16 : un faux « Planning Loué » réduit au registre des séries (onglets SÉRIES et RÉGLAGES ATELIER), ouvert seulement
+// après /reglage?mode=series (la propriété PLANNING_SHEET_ID n'existe pas avant : les autres essais ne le voient pas)
+const TITRES_SERIES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
+  'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+const REGLAGES_ATELIER = [['RÉGLAGES ATELIER'], ['Environnement', 'PRODUCTION'], ['Lien', ''], [], ['Préfixe', 'Libellé', 'Dernier numéro', '', 'Type', 'Préfixe', 'Abréviation'],
+  ['H', 'Huisseries', '', '', 'Huisseries', 'H', 'Huiss.'], ['M', 'Mobilier', '', '', 'Mobilier', 'M', 'Mob.'], ['A', 'Autres', '', '', 'Portes intérieures / blocs-portes', 'A', 'Portes'],
+  ['', '', '', '', 'Divers atelier', 'A', 'Divers']];
 const google = creerGoogle({
   proprietes: { DRIVE_ROOT_ID: 'RACINE', DRIVE_PLANNING_ID: 'PLANNING' },
+  classeurs: { PLANSERIES: { 'SÉRIES': [TITRES_SERIES], 'RÉGLAGES ATELIER': REGLAGES_ATELIER } },
   feuilles: {
     'Contacts': [['Nom', 'Role', 'Email', 'ChefEquipe', 'Destinataire', 'ConducteurDefaut', 'ChefAtelier', 'absenceNotif'],
       ['Franck TEST', 'Conducteur de travaux', 'franck@loue.test', 'O', 'N', 'O', 'N', 'O'],
@@ -98,6 +106,14 @@ http.createServer((req, res) => {
       else if (l) l[1] = valeur; else if (valeur !== null) r.lignes.push([NOM, valeur, '']);
       res.writeHead(200, entetes); return res.end(JSON.stringify({ absences: m === 'absences-direction' ? 'direction' : 'avant' }));
     }
+    // Lot 16 — /reglage?mode=series&valeur=1|0 : installe le lot (une fois), branche le faux registre, coche ou décoche la case
+    if (m === 'series') {
+      google.proprietes.PLANNING_SHEET_ID = 'PLANSERIES';
+      const bilan = ctx.installerLot16Production();
+      const l = (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => /^Séries d’atelier/.test(String(x[0])));
+      if (l) l[1] = url.searchParams.get('valeur') !== '0';
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ series: !!l && l[1], installe: /installation terminée/.test(bilan) }));
+    }
     if (m === 'transition-ouverte') { delete google.proprietes.FIN_TRANSITION; res.writeHead(200, entetes); return res.end('{"transition":"ouverte"}'); }
     if (m === 'deconnecter') {
       const l = U.lignes.find(x => x[0] === url.searchParams.get('id'));
@@ -173,6 +189,9 @@ http.createServer((req, res) => {
       absences: (google.feuilles['Absences suivi'] || { lignes: [] }).lignes.slice(1).map(l => [l[0], l[2], l[3], l[4], l[7], l[8], l[9], l[11]]),
       liensAbsence: (google.mails.filter(m => /Demande d'absence/.test(m.sujet)).slice(-1)[0] || { texte: '' }).texte.match(/https:\/\/\S+absence-reponse\.html\?\S+/g) || [],
       notes: (google.feuilles['Notes'] || { lignes: [] }).lignes,                 // lot 3
+      // lot 16 : le journal des séries (numéro, chantier, type, semaine, état, registre, mails) et le registre du faux planning
+      series: (google.feuilles['Séries (journal)'] || { lignes: [] }).lignes.slice(1).map(l => [l[1], l[4], l[5], l[6], l[7], l[13], l[17]]),
+      registre: google.classeurs.PLANSERIES.feuilles['SÉRIES'].lignes.slice(1).map(l => [l[0], l[1], l[2], l[3], l[4], l[15] || '']),
       comptesRendus: (google.feuilles['Comptes rendus'] || { lignes: [] }).lignes,   // lot 8b
       // lot 8b : le texte des 5 derniers PDF envoyés (sans les images), pour vérifier ce qui est imprimé
       pdfs: google.mails.filter(m => m.opts && m.opts.attachments && m.opts.attachments[0]).slice(-5)

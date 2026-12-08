@@ -182,7 +182,7 @@ console.log('Lot 16 — la fiche d’un poseur : « à valider »');
 test('pas de numéro, pas de mail à l’atelier : un mail « À VALIDER » au conducteur du chantier, les données gardées dans Drive, une ligne « à valider » dans le registre', () => {
   const g = environnement();
   const id = idFiche(), r = envoyer(g, 'kevin', fiche({ serie: '0777' }), id);
-  egal([r.code, r.message], ['ENREGISTRE', 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).']);
+  egal([r.code, r.message], ['ENREGISTRE', 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).']);
   egal([a(g, /Fiche de fab À VALIDER — CHANTIER TEST 1/), g.mails.length], [[SEB], 1]);
   assert.ok(pdfs(g)[0].indexOf('FICHE À VALIDER') > -1 && pdfs(g)[0].indexOf('0777') < 0, 'PDF provisoire avec bandeau, sans le numéro tapé');
   assert.ok(g.mails[0].texte.indexOf('https://chantiersloue.github.io/chantier-pro/series.html') > -1);
@@ -197,13 +197,13 @@ test('pas de numéro, pas de mail à l’atelier : un mail « À VALIDER » au c
 });
 test('partent « à valider » : un gars de l’atelier, un compte désactivé, une fiche sans compte, une fiche rangée par un autre ; le chef d’atelier réglé valide lui-même', () => {
   const g = environnement();
-  egal(envoyer(g, 'atelier1').message, 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).');
-  egal(envoyer(g, 'chef').message, 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).', 'le chef d’atelier, tant que le réglage est vide');
-  egal(envoyer(g, null).message, 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).');
-  egal(envoyer(g, 'seb', fiche(), null, { saisiPar: 'kevin' }).message, 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).', 'téléphone prêté');
+  egal(envoyer(g, 'atelier1').message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
+  egal(envoyer(g, 'chef').message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).', 'le chef d’atelier, tant que le réglage est vide');
+  egal(envoyer(g, null).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
+  egal(envoyer(g, 'seb', fiche(), null, { saisiPar: 'kevin' }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).', 'téléphone prêté');
   const jt = jeton(g, 'thomas27');
   g.feuilles['Utilisateurs'].lignes.find(l => l[0] === 'thomas27')[3] = false;
-  egal(poster(g, { action: 'fiche', id: idFiche(), donnees: fiche(), jeton: jt }).message, 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).');
+  egal(poster(g, { action: 'fiche', id: idFiche(), donnees: fiche(), jeton: jt }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
   egal(journal(g).map(l => [l[7], l[8]]), [['à valider', 'atelier1'], ['à valider', 'chef'], ['à valider', 'sans compte'], ['à valider', 'seb'], ['à valider', 'thomas27']]);
   regler(g, R_CHEF_VALIDE, 'Chef');
   egal(envoyer(g, 'chef').message, 'Série H-0001 : fiche enregistrée.', 'réglage rempli : il valide comme un conducteur');

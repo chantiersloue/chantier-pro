@@ -301,6 +301,12 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
         <label class="info-label">N° ou référence interne</label>
         <input class="info-input" id="meta-ref-chantier" placeholder="Ex : 307">
       </div>
+      <!-- Lot 16 : type de série (affiché seulement quand les séries d'atelier sont en service) -->
+      <div class="info-field" id="zone-type-serie" style="display:none">
+        <label class="info-label" for="type-serie">Type de série</label>
+        <select class="info-input" id="type-serie"><option value="">Automatique (d’après les blocs)</option></select>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4">Le numéro de série est donné par le bureau : rien à taper.</div>
+      </div>
     </div>
   </div>
 
@@ -522,6 +528,21 @@ function onChantierFabChange(val) {
   }
 }
 
+// ── Lot 16 : la liste « Type de série ». Liste vide (séries d'atelier pas en service, ou ancien serveur) : rien n'est montré
+// et rien n'est envoyé. Le choix déjà fait (ou repris d'un brouillon) est gardé s'il est encore dans la liste. ──
+let SERIES_EN_SERVICE = false;
+function remplirTypesSerie(types) {
+  const liste = Array.isArray(types) ? types.filter(t => typeof t === 'string' && t) : [];
+  const sel = document.getElementById('type-serie'), choisi = sel.value;
+  sel.textContent = '';
+  const ajouter = (valeur, texte) => { const o = document.createElement('option'); o.value = valeur; o.textContent = texte; sel.appendChild(o); };
+  ajouter('', 'Automatique (d’après les blocs)');
+  liste.forEach(t => ajouter(t, t));
+  sel.value = liste.indexOf(choisi) > -1 ? choisi : '';
+  document.getElementById('zone-type-serie').style.display = liste.length ? '' : 'none';
+  SERIES_EN_SERVICE = liste.length > 0;
+}
+
 // ── Listes (chantiers, rédacteurs, conducteurs, matériaux…) : réseau, sinon dernière liste gardée dans le téléphone ──
 let listesDuTelephone = false;
 LOUE.chargerListes().then(r => {
@@ -549,6 +570,7 @@ LOUE.chargerListes().then(r => {
   if (data.materiaux  && data.materiaux.length)  MATERIAUX  = data.materiaux;
   if (data.finitions  && data.finitions.length)  FINITIONS  = data.finitions;
   if (data.quincaille && data.quincaille.length) QUINCAILLE = data.quincaille;
+  remplirTypesSerie(data.typesSerie);   // lot 16
   if (r.depuisLeTelephone) LOUE.message('Pas de réseau : listes du ' + new Date(r.date).toLocaleDateString('fr-FR') + ' gardées dans le téléphone.', 6000);
 }).catch(() => {
   document.getElementById('label-chef-atelier').textContent = 'Prévenu automatiquement';
@@ -1091,6 +1113,7 @@ function donneesFiche(pourApercu) {
     chefAtelier: CHEF_ATELIER.name, conducteur: v('select-conducteur'),
     date: v('meta-date'), refChantier: v('meta-ref-chantier'), zone: v('meta-zone'),
     delai: getDelaiLabel(), delaiPrecision: v('delai-precision'),
+    typeSerie: v('type-serie'),   // lot 16 : vide = le serveur le déduit des blocs
     commentaires: getCommentaireHTML(),
     blocs: blocs.map(b => ({ id: b.id, type: b.type, porteType: b.porteType, rows: b.rows.map(r => Object.assign({}, r)), nbPhotos: b.photos.length })),
     // Aperçu : photos lues sur place ; envoi : références aux photos envoyées une par une
@@ -1144,7 +1167,7 @@ function viderFiche() {
   blocs.forEach(b => b.photos.forEach(p => URL.revokeObjectURL(p.url)));
   blocs = []; blocCounter = 0; rowCounter = 0; renderBlocs();
   cmtEditor.innerHTML = '';
-  ['delai-date', 'delai-sem-val', 'delai-precision'].forEach(id => { document.getElementById(id).value = ''; });
+  ['delai-date', 'delai-sem-val', 'delai-precision', 'type-serie'].forEach(id => { document.getElementById(id).value = ''; });
   setDelaiType('pour');
   window.scrollTo(0, 0);
 }
@@ -1202,7 +1225,9 @@ async function sendDoc() {
     await LOUE.mettreEnFile('fabrication', donneesFiche(false), photos, 'Fiche de fabrication');
     enFile = true;
     await BROUILLON.effacer();
-    LOUE.message('Fiche de fabrication rangée dans le téléphone. Envoi à ' + qui + ' en cours… (voir l’indicateur en haut)', 6000);
+    // Lot 16 : séries d'atelier en service → c'est le serveur qui décide (numéro tout de suite, ou validation par un conducteur)
+    LOUE.message(SERIES_EN_SERVICE ? 'Fiche de fabrication rangée dans le téléphone. Envoi en cours… (voir l’indicateur en haut)'
+      : 'Fiche de fabrication rangée dans le téléphone. Envoi à ' + qui + ' en cours… (voir l’indicateur en haut)', 6000);
     viderFiche();
     LOUE.viderFile();   // on reste sur la page : quitter maintenant couperait l'envoi en cours (il reprendrait plus tard)
     BROUILLON.reprendre();

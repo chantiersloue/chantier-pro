@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 16a733d9b3 (pages 31612d89b4)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 11d38f87c5 (pages 31612d89b4)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '16a733d9b3';
+const EMPREINTE_SERVEUR = '11d38f87c5';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -5204,7 +5204,7 @@ function serEnvoyer_(s, data, brut, nomValideur) {
 // Une fiche « à valider » : ses données et son PDF provisoire attendent dans Drive ; le conducteur du chantier est prévenu.
 function serDemander_(data, brut, contexte, ref, infos) {
   const s = serInscrire_(ref, infos, 'demande').serie;
-  contexte.message = 'Envoyée à ton conducteur pour validation (pas encore de numéro de série).';
+  contexte.message = 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).';
   if (s.etat !== SER_ETAT.aValider || s.mails !== SER_MAILS.aEnvoyer) return;   // déjà rangée et annoncée (fiche renvoyée après une réponse perdue)
   brut.serie = ''; data.serie = '';
   const dossier = trouverOuCreerSousDossier(serDossier_(true), ref);
@@ -5223,12 +5223,12 @@ function serDemander_(data, brut, contexte, ref, infos) {
       fiche: 'fabrication', chantier: brut.chantier, adresses: adresses.length ? adresses : [emailAdmin_()],
       sujet: '[Loué App] Fiche de fab À VALIDER — ' + (brut.chantier || '—'),
       html: '<div style="font-family:Arial,sans-serif;font-size:13px"><p>Bonjour,</p>'
-        + '<p>Une fiche de fabrication attend ta <strong>validation</strong> : elle n’a pas encore de numéro de série et l’atelier ne l’a pas reçue.</p>'
+        + '<p>Une fiche de fabrication attend votre <strong>validation</strong> : elle n’a pas encore de numéro de série et l’atelier ne l’a pas reçue.</p>'
         + '<table style="font-size:12px;border-collapse:collapse;margin:12px 0">' + ligne('Chantier', '<strong>' + (data.chantier || '—') + '</strong>')
         + ligne('Type', esc_(infos.type)) + ligne('Rédigée par', esc_(infos.auteur)) + ligne('Délai', data.delai || '—') + '</table>'
         + '<p>Le PDF provisoire est en pièce jointe. Pour valider (ou annuler) : <a href="' + lien + '">ouvrir « Séries d’atelier » dans l’appli</a>.</p>'
         + '<p style="color:#6A6460;font-size:11px;margin-top:16px">Loué App</p></div>',
-      texte: 'Bonjour,\n\nUne fiche de fabrication attend ta validation (chantier ' + (brut.chantier || '—') + ', rédigée par ' + infos.auteur
+      texte: 'Bonjour,\n\nUne fiche de fabrication attend votre validation (chantier ' + (brut.chantier || '—') + ', rédigée par ' + infos.auteur
         + '). Elle n’a pas encore de numéro de série.\n\nPour valider : ' + lien + '\n\nLoué App',
       fichier: pdf, nomPDF: nomFichier_('Fab A VALIDER ' + (brut.chantier || '') + '.pdf'), faireBlob: () => blob,
     });
@@ -5262,11 +5262,11 @@ function serValider_(compte, corps) {
   if (!idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Fiche inconnue');
   let s, numero = '';
   const verrou = LockService.getScriptLock();
-  if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessaie dans un instant.');
+  if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
   try {
     const sh = serJournal_();
     s = serTrouver_(sh, ref);
-    if (!s) return refus('INTROUVABLE', 'Cette fiche n’est plus dans la liste : recharge la page.');
+    if (!s) return refus('INTROUVABLE', 'Cette fiche n’est plus dans la liste : actualisez la page.');
     if (s.etat === SER_ETAT.annulee) return refus('DEJA_ANNULEE', 'Cette fiche a été annulée' + (s.motif ? ' (' + s.motif + ')' : '') + '.');
     if (s.etat === SER_ETAT.aValider) {
       // Les corrections du conducteur (niveau 1 : l'en-tête et une note). Une valeur illisible garde celle de la fiche.
@@ -5316,20 +5316,20 @@ function serAnnuler_(compte, corps) {
   if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
   if (!serPeutValider_(compte)) return refus('INTERDIT', 'Seul un conducteur annule une demande.');
   const ref = String(corps.ref || ''), motif = String(corps.motif || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (!motif) return refus('DONNEES_INVALIDES', 'Écris le motif de l’annulation (il est noté dans le registre).');
+  if (!motif) return refus('DONNEES_INVALIDES', 'Écrivez le motif de l’annulation (il est noté dans le registre).');
   let s;
   const verrou = LockService.getScriptLock();
-  if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessaie dans un instant.');
+  if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
   try {
     const sh = serJournal_();
     s = serTrouver_(sh, ref);
-    if (!s) return refus('INTROUVABLE', 'Cette fiche n’est plus dans la liste : recharge la page.');
-    if (s.etat === SER_ETAT.validee) return refus('DEJA_VALIDEE', 'Cette fiche a déjà été validée (série ' + s.numero + '). Pour annuler une série validée : choisis « annulée » dans le registre.');
+    if (!s) return refus('INTROUVABLE', 'Cette fiche n’est plus dans la liste : actualisez la page.');
+    if (s.etat === SER_ETAT.validee) return refus('DEJA_VALIDEE', 'Cette fiche a déjà été validée (série ' + s.numero + '). Pour annuler une série validée : choisissez « annulée » dans le registre du planning.');
     if (s.etat === SER_ETAT.aValider) serEcrire_(sh, s.ligne, { etat: SER_ETAT.annulee, motif: motif, valideePar: compte.id, valideeLe: new Date(maintenant_()), registre: SER_REG.aEcrire });
   } finally { verrou.releaseLock(); }
   if (s.dossier) { try { DriveApp.getFolderById(s.dossier).setTrashed(true); } catch (e) {} }   // corbeille : récupérable 30 jours
   try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
-  return avecJeton_({ ok: true, code: 'OK', message: 'Demande annulée. Pense à prévenir la personne qui l’avait faite.', data: { ref: ref } }, compte);
+  return avecJeton_({ ok: true, code: 'OK', message: 'Demande annulée. Pensez à prévenir la personne qui l’avait faite.', data: { ref: ref } }, compte);
 }
 
 // ── NOUVELLE SÉRIE depuis le bureau (action « serieNouvelle ») : chantier, type, semaine → le numéro, tout de suite ──
@@ -5337,14 +5337,14 @@ function serNouvelle_(compte, corps) {
   const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
   if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
   if (!serPeutValider_(compte)) return refus('INTERDIT', 'Seul un conducteur crée une série.');
-  if (!idValide_(corps.id)) return refus('DONNEES_INVALIDES', 'Demande illisible : recharge la page.');
+  if (!idValide_(corps.id)) return refus('DONNEES_INVALIDES', 'Demande illisible : actualisez la page.');
   const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120), type = serTypeConnu_(corps.type);
-  if (!chantier) return refus('DONNEES_INVALIDES', 'Choisis le chantier.');
-  if (!type) return refus('DONNEES_INVALIDES', 'Choisis le type de série dans la liste.');
-  if (!serLundiDeCode_(corps.semaine)) return refus('DONNEES_INVALIDES', 'Choisis la semaine souhaitée.');
+  if (!chantier) return refus('DONNEES_INVALIDES', 'Choisissez le chantier.');
+  if (!type) return refus('DONNEES_INVALIDES', 'Choisissez le type de série dans la liste.');
+  if (!serLundiDeCode_(corps.semaine)) return refus('DONNEES_INVALIDES', 'Choisissez la semaine souhaitée.');
   let r;
   try { r = serInscrire_(String(corps.id), { chantier: chantier, type: type, semaine: String(corps.semaine).trim(), demandeePar: compte.id, auteur: compte.nom || compte.id, resume: 'Série créée au bureau' }, 'bureau'); }
-  catch (err) { if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessaie dans un instant.'); throw err; }
+  catch (err) { if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.'); throw err; }
   let registre = true;
   try { serRegistreSynchroniser_(String(corps.id)); } catch (err) { registre = false; console.error('Registre des séries :', err.message); }
   return avecJeton_({ ok: true, code: 'OK', message: 'Série ' + r.serie.numero, data: { numero: r.serie.numero, chantier: r.serie.chantier, type: r.serie.type, semaine: r.serie.semaine,
@@ -5462,7 +5462,7 @@ function serRegistreEcrire_(s, o) {
     // Relu : quelqu'un a pu trier le registre pendant l'écriture
     if (String(sh.getRange(ligne, SER_C.ref).getValue()).trim() !== s.ref) {
       alerte_('Le registre des séries (onglet ' + SER_ONGLET_SERIES + ' du planning) a bougé pendant que l’appli y écrivait la série ' + (s.numero || s.ref)
-        + ' (un tri ?). Vérifie les lignes ' + ligne + ' et voisines : le numéro, le chantier et le type doivent aller ensemble. Le journal de l’appli (onglet « '
+        + ' (un tri ?). Vérifiez les lignes ' + ligne + ' et voisines : le numéro, le chantier et le type doivent aller ensemble. Le journal de l’appli (onglet « '
         + SHEET_SERIES_JOURNAL + ' ») fait foi.', 'seriesregistre');
       throw new Error('le registre a bougé pendant l’écriture');
     }
@@ -5532,7 +5532,7 @@ function seriesPassage_() {
       const vieilles = attente.filter(s => serJoursOuvres_(serMs_(s.demandeeLe), maintenant) >= SER_RAPPEL_JOURS_OUVRES);
       const tresVieilles = attente.filter(s => maintenant - serMs_(s.demandeeLe) > SER_ALERTE_JOURS * 86400000);
       if (tresVieilles.length) alerte_(tresVieilles.length + ' fiche(s) de fabrication attendent une validation depuis plus de ' + SER_ALERTE_JOURS + ' jours. Rien n’est supprimé : '
-        + 'valide-les ou annule-les dans l’appli (« Séries d’atelier »).', 'series60');
+        + 'validez-les ou annulez-les dans l’appli (« Séries d’atelier »).', 'series60');
       else if (vieilles.length) alerte_(vieilles.length + ' fiche(s) de fabrication attendent une validation depuis au moins ' + SER_RAPPEL_JOURS_OUVRES + ' jours ouvrés :\n'
         + vieilles.slice(0, 15).map(s => '• ' + s.chantier.slice(0, 60) + ' — ' + s.type + ' — ' + s.auteur + ' — reçue le ' + texteDate_(serMs_(s.demandeeLe))).join('\n')
         + '\n\nPour valider ou annuler : « Séries d’atelier » dans l’appli.', 'seriesrappel');
