@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte db7fe5e0f4
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte bae058e211
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2525,6 +2525,161 @@ function pvgInstaller_(ss) {
   return faits;
 }
 
+// ─────────────── Point.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — LE POINT ATELIER (lot 17)
+//
+// Une courte liste de ce qui DEMANDE UNE ACTION à l'atelier, tirée de ce qui est écrit dans SÉRIES et dans COMMANDES :
+//   - les fiches à valider ;
+//   - les séries à planifier, avec leurs heures et leurs jours (la prévision de charge) ;
+//   - les commandes en retard (semaine de livraison passée, ou délai habituel dépassé sans ARC) ;
+//   - les ARC manquants ;
+//   - les arrivages de la semaine ;
+//   - les séries placées avant l'arrivée de leur matériel.
+// Rien n'est inventé : une semaine de livraison ESTIMÉE (terminée par « ? ») est dite « incertaine », une série sans heures
+// est dite « heures non prévues ». Ce fichier ne fait que LIRE et composer un texte : il n'écrit rien dans le Sheet et
+// n'envoie rien. L'aperçu est dans le menu du planning ; l'envoi du lundi est fait par le programme de publication.
+// ═══════════════════════════════════════════════════════════════════════════════
+const PT_VERSION = 'Point atelier 1.0';
+const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
+const PT_RUBRIQUES = [['fiches', 'FICHES À VALIDER'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
+  ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
+
+// ══════════════════════════════════════════════════════════
+// LES RÈGLES (aucun appel à Google : elles se testent seules)
+// ══════════════════════════════════════════════════════════
+// « 2026-S50 » → « S50 »
+function ptCourt_(code) { return code ? 'S' + String(code).slice(-2) : ''; }
+// La semaine écrite dans « Livraison (ARC) » par le calcul des commandes : « 2026-S50 » ou « 2026-S50 ? » (estimée)
+function ptLivraison_(v) {
+  const m = /^(\d{4}-S\d{2})(\s*\?)?$/.exec(plTexte_(v));
+  return m ? { code: m[1], estimee: !!m[2] } : { code: '', estimee: false };
+}
+// LE POINT (le seul calcul). series = les lignes de SÉRIES (sans les titres, 24 colonnes) ; commandes = les lignes de COMMANDES
+// (sans les titres, 23 colonnes ; [] si les commandes ne sont pas installées) ; aujourdhui = « AAAA-MM-JJ » ;
+// options.aCommander = { Portes: [numéros], Vitrage: [numéros] } : les séries dont rien n'est encore commandé (cdCalculer_).
+// Rend { semaine, rubriques: { fiches: [textes], aPlanifier, retards, arc, arrivages, materiel }, heures: { total, sans },
+//        autres: { 'à envoyer': 2 … } (les autres alertes de COMMANDES, seulement comptées), nb }.
+function ptPoint_(series, commandes, aujourdhui, options) {
+  const o = options || {}, courante = plNomOnglet_(plLundi_(aujourdhui)), S = SR_ETATS, E = CD_ETATS, A = CD_ALERTES;
+  const cel = (r, c) => r[c - 1], t = (r, c) => plTexte_(cel(r, c)), est = (v, mot) => plNorm_(v) === plNorm_(mot);
+  const joindre = morceaux => morceaux.filter(Boolean).join(' — ');
+  const R = { fiches: [], aPlanifier: [], retards: [], arc: [], arrivages: [], materiel: [] }, heures = { total: 0, sans: 0 }, autres = {};
+  const semaineValide = c => /^\d{4}-S\d{2}$/.test(c) && !!plLundiDeNom_(c);
+  const sans = { portes: {}, vitrage: {} };
+  ((o.aCommander && o.aCommander[CD_FAM.portes]) || []).forEach(n => { sans.portes[n] = true; });
+  ((o.aCommander && o.aCommander[CD_FAM.vitrage]) || []).forEach(n => { sans.vitrage[n] = true; });
+
+  // ── Les séries ──
+  const aPlanifier = [];
+  (series || []).forEach(r => {
+    if (!r.some(x => plTexte_(x) !== '')) return;
+    const etat = cel(r, SR_C.etat), lu = srLireNumero_(cel(r, SR_C.numero)), numero = lu && !lu.reste ? lu.numero : '';
+    const souhaitee = t(r, SR_C.semaine), codeSouhaitee = semaineValide(souhaitee) ? souhaitee : '';
+    if (est(etat, S.aValider)) {
+      R.fiches.push(joindre([t(r, SR_C.chantier) || '(chantier non écrit)', t(r, SR_C.type), codeSouhaitee ? 'souhaitée ' + ptCourt_(codeSouhaitee) : '',
+        t(r, SR_C.demandee) ? 'demandée par ' + t(r, SR_C.demandee).slice(0, 30) : '']));
+      return;
+    }
+    if (!numero) return;
+    if (est(etat, S.aPlanifier)) {
+      const h = pvNombre_(cel(r, SR_P.heures)), j = pvNombre_(cel(r, SR_P.jours)), brut = t(r, SR_P.heures);
+      let prevu;
+      if (h !== null && h > 0) { prevu = pvFr_(h) + ' h' + (j !== null && j > 0 ? ' (' + pvFr_(j) + ' j)' : ''); heures.total = pvDixieme_(heures.total + h); }
+      else { prevu = brut.charAt(0) === '?' ? 'heures non calculées (' + brut.replace(/^\?\s*/, '').slice(0, 70) + ')' : 'heures non prévues'; heures.sans++; }
+      const quand = codeSouhaitee ? 'souhaitée ' + ptCourt_(codeSouhaitee) + (codeSouhaitee < courante ? ' (dépassée)' : '') : 'sans semaine souhaitée';
+      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([srCourt_(numero), t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
+      return;
+    }
+    if (est(etat, S.planifiee) || est(etat, S.enCours)) {
+      const codes = srCodes_(cel(r, SR_C.semaines)), avenir = codes.filter(c => c >= courante);
+      const placee = avenir.length ? avenir[0] : (codes.length ? codes[codes.length - 1] : '');
+      const soucis = [];
+      [['portes', SR_C.cdePortes], ['vitrage', SR_C.cdeVitrage]].forEach(f => {
+        const ecrit = t(r, f[1]);
+        if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
+        else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');
+      });
+      if (soucis.length) R.materiel.push(joindre([srCourt_(numero), t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
+    }
+  });
+  aPlanifier.sort((a, b) => (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0)).forEach(x => R.aPlanifier.push(x.texte));
+
+  // ── Les commandes ──
+  (commandes || []).forEach((r, i) => {
+    const etat = t(r, CD_C.etat), alerte = t(r, CD_C.alerte);
+    if (!etat || etat === E.annulee || etat === E.recue) return;
+    const nom = joindre([t(r, CD_C.fournisseur).slice(0, 30), t(r, CD_C.chantier).slice(0, 40), t(r, CD_C.resume).slice(0, 40)]) + ' (ligne ' + (i + 2) + ')';
+    const liv = ptLivraison_(cel(r, CD_C.livraison));
+    if (alerte === A.retard) R.retards.push(nom + ' : attendue ' + (ptCourt_(liv.code) || '(semaine illisible)') + ', pas reçue');
+    else if (alerte === A.habituelDepasse) R.retards.push(nom + ' : estimée ' + (ptCourt_(liv.code) || '?') + ' d’après le délai habituel, toujours sans ARC — incertain');
+    else if (alerte === A.arcManquant) { const le = srIso_(cel(r, CD_C.commandeeLe)); R.arc.push(nom + (le ? ' : commandée le ' + plJjmm_(le) : '') + ', pas d’ARC'); }
+    else if (alerte) autres[alerte] = (autres[alerte] || 0) + 1;
+    if (etat !== E.aCommander && liv.code === courante) {
+      R.arrivages.push(nom + (etat === E.partielle ? ' : reliquat attendu' : '') + (liv.estimee ? ' — incertain : semaine estimée, pas d’ARC' : ''));
+    }
+  });
+  let nb = 0;
+  Object.keys(R).forEach(k => { nb += R[k].length; });
+  return { semaine: courante, rubriques: R, heures: heures, autres: autres, nb: nb };
+}
+// Le texte du point. point = ptPoint_ ; options = { aujourdhui, lien (adresse du Sheet), max (lignes par rubrique), notes: [textes] }.
+// Rend { objet, corps }. Une rubrique vide n'est pas écrite ; s'il n'y a rien du tout, une seule phrase le dit.
+function ptTexte_(point, options) {
+  const o = options || {}, max = o.max > 0 ? o.max : PT_MAX, lundi = plLundiDeNom_(point.semaine), lignes = [];
+  const semaine = 'semaine ' + Number(point.semaine.slice(-2));
+  lignes.push('Point atelier — ' + semaine + (lundi ? ' (lundi ' + plJjmm_(lundi) + ')' : ''));
+  lignes.push('');
+  let rubriques = 0;
+  PT_RUBRIQUES.forEach(x => {
+    const l = point.rubriques[x[0]] || [];
+    if (!l.length) return;
+    rubriques++;
+    let titre = x[1] + ' (' + l.length + ')';
+    if (x[0] === 'aPlanifier') {
+      const h = point.heures || { total: 0, sans: 0 };
+      titre += ' — ' + (h.total > 0 ? pvFr_(h.total) + ' h prévues' : 'aucune heure prévue') + (h.sans ? ', ' + h.sans + ' série(s) sans heures' : '');
+    }
+    lignes.push(titre);
+    l.slice(0, max).forEach(texte => lignes.push('- ' + texte));
+    if (l.length > max) lignes.push('… et ' + (l.length - max) + ' autre(s) : voir le Sheet');
+    lignes.push('');
+  });
+  if (!rubriques) { lignes.push('Rien à signaler : aucune fiche à valider, aucune série à planifier, aucune commande en retard, aucun ARC manquant, aucun arrivage annoncé cette semaine.'); lignes.push(''); }
+  const autres = Object.keys(point.autres || {}).sort().map(a => a + ' (' + point.autres[a] + ')');
+  if (autres.length) { lignes.push('Autres alertes dans l’onglet COMMANDES : ' + autres.join(', ') + '.'); lignes.push(''); }
+  (o.notes || []).filter(Boolean).forEach(n => lignes.push(n));
+  if (o.lien) lignes.push('Le planning : ' + o.lien);
+  const objet = 'Point atelier ' + ptCourt_(point.semaine) + ' : ' + (point.nb ? point.nb + ' ligne(s) à voir' : 'rien à signaler');
+  return { objet: objet, corps: lignes.join('\n') };
+}
+
+// ══════════════════════════════════════════════════════════
+// LA LECTURE DU SHEET (ss = le classeur « Planning Loué ») — rien n'est écrit
+// ══════════════════════════════════════════════════════════
+// Rend le point (ptPoint_) avec, en plus, notes: [textes] (ce qui rend le point incertain) ; null si les séries ne sont pas installées.
+function ptgPoint_(ss, aujourdhui) {
+  const reg = srgRegistre_(ss);
+  if (!reg) return null;
+  const notes = [], sh = cdgOnglet_(ss);
+  let commandes = [], aCommander = null;
+  if (!sh) notes.push('Les commandes d’atelier ne sont pas installées dans ce Sheet : seules les séries sont lues.');
+  else {
+    commandes = cdgLire_(sh);
+    // ce qu'il reste à commander : le même calcul que le suivi des commandes, rejoué en mémoire (rien n'est écrit)
+    try { aCommander = cdCalculer_(commandes, reg.lignes, cdgRegles_(ss), aujourdhui, cdgListes_(ss)).aCommander; }
+    catch (err) { console.error('point atelier, à commander :', err && err.message); notes.push('La liste « à commander » n’a pas pu être relue : les séries sans commande ne sont pas signalées cette fois.'); }
+    // le suivi des commandes note l'heure de son dernier calcul : s'il ne date pas d'aujourd'hui, les alertes peuvent être en retard
+    try {
+      const calcul = plTexte_(sh.getRange(1, CD_C.calcul).getValue());
+      if (calcul.indexOf(cdJjmmaaaa_(aujourdhui)) !== 0) notes.push('Attention : le dernier calcul des commandes date du ' + (calcul || '(jamais)') + '. Les alertes ci-dessus peuvent être en retard : ouvre le Sheet pour les recalculer.');
+    } catch (err) { console.error('point atelier, heure du calcul :', err && err.message); }
+  }
+  const p = ptPoint_(reg.lignes, commandes, aujourdhui, { aCommander: aCommander });
+  p.notes = notes;
+  return p;
+}
+
 // ─────────────── Affiche.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — ÉCRIRE L'AFFICHE COMPACTE DANS UN ONGLET (lot 11.1)
@@ -2625,13 +2780,17 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
 // Dans Drive, il ne supprime jamais rien pour de bon (corbeille), et ne met à la corbeille que les fichiers qu'il a
 // LUI-MÊME déposés (il garde leurs identifiants). Dans le planning, deux choses sont effacées pour de bon, exprès : l'onglet
 // d'une semaine de plus de deux mois, une fois ses lignes recopiées et relues dans HISTORIQUE ; et les lignes de plus de
-// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli. Il n'envoie aucun mail.
+// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli.
+//   - lot 17 : le lundi à 7 h, il envoie UN mail, le « point atelier » (Point.gs), à UNE seule adresse — celle du réglage
+//     POINT_ATELIER_MAIL — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
+//     de ce programme : aucun autre destinataire, aucune pièce jointe.
 //
 // Réglages (Propriétés du script, jamais dans le dépôt) :
 //   PLANNING_ID          : identifiant du Sheet « Planning Loué »
 //   APPLI_SHEET_ID       : identifiant du Sheet de l'appli (lu seulement : onglet Chantiers)
 //   DOSSIER_PLANNING_ID  : identifiant du dossier Drive « Planning » de l'appli (où vont les PDF)
 //   DOSSIER_SAUVEGARDE_ID: (facultatif) un AUTRE dossier, où une copie de chaque PDF publié est gardée
+//   POINT_ATELIER_MAIL   : (facultatif) l'adresse qui reçoit le point atelier du lundi ; sans elle, rien n'est envoyé
 // Les règles (calculs) sont dans Regles.gs ; l'écriture de l'affiche dans Affiche.gs.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PUB_PROP = { planning: 'PLANNING_ID', appli: 'APPLI_SHEET_ID', dossier: 'DOSSIER_PLANNING_ID', sauvegarde: 'DOSSIER_SAUVEGARDE_ID', etat: 'PUB_ETAT' };
@@ -2649,6 +2808,9 @@ const PUB_ABS_JAMAIS_VUE_JOURS = 14;      // une demande acceptée depuis plus l
 const PUB_ABS_ACCEPTEE = 'Acceptée';
 const PUB_ABS_TITRES = ['Numéro', 'Nom (planning)', 'Du', 'Au', 'Durée', 'Appellation', 'Résultat', 'Jours inscrits', 'Ce qui était écrit', 'Vue le'];
 const PUB_ABS_GARDER_JOURS = 365;
+// Lot 17 — le point atelier : la propriété de l'adresse, l'heure (de Paris) à partir de laquelle il part le lundi, le nombre de
+// jours de rattrapage (lundi, mardi, mercredi : au-delà, il attend le lundi suivant), et les essais par jour
+const PUB_POINT = { prop: 'POINT_ATELIER_MAIL', heure: 7, jours: 3, essaisParJour: 3 };
 var PUB_HORLOGE_ = null;                  // remplacée dans les tests
 
 function pubMaintenant_() { return typeof PUB_HORLOGE_ === 'function' ? PUB_HORLOGE_() : Date.now(); }
@@ -2742,6 +2904,10 @@ function pubPassage_() {
     li.sh.getRange(PL_L.lig1, PL_L.colEtat).setValue(false);
   }
   pubGarderEtat_(etat);
+  // Lot 17 : le point atelier du lundi. Une étape À PART, après que l'état des publications est gardé : elle ne peut ni
+  // empêcher une publication, ni la faire oublier.
+  const point = pubPoint_(ss, etat, false);
+  if (point) bilan.push(point);
   return bilan.length ? bilan.join(' ; ') : 'rien à faire';
 }
 
@@ -2854,6 +3020,68 @@ function pubEcrireAppli_(ss, s, quand, listes) {
   sh.getRange(2, 7, 30, 1).clearContent();
   if (c.problemes.length) sh.getRange(2, 7, Math.min(30, c.problemes.length), 1).setValues(c.problemes.slice(0, 30).map(p => [p]));
   return lignes.length;
+}
+
+// ══════════════════════════════════════════════════════════
+// LOT 17 — LE POINT ATELIER DU LUNDI (le seul mail de ce programme)
+// ══════════════════════════════════════════════════════════
+// L'adresse du réglage : UNE adresse, bien formée ; sinon '' (rien ne part). Elle n'est jamais écrite dans le Sheet ni dans le journal.
+function pubPointAdresse_() { const a = pubProp_(PUB_POINT.prop); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(a) ? a : ''; }
+// Décide s'il faut envoyer le point, et l'envoie. Rend '' (rien à faire) ou un mot pour le bilan. Ne lève jamais d'erreur.
+//   - il part le lundi à partir de 7 h (heure de Paris), au premier passage ; si le programme n'a pas tourné, il est rattrapé
+//     jusqu'au mercredi ; UNE seule fois par semaine (etat.point.semaine) ;
+//   - l'essai est noté et GARDÉ avant l'envoi, « parti » est gardé juste après : une panne au milieu ne le fait pas repartir
+//     toutes les 10 minutes (3 essais par jour, au plus) ;
+//   - force (la fonction envoyerPointAtelier, lancée à la main) : envoie tout de suite, sans regarder ni le jour, ni le réglage,
+//     ni les essais ; l'objet commence par « [ESSAI] » et la semaine n'est pas marquée comme faite.
+function pubPoint_(ss, etat, force) {
+  const p = etat.point = etat.point || {};
+  try {
+    if (typeof ptgPoint_ !== 'function' || typeof pvgReglages_ !== 'function') return '';
+    const aujourdhui = pubAujourdhui_(), lundi = plLundi_(aujourdhui), code = plNomOnglet_(lundi);
+    if (!force) {
+      if (p.semaine === code) return '';
+      const rang = Math.round((plDate_(aujourdhui) - plDate_(lundi)) / 86400000);            // 0 = lundi
+      const heure = Number(Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'HH'));
+      if (rang >= PUB_POINT.jours || (rang === 0 && heure < PUB_POINT.heure)) return '';
+      if (p.essaisLe === aujourdhui && p.essais >= PUB_POINT.essaisParJour) return '';
+      if (!pvgReglages_(ss).point) return '';
+    }
+    const adresse = pubPointAdresse_();
+    if (!adresse) {
+      const dit = '⚠ pas envoyé : le réglage ' + PUB_POINT.prop + ' (Propriétés du script) est absent ou n’est pas une adresse';
+      if (p.dernier !== dit) { p.dernier = dit; pubGarderEtat_(etat); }
+      return 'point atelier : adresse absente';
+    }
+    const point = ptgPoint_(ss, aujourdhui);
+    if (!point) return force ? 'point atelier : les séries d’atelier ne sont pas installées' : '';
+    const notes = point.notes.slice();
+    if (etat.nuit !== aujourdhui) notes.push('Attention : le passage de la nuit n’a pas tourné aujourd’hui (dernier : ' + (etat.nuit || 'jamais') + '). Les états des séries peuvent dater.');
+    notes.push('Pour ne plus recevoir ce point : onglet RÉGLAGES ATELIER, « Point atelier du lundi » → non.');
+    const m = ptTexte_(point, { lien: ss.getUrl(), notes: notes });
+    if (!force) { p.essais = p.essaisLe === aujourdhui ? (p.essais || 0) + 1 : 1; p.essaisLe = aujourdhui; pubGarderEtat_(etat); }
+    MailApp.sendEmail({ to: adresse, subject: (force ? '[ESSAI] ' : '') + m.objet, body: m.corps });
+    if (!force) p.semaine = code;
+    p.dernier = (force ? 'essai envoyé le ' : 'envoyé le ') + pubQuand_();
+    pubGarderEtat_(etat);
+    return 'point atelier : ' + (force ? 'essai envoyé' : 'envoyé');
+  } catch (err) {
+    console.error('Point atelier :', pubMessage_(err));
+    try { p.dernier = '⚠ pas envoyé le ' + pubQuand_() + ' (' + pubMessage_(err) + ')'; pubGarderEtat_(etat); } catch (x) { /* l'état sera gardé au prochain passage */ }
+    return 'point atelier : ⚠ ' + pubMessage_(err);
+  }
+}
+// À lancer À LA MAIN dans l'éditeur : envoie le point tout de suite, à l'adresse du réglage (pour l'essayer sans attendre lundi).
+function envoyerPointAtelier() {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(30000)) return 'occupé';
+  try {
+    const id = pubProp_(PUB_PROP.planning);
+    if (!id) return 'pas réglé';
+    const r = pubPoint_(SpreadsheetApp.openById(id), pubEtat_(), true) || 'point atelier : pas disponible dans ce programme';
+    Logger.log(r);
+    return r;
+  } finally { verrou.releaseLock(); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -2985,6 +3213,12 @@ function verifierPublication() {
   else voir('Copie de sauvegarde (' + PUB_PROP.sauvegarde + ')', () => '« ' + DriveApp.getFolderById(sauv).getName() + ' »');
   const poses = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
   ['passagePublication', 'passageDeNuit'].forEach(f => lignes.push((poses.indexOf(f) > -1 ? '✅' : '❌') + ' Minuterie ' + f + (poses.indexOf(f) > -1 ? ' : posée' : ' : absente (lance installerPublication)')));
+  // Lot 17 : le point atelier du lundi (l'adresse n'est jamais affichée)
+  if (typeof ptgPoint_ === 'function') voir('Point atelier du lundi', () => {
+    const allume = pvgReglages_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))).point, p = pubEtat_().point || {};
+    return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresse (' + PUB_POINT.prop + ') : ' + (pubPointAdresse_() ? 'réglée' : 'ABSENTE ou illisible : rien ne partira')
+      + ' ; dernier : ' + (p.dernier || 'jamais envoyé') + ' ; mails encore possibles aujourd’hui : ' + MailApp.getRemainingDailyQuota();
+  });
   const e = pubEtat_();
   lignes.push('Semaines publiées connues : ' + (Object.keys(e.semaines).sort().join(', ') || 'aucune') + ' ; dernier passage de nuit : ' + (e.nuit || 'jamais'));
   Logger.log(lignes.join('\n'));

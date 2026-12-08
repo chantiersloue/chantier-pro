@@ -20,6 +20,7 @@ function onOpen() {
     .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
+    .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -319,6 +320,19 @@ function plgCommande_(nom, fonction) {
   finally { verrou.releaseLock(); }
 }
 function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'); }
+
+// ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
+function menuPointAtelier() {
+  return plgCommande_('Point atelier : aperçu', (ss, ui) => {
+    const p = typeof ptgPoint_ === 'function' ? ptgPoint_(ss, plgAujourdhui_()) : null;
+    if (!p) { ui.alert('Point atelier : aperçu', 'Les séries d’atelier ne sont pas installées dans ce Sheet.', ui.ButtonSet.OK); return null; }
+    const allume = typeof pvgReglages_ === 'function' && pvgReglages_(ss).point;
+    const pied = allume ? 'Le mail du lundi à 7 h est ALLUMÉ (onglet RÉGLAGES ATELIER).' : 'Le mail du lundi à 7 h est ÉTEINT (onglet RÉGLAGES ATELIER, « Point atelier du lundi » → oui pour l’allumer).';
+    const m = ptTexte_(p, { max: 8, notes: p.notes.concat([pied]) });
+    ui.alert(m.objet, m.corps, ui.ButtonSet.OK);
+    return m;
+  });
+}
 
 // ── Créer la semaine suivante ──
 function menuSemaineSuivante() {

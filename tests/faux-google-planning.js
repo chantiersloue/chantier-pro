@@ -14,7 +14,7 @@ function creerFaux(options = {}) {
   let compteur = 0;
   const g = { journal: [], classeurs: {}, fichiers: {}, dossiers: {}, proprietes: Object.assign({}, options.proprietes || {}), declencheurs: [],
     maintenant: options.maintenant || Date.UTC(2026, 10, 19, 15, 10), exports: [], exportCode: 200, exportErreur: null,
-    ui: { reponses: [], alertes: [], menus: [], fenetres: [], fenetrePanne: false }, verrouOccupe: false, flush: 0, crees: [] };
+    ui: { reponses: [], alertes: [], menus: [], fenetres: [], fenetrePanne: false }, verrouOccupe: false, flush: 0, crees: [], mails: [], mailPanne: '', quotaMails: 100 };
 
   const tolerant = (cible, nom) => {
     const p = new Proxy(cible, { get(t, k) {
@@ -197,6 +197,7 @@ function creerFaux(options = {}) {
       deleteTrigger: d => { g.declencheurs = g.declencheurs.filter(t => t !== d._t); },
       newTrigger: fn => { const t = { fonction: fn, regle: [] }; const b = { timeBased: () => b, everyMinutes: n => { t.regle.push('minutes:' + n); return b; }, atHour: h => { t.regle.push('heure:' + h); return b; },
         everyDays: n => { t.regle.push('jours:' + n); return b; }, create: () => { g.declencheurs.push(t); return t; } }; return b; } },
+    MailApp: { sendEmail: m => { if (g.mailPanne) throw new Error(g.mailPanne); g.mails.push(m); }, getRemainingDailyQuota: () => g.quotaMails },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
     HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
     LockService: { getScriptLock: verrou, getDocumentLock: verrou },

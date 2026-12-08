@@ -16,13 +16,17 @@
 // Dans Drive, il ne supprime jamais rien pour de bon (corbeille), et ne met à la corbeille que les fichiers qu'il a
 // LUI-MÊME déposés (il garde leurs identifiants). Dans le planning, deux choses sont effacées pour de bon, exprès : l'onglet
 // d'une semaine de plus de deux mois, une fois ses lignes recopiées et relues dans HISTORIQUE ; et les lignes de plus de
-// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli. Il n'envoie aucun mail.
+// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli.
+//   - lot 17 : le lundi à 7 h, il envoie UN mail, le « point atelier » (Point.gs), à UNE seule adresse — celle du réglage
+//     POINT_ATELIER_MAIL — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
+//     de ce programme : aucun autre destinataire, aucune pièce jointe.
 //
 // Réglages (Propriétés du script, jamais dans le dépôt) :
 //   PLANNING_ID          : identifiant du Sheet « Planning Loué »
 //   APPLI_SHEET_ID       : identifiant du Sheet de l'appli (lu seulement : onglet Chantiers)
 //   DOSSIER_PLANNING_ID  : identifiant du dossier Drive « Planning » de l'appli (où vont les PDF)
 //   DOSSIER_SAUVEGARDE_ID: (facultatif) un AUTRE dossier, où une copie de chaque PDF publié est gardée
+//   POINT_ATELIER_MAIL   : (facultatif) l'adresse qui reçoit le point atelier du lundi ; sans elle, rien n'est envoyé
 // Les règles (calculs) sont dans Regles.gs ; l'écriture de l'affiche dans Affiche.gs.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PUB_PROP = { planning: 'PLANNING_ID', appli: 'APPLI_SHEET_ID', dossier: 'DOSSIER_PLANNING_ID', sauvegarde: 'DOSSIER_SAUVEGARDE_ID', etat: 'PUB_ETAT' };
@@ -40,6 +44,9 @@ const PUB_ABS_JAMAIS_VUE_JOURS = 14;      // une demande acceptée depuis plus l
 const PUB_ABS_ACCEPTEE = 'Acceptée';
 const PUB_ABS_TITRES = ['Numéro', 'Nom (planning)', 'Du', 'Au', 'Durée', 'Appellation', 'Résultat', 'Jours inscrits', 'Ce qui était écrit', 'Vue le'];
 const PUB_ABS_GARDER_JOURS = 365;
+// Lot 17 — le point atelier : la propriété de l'adresse, l'heure (de Paris) à partir de laquelle il part le lundi, le nombre de
+// jours de rattrapage (lundi, mardi, mercredi : au-delà, il attend le lundi suivant), et les essais par jour
+const PUB_POINT = { prop: 'POINT_ATELIER_MAIL', heure: 7, jours: 3, essaisParJour: 3 };
 var PUB_HORLOGE_ = null;                  // remplacée dans les tests
 
 function pubMaintenant_() { return typeof PUB_HORLOGE_ === 'function' ? PUB_HORLOGE_() : Date.now(); }
@@ -133,6 +140,10 @@ function pubPassage_() {
     li.sh.getRange(PL_L.lig1, PL_L.colEtat).setValue(false);
   }
   pubGarderEtat_(etat);
+  // Lot 17 : le point atelier du lundi. Une étape À PART, après que l'état des publications est gardé : elle ne peut ni
+  // empêcher une publication, ni la faire oublier.
+  const point = pubPoint_(ss, etat, false);
+  if (point) bilan.push(point);
   return bilan.length ? bilan.join(' ; ') : 'rien à faire';
 }
 
@@ -245,6 +256,68 @@ function pubEcrireAppli_(ss, s, quand, listes) {
   sh.getRange(2, 7, 30, 1).clearContent();
   if (c.problemes.length) sh.getRange(2, 7, Math.min(30, c.problemes.length), 1).setValues(c.problemes.slice(0, 30).map(p => [p]));
   return lignes.length;
+}
+
+// ══════════════════════════════════════════════════════════
+// LOT 17 — LE POINT ATELIER DU LUNDI (le seul mail de ce programme)
+// ══════════════════════════════════════════════════════════
+// L'adresse du réglage : UNE adresse, bien formée ; sinon '' (rien ne part). Elle n'est jamais écrite dans le Sheet ni dans le journal.
+function pubPointAdresse_() { const a = pubProp_(PUB_POINT.prop); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(a) ? a : ''; }
+// Décide s'il faut envoyer le point, et l'envoie. Rend '' (rien à faire) ou un mot pour le bilan. Ne lève jamais d'erreur.
+//   - il part le lundi à partir de 7 h (heure de Paris), au premier passage ; si le programme n'a pas tourné, il est rattrapé
+//     jusqu'au mercredi ; UNE seule fois par semaine (etat.point.semaine) ;
+//   - l'essai est noté et GARDÉ avant l'envoi, « parti » est gardé juste après : une panne au milieu ne le fait pas repartir
+//     toutes les 10 minutes (3 essais par jour, au plus) ;
+//   - force (la fonction envoyerPointAtelier, lancée à la main) : envoie tout de suite, sans regarder ni le jour, ni le réglage,
+//     ni les essais ; l'objet commence par « [ESSAI] » et la semaine n'est pas marquée comme faite.
+function pubPoint_(ss, etat, force) {
+  const p = etat.point = etat.point || {};
+  try {
+    if (typeof ptgPoint_ !== 'function' || typeof pvgReglages_ !== 'function') return '';
+    const aujourdhui = pubAujourdhui_(), lundi = plLundi_(aujourdhui), code = plNomOnglet_(lundi);
+    if (!force) {
+      if (p.semaine === code) return '';
+      const rang = Math.round((plDate_(aujourdhui) - plDate_(lundi)) / 86400000);            // 0 = lundi
+      const heure = Number(Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'HH'));
+      if (rang >= PUB_POINT.jours || (rang === 0 && heure < PUB_POINT.heure)) return '';
+      if (p.essaisLe === aujourdhui && p.essais >= PUB_POINT.essaisParJour) return '';
+      if (!pvgReglages_(ss).point) return '';
+    }
+    const adresse = pubPointAdresse_();
+    if (!adresse) {
+      const dit = '⚠ pas envoyé : le réglage ' + PUB_POINT.prop + ' (Propriétés du script) est absent ou n’est pas une adresse';
+      if (p.dernier !== dit) { p.dernier = dit; pubGarderEtat_(etat); }
+      return 'point atelier : adresse absente';
+    }
+    const point = ptgPoint_(ss, aujourdhui);
+    if (!point) return force ? 'point atelier : les séries d’atelier ne sont pas installées' : '';
+    const notes = point.notes.slice();
+    if (etat.nuit !== aujourdhui) notes.push('Attention : le passage de la nuit n’a pas tourné aujourd’hui (dernier : ' + (etat.nuit || 'jamais') + '). Les états des séries peuvent dater.');
+    notes.push('Pour ne plus recevoir ce point : onglet RÉGLAGES ATELIER, « Point atelier du lundi » → non.');
+    const m = ptTexte_(point, { lien: ss.getUrl(), notes: notes });
+    if (!force) { p.essais = p.essaisLe === aujourdhui ? (p.essais || 0) + 1 : 1; p.essaisLe = aujourdhui; pubGarderEtat_(etat); }
+    MailApp.sendEmail({ to: adresse, subject: (force ? '[ESSAI] ' : '') + m.objet, body: m.corps });
+    if (!force) p.semaine = code;
+    p.dernier = (force ? 'essai envoyé le ' : 'envoyé le ') + pubQuand_();
+    pubGarderEtat_(etat);
+    return 'point atelier : ' + (force ? 'essai envoyé' : 'envoyé');
+  } catch (err) {
+    console.error('Point atelier :', pubMessage_(err));
+    try { p.dernier = '⚠ pas envoyé le ' + pubQuand_() + ' (' + pubMessage_(err) + ')'; pubGarderEtat_(etat); } catch (x) { /* l'état sera gardé au prochain passage */ }
+    return 'point atelier : ⚠ ' + pubMessage_(err);
+  }
+}
+// À lancer À LA MAIN dans l'éditeur : envoie le point tout de suite, à l'adresse du réglage (pour l'essayer sans attendre lundi).
+function envoyerPointAtelier() {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(30000)) return 'occupé';
+  try {
+    const id = pubProp_(PUB_PROP.planning);
+    if (!id) return 'pas réglé';
+    const r = pubPoint_(SpreadsheetApp.openById(id), pubEtat_(), true) || 'point atelier : pas disponible dans ce programme';
+    Logger.log(r);
+    return r;
+  } finally { verrou.releaseLock(); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -376,6 +449,12 @@ function verifierPublication() {
   else voir('Copie de sauvegarde (' + PUB_PROP.sauvegarde + ')', () => '« ' + DriveApp.getFolderById(sauv).getName() + ' »');
   const poses = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
   ['passagePublication', 'passageDeNuit'].forEach(f => lignes.push((poses.indexOf(f) > -1 ? '✅' : '❌') + ' Minuterie ' + f + (poses.indexOf(f) > -1 ? ' : posée' : ' : absente (lance installerPublication)')));
+  // Lot 17 : le point atelier du lundi (l'adresse n'est jamais affichée)
+  if (typeof ptgPoint_ === 'function') voir('Point atelier du lundi', () => {
+    const allume = pvgReglages_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))).point, p = pubEtat_().point || {};
+    return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresse (' + PUB_POINT.prop + ') : ' + (pubPointAdresse_() ? 'réglée' : 'ABSENTE ou illisible : rien ne partira')
+      + ' ; dernier : ' + (p.dernier || 'jamais envoyé') + ' ; mails encore possibles aujourd’hui : ' + MailApp.getRemainingDailyQuota();
+  });
   const e = pubEtat_();
   lignes.push('Semaines publiées connues : ' + (Object.keys(e.semaines).sort().join(', ') || 'aucune') + ' ; dernier passage de nuit : ' + (e.nuit || 'jamais'));
   Logger.log(lignes.join('\n'));
