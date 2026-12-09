@@ -21,10 +21,11 @@ const SHEET_SERIES_JOURNAL = 'Séries (journal)';
 const SER_J_ENTETES = ['Référence', 'N°', 'Préfixe', 'Rang', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Demandée par (compte)', 'Demandée le',
   'Validée par (compte)', 'Validée le', 'PDF (identifiant Drive)', 'Registre', 'Origine', 'Note du conducteur', 'Motif d’annulation', 'Mails',
   'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi',
-  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)'];   // lot 17 : les deux dernières
+  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)',   // lot 17
+  'Prévision écrite au registre (heures|quantités)'];   // 09/12/2026 : ce que l'appli a écrit dans le registre (voir serRegistreEcrire_)
 const COL_SJ = { ref: 1, numero: 2, prefixe: 3, rang: 4, chantier: 5, type: 6, semaine: 7, etat: 8, demandeePar: 9, demandeeLe: 10, valideePar: 11,
   valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23,
-  heuresFiche: 24, quantites: 25, nb: 25 };
+  heuresFiche: 24, quantites: 25, prevision: 26, nb: 26 };
 const SER_ETAT = { aValider: 'à valider', validee: 'validée', annulee: 'annulée' };
 const SER_REG = { ecrit: 'écrit', aEcrire: 'à écrire' };
 // La colonne « Mails » du journal : « à envoyer » → « envoi en cours <heure> » (le PDF se fabrique : RIEN n'est encore parti, tout peut
@@ -179,31 +180,59 @@ function serDeduireType_(brut) {
 // Les châssis ne sont PAS comptés : rien, dans une fiche, ne dit sans ambiguïté qu'une ligne est un châssis.
 // Aucun temps ici : les heures par huisserie sont un réglage du planning.
 const SER_Q_GENRES = ['huisserie', 'complet'];
+// Règles de Franck du 09/12/2026 :
+//   - une huisserie est comptée par son Pd (sa profondeur), pas par l'épaisseur du support : la case « Section » de la ligne,
+//     sinon le Pd calculé d'après le support (fabricationPd, dans le modèle de la fiche) — « 8x68 + 4x90 » ; Pd illisible : « 3x? » ;
+//   - les vitrages : « 6v » = la somme des quantité × vitrages des lignes de châssis (bloc « Châssis ») et des portes vitrées
+//     (nature « Vitrée », ou un nombre de vitrages écrit) ; une de ces lignes sans son nombre de vitrages, ou sans quantité : « ?v »
+//     (le planning la compte « sans heures » et le dit : jamais de chiffre inventé).
 function serQuantitesFiche_(brut) {
   const texte = v => String(v === null || v === undefined ? '' : v).trim();
   const nombre = k => Number(k.replace(',', '.'));
-  const par = {}, ordre = [];   // par['75'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les épaisseurs, croissantes
+  const par = {}, ordre = [];   // par['90'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les Pd, croissants
+  let vitrages = 0, vitragesInconnus = false, aVitrages = false;
   (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
-    if (!b || b.type !== 'porte' || SER_Q_GENRES.indexOf(b.porteType) < 0) return;
+    if (!b || b.type !== 'porte') return;
+    const huisserie = SER_Q_GENRES.indexOf(b.porteType) > -1, chassis = b.porteType === 'chassis', vantail = b.porteType === 'complet' || b.porteType === 'vantail';
+    if (!huisserie && !chassis && !vantail) return;
     (Array.isArray(b.rows) ? b.rows : []).forEach(r => {
       // une ligne laissée vide (la page y pose d'office la hauteur du vantail et le talon) n'est pas une ligne
       if (!r || typeof r !== 'object' || !Object.keys(r).some(k => k !== 'id' && k !== 'hautVantail' && k !== 'talon' && texte(r[k]) !== '')) return;
-      const e = texte(r.epSupport).replace(/\s*mm$/i, '').replace(',', '.'), q = texte(r.qt) || texte(r.qte);
-      const epaisseur = /^\d{1,3}(\.\d{1,2})?$/.test(e) && Number(e) > 0 ? String(Number(e)).replace('.', ',') : '?';
-      if (!par[epaisseur]) {
-        par[epaisseur] = { n: 0, inconnue: false };
-        if (epaisseur !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(epaisseur)) i++; ordre.splice(i, 0, epaisseur); }
+      const q = texte(r.qt) || texte(r.qte), quantite = /^\d{1,4}$/.test(q) && Number(q) > 0 ? Number(q) : null;
+      if (huisserie) {
+        const pd = fabricationPd(r), cle = pd === null ? '?' : String(pd).replace('.', ',');
+        if (!par[cle]) {
+          par[cle] = { n: 0, inconnue: false };
+          if (cle !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(cle)) i++; ordre.splice(i, 0, cle); }
+        }
+        if (quantite !== null) par[cle].n += quantite; else par[cle].inconnue = true;
       }
-      if (/^\d{1,4}$/.test(q) && Number(q) > 0) par[epaisseur].n += Number(q); else par[epaisseur].inconnue = true;
+      const nv = texte(r.vitrages), nbVitrages = /^\d{1,2}$/.test(nv) ? Number(nv) : null;
+      const vitree = chassis || (vantail && /vitr/i.test(texte(r.nature))) || (nv !== '' && nbVitrages !== 0);
+      if (!vitree) return;
+      aVitrages = true;
+      if (quantite !== null && nbVitrages !== null && nbVitrages > 0) vitrages += quantite * nbVitrages; else vitragesInconnus = true;
     });
   });
-  return ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k).join(' + ').slice(0, 200);
+  const morceaux = ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k);
+  if (aVitrages) morceaux.push((vitragesInconnus ? '?' : vitrages) + 'v');
+  return morceaux.join(' + ').slice(0, 200);
 }
-// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch »), ou ''
+// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch », « v »), ou ''
 function serQuantitesTexte_(v) {
   const x = String(v === null || v === undefined ? '' : v).trim();
-  return /^[0-9x?+, ch]{1,200}$/.test(x) ? x : '';
+  return /^[0-9x?+, chv]{1,200}$/.test(x) ? x : '';
 }
+// Les quantités TAPÉES par le conducteur à la validation : « 8 X 90 + 6 vitrages » → « 8 x 90 + 6 v » ; illisible : ''
+function serQuantitesSaisie_(v) {
+  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/\s+/g, ' ').trim());
+}
+// Ce que l'appli a écrit en dernier dans les deux cases de prévision du registre : « 7.5|8x90 » → ['7.5', '8x90'] ; jamais écrit : null
+function serPrevisionEcrite_(v) {
+  const t = String(v === null || v === undefined ? '' : v), i = t.indexOf('|');
+  return i < 0 ? null : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
+}
+function serPrevisionTexte_(s) { return (s.heuresFiche === '' || s.heuresFiche === undefined ? '' : String(s.heuresFiche)) + '|' + String(s.quantites === undefined ? '' : s.quantites); }
 // Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe est TOUJOURS « B » (une seule lettre pour toutes les
 // séries, demande de Franck du 09/12/2026) : la case A6 n'est pas lue — le planning, lui, ne reconnaît que les numéros en B.
 // Les types : la colonne E. La colonne F (l'ancien « préfixe par type ») n'est JAMAIS lue.
@@ -280,7 +309,7 @@ function serLignes_(sh) { return sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getL
 function serObjet_(r, ligne) {
   const o = { ligne: ligne };
   Object.keys(COL_SJ).forEach(k => { if (k !== 'nb') o[k] = r[COL_SJ[k] - 1]; });
-  ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche']
+  ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche', 'prevision']
     .forEach(k => { o[k] = String(o[k] === null || o[k] === undefined ? '' : o[k]); });
   o.essais = Number(o.essais) || 0;
   o.heuresFiche = serNombre_(o.heuresFiche, SER_HEURES_MAX); o.quantites = serQuantitesTexte_(o.quantites);   // lot 17
@@ -320,8 +349,8 @@ function serVerrou_() {
 // Lot 17 : un journal créé avant ce lot reçoit les titres de ses deux nouvelles colonnes (rien d'autre n'est touché)
 function serJournalCompleter_(sh) {
   try {
-    const p = sh.getRange(1, COL_SJ.heuresFiche, 1, 2), lus = p.getValues()[0];
-    if (!String(lus[0]).trim() && !String(lus[1]).trim()) p.setValues([SER_J_ENTETES.slice(COL_SJ.heuresFiche - 1, COL_SJ.quantites)]);
+    const n = COL_SJ.nb - COL_SJ.heuresFiche + 1, lus = sh.getRange(1, COL_SJ.heuresFiche, 1, n).getValues()[0];
+    lus.forEach((x, i) => { if (!String(x).trim()) sh.getRange(1, COL_SJ.heuresFiche + i).setValue(SER_J_ENTETES[COL_SJ.heuresFiche - 1 + i]); });
   } catch (err) { console.error('journal des séries (titres du lot 17) :', err.message); }
 }
 function serInscrire_(ref, infos, mode) {
@@ -569,11 +598,21 @@ function serValider_(compte, corps) {
       const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120) || s.chantier;
       const type = serTypeConnu_(corps.type) || serTypeConnu_(s.type) || SER_TYPE_SECOURS;
       const semaine = serLundiDeCode_(corps.semaine) ? String(corps.semaine).trim() : s.semaine;
+      // Décision de Franck du 09/12/2026 : les heures et les quantités corrigées par le conducteur remplacent celles de la fiche.
+      // Un champ absent (page d'avant) ou illisible garde la valeur de la fiche ; un champ vidé l'efface.
+      const corrige = (recu, lu, garde) => {
+        if (recu === undefined || recu === null) return garde;
+        if (String(recu).trim() === '') return '';
+        const v = lu(recu);
+        return v === '' ? garde : v;
+      };
+      const heuresFiche = corrige(corps.heures, x => serNombre_(typeof x === 'number' ? x : String(x), SER_HEURES_MAX), s.heuresFiche);
+      const quantites = corrige(corps.quantites, serQuantitesSaisie_, s.quantites);
       const prefixe = serPrefixe_(), rang = serProchainRang_(serLignes_(sh), prefixe);
       numero = serNumero_(prefixe, rang);
       serEcrire_(sh, s.ligne, { numero: numero, prefixe: prefixe, rang: rang, chantier: chantier, type: type, semaine: semaine, etat: SER_ETAT.validee,
         valideePar: compte.id, valideeLe: new Date(maintenant_()), note: String(corps.note || '').replace(/\r/g, '').trim().slice(0, 500),
-        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '' });
+        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '', heuresFiche: heuresFiche, quantites: quantites });
       SpreadsheetApp.flush();
     } else {
       // Déjà validée : le même numéro. Par un AUTRE conducteur : les corrections de celui-ci ne sont pas prises, on le lui dit.
@@ -679,7 +718,7 @@ function serLister_(compte) {
   const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
   return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
     allume: true, valideur: valideur, eteint: eteint,
-    aValider: valideur ? toutes.filter(s => s.etat === SER_ETAT.aValider).map(carte) : [],
+    aValider: valideur ? toutes.filter(s => s.etat === SER_ETAT.aValider).map(s => Object.assign(carte(s), { heures: s.heuresFiche, quantites: s.quantites })) : [],
     recentes: valideur ? toutes.filter(s => s.etat === SER_ETAT.validee).slice(-12).reverse().map(carte) : [],
     miennes: toutes.filter(s => s.demandeePar === compte.id && s.origine === SER_ORIGINE.demande && serMs_(s.demandeeLe) >= limite).slice(-30).reverse().map(carte),
     types: types, semaines: serSemainesProposees_(aujourdhui), semaine: serCodeSemaine_(aujourdhui) } }, compte);
@@ -794,15 +833,17 @@ function serRegistreEcrire_(s, o) {
     const etatLu = serNet_(r[SER_C.etat - 1]);
     if (!etatLu || etatLu === SER_ETAT_REGISTRE.aValider) ecrire(SER_C.etat, etat);
     if (remarque && !String(r[SER_C.remarque - 1]).trim()) ecrire(SER_C.remarque, remarque);
-    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités ne sont posées que dans une case VIDE
-    // (une ligne créée avant que le planning ait ces colonnes) : ce que le bureau a écrit ou corrigé n'est JAMAIS remplacé
-    if ((s.heuresFiche !== '' && s.heuresFiche !== undefined) || (s.quantites !== '' && s.quantites !== undefined)) {
-      if (serRegistreAPrevision_(sh)) {
-        const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0];
-        [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
-          if (x[1] !== '' && x[1] !== undefined && String(lues[i]).trim() === '') sh.getRange(ligne, x[0]).setValue(cellule_(x[1]));
-        });
-      }
+    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités vont dans une case VIDE, ou dans une case
+    // qui porte encore ce que l'appli y avait écrit (colonne « Prévision écrite au registre » du journal) : c'est ainsi que les
+    // corrections du conducteur, à la validation, remplacent celles de la fiche (Franck, 09/12/2026). Une case tapée ou corrigée
+    // à la main dans le registre n'est JAMAIS remplacée.
+    if (serRegistreAPrevision_(sh)) {
+      const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0], ecrits = serPrevisionEcrite_(s.prevision);
+      [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
+        const lu = String(lues[i]).trim(), voulu = x[1] === undefined ? '' : String(x[1]);
+        if (lu === voulu) return;
+        if (lu === '' || (ecrits && lu === ecrits[i])) sh.getRange(ligne, x[0]).setValue(cellule_(x[1] === undefined ? '' : x[1]));
+      });
     }
     // Relu : quelqu'un a pu trier le registre pendant l'écriture
     if (String(sh.getRange(ligne, SER_C.ref).getValue()).trim() !== s.ref) {
@@ -828,7 +869,7 @@ function serRegistreSynchroniser_(ref, o) {
     const sh = serJournal_(), s = serTrouver_(sh, ref);
     if (!s) return false;
     serRegistreEcrire_(s, o);
-    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit });
+    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit, prevision: serPrevisionTexte_(s) });
     return true;
   } finally { verrou.releaseLock(); }
 }

@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur e0a40adb90 (pages 68510257d3)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 69db0f7e3d (pages 96098198cb)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = 'e0a40adb90';
+const EMPREINTE_SERVEUR = '69db0f7e3d';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -5800,10 +5800,11 @@ const SHEET_SERIES_JOURNAL = 'Séries (journal)';
 const SER_J_ENTETES = ['Référence', 'N°', 'Préfixe', 'Rang', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Demandée par (compte)', 'Demandée le',
   'Validée par (compte)', 'Validée le', 'PDF (identifiant Drive)', 'Registre', 'Origine', 'Note du conducteur', 'Motif d’annulation', 'Mails',
   'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi',
-  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)'];   // lot 17 : les deux dernières
+  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)',   // lot 17
+  'Prévision écrite au registre (heures|quantités)'];   // 09/12/2026 : ce que l'appli a écrit dans le registre (voir serRegistreEcrire_)
 const COL_SJ = { ref: 1, numero: 2, prefixe: 3, rang: 4, chantier: 5, type: 6, semaine: 7, etat: 8, demandeePar: 9, demandeeLe: 10, valideePar: 11,
   valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23,
-  heuresFiche: 24, quantites: 25, nb: 25 };
+  heuresFiche: 24, quantites: 25, prevision: 26, nb: 26 };
 const SER_ETAT = { aValider: 'à valider', validee: 'validée', annulee: 'annulée' };
 const SER_REG = { ecrit: 'écrit', aEcrire: 'à écrire' };
 // La colonne « Mails » du journal : « à envoyer » → « envoi en cours <heure> » (le PDF se fabrique : RIEN n'est encore parti, tout peut
@@ -5958,31 +5959,59 @@ function serDeduireType_(brut) {
 // Les châssis ne sont PAS comptés : rien, dans une fiche, ne dit sans ambiguïté qu'une ligne est un châssis.
 // Aucun temps ici : les heures par huisserie sont un réglage du planning.
 const SER_Q_GENRES = ['huisserie', 'complet'];
+// Règles de Franck du 09/12/2026 :
+//   - une huisserie est comptée par son Pd (sa profondeur), pas par l'épaisseur du support : la case « Section » de la ligne,
+//     sinon le Pd calculé d'après le support (fabricationPd, dans le modèle de la fiche) — « 8x68 + 4x90 » ; Pd illisible : « 3x? » ;
+//   - les vitrages : « 6v » = la somme des quantité × vitrages des lignes de châssis (bloc « Châssis ») et des portes vitrées
+//     (nature « Vitrée », ou un nombre de vitrages écrit) ; une de ces lignes sans son nombre de vitrages, ou sans quantité : « ?v »
+//     (le planning la compte « sans heures » et le dit : jamais de chiffre inventé).
 function serQuantitesFiche_(brut) {
   const texte = v => String(v === null || v === undefined ? '' : v).trim();
   const nombre = k => Number(k.replace(',', '.'));
-  const par = {}, ordre = [];   // par['75'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les épaisseurs, croissantes
+  const par = {}, ordre = [];   // par['90'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les Pd, croissants
+  let vitrages = 0, vitragesInconnus = false, aVitrages = false;
   (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
-    if (!b || b.type !== 'porte' || SER_Q_GENRES.indexOf(b.porteType) < 0) return;
+    if (!b || b.type !== 'porte') return;
+    const huisserie = SER_Q_GENRES.indexOf(b.porteType) > -1, chassis = b.porteType === 'chassis', vantail = b.porteType === 'complet' || b.porteType === 'vantail';
+    if (!huisserie && !chassis && !vantail) return;
     (Array.isArray(b.rows) ? b.rows : []).forEach(r => {
       // une ligne laissée vide (la page y pose d'office la hauteur du vantail et le talon) n'est pas une ligne
       if (!r || typeof r !== 'object' || !Object.keys(r).some(k => k !== 'id' && k !== 'hautVantail' && k !== 'talon' && texte(r[k]) !== '')) return;
-      const e = texte(r.epSupport).replace(/\s*mm$/i, '').replace(',', '.'), q = texte(r.qt) || texte(r.qte);
-      const epaisseur = /^\d{1,3}(\.\d{1,2})?$/.test(e) && Number(e) > 0 ? String(Number(e)).replace('.', ',') : '?';
-      if (!par[epaisseur]) {
-        par[epaisseur] = { n: 0, inconnue: false };
-        if (epaisseur !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(epaisseur)) i++; ordre.splice(i, 0, epaisseur); }
+      const q = texte(r.qt) || texte(r.qte), quantite = /^\d{1,4}$/.test(q) && Number(q) > 0 ? Number(q) : null;
+      if (huisserie) {
+        const pd = fabricationPd(r), cle = pd === null ? '?' : String(pd).replace('.', ',');
+        if (!par[cle]) {
+          par[cle] = { n: 0, inconnue: false };
+          if (cle !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(cle)) i++; ordre.splice(i, 0, cle); }
+        }
+        if (quantite !== null) par[cle].n += quantite; else par[cle].inconnue = true;
       }
-      if (/^\d{1,4}$/.test(q) && Number(q) > 0) par[epaisseur].n += Number(q); else par[epaisseur].inconnue = true;
+      const nv = texte(r.vitrages), nbVitrages = /^\d{1,2}$/.test(nv) ? Number(nv) : null;
+      const vitree = chassis || (vantail && /vitr/i.test(texte(r.nature))) || (nv !== '' && nbVitrages !== 0);
+      if (!vitree) return;
+      aVitrages = true;
+      if (quantite !== null && nbVitrages !== null && nbVitrages > 0) vitrages += quantite * nbVitrages; else vitragesInconnus = true;
     });
   });
-  return ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k).join(' + ').slice(0, 200);
+  const morceaux = ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k);
+  if (aVitrages) morceaux.push((vitragesInconnus ? '?' : vitrages) + 'v');
+  return morceaux.join(' + ').slice(0, 200);
 }
-// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch »), ou ''
+// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch », « v »), ou ''
 function serQuantitesTexte_(v) {
   const x = String(v === null || v === undefined ? '' : v).trim();
-  return /^[0-9x?+, ch]{1,200}$/.test(x) ? x : '';
+  return /^[0-9x?+, chv]{1,200}$/.test(x) ? x : '';
 }
+// Les quantités TAPÉES par le conducteur à la validation : « 8 X 90 + 6 vitrages » → « 8 x 90 + 6 v » ; illisible : ''
+function serQuantitesSaisie_(v) {
+  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/\s+/g, ' ').trim());
+}
+// Ce que l'appli a écrit en dernier dans les deux cases de prévision du registre : « 7.5|8x90 » → ['7.5', '8x90'] ; jamais écrit : null
+function serPrevisionEcrite_(v) {
+  const t = String(v === null || v === undefined ? '' : v), i = t.indexOf('|');
+  return i < 0 ? null : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
+}
+function serPrevisionTexte_(s) { return (s.heuresFiche === '' || s.heuresFiche === undefined ? '' : String(s.heuresFiche)) + '|' + String(s.quantites === undefined ? '' : s.quantites); }
 // Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe est TOUJOURS « B » (une seule lettre pour toutes les
 // séries, demande de Franck du 09/12/2026) : la case A6 n'est pas lue — le planning, lui, ne reconnaît que les numéros en B.
 // Les types : la colonne E. La colonne F (l'ancien « préfixe par type ») n'est JAMAIS lue.
@@ -6059,7 +6088,7 @@ function serLignes_(sh) { return sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getL
 function serObjet_(r, ligne) {
   const o = { ligne: ligne };
   Object.keys(COL_SJ).forEach(k => { if (k !== 'nb') o[k] = r[COL_SJ[k] - 1]; });
-  ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche']
+  ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche', 'prevision']
     .forEach(k => { o[k] = String(o[k] === null || o[k] === undefined ? '' : o[k]); });
   o.essais = Number(o.essais) || 0;
   o.heuresFiche = serNombre_(o.heuresFiche, SER_HEURES_MAX); o.quantites = serQuantitesTexte_(o.quantites);   // lot 17
@@ -6099,8 +6128,8 @@ function serVerrou_() {
 // Lot 17 : un journal créé avant ce lot reçoit les titres de ses deux nouvelles colonnes (rien d'autre n'est touché)
 function serJournalCompleter_(sh) {
   try {
-    const p = sh.getRange(1, COL_SJ.heuresFiche, 1, 2), lus = p.getValues()[0];
-    if (!String(lus[0]).trim() && !String(lus[1]).trim()) p.setValues([SER_J_ENTETES.slice(COL_SJ.heuresFiche - 1, COL_SJ.quantites)]);
+    const n = COL_SJ.nb - COL_SJ.heuresFiche + 1, lus = sh.getRange(1, COL_SJ.heuresFiche, 1, n).getValues()[0];
+    lus.forEach((x, i) => { if (!String(x).trim()) sh.getRange(1, COL_SJ.heuresFiche + i).setValue(SER_J_ENTETES[COL_SJ.heuresFiche - 1 + i]); });
   } catch (err) { console.error('journal des séries (titres du lot 17) :', err.message); }
 }
 function serInscrire_(ref, infos, mode) {
@@ -6348,11 +6377,21 @@ function serValider_(compte, corps) {
       const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120) || s.chantier;
       const type = serTypeConnu_(corps.type) || serTypeConnu_(s.type) || SER_TYPE_SECOURS;
       const semaine = serLundiDeCode_(corps.semaine) ? String(corps.semaine).trim() : s.semaine;
+      // Décision de Franck du 09/12/2026 : les heures et les quantités corrigées par le conducteur remplacent celles de la fiche.
+      // Un champ absent (page d'avant) ou illisible garde la valeur de la fiche ; un champ vidé l'efface.
+      const corrige = (recu, lu, garde) => {
+        if (recu === undefined || recu === null) return garde;
+        if (String(recu).trim() === '') return '';
+        const v = lu(recu);
+        return v === '' ? garde : v;
+      };
+      const heuresFiche = corrige(corps.heures, x => serNombre_(typeof x === 'number' ? x : String(x), SER_HEURES_MAX), s.heuresFiche);
+      const quantites = corrige(corps.quantites, serQuantitesSaisie_, s.quantites);
       const prefixe = serPrefixe_(), rang = serProchainRang_(serLignes_(sh), prefixe);
       numero = serNumero_(prefixe, rang);
       serEcrire_(sh, s.ligne, { numero: numero, prefixe: prefixe, rang: rang, chantier: chantier, type: type, semaine: semaine, etat: SER_ETAT.validee,
         valideePar: compte.id, valideeLe: new Date(maintenant_()), note: String(corps.note || '').replace(/\r/g, '').trim().slice(0, 500),
-        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '' });
+        registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '', heuresFiche: heuresFiche, quantites: quantites });
       SpreadsheetApp.flush();
     } else {
       // Déjà validée : le même numéro. Par un AUTRE conducteur : les corrections de celui-ci ne sont pas prises, on le lui dit.
@@ -6458,7 +6497,7 @@ function serLister_(compte) {
   const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
   return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
     allume: true, valideur: valideur, eteint: eteint,
-    aValider: valideur ? toutes.filter(s => s.etat === SER_ETAT.aValider).map(carte) : [],
+    aValider: valideur ? toutes.filter(s => s.etat === SER_ETAT.aValider).map(s => Object.assign(carte(s), { heures: s.heuresFiche, quantites: s.quantites })) : [],
     recentes: valideur ? toutes.filter(s => s.etat === SER_ETAT.validee).slice(-12).reverse().map(carte) : [],
     miennes: toutes.filter(s => s.demandeePar === compte.id && s.origine === SER_ORIGINE.demande && serMs_(s.demandeeLe) >= limite).slice(-30).reverse().map(carte),
     types: types, semaines: serSemainesProposees_(aujourdhui), semaine: serCodeSemaine_(aujourdhui) } }, compte);
@@ -6573,15 +6612,17 @@ function serRegistreEcrire_(s, o) {
     const etatLu = serNet_(r[SER_C.etat - 1]);
     if (!etatLu || etatLu === SER_ETAT_REGISTRE.aValider) ecrire(SER_C.etat, etat);
     if (remarque && !String(r[SER_C.remarque - 1]).trim()) ecrire(SER_C.remarque, remarque);
-    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités ne sont posées que dans une case VIDE
-    // (une ligne créée avant que le planning ait ces colonnes) : ce que le bureau a écrit ou corrigé n'est JAMAIS remplacé
-    if ((s.heuresFiche !== '' && s.heuresFiche !== undefined) || (s.quantites !== '' && s.quantites !== undefined)) {
-      if (serRegistreAPrevision_(sh)) {
-        const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0];
-        [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
-          if (x[1] !== '' && x[1] !== undefined && String(lues[i]).trim() === '') sh.getRange(ligne, x[0]).setValue(cellule_(x[1]));
-        });
-      }
+    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités vont dans une case VIDE, ou dans une case
+    // qui porte encore ce que l'appli y avait écrit (colonne « Prévision écrite au registre » du journal) : c'est ainsi que les
+    // corrections du conducteur, à la validation, remplacent celles de la fiche (Franck, 09/12/2026). Une case tapée ou corrigée
+    // à la main dans le registre n'est JAMAIS remplacée.
+    if (serRegistreAPrevision_(sh)) {
+      const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0], ecrits = serPrevisionEcrite_(s.prevision);
+      [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
+        const lu = String(lues[i]).trim(), voulu = x[1] === undefined ? '' : String(x[1]);
+        if (lu === voulu) return;
+        if (lu === '' || (ecrits && lu === ecrits[i])) sh.getRange(ligne, x[0]).setValue(cellule_(x[1] === undefined ? '' : x[1]));
+      });
     }
     // Relu : quelqu'un a pu trier le registre pendant l'écriture
     if (String(sh.getRange(ligne, SER_C.ref).getValue()).trim() !== s.ref) {
@@ -6607,7 +6648,7 @@ function serRegistreSynchroniser_(ref, o) {
     const sh = serJournal_(), s = serTrouver_(sh, ref);
     if (!s) return false;
     serRegistreEcrire_(s, o);
-    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit });
+    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit, prevision: serPrevisionTexte_(s) });
     return true;
   } finally { verrou.releaseLock(); }
 }
@@ -9781,6 +9822,29 @@ function modele_cotes(d, esc) {
 // Règles : tableaux et styles en ligne seulement, pas de backticks imbriqués, tout texte saisi passe par esc().
 // Seule exception : les commentaires mis en forme (gras, couleur, taille), filtrés par une liste blanche ci-dessous.
 // ═══════════════════════════════════════════════════════════════
+// LE Pd D'UNE HUISSERIE (sa profondeur, en mm) — règle de Loué donnée par Franck le 09/12/2026. Sert à la page (le Pd calculé
+// s'affiche en gris dans la case « Section »), au PDF, et au serveur (quantités par Pd pour la prévision de charge).
+//   - la case « Section » de la ligne, quand elle est remplie, fait foi ;
+//   - sinon, d'après le support et son épaisseur : cloison 72 → 90, 84 → 100, 100 → 115, 50 → 68 ; feuillure ou tunnel → 68 ;
+//     SAD 200 → 68, SAD 180 → 90 ; doublage N → N + 8 ;
+//   - rien de lisible : null (jamais un chiffre deviné).
+function fabricationPd(r) {
+  function nb(x) {
+    var t = String(x === null || x === undefined ? '' : x).trim().replace(/\s*mm$/i, '').replace(',', '.');
+    return /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
+  }
+  if (!r || typeof r !== 'object') return null;
+  var section = nb(r.section);
+  if (section !== null) return section;
+  var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  var ep = nb(r.epSupport), m = /(\d{2,3})\s*(mm)?$/.exec(s);
+  if (ep === null && m) ep = Number(m[1]);     // « SAD 180 », « cloison 72 » tapés dans la case du support
+  if (/^(feuillure|tunnel)/.test(s)) return 68;
+  if (/^sad/.test(s)) return ep === 200 ? 68 : (ep === 180 ? 90 : null);
+  if (/^cloison/.test(s)) return ep === 72 ? 90 : (ep === 84 ? 100 : (ep === 100 ? 115 : (ep === 50 ? 68 : null)));
+  if (/^doublage/.test(s)) return ep !== null ? ep + 8 : null;
+  return null;
+}
 function modele_fabrication(d, esc) {
   // ── Commentaires : on ne garde que gras, italique, souligné, retours à la ligne, couleur et taille ──
   function nettoyerRiche(html) {
@@ -9872,7 +9936,7 @@ function modele_fabrication(d, esc) {
     : '';
 
   // ── Blocs « Divers » et « Bloc porte » (les blocs photo sont regroupés à la fin) ──
-  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule' };
+  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
   function tableauDivers(b) {
     var c = 'padding:4px 6px;border:1px solid #E1DCD6;font-size:10px';
     var trs = b.rows.map(function (r, i) {
@@ -9895,6 +9959,32 @@ function modele_fabrication(d, esc) {
       + th('#6B3FA0', 'Quincaillerie', 'rowspan="2"') + th('#1A2B4A', 'Observations', 'rowspan="2"')
       + '</tr><tr>' + th('#2A4A8A', 'Long.') + th('#2A4A8A', 'Larg.') + th('#2A4A8A', 'Ép.') + '</tr></thead><tbody>' + trs + '</tbody></table>';
   }
+  // La case « Section (Pd) » : ce qui est écrit sur la ligne ; sinon le Pd calculé d'après le support, marqué « calc. »
+  function pdTexte(r) {
+    if (r.section !== undefined && r.section !== null && String(r.section).trim() !== '') return v(r.section);
+    var pd = fabricationPd(r);
+    return pd === null ? v('') : esc(String(pd).replace('.', ',')) + ' <span style="font-size:7.5px;color:#888">calc.</span>';
+  }
+  // Un bloc « Châssis » : les cotes, le nombre de vitrages par châssis (il sert à la prévision de charge), le support
+  function tableauChassis(b) {
+    var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px', centre = c + ';text-align:center';
+    var s1 = 'padding:4px 5px;background:#2A4A8A;color:white;font-size:8.5px', s2 = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
+    var trs = b.rows.map(function (r, i) {
+      return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
+        + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
+        + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
+        + '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + centre + ';font-weight:700">' + v(r.vitrages) + '</td>'
+        + '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td>'
+        + '<td style="' + c + ';font-size:9px">' + esc(r.observations || '') + '</td></tr>';
+    }).join('');
+    return '<table style="width:100%;border-collapse:collapse"><thead><tr>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px;text-align:left">Rep.</th>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px">QT</th>'
+      + '<th style="' + s1 + '">Haut.</th><th style="' + s1 + '">Larg.</th><th style="' + s1 + '">Vitrages</th>'
+      + '<th style="' + s2 + '">Support</th><th style="' + s2 + '">Ép.</th><th style="' + s2 + '">Section (Pd)</th>'
+      + '<th style="padding:5px;background:#4A2A7A;color:white;font-size:9px">Observations</th>'
+      + '</tr></thead><tbody>' + trs + '</tbody></table>';
+  }
   function tableauPorte(b) {
     var isV = b.porteType === 'vantail' || b.porteType === 'complet';
     var isH = b.porteType === 'huisserie' || b.porteType === 'complet';
@@ -9903,21 +9993,21 @@ function modele_fabrication(d, esc) {
     var sh = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
     var sc = 'padding:4px 5px;background:#4A2A7A;color:white;font-size:8.5px';
     var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px';
-    var th1 = (isV ? '<th colspan="4" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
-      + (isH ? '<th colspan="' + (isHS ? 8 : 5) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
+    var th1 = (isV ? '<th colspan="5" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
+      + (isH ? '<th colspan="' + (isHS ? 9 : 6) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
       + '<th colspan="3" style="padding:5px;background:#4A2A7A;color:white;font-size:9px">FERRAGE / SERRURE</th>';
-    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th>' : '')
+    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages</th>' : '')
       + (isHS ? '<th style="' + sh + '">Haut. vantail</th><th style="' + sh + '">Larg. vantail</th><th style="' + sh + '">Talon</th>' : '')
-      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
+      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Section (Pd)</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
       + '<th style="' + sc + '">Ferrage</th><th style="' + sc + '">QT</th><th style="' + sc + '">Serrure</th>';
     var trs = b.rows.map(function (r, i) {
       var centre = c + ';text-align:center';
       return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
         + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
         + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
-        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td>' : '')
+        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td><td style="' + centre + '">' + v(r.vitrages) + '</td>' : '')
         + (isHS ? '<td style="' + centre + '">' + v(r.hautVantail) + '</td><td style="' + centre + '">' + v(r.largVantail) + '</td><td style="' + centre + '">' + v(r.talon) + '</td>' : '')
-        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
+        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
           + '</td><td style="' + c + '">' + v(r.feuillure) + '</td><td style="' + centre + '">' + v(r.rainure) + '</td>' : '')
         + '<td style="' + c + '">' + v(r.ferrageType) + '</td><td style="' + centre + '">' + v(r.ferrageQt) + '</td><td style="' + c + '">' + v(r.serrure) + '</td>'
         + '</tr>';
@@ -9933,7 +10023,7 @@ function modele_fabrication(d, esc) {
     var label = porte ? (LIBELLES_PORTE[b.porteType] || 'Bloc porte') : 'Divers';
     var clr = porte ? '#7A4200' : '#1A2B4A', clrBg = porte ? '#FDF0D6' : '#EBF1FA';
     var rows = b.rows || [];
-    var inner = rows.length ? (porte ? tableauPorte(b) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
+    var inner = rows.length ? (porte ? (b.porteType === 'chassis' ? tableauChassis(b) : tableauPorte(b)) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
     return '<div style="margin-bottom:12px;border:1.5px solid ' + clr + ';border-radius:5px;overflow:hidden;page-break-inside:avoid">'
       + '<div style="background:' + clrBg + ';padding:6px 10px;border-bottom:1px solid ' + clr + '">'
       + '<span style="font-weight:700;font-size:10px;color:' + clr + ';text-transform:uppercase;letter-spacing:.4px">' + label + ' — Bloc ' + esc(b.id) + '</span></div>'

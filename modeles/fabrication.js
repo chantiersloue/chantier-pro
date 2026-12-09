@@ -5,6 +5,29 @@
 // Règles : tableaux et styles en ligne seulement, pas de backticks imbriqués, tout texte saisi passe par esc().
 // Seule exception : les commentaires mis en forme (gras, couleur, taille), filtrés par une liste blanche ci-dessous.
 // ═══════════════════════════════════════════════════════════════
+// LE Pd D'UNE HUISSERIE (sa profondeur, en mm) — règle de Loué donnée par Franck le 09/12/2026. Sert à la page (le Pd calculé
+// s'affiche en gris dans la case « Section »), au PDF, et au serveur (quantités par Pd pour la prévision de charge).
+//   - la case « Section » de la ligne, quand elle est remplie, fait foi ;
+//   - sinon, d'après le support et son épaisseur : cloison 72 → 90, 84 → 100, 100 → 115, 50 → 68 ; feuillure ou tunnel → 68 ;
+//     SAD 200 → 68, SAD 180 → 90 ; doublage N → N + 8 ;
+//   - rien de lisible : null (jamais un chiffre deviné).
+function fabricationPd(r) {
+  function nb(x) {
+    var t = String(x === null || x === undefined ? '' : x).trim().replace(/\s*mm$/i, '').replace(',', '.');
+    return /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
+  }
+  if (!r || typeof r !== 'object') return null;
+  var section = nb(r.section);
+  if (section !== null) return section;
+  var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  var ep = nb(r.epSupport), m = /(\d{2,3})\s*(mm)?$/.exec(s);
+  if (ep === null && m) ep = Number(m[1]);     // « SAD 180 », « cloison 72 » tapés dans la case du support
+  if (/^(feuillure|tunnel)/.test(s)) return 68;
+  if (/^sad/.test(s)) return ep === 200 ? 68 : (ep === 180 ? 90 : null);
+  if (/^cloison/.test(s)) return ep === 72 ? 90 : (ep === 84 ? 100 : (ep === 100 ? 115 : (ep === 50 ? 68 : null)));
+  if (/^doublage/.test(s)) return ep !== null ? ep + 8 : null;
+  return null;
+}
 function modele_fabrication(d, esc) {
   // ── Commentaires : on ne garde que gras, italique, souligné, retours à la ligne, couleur et taille ──
   function nettoyerRiche(html) {
@@ -96,7 +119,7 @@ function modele_fabrication(d, esc) {
     : '';
 
   // ── Blocs « Divers » et « Bloc porte » (les blocs photo sont regroupés à la fin) ──
-  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule' };
+  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
   function tableauDivers(b) {
     var c = 'padding:4px 6px;border:1px solid #E1DCD6;font-size:10px';
     var trs = b.rows.map(function (r, i) {
@@ -119,6 +142,32 @@ function modele_fabrication(d, esc) {
       + th('#6B3FA0', 'Quincaillerie', 'rowspan="2"') + th('#1A2B4A', 'Observations', 'rowspan="2"')
       + '</tr><tr>' + th('#2A4A8A', 'Long.') + th('#2A4A8A', 'Larg.') + th('#2A4A8A', 'Ép.') + '</tr></thead><tbody>' + trs + '</tbody></table>';
   }
+  // La case « Section (Pd) » : ce qui est écrit sur la ligne ; sinon le Pd calculé d'après le support, marqué « calc. »
+  function pdTexte(r) {
+    if (r.section !== undefined && r.section !== null && String(r.section).trim() !== '') return v(r.section);
+    var pd = fabricationPd(r);
+    return pd === null ? v('') : esc(String(pd).replace('.', ',')) + ' <span style="font-size:7.5px;color:#888">calc.</span>';
+  }
+  // Un bloc « Châssis » : les cotes, le nombre de vitrages par châssis (il sert à la prévision de charge), le support
+  function tableauChassis(b) {
+    var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px', centre = c + ';text-align:center';
+    var s1 = 'padding:4px 5px;background:#2A4A8A;color:white;font-size:8.5px', s2 = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
+    var trs = b.rows.map(function (r, i) {
+      return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
+        + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
+        + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
+        + '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + centre + ';font-weight:700">' + v(r.vitrages) + '</td>'
+        + '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td>'
+        + '<td style="' + c + ';font-size:9px">' + esc(r.observations || '') + '</td></tr>';
+    }).join('');
+    return '<table style="width:100%;border-collapse:collapse"><thead><tr>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px;text-align:left">Rep.</th>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px">QT</th>'
+      + '<th style="' + s1 + '">Haut.</th><th style="' + s1 + '">Larg.</th><th style="' + s1 + '">Vitrages</th>'
+      + '<th style="' + s2 + '">Support</th><th style="' + s2 + '">Ép.</th><th style="' + s2 + '">Section (Pd)</th>'
+      + '<th style="padding:5px;background:#4A2A7A;color:white;font-size:9px">Observations</th>'
+      + '</tr></thead><tbody>' + trs + '</tbody></table>';
+  }
   function tableauPorte(b) {
     var isV = b.porteType === 'vantail' || b.porteType === 'complet';
     var isH = b.porteType === 'huisserie' || b.porteType === 'complet';
@@ -127,21 +176,21 @@ function modele_fabrication(d, esc) {
     var sh = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
     var sc = 'padding:4px 5px;background:#4A2A7A;color:white;font-size:8.5px';
     var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px';
-    var th1 = (isV ? '<th colspan="4" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
-      + (isH ? '<th colspan="' + (isHS ? 8 : 5) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
+    var th1 = (isV ? '<th colspan="5" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
+      + (isH ? '<th colspan="' + (isHS ? 9 : 6) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
       + '<th colspan="3" style="padding:5px;background:#4A2A7A;color:white;font-size:9px">FERRAGE / SERRURE</th>';
-    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th>' : '')
+    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages</th>' : '')
       + (isHS ? '<th style="' + sh + '">Haut. vantail</th><th style="' + sh + '">Larg. vantail</th><th style="' + sh + '">Talon</th>' : '')
-      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
+      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Section (Pd)</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
       + '<th style="' + sc + '">Ferrage</th><th style="' + sc + '">QT</th><th style="' + sc + '">Serrure</th>';
     var trs = b.rows.map(function (r, i) {
       var centre = c + ';text-align:center';
       return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
         + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
         + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
-        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td>' : '')
+        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td><td style="' + centre + '">' + v(r.vitrages) + '</td>' : '')
         + (isHS ? '<td style="' + centre + '">' + v(r.hautVantail) + '</td><td style="' + centre + '">' + v(r.largVantail) + '</td><td style="' + centre + '">' + v(r.talon) + '</td>' : '')
-        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
+        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
           + '</td><td style="' + c + '">' + v(r.feuillure) + '</td><td style="' + centre + '">' + v(r.rainure) + '</td>' : '')
         + '<td style="' + c + '">' + v(r.ferrageType) + '</td><td style="' + centre + '">' + v(r.ferrageQt) + '</td><td style="' + c + '">' + v(r.serrure) + '</td>'
         + '</tr>';
@@ -157,7 +206,7 @@ function modele_fabrication(d, esc) {
     var label = porte ? (LIBELLES_PORTE[b.porteType] || 'Bloc porte') : 'Divers';
     var clr = porte ? '#7A4200' : '#1A2B4A', clrBg = porte ? '#FDF0D6' : '#EBF1FA';
     var rows = b.rows || [];
-    var inner = rows.length ? (porte ? tableauPorte(b) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
+    var inner = rows.length ? (porte ? (b.porteType === 'chassis' ? tableauChassis(b) : tableauPorte(b)) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
     return '<div style="margin-bottom:12px;border:1.5px solid ' + clr + ';border-radius:5px;overflow:hidden;page-break-inside:avoid">'
       + '<div style="background:' + clrBg + ';padding:6px 10px;border-bottom:1px solid ' + clr + '">'
       + '<span style="font-weight:700;font-size:10px;color:' + clr + ';text-transform:uppercase;letter-spacing:.4px">' + label + ' — Bloc ' + esc(b.id) + '</span></div>'

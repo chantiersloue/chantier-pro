@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChantierPro Fab">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=68510257d3">
+<link rel="stylesheet" href="commun/style.css?v=96098198cb">
 <style>
 :root{--orange:#D95818;--orange-l:#F8ECE4;--orange-d:#AA4110;--bg:#F2F0EC;--card:#FFF;--text:#141210;--muted:#6A6460;--border:#D8D4CE;--border2:#B8B4AE;--blue:#1454A0;--blue-l:#DCE8F8;--blue-d:#0D3D7A;--green:#196B3B;--green-l:#E1F2E9;--amber:#9A5600;--amber-l:#FDF0D8;--red:#B32E2E;--red-l:#FAE8E8;--purple:#6B3FA0;--purple-l:#EDE8F8;--header-bg:#1A2B4A;--r:8px;--rl:12px;}
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -353,6 +353,10 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Huisserie seule
           </button>
+          <button class="btn btn-secondary" onclick="addBloc('porte','chassis')" style="gap:6px;font-size:12.5px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Châssis
+          </button>
         </div>
       </div>
     </div>
@@ -503,14 +507,14 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
   </div>
 </div>
 
-<script src="commun/config.js?v=68510257d3"></script>
-<script src="commun/api.js?v=68510257d3"></script>
-<script src="commun/ui.js?v=68510257d3"></script>
-<script src="commun/photos.js?v=68510257d3"></script>
-<script src="commun/brouillon.js?v=68510257d3"></script>
-<script src="commun/hors-ligne.js?v=68510257d3"></script>
-<script src="modeles/mise-en-page.js?v=68510257d3"></script>
-<script src="modeles/fabrication.js?v=68510257d3"></script>
+<script src="commun/config.js?v=96098198cb"></script>
+<script src="commun/api.js?v=96098198cb"></script>
+<script src="commun/ui.js?v=96098198cb"></script>
+<script src="commun/photos.js?v=96098198cb"></script>
+<script src="commun/brouillon.js?v=96098198cb"></script>
+<script src="commun/hors-ligne.js?v=96098198cb"></script>
+<script src="modeles/mise-en-page.js?v=96098198cb"></script>
+<script src="modeles/fabrication.js?v=96098198cb"></script>
 <script>
 'use strict';
 // Listes locales par défaut — enrichies depuis Google Sheets
@@ -636,7 +640,7 @@ function getDelaiLabel() {
 let blocs = [];          // [{ id, type, porteType, rows: [], photos: [{ id, blob, url, label }] }]
 let blocCounter = 0, rowCounter = 0;
 
-const PORTE_LABELS = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule' };
+const PORTE_LABELS = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
 
 function addBloc(type, porteType) {
   blocCounter++;
@@ -703,7 +707,9 @@ function addBlocRow(blocId) {
   if (b.type === 'porte') {
     const isV = b.porteType === 'vantail' || b.porteType === 'complet';
     const isH = b.porteType === 'huisserie' || b.porteType === 'complet';
-    if (isV) Object.assign(row, { haut: '', larg: '', sens: '', ferrageType: '', ferrageQt: '', nature: '' });
+    if (isV) Object.assign(row, { haut: '', larg: '', sens: '', ferrageType: '', ferrageQt: '', nature: '', vitrages: '' });
+    // Châssis : les cotes, le nombre de vitrages par châssis (pour la prévision de charge de l'atelier), le support
+    if (b.porteType === 'chassis') Object.assign(row, { haut: '', larg: '', vitrages: '', support: '', epSupport: '' });
     if (isH) Object.assign(row, { support: '', epSupport: '', sens: '', feuillure: '', rainure: '' });
     // Huisserie seule : dimensions du vantail à recevoir + talon (valeurs par défaut modifiables)
     if (b.porteType === 'huisserie') Object.assign(row, { hautVantail: '2040', largVantail: '', talon: '3' });
@@ -730,6 +736,11 @@ function deleteBlocRow(blocId, rowId) {
 function updateBlocRow(blocId, rowId, field, val) {
   const b = blocs.find(x => x.id === blocId); if (!b) return;
   const r = b.rows.find(x => x.id === rowId); if (r) r[field] = val;
+  // Le Pd calculé (affiché en gris dans la case « Section ») suit le support et son épaisseur
+  if (r && (field === 'support' || field === 'epSupport')) {
+    const cas = document.getElementById('br-pd-' + rowId), pd = fabricationPd(Object.assign({}, r, { section: '' }));
+    if (cas) cas.placeholder = pd === null ? '—' : String(pd);
+  }
 }
 
 // Liste de choix (texte libre possible)
@@ -1017,12 +1028,13 @@ function porteTableHTML(b) {
   const isV = b.porteType === 'vantail' || b.porteType === 'complet';
   const isH = b.porteType === 'huisserie' || b.porteType === 'complet';
   const isHS = b.porteType === 'huisserie'; // huisserie seule : colonnes Hauteur/Largeur vantail + Talon
+  const isC = b.porteType === 'chassis';    // châssis : cotes, nombre de vitrages par châssis, support
   if (!b.rows.length) return '<div style="padding:18px;text-align:center;color:var(--muted);font-size:13px">Aucune ligne — touchez « Ajouter ligne »</div>';
 
   const SENS    = ['DP','GP','GP 2 vtx','DP 2 vtx','Peu importe'];
   const FERRAGE = ['Fiches Recouvrement','Paumelles Chants Droits','Charnières Invisible'];
-  const NATURE  = ['Alvéolaire','Feu','Acoustique','Âme pleine'];
-  const SUPPORT = ['Doublage','Cloison','Tunnel','Feuillure'];
+  const NATURE  = ['Alvéolaire','Feu','Acoustique','Âme pleine','Vitrée'];
+  const SUPPORT = ['Doublage','Cloison','Tunnel','Feuillure','SAD'];
   const FEUIL   = ['Chant droit','Recouvrement'];
   const OUINON  = ['Oui','Non'];
   const SERRURE = ['1pt axe 40','1pt axe 50','3pts axe 50','3pts A2P*','Triangle','Batteuse'];
@@ -1032,20 +1044,32 @@ function porteTableHTML(b) {
     return '<input class="ti ti-left" style="font-size:12px" placeholder="' + ph + '" value="' + esc(val) + '" list="dbl-' + uid + '-' + field + '" ' + maj(uid, field) + '>'
       + '<datalist id="dbl-' + uid + '-' + field + '">' + options(list) + '</datalist>';
   }
-  function numCell(uid, field, val, narrow) {
-    return '<td><input class="ti ti-num" placeholder="—" value="' + esc(val) + '" type="number" ' + maj(uid, field) + (narrow ? ' style="max-width:48px"' : '') + '></td>';
+  function numCell(uid, field, val, narrow, sep) {
+    return '<td' + (sep ? ' class="col-sep"' : '') + '><input class="ti ti-num" placeholder="—" value="' + esc(val === undefined || val === null ? '' : val) + '" type="number" ' + maj(uid, field) + (narrow ? ' style="max-width:48px"' : '') + '></td>';
   }
+  // « Section (Pd) » : facultative. Laissée vide, le Pd est calculé d'après le support et son épaisseur : il s'affiche en gris.
+  function pdCell(r, sep) {
+    const pd = fabricationPd(Object.assign({}, r, { section: '' }));
+    return '<td' + (sep ? ' class="col-sep"' : '') + '><input id="br-pd-' + r.id + '" class="ti ti-num" placeholder="' + (pd === null ? '—' : pd) + '" value="' + esc(r.section || '') + '" type="number" ' + maj(r.id, 'section') + '></td>';
+  }
+  const TH_CHASSIS = '<th style="min-width:75px">Hauteur<br><small>mm</small></th><th style="min-width:75px">Largeur<br><small>mm</small></th>'
+    + '<th class="col-sep" style="min-width:70px">Vitrages<br><small>par châssis</small></th>';
+  const TH_SUPPORT_CHASSIS = '<th style="min-width:110px">Type support</th><th style="min-width:65px">Ép. sup.<br><small>mm</small></th>'
+    + '<th class="col-sep" style="min-width:75px">Section<br><small>Pd, mm</small></th>';
 
-  const nbColsH = isH ? (isHS ? 8 : 5) : 0;
-  const thV = isV ? '<th class="th-group th-dim" colspan="4" style="background:#EBF1FA;color:var(--blue-d)">VANTAIL</th>' : '';
-  const thH = isH ? '<th class="th-group th-dim" colspan="' + nbColsH + '" style="background:#E8F4EE;color:var(--green)">HUISSERIE</th>' : '';
-  const thC = '<th class="th-group th-dim" colspan="3" style="background:#F5F0FA;color:var(--purple)">FERRAGE / SERRURE</th>';
+  const nbColsH = isH ? (isHS ? 9 : 6) : (isC ? 3 : 0);
+  const thV = isV ? '<th class="th-group th-dim" colspan="5" style="background:#EBF1FA;color:var(--blue-d)">VANTAIL</th>'
+    : (isC ? '<th class="th-group th-dim" colspan="3" style="background:#EBF1FA;color:var(--blue-d)">CHÂSSIS</th>' : '');
+  const thH = (isH || isC) ? '<th class="th-group th-dim" colspan="' + nbColsH + '" style="background:#E8F4EE;color:var(--green)">' + (isC ? 'SUPPORT' : 'HUISSERIE') + '</th>' : '';
+  const thC = isC ? '<th class="th-group th-dim" style="background:#F5F0FA;color:var(--purple)">OBSERVATIONS</th>'
+    : '<th class="th-group th-dim" colspan="3" style="background:#F5F0FA;color:var(--purple)">FERRAGE / SERRURE</th>';
 
   const th2V = isV ? `
     <th style="min-width:75px">Hauteur<br><small>mm</small></th>
     <th style="min-width:75px">Largeur<br><small>mm</small></th>
     <th style="min-width:85px">Sens</th>
-    <th class="col-sep" style="min-width:110px">Nature</th>` : '';
+    <th style="min-width:110px">Nature</th>
+    <th class="col-sep" style="min-width:70px">Vitrages<br><small>par porte</small></th>` : (isC ? TH_CHASSIS : '');
   const th2HExtra = isHS ?
     '<th style="min-width:80px">Hauteur vantail<br><small>mm</small></th>' +
     '<th style="min-width:80px">Largeur vantail<br><small>mm</small></th>' +
@@ -1053,10 +1077,11 @@ function porteTableHTML(b) {
   const th2H = isH ? th2HExtra + `
     <th style="min-width:110px">Type support</th>
     <th style="min-width:65px">Ép. sup.<br><small>mm</small></th>
+    <th style="min-width:75px">Section<br><small>Pd, mm</small></th>
     <th style="min-width:80px">Sens</th>
     <th style="min-width:120px">Feuillure</th>
-    <th class="col-sep" style="min-width:80px">Rainure<br><small>joint iso</small></th>` : '';
-  const th2C = `
+    <th class="col-sep" style="min-width:80px">Rainure<br><small>joint iso</small></th>` : (isC ? TH_SUPPORT_CHASSIS : '');
+  const th2C = isC ? '<th style="min-width:220px">Observations</th>' : `
     <th style="min-width:110px">Ferrage</th>
     <th style="min-width:50px">QT</th>
     <th style="min-width:130px">Serrure</th>`;
@@ -1074,15 +1099,19 @@ function porteTableHTML(b) {
   const tbody = b.rows.map((r, i) => {
     const tdV = isV ? numCell(r.id, 'haut', r.haut) + numCell(r.id, 'larg', r.larg)
       + '<td>' + combo(r.id, 'sens', SENS, r.sens, 'Sens') + '</td>'
-      + '<td class="col-sep">' + combo(r.id, 'nature', NATURE, r.nature, 'Nature') + '</td>' : '';
+      + '<td>' + combo(r.id, 'nature', NATURE, r.nature, 'Nature') + '</td>' + numCell(r.id, 'vitrages', r.vitrages, true, true)
+      : (isC ? numCell(r.id, 'haut', r.haut) + numCell(r.id, 'larg', r.larg) + numCell(r.id, 'vitrages', r.vitrages, true, true) : '');
     const tdHExtra = isHS ? numCell(r.id, 'hautVantail', r.hautVantail) + numCell(r.id, 'largVantail', r.largVantail) + numCell(r.id, 'talon', r.talon, true) : '';
     const tdH = isH ? tdHExtra
       + '<td>' + combo(r.id, 'support', SUPPORT, r.support, 'Support') + '</td>'
       + numCell(r.id, 'epSupport', r.epSupport)
+      + pdCell(r)
       + '<td>' + combo(r.id, 'sensH', SENS, r.sensH || r.sens || '', 'Sens') + '</td>'
       + '<td>' + combo(r.id, 'feuillure', FEUIL, r.feuillure, 'Feuillure') + '</td>'
-      + '<td class="col-sep">' + combo(r.id, 'rainure', OUINON, r.rainure, 'Oui/Non') + '</td>' : '';
-    const tdC = '<td>' + combo(r.id, 'ferrageType', FERRAGE, r.ferrageType, 'Type') + '</td>'
+      + '<td class="col-sep">' + combo(r.id, 'rainure', OUINON, r.rainure, 'Oui/Non') + '</td>'
+      : (isC ? '<td>' + combo(r.id, 'support', SUPPORT, r.support, 'Support') + '</td>' + numCell(r.id, 'epSupport', r.epSupport) + pdCell(r, true) : '');
+    const tdC = isC ? '<td><input class="ti ti-left" style="font-size:12px" placeholder="Observations" maxlength="200" value="' + esc(r.observations || '') + '" ' + maj(r.id, 'observations') + '></td>'
+      : '<td>' + combo(r.id, 'ferrageType', FERRAGE, r.ferrageType, 'Type') + '</td>'
       + numCell(r.id, 'ferrageQt', r.ferrageQt, true)
       + '<td>' + combo(r.id, 'serrure', SERRURE, r.serrure, 'Serrure') + '</td>';
 
@@ -1099,7 +1128,7 @@ function porteTableHTML(b) {
     </tr>`;
   }).join('');
 
-  const minWidth = 200 + (isV ? 4 * 90 : 0) + (isH ? nbColsH * 90 : 0) + 3 * 110;
+  const minWidth = 200 + (isV ? 5 * 90 : 0) + ((isH || isC) ? nbColsH * 90 : 0) + (isC ? 3 * 90 + 220 : 3 * 110);
   return '<div class="table-scroll"><table class="fab-table" style="min-width:' + minWidth + 'px">' + thead + '<tbody>' + tbody + '</tbody></table></div>';
 }
 

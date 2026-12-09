@@ -29,9 +29,11 @@ const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
 const PV_REGLAGE_DESTINATAIRES = 'Point atelier du lundi : adresses qui le reçoivent (séparées par des virgules)';
 const PV_DESTINATAIRES_MAX = 5;
 const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … mm', 'Heures par huisserie'];
-// Les tranches proposées (les bornes seulement), la ligne du reste et la ligne des châssis — SANS heures : c'est Franck qui donne ses temps
-const PV_AU_DELA = 'et plus', PV_CHASSIS = 'châssis';
-const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_CHASSIS, '']];
+// Les tranches proposées (les bornes seulement), la ligne du reste et la ligne « vitrage » — SANS heures : c'est Franck qui donne ses temps.
+// « vitrage » = les heures PAR VITRAGE d'un châssis ou d'une porte vitrée (règle de Loué, Franck, 09/12/2026 : heures = quantité ×
+// vitrages × cette valeur ; elles s'ajoutent à celles des huisseries de la même série). L'ancien nom de la ligne, « châssis », est encore lu.
+const PV_AU_DELA = 'et plus', PV_VITRAGE = 'vitrage';
+const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_VITRAGE, '']];
 const PV_MODES = { fiche: 'fiche', forfait: 'forfait' };
 const PV_CHARGE_TITRES = ['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'];
 const PV_ANCIENNES_MAX = 8;                // semaines plus anciennes relues, au plus (séries commencées depuis longtemps)
@@ -54,7 +56,7 @@ function pvNombre_(v) {
 // Une borne écrite deux fois : la première ligne sert.
 function pvForfaits_(lignes) {
   const tranches = [], problemes = [];
-  let auDela = null, chassis = null;
+  let auDela = null, vitrage = null;
   (lignes || []).forEach(l => {
     const brut = plTexte_(l[0]), heures = plTexte_(l[1]);
     if (!brut && !heures) return;
@@ -63,14 +65,14 @@ function pvForfaits_(lignes) {
     if (heures && (h === null || h <= 0)) problemes.push('temps par épaisseur : les heures de la ligne « ' + nom + ' » ne sont pas lisibles (« ' + heures.slice(0, 12) + ' »)');
     const f = { heures: h !== null && h > 0 ? h : null };
     if (/^(et plus|au-dela|au dela|plus|\+)$/.test(cle)) { if (auDela) problemes.push('temps par épaisseur : la ligne « ' + PV_AU_DELA + ' » est écrite deux fois (seule la première sert)'); else auDela = f; }
-    else if (/^(chassis|ch)$/.test(cle)) { if (chassis) problemes.push('temps par épaisseur : la ligne « ' + PV_CHASSIS + ' » est écrite deux fois (seule la première sert)'); else chassis = f; }
+    else if (/^(vitrages?|par vitrage|heures par vitrage|chassis|ch)$/.test(cle)) { if (vitrage) problemes.push('temps par épaisseur : la ligne « ' + PV_VITRAGE + ' » est écrite deux fois (seule la première sert)'); else vitrage = f; }
     else if (max !== null && max > 0) {
       if (tranches.some(x => x.max === max)) problemes.push('temps par épaisseur : la tranche « ' + nom + ' » est écrite deux fois (seule la première sert)');
       else tranches.push({ max: max, heures: f.heures });
-    } else problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est pas lisible (une épaisseur en mm, « ' + PV_AU_DELA + ' » ou « ' + PV_CHASSIS + ' »)');
+    } else problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est pas lisible (une épaisseur en mm, « ' + PV_AU_DELA + ' » ou « ' + PV_VITRAGE + ' »)');
   });
   tranches.sort((a, b) => a.max - b.max);
-  return { tranches: tranches, auDela: auDela, chassis: chassis, problemes: problemes };
+  return { tranches: tranches, auDela: auDela, vitrage: vitrage, problemes: problemes };
 }
 // Les quantités d'une série, écrites par l'appli d'après la fiche de fab (ou tapées) : « 8x75 + 4x98 + 2 ch » = 8 huisseries de
 // 75 mm, 4 de 98 mm, 2 châssis. Aussi « 8 x 75 », « 8×75 », « 2 châssis » ; « 3x? » = 3 huisseries dont l'épaisseur manque.
@@ -84,6 +86,9 @@ function pvQuantites_(texte) {
     if (x && nombre(x[1]) > 0) { morceaux.push({ quantite: nombre(x[1]), epaisseur: null, chassis: true }); return; }
     x = /^(\d+)\s*[x×*]\s*(\d+(?:[.,]\d+)?|\?)\s*(?:mm)?$/i.exec(m);
     if (x && nombre(x[1]) > 0 && (x[2] === '?' || nombre(x[2]) > 0)) { morceaux.push({ quantite: nombre(x[1]), epaisseur: x[2] === '?' ? null : nombre(x[2]), chassis: false }); return; }
+    // « 6v », « 6 vitrages » : 6 vitrages en tout (châssis et portes vitrées) ; « ?v » : le nombre de vitrages manque
+    x = /^(\d+|\?)\s*(?:v|vitrages?)\.?$/i.exec(m);
+    if (x && (x[1] === '?' || nombre(x[1]) > 0)) { morceaux.push({ quantite: x[1] === '?' ? null : nombre(x[1]), epaisseur: null, chassis: false, vitrages: true }); return; }
     x = /^(\d+)$/.exec(m);
     if (x && nombre(x[1]) > 0) { morceaux.push({ quantite: nombre(x[1]), epaisseur: null, chassis: false }); return; }   // « 12 » : l'épaisseur manque
     illisible = illisible || m;
@@ -110,12 +115,15 @@ function pvHeures_(s, forfaits) {
     if (q.illisible || !q.morceaux.length) return rien('quantité « ' + (q.illisible || plTexte_(s.quantites)).slice(0, 20) + ' » illisible (attendu : « 8x75 + 4x98 »)');
     let total = 0, pourquoi = '';
     q.morceaux.forEach(m => {
-      if (m.chassis) {
-        if (!forfaits.chassis) pourquoi = pourquoi || 'pas de ligne « ' + PV_CHASSIS + ' » dans les temps par épaisseur';
-        else if (forfaits.chassis.heures === null) pourquoi = pourquoi || 'la ligne « ' + PV_CHASSIS + ' » n’a pas encore ses heures';
-        else total += m.quantite * forfaits.chassis.heures;
+      if (m.vitrages) {
+        if (m.quantite === null) pourquoi = pourquoi || 'nombre de vitrages manquant (châssis ou porte vitrée) : attendu « 6v »';
+        else if (!forfaits.vitrage) pourquoi = pourquoi || 'pas de ligne « ' + PV_VITRAGE + ' » dans les temps par épaisseur';
+        else if (forfaits.vitrage.heures === null) pourquoi = pourquoi || 'la ligne « ' + PV_VITRAGE + ' » n’a pas encore ses heures';
+        else total += m.quantite * forfaits.vitrage.heures;
         return;
       }
+      // « 2 ch » (ancienne écriture) : des châssis sans leur nombre de vitrages — jamais de chiffre inventé
+      if (m.chassis) { pourquoi = pourquoi || 'nombre de vitrages manquant pour ' + m.quantite + ' châssis (écris le total des vitrages : « 6v »)'; return; }
       if (m.epaisseur === null) { pourquoi = pourquoi || 'épaisseur manquante pour ' + m.quantite + ' huisserie(s) (attendu : « ' + m.quantite + 'x75 »)'; return; }
       const t = pvTranche_(m.epaisseur, forfaits);
       if (!t) pourquoi = pourquoi || 'pas de tranche pour l’épaisseur ' + pvFr_(m.epaisseur) + ' mm';
@@ -374,7 +382,7 @@ function pvgInstaller_(ss) {
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).setNumberFormat('@');
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_FORFAITS_DEFAUT.length, 2).setValues(PV_FORFAITS_DEFAUT);
       try { [[PV_R.colTranche, 300], [PV_R.colHeures, 160], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
-      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' » et « ' + PV_CHASSIS + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
+      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' » et « ' + PV_VITRAGE + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
     } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
   }
   return faits;

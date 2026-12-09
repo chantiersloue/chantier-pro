@@ -65,8 +65,8 @@ function installe(lignes, semaines) {
   return p;
 }
 const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }); return charger(g, ['Regles.gs', 'Series.gs', 'Prevision.gs']); };
-// Des temps INVENTÉS (aucun rapport avec les vrais) : jusqu'à 75 mm → 2 h ; jusqu'à 98 → 1 h ; jusqu'à 128 → sans heures ; au-delà → 4 h ; châssis → 1,5 h
-const FORFAITS = r => r.pvForfaits_([['75', 2], ['98 mm', '1'], [128, ''], ['Et plus', 4], ['Châssis', '1,5']]);
+// Des temps INVENTÉS (aucun rapport avec les vrais) : jusqu'à 75 mm → 2 h ; jusqu'à 98 → 1 h ; jusqu'à 128 → sans heures ; au-delà → 4 h ; par vitrage → 1,5 h
+const FORFAITS = r => r.pvForfaits_([['75', 2], ['98 mm', '1'], [128, ''], ['Et plus', 4], ['Vitrage', '1,5']]);
 const REG = { 'B0012': { numero: 'B0012' }, 'B0203': { numero: 'B0203' }, 'B0107': { numero: 'B0107' } };
 
 console.log('Lot 17 — les règles : nombres, forfaits, quantités');
@@ -76,13 +76,13 @@ test('un nombre se lit avec une virgule ou un « h » ; une case vide ou illisib
 });
 test('la table des temps par épaisseur : des bornes en mm, « et plus », « châssis » ; heures facultatives ; doublon et ligne illisible signalés', () => {
   const r = R();
-  const f = r.pvForfaits_([['98', '1'], ['75', 2], ['75', 9], ['épais', 1], [128, 'beaucoup'], ['et plus', 4], ['Au-delà', 5], ['châssis', '1,5'], ['ch', 2], ['', '']]);
+  const f = r.pvForfaits_([['98', '1'], ['75', 2], ['75', 9], ['épais', 1], [128, 'beaucoup'], ['et plus', 4], ['Au-delà', 5], ['vitrage', '1,5'], ['châssis', 2], ['', '']]);
   egal(f.tranches, [{ max: 75, heures: 2 }, { max: 98, heures: 1 }, { max: 128, heures: null }], 'rangées par épaisseur croissante');
-  egal([f.auDela, f.chassis], [{ heures: 4 }, { heures: 1.5 }]);
+  egal([f.auDela, f.vitrage], [{ heures: 4 }, { heures: 1.5 }]);
   egal(f.problemes.length, 5);
   assert.ok(/« jusqu’à 75 » est écrite deux fois/.test(f.problemes[0]) && /« épais » n’est pas lisible/.test(f.problemes[1]) && /heures de la ligne « jusqu’à 128 »/.test(f.problemes[2])
-    && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« châssis » est écrite deux fois/.test(f.problemes[4]), j(f.problemes));
-  egal(r.pvForfaits_([]), { tranches: [], auDela: null, chassis: null, problemes: [] });
+    && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« vitrage » est écrite deux fois/.test(f.problemes[4]), j(f.problemes));
+  egal(r.pvForfaits_([]), { tranches: [], auDela: null, vitrage: null, problemes: [] });
 });
 test('la tranche d’une épaisseur : la première borne qui la contient (« jusqu’à » compris) ; au-delà de la dernière borne, « et plus »', () => {
   const r = R(), f = FORFAITS(r);
@@ -103,7 +103,8 @@ test('« fiche » : les heures de la fiche ; « forfait » : nombre d’huisseri
   const r = R(), f = FORFAITS(r);
   const h = (fiche, q, calcul) => { const x = r.pvHeures_({ heuresFiche: fiche, quantites: q, calcul: calcul }, f); return [x.heures, x.source]; };
   egal(h(24, '8x75', 'fiche'), [24, 'fiche']);
-  egal(h(24, '8x75 + 4x98 + 2x140 + 2 ch', 'Forfait'), [31, 'forfait'], '8 × 2 + 4 × 1 + 2 × 4 + 2 × 1,5');
+  egal(h(24, '8x75 + 4x98 + 2x140 + 6v', 'Forfait'), [37, 'forfait'], '8 × 2 + 4 × 1 + 2 × 4 + 6 vitrages × 1,5 : les vitrages s’ajoutent aux huisseries');
+  egal(h('', '6 vitrages', ''), [9, 'forfait'], 'des châssis seuls');
   egal(h(24, '8x75', ''), [24, 'fiche']);
   egal(h('', '8x75', ''), [16, 'forfait']);
   egal(h('', '3x60 + 3x80', ''), [9, 'forfait'], 'une épaisseur entre deux bornes va dans la tranche du dessus');
@@ -116,8 +117,12 @@ test('pas de temps fixe par série, jamais de chiffre inventé : épaisseur manq
   assert.ok(/épaisseur manquante pour 3 huisserie\(s\)/.test(p('', '8x75 + 3x?', '')), 'pas de somme partielle');
   assert.ok(/la tranche « jusqu’à 128 mm » n’a pas encore ses heures/.test(p('', '8x75 + 2x108', '')));
   assert.ok(/pas de tranche pour l’épaisseur 140 mm/.test(p('', '2x140', '', r.pvForfaits_([['75', 2]]))));
-  assert.ok(/pas de ligne « châssis »/.test(p('', '2 ch', '', r.pvForfaits_([['75', 2]]))));
-  assert.ok(/la ligne « châssis » n’a pas encore ses heures/.test(p('', '2 ch', '', r.pvForfaits_([['châssis', '']]))));
+  assert.ok(/pas de ligne « vitrage »/.test(p('', '6v', '', r.pvForfaits_([['75', 2]]))));
+  assert.ok(/la ligne « vitrage » n’a pas encore ses heures/.test(p('', '6v', '', r.pvForfaits_([['vitrage', '']]))));
+  assert.ok(/nombre de vitrages manquant \(châssis ou porte vitrée\)/.test(p('', '8x75 + ?v', '')), 'une ligne sans son nombre de vitrages : rien, pas de somme partielle');
+  assert.ok(/nombre de vitrages manquant pour 2 châssis/.test(p('', '2 ch', '')), 'l’ancienne écriture « 2 ch » ne donne plus d’heures : il faut les vitrages');
+  egal(r.pvQuantites_('6v + ?v + 2 Vitrages').morceaux.map(m => [m.quantite, m.vitrages]), [[6, true], [null, true], [2, true]]);
+  egal(r.pvForfaits_([['Châssis', 4]]).vitrage, { heures: 4 }, 'l’ancien nom de la ligne est encore lu');
   assert.ok(/illisible/.test(p('', 'une douzaine', '')));
   assert.ok(/heures de la fiche illisibles/.test(p('beaucoup', '', 'fiche')));
   assert.ok(/calcul « au pif » inconnu/.test(p('', '', 'au pif')));
@@ -191,7 +196,7 @@ test('l’installation ajoute les six colonnes à SÉRIES, les deux réglages et
   egal(re[6].slice(12, 14), ['Prévision de charge : heures de travail par jour', 7]);
   egal(re[7].slice(12, 14), ['Point atelier du lundi (mail à 7 h) : oui ou non', 'non']);
   egal(re[4].slice(17, 19), p.ctx.lire('PV_FORFAITS_TITRES'));
-  egal([5, 6, 7, 8, 9].map(i => re[i].slice(17, 19)), [['75', ''], ['98', ''], ['128', ''], ['et plus', ''], ['châssis', '']]);
+  egal([5, 6, 7, 8, 9].map(i => re[i].slice(17, 19)), [['75', ''], ['98', ''], ['128', ''], ['et plus', ''], ['vitrage', '']]);
   egal(p.ctx.pvgReglages_(p.ss).heuresJour, 7);
   egal(p.ctx.pvgReglages_(p.ss).point, false);
   const sh = p.ss.getSheetByName('RÉGLAGES ATELIER');
