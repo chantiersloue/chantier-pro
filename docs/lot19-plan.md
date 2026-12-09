@@ -107,4 +107,13 @@ TEST : une série de 3 jours sur un gars avec un congé au milieu, puis une sér
   Quand des cases sont occupées, une seule fenêtre montre les deux résultats (Oui = sauter, Non = ajouter).
 - **Série sans jours prévus** : la commande demande le nombre de jours, pour cette fois seulement.
 - **Livraison** : les DEUX programmes du planning sont à recoller (la charge est dans les deux).
-- Laissé : les fenêtres gardent le verrou des commandes pendant qu'elles sont ouvertes (comme « Ajouter un gars ») ; à essayer sur TEST.
+- Verrou : Google ne garde pas le verrou des commandes pendant qu'une fenêtre est ouverte. Il est donc repris après le « Oui », et la série,
+  chaque ligne et chaque case sont relues juste avant l'écriture.
+
+## 10. Après la relecture indépendante du code (09/12/2026, un tour)
+
+- **Dans la case** : la tâche puis la série (« Huisseries » / « B0012 Huiss. 901 »), comme demandé, quand le type de la série est une tâche de la liste.
+- **Solution B (ajouter)** : la série est écrite au-dessus de ce qui était dans la case, pour qu'un texte déjà là (« Rangement ») ne devienne pas
+  son titre (il aurait disparu de la charge, et la série aurait compté une journée entière).
+- Le reste est recalculé par la commande (jours prévus − jours placés) ; la colonne « Reste à placer » n'est écrite que si elle porte son titre.
+- Une case passée sous le curseur : la commande demande le jour au lieu de refuser.

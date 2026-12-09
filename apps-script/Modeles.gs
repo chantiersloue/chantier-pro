@@ -309,13 +309,17 @@ function fabricationPd(r) {
   if (!r || typeof r !== 'object') return null;
   var section = nb(r.section);
   if (section !== null) return section;
+  // une Section écrite mais illisible (« 0 », « 90x57 ») : pas de calcul à sa place, la ligne est signalée
+  if (String(r.section === null || r.section === undefined ? '' : r.section).trim() !== '') return null;
   var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-  var ep = nb(r.epSupport), m = /(\d{2,3})\s*(mm)?$/.exec(s);
-  if (ep === null && m) ep = Number(m[1]);     // « SAD 180 », « cloison 72 » tapés dans la case du support
+  // « SAD 180 », « cloison 72 » tapés dans la case du support : lus seulement s'il n'y a QU'UN nombre (« doublage 100+13 » ou
+  // « SAD 180/200 » ne sont pas devinés)
+  var ep = nb(r.epSupport), m = /^[a-z .]+ (\d{2,3})\s*(mm)?$/.exec(s), nombres = s.match(/\d+/g) || [];
+  if (ep === null && m && nombres.length === 1) ep = Number(m[1]);
   if (/^(feuillure|tunnel)/.test(s)) return 68;
   if (/^sad/.test(s)) return ep === 200 ? 68 : (ep === 180 ? 90 : null);
   if (/^cloison/.test(s)) return ep === 72 ? 90 : (ep === 84 ? 100 : (ep === 100 ? 115 : (ep === 50 ? 68 : null)));
-  if (/^doublage/.test(s)) return ep !== null ? ep + 8 : null;
+  if (/^doublage/.test(s)) return ep !== null && ep >= 10 && ep <= 300 ? ep + 8 : null;
   return null;
 }
 function modele_fabrication(d, esc) {

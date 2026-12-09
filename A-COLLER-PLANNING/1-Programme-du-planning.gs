@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 3996727d92
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 79497d68c3
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2486,7 +2486,9 @@ function pvForfaits_(lignes) {
     if (heures && (h === null || h <= 0)) problemes.push('temps par épaisseur : les heures de la ligne « ' + nom + ' » ne sont pas lisibles (« ' + heures.slice(0, 12) + ' »)');
     const f = { heures: h !== null && h > 0 ? h : null };
     if (/^(et plus|au-dela|au dela|plus|\+)$/.test(cle)) { if (auDela) problemes.push('temps par épaisseur : la ligne « ' + PV_AU_DELA + ' » est écrite deux fois (seule la première sert)'); else auDela = f; }
-    else if (/^(vitrages?|par vitrage|heures par vitrage|chassis|ch)$/.test(cle)) { if (vitrage) problemes.push('temps par épaisseur : la ligne « ' + PV_VITRAGE + ' » est écrite deux fois (seule la première sert)'); else vitrage = f; }
+    // (relecture du 09/12) une ancienne ligne « châssis » (heures PAR CHÂSSIS) n'est jamais lue comme des heures par vitrage
+    else if (/^(chassis|ch)$/.test(cle)) problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est plus lue : les châssis et les portes vitrées se comptent par vitrage, sur une ligne « ' + PV_VITRAGE + ' »');
+    else if (/^(vitrages?|par vitrage|heures par vitrage)$/.test(cle)) { if (vitrage) problemes.push('temps par épaisseur : la ligne « ' + PV_VITRAGE + ' » est écrite deux fois (seule la première sert)'); else vitrage = f; }
     else if (max !== null && max > 0) {
       if (tranches.some(x => x.max === max)) problemes.push('temps par épaisseur : la tranche « ' + nom + ' » est écrite deux fois (seule la première sert)');
       else tranches.push({ max: max, heures: f.heures });
@@ -2576,7 +2578,8 @@ function pvCase_(valeur, registre) {
     // (lot 19, critique du plan) Le TITRE d'un bloc — une ligne de texte juste au-dessus d'une ligne de série (« Huisseries »
     // puis « B0012 Huiss. 901 », ce que donne la frappe « hui b12 ») — n'est pas un autre travail : la journée est celle de la série.
     // Un chantier (une ligne qui commence par un chiffre) reste, lui, un autre travail.
-    if (!/^\d/.test(plTexte_(m)) && lignes[i + 1] !== undefined && srSerieDe_(lignes[i + 1], registre)) return;
+    // Un texte qui porte une part de journée (« ½ rangement ») reste un autre travail.
+    if (!p.quarts && !/^\d/.test(plTexte_(m)) && lignes[i + 1] !== undefined && srSerieDe_(lignes[i + 1], registre)) return;
     autre = true;
   });
   return { absence: Math.min(1, absence), series: series, autre: autre };
@@ -2699,7 +2702,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   const lignes = reg.lignes.map(r => r.slice());
   (ecrituresEtats || []).forEach(e => { if (!e.date && lignes[e.ligne - 2]) lignes[e.ligne - 2][e.col - 1] = e.valeur; });
   const cel = (r, c) => r[c - 1];
-  const heuresDe = {}, series = [], voulues = [], anciennes = {};
+  const heuresDe = {}, series = [], voulues = [], anciennes = {}, finies = [];
   lignes.forEach((r, i) => {
     const etat = plNorm_(cel(r, SR_C.etat)), lu = srLireNumero_(cel(r, SR_C.numero)), numero = lu && !lu.reste ? lu.numero : '';
     const finie = etat === plNorm_(SR_ETATS.faite) || etat === plNorm_(SR_ETATS.annulee);
@@ -2707,6 +2710,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     if (finie) {      // une série faite ou annulée garde ce qui est écrit ; ses heures servent encore si elle est placée cette semaine
       const h = pvNombre_(cel(r, SR_P.heures));
       if (numero && heuresDe[numero] === undefined) heuresDe[numero] = h !== null && h > 0 ? h : null;
+      finies.push(i + 2);
       return;
     }
     const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type) }, regl.forfaits);
@@ -2725,7 +2729,12 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   // 1. SÉRIES : heures, jours, jours placés
   //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
   //    toucher tout le registre, et une écriture case par case ne tiendrait pas dans le temps d'une frappe.
-  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)]);
+  // La colonne « Reste à placer » n'est écrite que si elle porte SON titre (posé par l'installation) : une colonne que Franck
+  // aurait ajoutée lui-même à cet endroit n'est jamais écrasée.
+  let avecReste = false;
+  try { avecReste = reg.sh.getMaxColumns() >= SR_P.nb && plTexte_(reg.sh.getRange(1, SR_P.reste).getValue()) === SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]; } catch (err) { avecReste = false; }
+  const largeur = avecReste ? 4 : 3;
+  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)].slice(0, largeur));
   let ecrites = 0;
   const partielles = [];
   voulues.forEach(x => {
@@ -2733,16 +2742,18 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     // lot 19 : le reste à placer = jours prévus − jours placés, jamais sous zéro ; vide si la série n'a pas de jours prévus
     const reste = x.jours === '' ? '' : Math.max(0, pvCentieme_(x.jours - (places === '' ? 0 : places)));
     if (x.numero && places !== '' && reste !== '' && reste > 0) partielles.push({ numero: x.numero, reste: reste });
-    [x.heures, x.jours, places, reste].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
+    [x.heures, x.jours, places, reste].slice(0, largeur).forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
   });
+  // une série faite ou annulée n'a plus de reste à placer (ses heures et ses jours, eux, restent tels qu'ils étaient)
+  if (avecReste) finies.forEach(l => { if (bloc[l - 2] && !pvMeme_(bloc[l - 2][3], '')) { bloc[l - 2][3] = ''; ecrites++; } });
   if (ecrites) {
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.ref).getValues();
     const meme = (r, i) => plTexte_(maintenant[i][SR_C.numero - 1]) === plTexte_(lignes[i][SR_C.numero - 1]) && plTexte_(maintenant[i][SR_C.ref - 1]) === plTexte_(lignes[i][SR_C.ref - 1]);
     if (!reg.lignes.every(meme)) { ecrites = 0; remarques.push('Le registre a bougé pendant le calcul de la prévision : rien n’a été écrit cette fois, le prochain calcul rattrapera.'); }
     else {
-      const manque = SR_P.nb - reg.sh.getMaxColumns();
+      const manque = SR_P.heures + largeur - 1 - reg.sh.getMaxColumns();
       if (manque > 0) reg.sh.insertColumnsAfter(reg.sh.getMaxColumns(), manque);
-      reg.sh.getRange(2, SR_P.heures, n, 4).setValues(bloc);
+      reg.sh.getRange(2, SR_P.heures, n, largeur).setValues(bloc);
     }
   }
   // 2. La zone de charge de chaque semaine relue
@@ -2796,14 +2807,22 @@ function pvgInstaller_(ss) {
       se.getRange(1, SR_P.heures, se.getMaxRows(), 4).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
     faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les sept colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer).');
-  } else if (se && (se.getMaxColumns() < SR_P.nb || !plTexte_(se.getRange(1, SR_P.reste).getValue()))) {
-    // lot 19 : un onglet installé avant reçoit sa septième colonne (« Reste à placer »), rien d'autre n'est touché
-    const manque = SR_P.nb - se.getMaxColumns();
-    if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
-    se.getRange(1, SR_P.reste).setValue(SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
-    try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
-    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Reste à placer » est ajoutée à droite de « Jours placés ».');
-  } else if (se) faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
+  } else if (se) {
+    // lot 19 : un onglet installé avant reçoit sa septième colonne (« Reste à placer ») si la place est libre ; rien d'autre n'est touché
+    const titreReste = SR_P_TITRES[SR_P.reste - SR_P.heuresFiche], lu = se.getMaxColumns() >= SR_P.nb ? plTexte_(se.getRange(1, SR_P.reste).getValue()) : '';
+    if (!lu) {
+      const manque = SR_P.nb - se.getMaxColumns();
+      if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
+      se.getRange(1, SR_P.reste).setValue(titreReste).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+      try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
+      faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Reste à placer » est ajoutée à droite de « Jours placés ».');
+    } else if (lu !== titreReste) {
+      faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne à droite de « Jours placés » est déjà occupée (« ' + lu.slice(0, 30) + ' ») : le « Reste à placer » n’y est pas écrit. Déplace cette colonne plus à droite, puis relance l’installation.');
+    } else faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
+    // le titre des quantités suit la règle du jour (par Pd et par vitrage), s'il est encore celui du programme
+    const tq = plTexte_(se.getRange(1, SR_P.quantites).getValue()), titreQ = SR_P_TITRES[SR_P.quantites - SR_P.heuresFiche];
+    if (/^Quantités/.test(tq) && tq !== titreQ) se.getRange(1, SR_P.quantites).setValue(titreQ);
+  }
   if (re) {
     const manque = PV_R.colFin - re.getMaxColumns();
     if (manque > 0) re.insertColumnsAfter(re.getMaxColumns(), manque);
@@ -2822,7 +2841,17 @@ function pvgInstaller_(ss) {
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_FORFAITS_DEFAUT.length, 2).setValues(PV_FORFAITS_DEFAUT);
       try { [[PV_R.colTranche, 300], [PV_R.colHeures, 160], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
       faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' » et « ' + PV_VITRAGE + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
-    } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
+    } else {
+      // une table posée avant la règle « par vitrage » reçoit sa ligne « vitrage », sans heures, sur la première ligne libre
+      const table = re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).getValues();
+      const aVitrage = table.some(l => /^(vitrages?|par vitrage|heures par vitrage)$/.test(plNorm_(l[0])));
+      let libre = -1;
+      table.forEach((l, i) => { if (libre < 0 && !plTexte_(l[0]) && !plTexte_(l[1])) libre = i; });
+      if (!aVitrage && libre > -1) {
+        re.getRange(SR_R.lig1 + libre, PV_R.colTranche, 1, 2).setValues([[PV_VITRAGE, '']]);
+        faits.push('✅ ' + SR_ONGLETS.reglages + ' : la ligne « ' + PV_VITRAGE + ' » est ajoutée à la table des temps, SANS heures : les châssis et les portes vitrées se comptent par vitrage. À toi d’y écrire tes heures par vitrage.');
+      } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
+    }
   }
   return faits;
 }
@@ -3440,7 +3469,9 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
 // recalculé d'après les cases (jours prévus − jours placés), comme la charge ; ce qui est écrit ici se corrige à la main.
 // Règles :
 //   - le nombre de jours = le « Reste à placer » de la série (colonne de SÉRIES), recalculé juste avant ;
-//   - dans la case : la ligne courte de la série, celle que donne la frappe « b12 » (« B0012 Huiss. 901 ») ;
+//   - dans la case : la tâche puis la série, comme la frappe « hui b12 » (« Huisseries » / « B0012 Huiss. 901 ») quand le type de
+//     la série est une tâche de la liste ; sinon la ligne de la série seule. Dans une case déjà occupée (solution B), la série est
+//     écrite AU-DESSUS de ce qui y était : un texte déjà là ne devient jamais le titre de la série (il reste un autre travail) ;
 //   - sautés : samedi, dimanche, jours fériés (calendrier français, calculé), et toute case qui porte une absence entière ;
 //   - une demi-absence : la série est ajoutée, elle compte pour la part de journée qui reste ;
 //   - une case déjà occupée par un autre travail : sautée (solution A), ou la série y est ajoutée comme un bloc de plus
@@ -3590,9 +3621,13 @@ function psgPlacer_(ss, ui) {
   if (calcul && calcul.remarques.some(x => /a bougé/.test(x))) return dire('Le registre des séries vient de bouger : relance la commande dans un instant.');
   const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
   const cel = (r, c) => r[c - 1];
-  const ouvertes = reg.lignes.map((r, i) => ({ ligne: i + 2, r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste)
-    .map(x => ({ numero: x.lu.numero, chantier: plTexte_(cel(x.r, SR_C.chantier)), etat: plNorm_(cel(x.r, SR_C.etat)), jours: pvNombre_(cel(x.r, SR_P.jours)),
-      places: pvNombre_(cel(x.r, SR_P.places)) || 0, reste: pvNombre_(cel(x.r, SR_P.reste)), pourquoi: plTexte_(cel(x.r, SR_P.heures)) }));
+  // Le reste à placer est recalculé ici (jours prévus − jours placés) : la colonne « Reste à placer » n'est qu'un affichage
+  const lireSeries = registre => registre.lignes.map(r => ({ r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste).map(x => {
+    const jours = pvNombre_(cel(x.r, SR_P.jours)), places = pvNombre_(cel(x.r, SR_P.places)) || 0;
+    return { numero: x.lu.numero, chantier: plTexte_(cel(x.r, SR_C.chantier)), type: plTexte_(cel(x.r, SR_C.type)), etat: plNorm_(cel(x.r, SR_C.etat)), etatEcrit: plTexte_(cel(x.r, SR_C.etat)),
+      jours: jours, places: places, reste: jours === null ? null : Math.max(0, pvCentieme_(jours - places)), pourquoi: plTexte_(cel(x.r, SR_P.heures)) };
+  });
+  const ouvertes = lireSeries(reg);
   const fermes = [SR_ETATS.faite, SR_ETATS.annulee, SR_ETATS.aValider].map(plNorm_);
   // 2. La série
   let numero = curseur.numero || '';
@@ -3607,7 +3642,7 @@ function psgPlacer_(ss, ui) {
   }
   const serie = ouvertes.filter(s => s.numero === numero)[0];
   if (!serie) return dire('La série ' + numero + ' n’est pas dans l’onglet ' + SR_ONGLETS.series + '.');
-  if (fermes.indexOf(serie.etat) > -1) return dire('La série ' + numero + ' est « ' + serie.etat + ' » : elle ne se place pas.');
+  if (fermes.indexOf(serie.etat) > -1) return dire('La série ' + numero + ' est « ' + serie.etatEcrit + ' » : elle ne se place pas.');
   let jours = serie.reste;
   if (serie.jours === null) {
     // sans heures prévues, pas de jours : Franck donne le nombre de jours pour cette fois (rien n'est mémorisé)
@@ -3620,10 +3655,11 @@ function psgPlacer_(ss, ui) {
     return dire('La série ' + numero + ' est déjà placée en entier (' + pvFr_(serie.places) + ' jour(s) placé(s) pour ' + pvFr_(serie.jours) + ' prévu(s)).\n\nPour ajouter des jours, écris-les dans les cases à la main.');
   }
   // 3. Le jour de début, puis le gars (connus tous les deux si le curseur est sur la case d'un gars de l'atelier)
-  let debut = curseur.jour || '';
-  if (debut && debut < aujourdhui) return dire('La case choisie (' + psJour_(debut) + ') est déjà passée : la commande ne place rien dans le passé.');
+  const passee = !!curseur.jour && curseur.jour < aujourdhui;      // une case passée : le gars est gardé, le jour est demandé
+  let debut = passee ? '' : (curseur.jour || '');
   if (!debut) {
-    const rep = ui.prompt(T, 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
+    const rep = ui.prompt(T, (passee ? 'La case choisie (' + psJour_(curseur.jour) + ') est déjà passée : la commande ne place rien dans le passé.\n\n' : '')
+      + 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
     if (rep.getSelectedButton() !== ui.Button.OK) return null;
     const d = psDate_(rep.getResponseText(), aujourdhui);
     if (d.erreur) return dire('Pas fait : ' + d.erreur + '.');
@@ -3659,9 +3695,16 @@ function psgPlacer_(ss, ui) {
     if (choix !== ui.Button.YES && choix !== ui.Button.NO) return null;
     plan = choix === ui.Button.NO ? b : a;
   } else if (ui.alert(T, tete + '\n\n' + psTextePlan_(a) + (psTexteSautes_(a) ? '\n' + psTexteSautes_(a) : '') + avis + '\n\nÉcrire ces cases ?', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return null;
-  // 5. L'écriture, onglet par onglet. Chaque ligne et chaque case sont RELUES juste avant (le programme de publication, ou
+  // 5. L'écriture, onglet par onglet. Google ne garde PAS le verrou des commandes pendant qu'une fenêtre est ouverte : il est
+  //    repris ici, puis la série, chaque ligne et chaque case sont RELUES juste avant d'écrire (le programme de publication, ou
   //    quelqu'un d'autre, a pu écrire entre-temps) : une case qui a changé est laissée, et dite.
-  const types = srgReglages_(ss).types, texte = srTexteCase_(reg.parNumero[numero], types, listes.index);
+  if (!LockService.getDocumentLock().tryLock(10000)) return dire('Quelqu’un d’autre écrit en ce moment : rien n’a été écrit. Relance la commande dans une minute.');
+  const regRelu = srgRegistre_(ss), relue = regRelu ? lireSeries(regRelu).filter(s => s.numero === numero)[0] : null;
+  if (!relue || fermes.indexOf(relue.etat) > -1) return dire('La série ' + numero + ' a changé pendant la commande : rien n’a été écrit.');
+  const types = srgReglages_(ss).types, ligneSerie = srTexteCase_(regRelu.parNumero[numero], types, listes.index);
+  // la tâche au-dessus, comme la frappe « hui b12 », quand le type de la série est une tâche de la liste
+  const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(relue.type))[0] || '';
+  const texte = tache ? tache + '\n' + ligneSerie : ligneSerie;
   const parOnglet = {}, laissees = [];
   let ecrites = 0;
   plan.cases.forEach(c => { (parOnglet[c.lundi] = parOnglet[c.lundi] || []).push(c); });
@@ -3673,7 +3716,8 @@ function psgPlacer_(ss, ui) {
       const r = valeurs[c.ligne - 1] || [];
       const memeLigne = plTexte_(r[PL_S.colMarque - 1]) === PL_M.atelier && plNorm_(r[PL_S.colNom - 1]) === plNorm_(gars);
       if (!memeLigne || plMorceaux_(r[c.colonne - 1]).join('\n') !== c.avant) { laissees.push(c.jour); return; }
-      r[c.colonne - 1] = c.avant ? c.avant + '\n' + texte : texte;
+      // case partagée : la série AU-DESSUS (ce qui y était ne devient pas son titre) ; après une demi-absence : en dessous
+      r[c.colonne - 1] = !c.avant ? texte : (c.partage ? texte + '\n' + c.avant : c.avant + '\n' + texte);
       plgEcrireRiches_(sh, valeurs, listes.index, c.ligne, c.ligne, c.colonne, c.colonne);
       lignes[c.ligne] = true; ecrites++;
     });

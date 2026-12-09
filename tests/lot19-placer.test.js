@@ -45,8 +45,8 @@ test('le gars : son nom ou son début ; un début commun à deux gars, ou un inc
 });
 test('la charge : le titre tapé au-dessus d’une série (« hui b12 ») n’est pas un autre travail ; un chantier, si', () => {
   const r = R(), c = v => { const x = r.pvCase_(v, REG); return [x.series, x.autre, x.absence]; };
-  egal([c('Huisseries\nB0012 Huiss. 901'), c('901 LES TILLEULS\nB0012 Huiss. 901'), c('Huisseries\n901 LES TILLEULS'), c('B0012 Huiss. 901\nPlacards'), c('½ Congés\nHuisseries\nB0012 Huiss. 901')],
-    [[['B0012'], false, 0], [['B0012'], true, 0], [[], true, 0], [['B0012'], true, 0], [['B0012'], false, 0.5]]);
+  egal([c('Huisseries\nB0012 Huiss. 901'), c('901 LES TILLEULS\nB0012 Huiss. 901'), c('Huisseries\n901 LES TILLEULS'), c('B0012 Huiss. 901\nPlacards'), c('½ Congés\nHuisseries\nB0012 Huiss. 901'), c('½ Rangement\nB0012 Huiss. 901'), c('Huisseries\nB0012 Huiss. 901\nRangement')],
+    [[['B0012'], false, 0], [['B0012'], true, 0], [[], true, 0], [['B0012'], true, 0], [['B0012'], false, 0.5], [['B0012'], true, 0], [['B0012'], true, 0]]);
 });
 test('3 jours à partir du mardi : mardi, mercredi, jeudi ; 2,5 jours : trois cases ; une absence entière est sautée ; une demi-absence compte pour une demi-journée', () => {
   const r = R();
@@ -128,7 +128,7 @@ function installe() {
   p.placer = reponses => { g.ui.reponses = reponses.slice(); g.ui.alertes.length = 0; const r = ctx.menuPlacerSerie(); p.dit = g.ui.alertes.map(a => a.texte); return r; };
   return p;
 }
-const S = /^B0012 /;
+const S = /(^|\n)B0012 /, BLOC = 'Huisseries\nB0012 [^\n]*';      // la tâche puis la série, comme la frappe « hui b12 »
 
 console.log('\nLot 19 — la commande « Placer une série… » dans le Sheet');
 test('le curseur sur la série : deux questions (le jour, le gars), le résultat est montré, puis les cases sont écrites ; SÉRIES : 3 jours placés, reste 0', () => {
@@ -139,7 +139,7 @@ test('le curseur sur la série : deux questions (le jour, le gars), le résultat
   egal([r.ok, r.ecrites, r.gars], [true, 3, 'Paul M.']);
   const c = p.cases('2026-S48', 'Paul M.');
   egal(c.map(x => S.test(x)), [false, true, true, true, false]);
-  assert.ok(c[1].indexOf('\n') < 0 && /901/.test(c[1]), 'la ligne courte de la série, comme la frappe « b12 » : ' + c[1]);
+  assert.ok(new RegExp('^' + BLOC + '901$').test(c[1]), 'la tâche puis la série, comme la frappe « hui b12 » : ' + j(c[1]));
   egal(p.cases('2026-S48', 'Thomas R.'), ['', '', '', '', ''], 'seules les cases du gars choisi');
   egal([p.serie('B0012')[23], p.serie('B0012')[24]], [3, 0]);
   assert.ok(p.serie('B0012')[4] !== 'à planifier', 'son état suit les cases : ' + p.serie('B0012')[4]);
@@ -170,7 +170,7 @@ test('une case occupée : UNE fenêtre montre les deux solutions ; Oui = sauter,
   p = installe(); p.taper('2026-S48', 'Paul M.', 2, '901'); p.surSerie('B0012');
   r = p.placer([{ bouton: 'OK', texte: '24/11' }, { bouton: 'OK', texte: 'paul' }, 'NO']);
   const c = p.cases('2026-S48', 'Paul M.');
-  assert.ok(/^901 LES TILLEULS\nB0012 /.test(c[2]) && S.test(c[1]) && S.test(c[3]) && S.test(c[4]), j(c));
+  assert.ok(new RegExp('^' + BLOC + '\n901 LES TILLEULS$').test(c[2]) && S.test(c[1]) && S.test(c[3]) && S.test(c[4]), 'la série au-dessus de ce qui était là : ' + j(c));
   egal([r.ecrites, p.serie('B0012')[23], p.serie('B0012')[24]], [4, 3.5, 0], '1 + 0,5 + 1 + 1 jours placés');
 });
 test('une case qui change entre le calcul et l’écriture est laissée, et dite ; les autres sont écrites', () => {
@@ -184,7 +184,8 @@ test('une case qui change entre le calcul et l’écriture est laissée, et dite
 test('refus : dans le passé, série faite, numéro inconnu, gars inconnu, semaine qui n’existe pas ; une série sans jours prévus : la commande demande le nombre de jours', () => {
   const p = installe();
   p.surCase('2026-S47', 'Paul M.', 0);
-  assert.ok(!p.placer([{ bouton: 'OK', texte: 'b12' }]).ok && /déjà passée/.test(p.dit[1]), j(p.dit));
+  egal(p.placer([{ bouton: 'OK', texte: 'b12' }, { bouton: 'CANCEL', texte: '' }]), null, 'une case passée : le jour est demandé');
+  assert.ok(/déjà passée/.test(p.dit[1]) && /À partir de quel jour/.test(p.dit[1]), j(p.dit));
   p.surSerie('B0050'); assert.ok(!p.placer([]).ok && /« faite »/.test(p.dit[0]));
   p.ailleurs();
   assert.ok(!p.placer([{ bouton: 'OK', texte: 'b999' }]).ok && /n’est pas dans l’onglet SÉRIES/.test(p.dit[1]));
@@ -194,6 +195,27 @@ test('refus : dans le passé, série faite, numéro inconnu, gars inconnu, semai
   // B0103 n'a ni heures ni quantités : pas de jours prévus
   const r = p.placer([{ bouton: 'OK', texte: 'b103' }, { bouton: 'OK', texte: '2' }, { bouton: 'OK', texte: '26/11' }, { bouton: 'OK', texte: 'tho' }, 'OK']);
   egal([r.ecrites, p.cases('2026-S48', 'Thomas R.').map(x => /^B0103 /.test(x))], [2, [false, false, false, true, true]]);
+});
+test('solution « ajouter » dans une case qui porte un texte seul (« Rangement ») : il reste un autre travail, la journée est partagée — pas de double décompte', () => {
+  const p = installe(), sh = p.ss.getSheetByName('2026-S48'), l = p.ligneDe('2026-S48', 'Paul M.');
+  sh.getRange(l, 3).setValue('Rangement'); sh.getRange(l, 4).setValue('Rangement');
+  p.surSerie('B0012');
+  const r = p.placer([{ bouton: 'OK', texte: '23/11' }, { bouton: 'OK', texte: 'pa' }, 'NO']);
+  const c = p.cases('2026-S48', 'Paul M.'), voulu = new RegExp('^' + BLOC + '\nRangement$');
+  assert.ok(voulu.test(c[0]) && voulu.test(c[1]) && S.test(c[2]) && S.test(c[3]) && !c[4], j(c));
+  egal([r.ecrites, p.serie('B0012')[23], p.serie('B0012')[24]], [4, 3, 0], '0,5 + 0,5 + 1 + 1 jours placés : ni plus, ni moins');
+});
+test('la colonne « Reste à placer » n’est écrite que sous SON titre (la commande calcule le reste elle-même) ; une série faite n’a plus de reste', () => {
+  let p = installe();
+  p.series.lignes[0][24] = 'Mes notes'; p.serie('B0012')[24] = 'à voir avec Paul';
+  p.surSerie('B0012');
+  const r = p.placer([{ bouton: 'OK', texte: '24/11' }, { bouton: 'OK', texte: 'pa' }, 'OK']);
+  egal([r.ecrites, p.serie('B0012')[23], p.serie('B0012')[24]], [3, 3, 'à voir avec Paul']);
+  p = installe();
+  egal(p.serie('B0012')[24], 3);
+  p.serie('B0012')[4] = 'faite';
+  p.ctx.srgCalculer_(p.ss, '2026-11-19');
+  egal(p.serie('B0012')[24], '');
 });
 test('Placer.gs : ni suppression, ni création d’onglet, ni mail, ni Drive, ni réglage, ni accent grave ; il n’est que dans le programme du planning', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Placer.gs'), 'utf8');

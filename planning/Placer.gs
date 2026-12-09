@@ -6,7 +6,9 @@
 // recalculé d'après les cases (jours prévus − jours placés), comme la charge ; ce qui est écrit ici se corrige à la main.
 // Règles :
 //   - le nombre de jours = le « Reste à placer » de la série (colonne de SÉRIES), recalculé juste avant ;
-//   - dans la case : la ligne courte de la série, celle que donne la frappe « b12 » (« B0012 Huiss. 901 ») ;
+//   - dans la case : la tâche puis la série, comme la frappe « hui b12 » (« Huisseries » / « B0012 Huiss. 901 ») quand le type de
+//     la série est une tâche de la liste ; sinon la ligne de la série seule. Dans une case déjà occupée (solution B), la série est
+//     écrite AU-DESSUS de ce qui y était : un texte déjà là ne devient jamais le titre de la série (il reste un autre travail) ;
 //   - sautés : samedi, dimanche, jours fériés (calendrier français, calculé), et toute case qui porte une absence entière ;
 //   - une demi-absence : la série est ajoutée, elle compte pour la part de journée qui reste ;
 //   - une case déjà occupée par un autre travail : sautée (solution A), ou la série y est ajoutée comme un bloc de plus
@@ -156,9 +158,13 @@ function psgPlacer_(ss, ui) {
   if (calcul && calcul.remarques.some(x => /a bougé/.test(x))) return dire('Le registre des séries vient de bouger : relance la commande dans un instant.');
   const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
   const cel = (r, c) => r[c - 1];
-  const ouvertes = reg.lignes.map((r, i) => ({ ligne: i + 2, r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste)
-    .map(x => ({ numero: x.lu.numero, chantier: plTexte_(cel(x.r, SR_C.chantier)), etat: plNorm_(cel(x.r, SR_C.etat)), jours: pvNombre_(cel(x.r, SR_P.jours)),
-      places: pvNombre_(cel(x.r, SR_P.places)) || 0, reste: pvNombre_(cel(x.r, SR_P.reste)), pourquoi: plTexte_(cel(x.r, SR_P.heures)) }));
+  // Le reste à placer est recalculé ici (jours prévus − jours placés) : la colonne « Reste à placer » n'est qu'un affichage
+  const lireSeries = registre => registre.lignes.map(r => ({ r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste).map(x => {
+    const jours = pvNombre_(cel(x.r, SR_P.jours)), places = pvNombre_(cel(x.r, SR_P.places)) || 0;
+    return { numero: x.lu.numero, chantier: plTexte_(cel(x.r, SR_C.chantier)), type: plTexte_(cel(x.r, SR_C.type)), etat: plNorm_(cel(x.r, SR_C.etat)), etatEcrit: plTexte_(cel(x.r, SR_C.etat)),
+      jours: jours, places: places, reste: jours === null ? null : Math.max(0, pvCentieme_(jours - places)), pourquoi: plTexte_(cel(x.r, SR_P.heures)) };
+  });
+  const ouvertes = lireSeries(reg);
   const fermes = [SR_ETATS.faite, SR_ETATS.annulee, SR_ETATS.aValider].map(plNorm_);
   // 2. La série
   let numero = curseur.numero || '';
@@ -173,7 +179,7 @@ function psgPlacer_(ss, ui) {
   }
   const serie = ouvertes.filter(s => s.numero === numero)[0];
   if (!serie) return dire('La série ' + numero + ' n’est pas dans l’onglet ' + SR_ONGLETS.series + '.');
-  if (fermes.indexOf(serie.etat) > -1) return dire('La série ' + numero + ' est « ' + serie.etat + ' » : elle ne se place pas.');
+  if (fermes.indexOf(serie.etat) > -1) return dire('La série ' + numero + ' est « ' + serie.etatEcrit + ' » : elle ne se place pas.');
   let jours = serie.reste;
   if (serie.jours === null) {
     // sans heures prévues, pas de jours : Franck donne le nombre de jours pour cette fois (rien n'est mémorisé)
@@ -186,10 +192,11 @@ function psgPlacer_(ss, ui) {
     return dire('La série ' + numero + ' est déjà placée en entier (' + pvFr_(serie.places) + ' jour(s) placé(s) pour ' + pvFr_(serie.jours) + ' prévu(s)).\n\nPour ajouter des jours, écris-les dans les cases à la main.');
   }
   // 3. Le jour de début, puis le gars (connus tous les deux si le curseur est sur la case d'un gars de l'atelier)
-  let debut = curseur.jour || '';
-  if (debut && debut < aujourdhui) return dire('La case choisie (' + psJour_(debut) + ') est déjà passée : la commande ne place rien dans le passé.');
+  const passee = !!curseur.jour && curseur.jour < aujourdhui;      // une case passée : le gars est gardé, le jour est demandé
+  let debut = passee ? '' : (curseur.jour || '');
   if (!debut) {
-    const rep = ui.prompt(T, 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
+    const rep = ui.prompt(T, (passee ? 'La case choisie (' + psJour_(curseur.jour) + ') est déjà passée : la commande ne place rien dans le passé.\n\n' : '')
+      + 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
     if (rep.getSelectedButton() !== ui.Button.OK) return null;
     const d = psDate_(rep.getResponseText(), aujourdhui);
     if (d.erreur) return dire('Pas fait : ' + d.erreur + '.');
@@ -225,9 +232,16 @@ function psgPlacer_(ss, ui) {
     if (choix !== ui.Button.YES && choix !== ui.Button.NO) return null;
     plan = choix === ui.Button.NO ? b : a;
   } else if (ui.alert(T, tete + '\n\n' + psTextePlan_(a) + (psTexteSautes_(a) ? '\n' + psTexteSautes_(a) : '') + avis + '\n\nÉcrire ces cases ?', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return null;
-  // 5. L'écriture, onglet par onglet. Chaque ligne et chaque case sont RELUES juste avant (le programme de publication, ou
+  // 5. L'écriture, onglet par onglet. Google ne garde PAS le verrou des commandes pendant qu'une fenêtre est ouverte : il est
+  //    repris ici, puis la série, chaque ligne et chaque case sont RELUES juste avant d'écrire (le programme de publication, ou
   //    quelqu'un d'autre, a pu écrire entre-temps) : une case qui a changé est laissée, et dite.
-  const types = srgReglages_(ss).types, texte = srTexteCase_(reg.parNumero[numero], types, listes.index);
+  if (!LockService.getDocumentLock().tryLock(10000)) return dire('Quelqu’un d’autre écrit en ce moment : rien n’a été écrit. Relance la commande dans une minute.');
+  const regRelu = srgRegistre_(ss), relue = regRelu ? lireSeries(regRelu).filter(s => s.numero === numero)[0] : null;
+  if (!relue || fermes.indexOf(relue.etat) > -1) return dire('La série ' + numero + ' a changé pendant la commande : rien n’a été écrit.');
+  const types = srgReglages_(ss).types, ligneSerie = srTexteCase_(regRelu.parNumero[numero], types, listes.index);
+  // la tâche au-dessus, comme la frappe « hui b12 », quand le type de la série est une tâche de la liste
+  const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(relue.type))[0] || '';
+  const texte = tache ? tache + '\n' + ligneSerie : ligneSerie;
   const parOnglet = {}, laissees = [];
   let ecrites = 0;
   plan.cases.forEach(c => { (parOnglet[c.lundi] = parOnglet[c.lundi] || []).push(c); });
@@ -239,7 +253,8 @@ function psgPlacer_(ss, ui) {
       const r = valeurs[c.ligne - 1] || [];
       const memeLigne = plTexte_(r[PL_S.colMarque - 1]) === PL_M.atelier && plNorm_(r[PL_S.colNom - 1]) === plNorm_(gars);
       if (!memeLigne || plMorceaux_(r[c.colonne - 1]).join('\n') !== c.avant) { laissees.push(c.jour); return; }
-      r[c.colonne - 1] = c.avant ? c.avant + '\n' + texte : texte;
+      // case partagée : la série AU-DESSUS (ce qui y était ne devient pas son titre) ; après une demi-absence : en dessous
+      r[c.colonne - 1] = !c.avant ? texte : (c.partage ? texte + '\n' + c.avant : c.avant + '\n' + texte);
       plgEcrireRiches_(sh, valeurs, listes.index, c.ligne, c.ligne, c.colonne, c.colonne);
       lignes[c.ligne] = true; ecrites++;
     });

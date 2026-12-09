@@ -71,6 +71,9 @@ Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B000
 | 16 | RÉGLAGES ATELIER, table des temps (colonnes R et S) : sur la ligne **« vitrage »**, tape tes heures par vitrage ; menu **Vérifier l'atelier** | les heures de la série = huisseries par Pd **+** vitrages × ta valeur |
 | 17 | Avec un compte de poseur, envoie une fiche avec un temps prévu. Avec ton compte, page **Séries** → « à valider » : **corrige les heures et les quantités**, valide | dans SÉRIES, les deux cases portent **tes** corrections. Refais l'essai en tapant d'abord une valeur à la main dans la case du registre : elle n'est **pas** remplacée |
 | 18 | RÉGLAGES ATELIER : case **« Point atelier du lundi : adresses qui le reçoivent »** : tape ton adresse (plusieurs : séparées par des virgules, 5 au plus). Dans le projet de publication, lance `verifierPublication` | « adresses : 1 réglée(s) ». Case vide : « AUCUNE lisible : rien ne partira » |
+| 19 | **Placer une série** : une série de 3 jours prévus (dernière colonne de SÉRIES : reste 3). Dans la semaine prochaine, tape « Congés » le mercredi d'un gars de l'atelier. Clique sur la ligne de la série dans SÉRIES, puis menu **Placer une série…** : jour = le mardi (« jj/mm »), gars = le début de son nom | une fenêtre montre **mardi, jeudi, vendredi** et « Absence(s) sautée(s) : mer. » ; après OK, les trois cases portent la tâche et la série (« Huisseries » / « B00xx Huiss. … ») ; dans SÉRIES : jours placés 3, reste 0 |
+| 20 | Même commande, en cliquant d'abord sur **la case du jeudi** d'un gars (série de 3 jours), alors que la semaine d'après **n'existe pas** | une seule question (la série) ; jeudi et vendredi sont écrits ; le message dit que la semaine suivante n'existe pas et qu'il reste 1 jour ; à droite de la semaine : « Placées en partie — reste à placer : B00xx 1 j ». Crée la semaine, relance : le lundi est écrit |
+| 21 | Même commande sur un jour où la case du gars porte déjà un chantier | **une** fenêtre avec les deux solutions : **Oui** = sauter la case, **Non** = ajouter la série dans la case (au-dessus du chantier ; la journée compte alors pour moitié) ; **Annuler** n'écrit rien. Essaie aussi un jour passé (refusé) et une série « faite » (refusée) |
 
 ### C. Commandes (10 minutes)
 
@@ -88,6 +91,7 @@ Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-proced
 - la mémoire du binôme : une petite note sur la case H1 de la semaine (colonne cachée) — n'y touche pas ;
 - les formules des listes (SÉRIES, COMMANDES), déjà listées dans les procédures des lots 16 et 16 C ;
 - le temps d'une frappe quand deux personnes écrivent en même temps.
+- **Placer une série** (gestes B19 à B21) : les fenêtres de question s'ouvrent bien l'une après l'autre, le texte des fenêtres tient à l'écran, et la case écrite a la même présentation (gras, couleur) que si tu avais tapé « b12 ».
 
 À la fin : tu me dis « essais faits » (ou ce qui ne va pas). **Je retire les déclencheurs de TEST.**
 

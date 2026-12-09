@@ -346,7 +346,10 @@ test('le Pd d’une huisserie : la case « Section » d’abord ; sinon d’apr�
     { support: 'Doublage', epSupport: '100' }, { support: 'doublage 120' }, { support: 'Cloison', epSupport: '72', section: '95' }, { section: '68,5' }].map(pd),
   [90, 115, 100, 68, 68, 68, 68, 90, 108, 128, 95, 68.5]);
   egal([{ support: 'Cloison', epSupport: '98' }, { support: 'SAD', epSupport: '160' }, { support: 'Doublage' }, { support: '', epSupport: '75' }, { support: 'Mur', epSupport: '200' },
-    { support: 'Cloison', epSupport: '72', section: '45x90' }, null, {}].map(pd), [null, null, null, null, null, 90, null, null]);
+    { support: 'Cloison', epSupport: '72', section: '45x90' }, null, {}].map(pd), [null, null, null, null, null, null, null, null]);
+  // jamais de chiffre inventé : deux nombres dans la case du support, un doublage hors bornes, une Section « 0 »
+  egal([{ support: 'Doublage 100+13' }, { support: 'Doublage R+1 12' }, { support: 'SAD 180/200' }, { support: 'Doublage', epSupport: '999' },
+    { support: 'Cloison', epSupport: '72', section: '0' }].map(pd), [null, null, null, null, null]);
 });
 test('quantités par Pd : « Ép. sup. » est l’épaisseur du SUPPORT, jamais comptée telle quelle — « 3x68 + 5x90 + 2x? »', () => {
   const g = environnement(), h = (rows, genre) => ({ id: 1, type: 'porte', porteType: genre || 'huisserie', rows: rows });
@@ -386,6 +389,8 @@ test('validation : les heures et les quantités corrigées par le conducteur rem
   g.now += JOUR; g.ctx.traiterComptes();
   l = registre(g)[0];
   egal([l[0], l[4], l[18], l[19]], ['B0001', 'à planifier', 9.5, '5 x 90 + 2 v']);
+  assert.ok(/Temps prévu : <b[^>]*>9,5 h<\/b>/.test(pdfs(g)[pdfs(g).length - 1]), 'le PDF définitif imprime les heures corrigées');
+  assert.ok(g.mails.some(m => /Temps prévu<\/td><td>9,5 h/.test(String(m.opts.htmlBody || ''))), 'le mail aussi');
   egal([journal(g)[0][23], journal(g)[0][24], journal(g)[0][25]], [9.5, '5 x 90 + 2 v', '9.5|5 x 90 + 2 v']);
 });
 test('validation : une case du registre tapée à la main n’est jamais remplacée ; un champ vidé efface ; un champ illisible ou absent garde la fiche', () => {
@@ -410,6 +415,22 @@ test('validation : une case du registre tapée à la main n’est jamais remplac
     g.now += JOUR; g.ctx.traiterComptes();
     egal([registre(g)[0][18], registre(g)[0][19]], [6, '5x75'], j(corps));
   });
+});
+
+test('validation d’une série arrivée avant que l’appli note ce qu’elle écrit au registre : les corrections du conducteur passent quand même ; une case tapée à la main reste', () => {
+  let g = environnement(), id = idFiche();
+  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
+  journal(g)[0][25] = '';                                   // comme une série « à valider » d'avant cette livraison
+  egal(registre(g)[0][18], 6);
+  appel(g, 'seb', 'serieValider', { ref: id, heures: '9' });
+  g.now += JOUR; g.ctx.traiterComptes();
+  egal([registre(g)[0][18], journal(g)[0][23]], [9, 9]);
+  g = environnement(); id = idFiche();
+  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
+  journal(g)[0][25] = ''; registre(g)[0][18] = 11;
+  appel(g, 'seb', 'serieValider', { ref: id, heures: '9' });
+  g.now += JOUR; g.ctx.traiterComptes();
+  egal(registre(g)[0][18], 11, 'tapée à la main : jamais remplacée');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -610,9 +610,13 @@ function serValider_(compte, corps) {
       const quantites = corrige(corps.quantites, serQuantitesSaisie_, s.quantites);
       const prefixe = serPrefixe_(), rang = serProchainRang_(serLignes_(sh), prefixe);
       numero = serNumero_(prefixe, rang);
+      // Une série arrivée avant que l'appli note ce qu'elle écrit au registre : ce qu'elle y a écrit à l'arrivée, ce sont les
+      // valeurs de la fiche. On le note maintenant, pour que les corrections du conducteur puissent les remplacer.
+      const dejaNote = serPrevisionEcrite_(s.prevision) ? null : serPrevisionTexte_(s);
       serEcrire_(sh, s.ligne, { numero: numero, prefixe: prefixe, rang: rang, chantier: chantier, type: type, semaine: semaine, etat: SER_ETAT.validee,
         valideePar: compte.id, valideeLe: new Date(maintenant_()), note: String(corps.note || '').replace(/\r/g, '').trim().slice(0, 500),
         registre: SER_REG.aEcrire, mails: SER_MAILS.aEnvoyer, essais: '', heuresFiche: heuresFiche, quantites: quantites });
+      if (dejaNote !== null) serEcrire_(sh, s.ligne, { prevision: dejaNote });
       SpreadsheetApp.flush();
     } else {
       // Déjà validée : le même numéro. Par un AUTRE conducteur : les corrections de celui-ci ne sont pas prises, on le lui dit.
@@ -651,6 +655,9 @@ function serFinir_(ref, nomValideur) {
       // Le délai imprimé suit la semaine si le conducteur l'a changée à la validation
       if (s.semaine && s.semaineFiche && s.semaine !== s.semaineFiche) brut.delai = 'Semaine S' + s.semaine.slice(6);
       brut.chantier = s.chantier; brut.typeSerie = s.type; brut.noteConducteur = s.note;
+      // Les heures corrigées par le conducteur à la validation s'impriment (PDF, mail) à la place de celles de la fiche
+      if (s.heuresFiche === '' || s.heuresFiche === undefined || s.heuresFiche === null) delete brut.tempsPrevu;
+      else brut.tempsPrevu = String(s.heuresFiche).replace('.', ',');
       brut.validePar = nomValideur || s.valideePar;
     }
     const propre = RAPPORT_ === null;

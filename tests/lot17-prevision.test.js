@@ -81,7 +81,7 @@ test('la table des temps par épaisseur : des bornes en mm, « et plus », « ch
   egal([f.auDela, f.vitrage], [{ heures: 4 }, { heures: 1.5 }]);
   egal(f.problemes.length, 5);
   assert.ok(/« jusqu’à 75 » est écrite deux fois/.test(f.problemes[0]) && /« épais » n’est pas lisible/.test(f.problemes[1]) && /heures de la ligne « jusqu’à 128 »/.test(f.problemes[2])
-    && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« vitrage » est écrite deux fois/.test(f.problemes[4]), j(f.problemes));
+    && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« châssis » n’est plus lue : les châssis et les portes vitrées se comptent par vitrage/.test(f.problemes[4]), j(f.problemes));
   egal(r.pvForfaits_([]), { tranches: [], auDela: null, vitrage: null, problemes: [] });
 });
 test('la tranche d’une épaisseur : la première borne qui la contient (« jusqu’à » compris) ; au-delà de la dernière borne, « et plus »', () => {
@@ -122,7 +122,8 @@ test('pas de temps fixe par série, jamais de chiffre inventé : épaisseur manq
   assert.ok(/nombre de vitrages manquant \(châssis ou porte vitrée\)/.test(p('', '8x75 + ?v', '')), 'une ligne sans son nombre de vitrages : rien, pas de somme partielle');
   assert.ok(/nombre de vitrages manquant pour 2 châssis/.test(p('', '2 ch', '')), 'l’ancienne écriture « 2 ch » ne donne plus d’heures : il faut les vitrages');
   egal(r.pvQuantites_('6v + ?v + 2 Vitrages').morceaux.map(m => [m.quantite, m.vitrages]), [[6, true], [null, true], [2, true]]);
-  egal(r.pvForfaits_([['Châssis', 4]]).vitrage, { heures: 4 }, 'l’ancien nom de la ligne est encore lu');
+  egal(r.pvForfaits_([['Châssis', 4]]).vitrage, null, 'une ancienne ligne « châssis » (heures par châssis) n’est jamais lue comme des heures par vitrage');
+  egal(r.pvForfaits_([['Vitrage', 4], ['vitrages', 5]]).problemes.length, 1, 'la ligne « vitrage » écrite deux fois est signalée');
   assert.ok(/illisible/.test(p('', 'une douzaine', '')));
   assert.ok(/heures de la fiche illisibles/.test(p('beaucoup', '', 'fiche')));
   assert.ok(/calcul « au pif » inconnu/.test(p('', '', 'au pif')));
