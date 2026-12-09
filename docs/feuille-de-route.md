@@ -5,7 +5,24 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
-## 0. Où on en est — 08/12/2026
+## 0. Où on en est — 09/12/2026 (soir) : l'atelier, branche `lot-17`
+
+- **Rien en production, rien sur TEST, aucun mail.** La production du groupe A (action 5) reste à faire par toi ; son empreinte n'a pas changé.
+- **Tes 13 réponses du 09/12 sont construites et testées** (faux Google et Chrome) : tâche abrégée (« van » → Vantaux GT, début commun à deux tâches signalé), affiche condensée avec le nom court (jamais sous 7 points), **heures par vitrage** (case « Vitrages », bloc « Châssis »), **Pd de l'huisserie** (case « Section », sinon calculé d'après le support), destinataires du point du lundi dans une case du Sheet, cases d'ACCUEIL qui ouvrent les onglets techniques, heures et quantités corrigées à la validation (elles s'impriment aussi dans le PDF et le mail), charge réservée à l'encadrement (écrit dans le guide).
+- **Ton idée 14, « Placer une série », est construite** : menu **Placer une série…** du planning. Plan critiqué avant la construction, code relu après (`docs/lot19-plan.md`). Rien n'est mémorisé à part : les cases restent la seule vérité.
+- **Relecture indépendante des points 4, 5, 10, 12 et 14 (un tour)** : rien de bloquant ; 4 points importants corrigés (un double décompte quand on ajoute la série dans une case occupée, le PDF qui gardait l'ancien temps, les séries déjà « à valider », une ancienne ligne « châssis » de la table des temps).
+- **À recoller pour tes essais** (dossier `chantier-pro-lot16`, procédure `docs/essais-atelier.md`) : les deux programmes du planning (empreintes **79497d68c3** et **f05e88147a**), le serveur et l'appli 10.8 / v11.7 (livraison **810263206d**). Après avoir recollé le planning : menu **Installer les séries d'atelier** (il ajoute la colonne « Reste à placer » et la ligne « vitrage »).
+- **Ce que tu tapes toi-même dans le Sheet** (jamais dans le dépôt) : tes heures par vitrage et tes temps par Pd (`_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), ton adresse dans la case du point du lundi.
+- **Délais fournisseurs** (dossier ARC, ordre de grandeur seulement) : `_prive\jour1-atelier\delais-depuis-ARC.md` et `.csv`. À compléter à la main.
+- **Seul Google peut le dire** (à regarder pendant les essais) : les fenêtres de « Placer une série », la case d'ACCUEIL qui ouvre un onglet caché, les tailles de l'affiche, le rangement des onglets la nuit, l'envoi réel du point du lundi.
+- **Mes questions (aucune ne bloque les essais)** :
+  1. Tâche abrégée dès **2 lettres** (« hu », « gt ») : un mot de 2 lettres seul dans une case devient une tâche si une seule tâche commence ainsi. Je garde, ou 3 lettres minimum ?
+  2. **Lundi de Pentecôte** : « Placer une série » le saute comme un férié. Est-il travaillé chez Loué ?
+  3. **Porte à oculus** : elle n'est comptée en vitrages que si sa nature est « Vitrée » ou si la case « Vitrages » est remplie. Faut-il la signaler quand la case est vide ?
+  4. **Le « Reste »** se lit dans SÉRIES (dernière colonne) et sur la ligne « Placées en partie » à droite de la semaine, pas dans « À planifier » (une série placée en partie n'y est plus). Ça te va ?
+  5. **Section écrite « 90x57 »** : elle n'est pas lue (la ligne est signalée « sans heures »). Faut-il lire le premier nombre comme le Pd ?
+
+## 0 bis. Où on en était — 08/12/2026
 
 - **Lot 8 fusionné** (appli 10.1) et **groupe A envoyé sur TEST** par toi (v11.4, empreinte 27700e00a0, vérifiée en ligne) : actions 1 et 2 faites.
 - **Action 3 faite par moi** : lots 8d, 12 et 14 installés sur TEST ; essais automatiques bons ; copie d'essai publiée en **10.5**.
