@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 8cc2b23381
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 3996727d92
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1086,11 +1086,12 @@ const SR_TITRES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Pr
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
   pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
-// Lot 17 — la prévision de charge : six colonnes de plus, À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
-// L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les trois dernières sont écrites par le programme.
-const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, nb: 24 };
-const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par épaisseur (forfait) : « 8x75 + 4x98 + 2 ch »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
-  'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)'];
+// Lot 17 — la prévision de charge : sept colonnes de plus (la septième, « Reste à placer », depuis le lot 19), À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
+// L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les quatre dernières sont écrites par le programme.
+const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, reste: 25, nb: 25 };
+const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par Pd et vitrages (forfait) : « 8x90 + 4x68 + 6v »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
+  'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)',
+  'Reste à placer, en jours (écrit par le programme)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)
 const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
@@ -2566,13 +2567,17 @@ function pvJours_(heures, heuresJour) { return Math.ceil(heures / heuresJour * 2
 // Ce que contient UNE case de l'atelier : { absence: part de la journée (0 à 1), series: [numéros], autre: vrai s'il y a autre chose }
 function pvCase_(valeur, registre) {
   let absence = 0, autre = false;
-  const series = [];
-  plMorceaux_(valeur).forEach(m => {
+  const series = [], lignes = plMorceaux_(valeur);
+  lignes.forEach((m, i) => {
     const p = plPart_(m);
     if (plEstAbsence_(p.texte)) { absence += p.quarts ? p.quarts / 4 : 1; return; }
     const s = srSerieDe_(m, registre);
-    if (s) { if (series.indexOf(s.numero) < 0) series.push(s.numero); }
-    else autre = true;
+    if (s) { if (series.indexOf(s.numero) < 0) series.push(s.numero); return; }
+    // (lot 19, critique du plan) Le TITRE d'un bloc — une ligne de texte juste au-dessus d'une ligne de série (« Huisseries »
+    // puis « B0012 Huiss. 901 », ce que donne la frappe « hui b12 ») — n'est pas un autre travail : la journée est celle de la série.
+    // Un chantier (une ligne qui commence par un chiffre) reste, lui, un autre travail.
+    if (!/^\d/.test(plTexte_(m)) && lignes[i + 1] !== undefined && srSerieDe_(lignes[i + 1], registre)) return;
+    autre = true;
   });
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
@@ -2628,13 +2633,16 @@ function pvAPlanifier_(series, code) {
   return r;
 }
 // Le tableau écrit à droite d'une semaine (5 colonnes). charge = pvCharge_(…).parSemaine[lundi] ; aPlanifier = pvAPlanifier_(…).
-function pvBloc_(charge, aPlanifier, heuresJour) {
+function pvBloc_(charge, aPlanifier, heuresJour, partielles) {
   const b = [['CHARGE DE L’ATELIER — prévision (journée de ' + pvFr_(heuresJour) + ' h). Une aide pour étaler : rien n’est bloqué.', '', '', '', ''], PV_CHARGE_TITRES.slice()];
   charge.gars.forEach(g => b.push([g.nom, g.heures, g.jours, g.dispo, g.reste]));
   b.push(['Atelier (total)', charge.total.heures, charge.total.jours, charge.total.dispo, charge.total.reste]);
   b.push(['', '', '', '', '']);
   b.push(['À planifier (souhaitées pour cette semaine ou avant) : ' + aPlanifier.nb + ' série(s)', aPlanifier.heures, aPlanifier.heures ? pvJours_(aPlanifier.heures, heuresJour) : 0, '', '']);
   if (aPlanifier.sans) b.push(['… dont ' + aPlanifier.sans + ' sans heures prévues (pas comptées)', '', '', '', '']);
+  // lot 19 : une série placée en partie n'est plus « à planifier » ; son reste se voit ici (et dans SÉRIES, dernière colonne)
+  if (partielles && partielles.length) b.push(['Placées en partie — reste à placer : ' + partielles.slice(0, 8).map(x => x.numero + ' ' + pvFr_(x.reste) + ' j').join(' ; ')
+    + (partielles.length > 8 ? ' ; …' : ''), '', '', '', '']);
   if (charge.total.sansHeures) b.push([pvFr_(charge.total.sansHeures) + ' jour(s) placé(s) pour des séries sans heures prévues : comptés une journée entière', '', '', '', '']);
   return b;
 }
@@ -2717,11 +2725,15 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   // 1. SÉRIES : heures, jours, jours placés
   //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
   //    toucher tout le registre, et une écriture case par case ne tiendrait pas dans le temps d'une frappe.
-  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places)]);
+  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)]);
   let ecrites = 0;
+  const partielles = [];
   voulues.forEach(x => {
     const places = x.numero && charge.poids[x.numero] ? charge.poids[x.numero] : '';
-    [x.heures, x.jours, places].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
+    // lot 19 : le reste à placer = jours prévus − jours placés, jamais sous zéro ; vide si la série n'a pas de jours prévus
+    const reste = x.jours === '' ? '' : Math.max(0, pvCentieme_(x.jours - (places === '' ? 0 : places)));
+    if (x.numero && places !== '' && reste !== '' && reste > 0) partielles.push({ numero: x.numero, reste: reste });
+    [x.heures, x.jours, places, reste].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
   });
   if (ecrites) {
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.ref).getValues();
@@ -2730,14 +2742,14 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     else {
       const manque = SR_P.nb - reg.sh.getMaxColumns();
       if (manque > 0) reg.sh.insertColumnsAfter(reg.sh.getMaxColumns(), manque);
-      reg.sh.getRange(2, SR_P.heures, n, 3).setValues(bloc);
+      reg.sh.getRange(2, SR_P.heures, n, 4).setValues(bloc);
     }
   }
   // 2. La zone de charge de chaque semaine relue
   let zones = 0;
   lues.semaines.forEach(s => {
     if (!s.feuille || !charge.parSemaine[s.lundi]) return;
-    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj))) zones++; }
+    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj, partielles))) zones++; }
     catch (err) { console.error('prévision, zone de ' + plNomOnglet_(s.lundi) + ' :', err && err.message); remarques.push('La charge de la semaine ' + plNomOnglet_(s.lundi) + ' n’a pas pu être écrite (' + String(err && err.message).slice(0, 80) + ').'); }
   });
   return { ecrites: ecrites, zones: zones, remarques: remarques };
@@ -2778,12 +2790,19 @@ function pvgInstaller_(ss) {
       const n = Math.max(1, se.getMaxRows() - 1);
       se.getRange(2, SR_P.heuresFiche, n, 1).setNumberFormat('0.##');
       se.getRange(2, SR_P.quantites, n, 2).setNumberFormat('@');
-      se.getRange(2, SR_P.heures, n, 3).setNumberFormat('0.##');
+      se.getRange(2, SR_P.heures, n, 4).setNumberFormat('0.##');
       se.getRange(2, SR_P.calcul, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([PV_MODES.fiche, PV_MODES.forfait], true).setAllowInvalid(true).build());
-      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
-      se.getRange(1, SR_P.heures, se.getMaxRows(), 3).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
+      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100], [SR_P.reste, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
+      se.getRange(1, SR_P.heures, se.getMaxRows(), 4).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
-    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les six colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés).');
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les sept colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer).');
+  } else if (se && (se.getMaxColumns() < SR_P.nb || !plTexte_(se.getRange(1, SR_P.reste).getValue()))) {
+    // lot 19 : un onglet installé avant reçoit sa septième colonne (« Reste à placer »), rien d'autre n'est touché
+    const manque = SR_P.nb - se.getMaxColumns();
+    if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
+    se.getRange(1, SR_P.reste).setValue(SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+    try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Reste à placer » est ajoutée à droite de « Jours placés ».');
   } else if (se) faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
   if (re) {
     const manque = PV_R.colFin - re.getMaxColumns();
@@ -3412,6 +3431,266 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
     + '&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3';
 }
 
+// ─────────────── Placer.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — lot 19 : PLACER UNE SÉRIE DEPUIS LA CHARGE (demande de Franck du 09/12/2026)
+// Menu « Planning Loué » → « Placer une série… » : une série, un gars de l'atelier, un jour de début. Le programme calcule
+// d'abord SANS RIEN ÉCRIRE, montre les jours qu'il va remplir, et n'écrit qu'après le « Oui ».
+// LES CASES DU PLANNING RESTENT LA SEULE VÉRITÉ : rien n'est mémorisé à part. Le reste à placer d'une série est toujours
+// recalculé d'après les cases (jours prévus − jours placés), comme la charge ; ce qui est écrit ici se corrige à la main.
+// Règles :
+//   - le nombre de jours = le « Reste à placer » de la série (colonne de SÉRIES), recalculé juste avant ;
+//   - dans la case : la ligne courte de la série, celle que donne la frappe « b12 » (« B0012 Huiss. 901 ») ;
+//   - sautés : samedi, dimanche, jours fériés (calendrier français, calculé), et toute case qui porte une absence entière ;
+//   - une demi-absence : la série est ajoutée, elle compte pour la part de journée qui reste ;
+//   - une case déjà occupée par un autre travail : sautée (solution A), ou la série y est ajoutée comme un bloc de plus
+//     (solution B : la journée est partagée à parts égales, pour les autres séries de la case aussi) — au choix à chaque fois ;
+//   - une case qui contient déjà cette série n'est ni réécrite ni recomptée (elle est déjà dans les jours placés) ;
+//   - la semaine suivante est utilisée si son onglet existe ; sinon la commande s'arrête et le dit. Elle ne crée pas de semaine ;
+//   - jamais dans le passé ; 30 cases et 8 semaines au plus ; chaque case est relue juste avant d'être écrite.
+// Les fonctions « ps…_ » sont des règles (aucun service de Google) ; les fonctions « psg…_ » touchent au Sheet.
+// Ce fichier n'est QUE dans le programme du planning.
+// ═══════════════════════════════════════════════════════════════════════════════
+const PS_VERSION = 'Placer une série 1.0';
+const PS_MAX = { cases: 30, semaines: 8, blocs: 3, jours: 60 };   // blocs : au-delà, une case n'est plus lisible sur l'affiche
+const PS_JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+// ══════════════════════════════════════════════════════════
+// LES RÈGLES (aucun service de Google)
+// ══════════════════════════════════════════════════════════
+function psJourSemaine_(iso) { return (plDate_(iso).getUTCDay() + 6) % 7; }                 // 0 = lundi
+function psJour_(iso) { return PS_JOURS[psJourSemaine_(iso)] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
+// Le dimanche de Pâques d'une année (calcul de Meeus, calendrier grégorien)
+function psPaques_(annee) {
+  const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
+  return annee + '-' + plDeux_(mois) + '-' + plDeux_(jour);
+}
+// Le nom du jour férié (France métropolitaine), ou ''
+function psFerie_(iso) {
+  const annee = Number(iso.slice(0, 4)), paques = psPaques_(annee), f = {};
+  [['01-01', 'Jour de l’an'], ['05-01', 'Fête du travail'], ['05-08', '8 mai'], ['07-14', '14 juillet'], ['08-15', 'Assomption'],
+    ['11-01', 'Toussaint'], ['11-11', '11 novembre'], ['12-25', 'Noël']].forEach(x => { f[annee + '-' + x[0]] = x[1]; });
+  f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension'; f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
+  return f[iso] || '';
+}
+// Le gars tapé : son nom entier, ou son début s'il ne désigne qu'un gars de l'atelier → { nom } ou { erreur }
+function psGars_(saisie, noms) {
+  const t = plNorm_(saisie), liste = (noms || []).filter(Boolean);
+  if (!t) return { erreur: 'aucun nom' };
+  const exact = liste.filter(n => plNorm_(n) === t);
+  if (exact.length === 1) return { nom: exact[0] };
+  const debut = liste.filter(n => plNorm_(n).indexOf(t) === 0);
+  if (debut.length === 1) return { nom: debut[0] };
+  return { erreur: debut.length > 1 ? '« ' + plTexte_(saisie) + ' » désigne plusieurs gars (' + debut.join(', ') + ') : écris un nom plus long'
+    : '« ' + plTexte_(saisie).slice(0, 30) + ' » n’est pas un gars de l’atelier (' + liste.join(', ') + ')' };
+}
+// Le jour de début : vide = le prochain jour ouvré APRÈS aujourd'hui ; « 24/11 » (l'année : celle qui vient) ; « 24/11/2026 ».
+// Jamais dans le passé. → { iso } ou { erreur }
+function psDate_(saisie, aujourdhui) {
+  const t = plTexte_(saisie);
+  if (!t) { let d = plDecaler_(aujourdhui, 1); while (psJourSemaine_(d) > 4 || psFerie_(d)) d = plDecaler_(d, 1); return { iso: d }; }
+  const m = /^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?$/.exec(t);
+  if (!m) return { erreur: '« ' + t.slice(0, 20) + ' » n’est pas une date (exemple : 24/11)' };
+  const jour = Number(m[1]), mois = Number(m[2]);
+  let annee = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : Number(aujourdhui.slice(0, 4));
+  const iso = a => a + '-' + plDeux_(mois) + '-' + plDeux_(jour);
+  const vraie = x => plEstIso_(x) && plIso_(plDate_(x)) === x;
+  if (!vraie(iso(annee))) return { erreur: '« ' + t + ' » n’est pas une date du calendrier' };
+  // « 05/01 » tapé en novembre : janvier prochain ; « 18/11 » tapé le 19/11 : c'est hier, pas l'an prochain
+  if (!m[3] && iso(annee) < aujourdhui && (plDate_(aujourdhui) - plDate_(iso(annee))) / 86400000 > 180) annee++;
+  const d = iso(annee);
+  if (!vraie(d)) return { erreur: '« ' + t + ' » n’est pas une date du calendrier' };
+  if (d < aujourdhui) return { erreur: 'le ' + t + ' est déjà passé : la commande ne place rien dans le passé' };
+  if (psJourSemaine_(d) > 4) return { erreur: 'le ' + t + ' est un ' + (psJourSemaine_(d) === 5 ? 'samedi' : 'dimanche') };
+  return { iso: d };
+}
+// LE PLACEMENT, sans rien écrire.
+//   o = { numero, jours (le reste à placer, > 0), gars, debut (iso), mode ('sauter' ou 'ajouter'),
+//         semaines: { lundi: semaine lue (plLireSemaine_), ou { illisible: true } ; absente : pas de clé }, registre }
+// Rend { cases: [{ lundi, jour, ligne, colonne, avant, partage, part }], sautes: { absences, feries, occupees }, deja, reste, arret }.
+// La part d'une case est celle que comptera la charge (pvCase_) : (1 − absence) ÷ nombre de blocs de la case.
+function psPlan_(o) {
+  const cases = [], sautes = { absences: [], feries: [], occupees: [] }, vues = {};
+  let reste = o.jours, jour = o.debut, arret = '', deja = 0, n = 0;
+  for (; n < PS_MAX.jours && reste > 0.01; n++, jour = plDecaler_(jour, 1)) {
+    const j = psJourSemaine_(jour);
+    if (j > 4) continue;
+    const lundi = plDecaler_(jour, -j), nom = plNomOnglet_(lundi), s = o.semaines[lundi];
+    if (!vues[lundi] && Object.keys(vues).length >= PS_MAX.semaines) { arret = 'la commande ne va pas au-delà de ' + PS_MAX.semaines + ' semaines'; break; }
+    vues[lundi] = true;
+    if (!s) { arret = 'la semaine ' + nom + ' n’existe pas encore : crée-la (menu « Créer la semaine suivante »), puis relance la commande'; break; }
+    if (s.illisible) { arret = 'l’onglet ' + nom + ' n’est pas lisible (menu « Vérifier la semaine »)'; break; }
+    const g = (s.atelier || []).filter(x => plNorm_(x.nom) === plNorm_(o.gars)), ligne = s.lignesDe ? s.lignesDe[plNorm_(o.gars)] : 0;
+    if (g.length !== 1 || !ligne) { arret = o.gars + (g.length > 1 || (g.length === 1 && ligne === 0) ? ' est écrit deux fois dans' : ' n’est pas dans l’atelier de') + ' la semaine ' + nom; break; }
+    if (psFerie_(jour)) { sautes.feries.push(jour); continue; }
+    const avant = g[0].jours[j], c = pvCase_(avant, o.registre);
+    if (c.absence >= 1) { sautes.absences.push(jour); continue; }
+    if (c.series.indexOf(o.numero) > -1) { deja++; continue; }                              // déjà comptée dans les jours placés
+    const blocs = c.series.length + (c.autre ? 1 : 0);
+    if (blocs && (o.mode !== 'ajouter' || blocs >= PS_MAX.blocs)) { sautes.occupees.push(jour); continue; }
+    if (cases.length >= PS_MAX.cases) { arret = 'la commande n’écrit pas plus de ' + PS_MAX.cases + ' cases à la fois'; break; }
+    const part = (1 - c.absence) / (blocs + 1);
+    cases.push({ lundi: lundi, jour: jour, ligne: ligne, colonne: PL_S.colJour1 + j, avant: plMorceaux_(avant).join('\n'), partage: blocs > 0, part: pvCentieme_(part) });
+    reste -= part;
+  }
+  if (!arret && reste > 0.01) arret = 'aucun jour libre trouvé dans les ' + PS_MAX.jours + ' jours qui suivent';
+  return { cases: cases, sautes: sautes, deja: deja, reste: reste > 0.01 ? pvCentieme_(reste) : 0, arret: arret };
+}
+// Un plan, en clair : « mar. 24/11, mer. 25/11 (partagée), jeu. 26/11 — 3 case(s) »
+function psTextePlan_(plan) {
+  if (!plan.cases.length) return 'aucune case';
+  return plan.cases.map(c => psJour_(c.jour) + (c.partage ? ' (partagée)' : '')).join(', ') + ' — ' + plan.cases.length + ' case(s)';
+}
+// Ce que le plan saute ou laisse, en clair (une ligne par raison ; '' s'il n'y a rien à dire)
+function psTexteSautes_(plan) {
+  const l = [], liste = t => t.slice(0, 8).map(psJour_).join(', ') + (t.length > 8 ? '…' : '');
+  if (plan.sautes.feries.length) l.push('Férié(s) sauté(s) : ' + liste(plan.sautes.feries) + '.');
+  if (plan.sautes.absences.length) l.push('Absence(s) sautée(s) : ' + liste(plan.sautes.absences) + '.');
+  if (plan.sautes.occupees.length) l.push('Case(s) occupée(s) laissée(s) : ' + liste(plan.sautes.occupees) + '.');
+  if (plan.deja) l.push('La série est déjà dans ' + plan.deja + ' case(s) de ce gars : elles ne sont pas touchées.');
+  if (plan.arret) l.push('Arrêt : ' + plan.arret + '. Il restera ' + pvFr_(plan.reste) + ' jour(s) à placer.');
+  return l.join('\n');
+}
+
+// ══════════════════════════════════════════════════════════
+// DANS LE SHEET
+// ══════════════════════════════════════════════════════════
+// (la commande du menu, menuPlacerSerie, est dans Planning.gs avec les autres)
+// Ce que dit l'endroit où se trouve le curseur : { numero } sur une ligne de SÉRIES ; { gars, jour } sur la case d'un gars de l'atelier
+function psgCurseur_(ss) {
+  const r = {};
+  try {
+    const sh = ss.getActiveSheet(), cel = sh.getActiveCell(), l = cel.getRow(), c = cel.getColumn(), lundi = plLundiDeNom_(sh.getName());
+    if (sh.getName() === SR_ONGLETS.series && l >= 2) { const lu = srLireNumero_(sh.getRange(l, SR_C.numero).getValue()); if (lu && !lu.reste) r.numero = lu.numero; }
+    else if (lundi && l >= PL_S.lig1 && c >= PL_S.colJour1 && c <= PL_S.colJour1 + 4 && plTexte_(sh.getRange(l, PL_S.colMarque).getValue()) === PL_M.atelier) {
+      r.gars = plTexte_(sh.getRange(l, PL_S.colNom).getValue()); r.jour = plDecaler_(lundi, c - PL_S.colJour1);
+    }
+  } catch (err) { /* pas de curseur lisible : la commande pose ses questions */ }
+  return r;
+}
+// Les semaines à partir d'un lundi : { lundi: semaine lue | { illisible: true } }, tant que les onglets existent (8 au plus)
+function psgSemaines_(ss, lundi) {
+  const o = {};
+  for (let i = 0, l = lundi; i < PS_MAX.semaines; i++, l = plDecaler_(l, 7)) {
+    const sh = ss.getSheetByName(plNomOnglet_(l));
+    if (!sh) break;
+    try { o[l] = plgLireSemaine_(sh); } catch (err) { o[l] = { illisible: true }; }
+  }
+  return o;
+}
+function psgPlacer_(ss, ui) {
+  const T = 'Placer une série', dire = m => { ui.alert(T, m, ui.ButtonSet.OK); return { ok: false, message: m }; };
+  const aujourdhui = plgAujourdhui_();
+  if (!srgRegistre_(ss)) return dire('Les séries d’atelier ne sont pas installées dans ce planning.');
+  // 1. Le calcul habituel d'abord : le reste à placer est celui des cases, à l'instant
+  const calcul = srgCalculer_(ss, aujourdhui);
+  if (calcul && calcul.remarques.some(x => /a bougé/.test(x))) return dire('Le registre des séries vient de bouger : relance la commande dans un instant.');
+  const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
+  const cel = (r, c) => r[c - 1];
+  const ouvertes = reg.lignes.map((r, i) => ({ ligne: i + 2, r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste)
+    .map(x => ({ numero: x.lu.numero, chantier: plTexte_(cel(x.r, SR_C.chantier)), etat: plNorm_(cel(x.r, SR_C.etat)), jours: pvNombre_(cel(x.r, SR_P.jours)),
+      places: pvNombre_(cel(x.r, SR_P.places)) || 0, reste: pvNombre_(cel(x.r, SR_P.reste)), pourquoi: plTexte_(cel(x.r, SR_P.heures)) }));
+  const fermes = [SR_ETATS.faite, SR_ETATS.annulee, SR_ETATS.aValider].map(plNorm_);
+  // 2. La série
+  let numero = curseur.numero || '';
+  if (!numero) {
+    const aPlacer = ouvertes.filter(s => fermes.indexOf(s.etat) < 0 && (s.reste === null || s.reste > 0)).slice(0, 12)
+      .map(s => s.numero + ' ' + s.chantier.slice(0, 22) + (s.reste === null ? ' (sans jours prévus)' : ' (reste ' + pvFr_(s.reste) + ' j)'));
+    const rep = ui.prompt(T, 'Quelle série ? Son numéro (exemple : b12).' + (aPlacer.length ? '\n\nÀ placer :\n' + aPlacer.join('\n') : ''), ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    const lu = srLireNumero_(rep.getResponseText());
+    if (!lu || lu.reste) return dire('« ' + plTexte_(rep.getResponseText()).slice(0, 20) + ' » n’est pas un numéro de série (exemple : b12).');
+    numero = lu.numero;
+  }
+  const serie = ouvertes.filter(s => s.numero === numero)[0];
+  if (!serie) return dire('La série ' + numero + ' n’est pas dans l’onglet ' + SR_ONGLETS.series + '.');
+  if (fermes.indexOf(serie.etat) > -1) return dire('La série ' + numero + ' est « ' + serie.etat + ' » : elle ne se place pas.');
+  let jours = serie.reste;
+  if (serie.jours === null) {
+    // sans heures prévues, pas de jours : Franck donne le nombre de jours pour cette fois (rien n'est mémorisé)
+    const rep = ui.prompt(T, 'La série ' + numero + ' n’a pas de jours prévus' + (/^\?/.test(serie.pourquoi) ? ' (' + serie.pourquoi.slice(2, 90) + ')' : '')
+      + '.\n\nCombien de jours veux-tu placer cette fois ? (exemple : 2 ou 2,5)', ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    jours = pvNombre_(rep.getResponseText());
+    if (jours === null || jours <= 0 || jours > PS_MAX.cases) return dire('« ' + plTexte_(rep.getResponseText()).slice(0, 12) + ' » n’est pas un nombre de jours (entre 0,5 et ' + PS_MAX.cases + ').');
+  } else if (!(jours > 0)) {
+    return dire('La série ' + numero + ' est déjà placée en entier (' + pvFr_(serie.places) + ' jour(s) placé(s) pour ' + pvFr_(serie.jours) + ' prévu(s)).\n\nPour ajouter des jours, écris-les dans les cases à la main.');
+  }
+  // 3. Le jour de début, puis le gars (connus tous les deux si le curseur est sur la case d'un gars de l'atelier)
+  let debut = curseur.jour || '';
+  if (debut && debut < aujourdhui) return dire('La case choisie (' + psJour_(debut) + ') est déjà passée : la commande ne place rien dans le passé.');
+  if (!debut) {
+    const rep = ui.prompt(T, 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    const d = psDate_(rep.getResponseText(), aujourdhui);
+    if (d.erreur) return dire('Pas fait : ' + d.erreur + '.');
+    debut = d.iso;
+  }
+  const semaines = psgSemaines_(ss, plLundi_(debut)), premiere = semaines[plLundi_(debut)];
+  if (!premiere) return dire('La semaine ' + plNomOnglet_(plLundi_(debut)) + ' n’existe pas encore : crée-la (menu « Créer la semaine suivante »), puis relance la commande.');
+  if (premiere.illisible) return dire('L’onglet ' + plNomOnglet_(plLundi_(debut)) + ' n’est pas lisible : menu « Vérifier la semaine ».');
+  const noms = premiere.atelier.map(g => g.nom);
+  let gars = curseur.gars || '';
+  if (!gars) {
+    const rep = ui.prompt(T, 'Pour quel gars de l’atelier ? Son nom ou son début.\n\n' + noms.join(', '), ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    gars = rep.getResponseText();
+  }
+  const trouve = psGars_(gars, noms);
+  if (trouve.erreur) return dire('Pas fait : ' + trouve.erreur + '.');
+  gars = trouve.nom;
+  // 4. Le calcul, sans rien écrire : la solution A (sauter les cases occupées) et, si des cases sont occupées, la solution B (ajouter)
+  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero };
+  const a = psPlan_(Object.assign({ mode: 'sauter' }, base)), b = a.sautes.occupees.length ? psPlan_(Object.assign({ mode: 'ajouter' }, base)) : null;
+  const tete = 'Série ' + numero + ' ' + serie.chantier.slice(0, 30) + ' — ' + gars + ' — ' + pvFr_(jours) + ' jour(s) à placer'
+    + (serie.places ? ' (déjà ' + pvFr_(serie.places) + ' jour(s) placé(s))' : '') + '.';
+  const avis = (debut === aujourdhui ? '\n\nAttention : la série commence aujourd’hui, elle passera « en cours ».' : '')
+    + '\n\nUne semaine déjà publiée passera « modifiée » : à republier.';
+  let plan = a;
+  if (!a.cases.length && !(b && b.cases.length)) return dire(tete + '\n\nRien à écrire.\n' + psTexteSautes_(a));
+  if (b && b.cases.length) {
+    const choix = ui.alert(T, tete + '\n\nDes cases sont déjà occupées. Deux solutions :\n\n'
+      + 'OUI = SAUTER les cases occupées :\n' + psTextePlan_(a) + (psTexteSautes_(a) ? '\n' + psTexteSautes_(a) : '') + '\n\n'
+      + 'NON = AJOUTER la série dans les cases occupées (journée partagée : les autres séries de ces cases comptent alors pour moins) :\n'
+      + psTextePlan_(b) + (psTexteSautes_(b) ? '\n' + psTexteSautes_(b) : '') + avis + '\n\nAnnuler = ne rien écrire.', ui.ButtonSet.YES_NO_CANCEL);
+    if (choix !== ui.Button.YES && choix !== ui.Button.NO) return null;
+    plan = choix === ui.Button.NO ? b : a;
+  } else if (ui.alert(T, tete + '\n\n' + psTextePlan_(a) + (psTexteSautes_(a) ? '\n' + psTexteSautes_(a) : '') + avis + '\n\nÉcrire ces cases ?', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return null;
+  // 5. L'écriture, onglet par onglet. Chaque ligne et chaque case sont RELUES juste avant (le programme de publication, ou
+  //    quelqu'un d'autre, a pu écrire entre-temps) : une case qui a changé est laissée, et dite.
+  const types = srgReglages_(ss).types, texte = srTexteCase_(reg.parNumero[numero], types, listes.index);
+  const parOnglet = {}, laissees = [];
+  let ecrites = 0;
+  plan.cases.forEach(c => { (parOnglet[c.lundi] = parOnglet[c.lundi] || []).push(c); });
+  Object.keys(parOnglet).sort().forEach(lundi => {
+    const sh = ss.getSheetByName(plNomOnglet_(lundi));
+    if (!sh) { parOnglet[lundi].forEach(c => laissees.push(c.jour)); return; }
+    const valeurs = sh.getRange(1, 1, sh.getLastRow(), PL_S.nbCol).getValues(), largeurs = plgLargeursJours_(sh), lignes = {};
+    parOnglet[lundi].forEach(c => {
+      const r = valeurs[c.ligne - 1] || [];
+      const memeLigne = plTexte_(r[PL_S.colMarque - 1]) === PL_M.atelier && plNorm_(r[PL_S.colNom - 1]) === plNorm_(gars);
+      if (!memeLigne || plMorceaux_(r[c.colonne - 1]).join('\n') !== c.avant) { laissees.push(c.jour); return; }
+      r[c.colonne - 1] = c.avant ? c.avant + '\n' + texte : texte;
+      plgEcrireRiches_(sh, valeurs, listes.index, c.ligne, c.ligne, c.colonne, c.colonne);
+      lignes[c.ligne] = true; ecrites++;
+    });
+    Object.keys(lignes).forEach(l => { try { sh.setRowHeight(Number(l), plHauteur_(PL_M.atelier, valeurs[Number(l) - 1], largeurs)); } catch (err) { /* présentation seulement */ } });
+    try { plgColorer_(sh, valeurs, listes); } catch (err) { console.error('placer une série, couleurs :', err && err.message); }
+  });
+  // 6. Le même recalcul qu'après une frappe : états des séries, prévision de charge, commandes
+  try { srgCalculer_(ss, aujourdhui); } catch (err) { console.error('placer une série, séries :', err && err.message); }
+  try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('placer une série, commandes :', err && err.message); }
+  const message = ecrites + ' case(s) écrite(s) pour la série ' + numero + ' (' + gars + ').'
+    + (laissees.length ? '\n\n⚠ ' + laissees.length + ' case(s) laissée(s) : elles ont changé pendant la commande (' + laissees.map(psJour_).join(', ') + '). Relance la commande.' : '')
+    + (plan.arret ? '\n\n' + plan.arret.charAt(0).toUpperCase() + plan.arret.slice(1) + '.' : '')
+    + '\n\nLe reste à placer se lit dans l’onglet ' + SR_ONGLETS.series + ' (dernière colonne). Pour annuler : efface les cases à la main, puis menu « Vérifier l’atelier ».';
+  ui.alert(T, message, ui.ButtonSet.OK);
+  return { ok: true, numero: numero, gars: gars, ecrites: ecrites, laissees: laissees, arret: plan.arret, message: message };
+}
+
 // ─────────────── Planning.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — LE PROGRAMME DU PLANNING (lot 11.1a et 11.1b)
@@ -3436,6 +3715,7 @@ function onOpen() {
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
+    .addItem('Placer une série…', 'menuPlacerSerie')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -3794,6 +4074,9 @@ function plgCommande_(nom, fonction) {
   finally { verrou.releaseLock(); }
 }
 function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'); }
+
+// ── Lot 19 : placer une série depuis la charge (planning/Placer.gs) ──
+function menuPlacerSerie() { return plgCommande_('Placer une série', (ss, ui) => psgPlacer_(ss, ui)); }
 
 // ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
 function menuPointAtelier() {

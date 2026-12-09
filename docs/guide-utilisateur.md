@@ -65,6 +65,10 @@ Une **série** est un numéro de fabrication : la lettre **B** puis quatre chiff
 
 Sur la fiche de fabrication, la case **« Temps prévu (heures) »** est **facultative** : si tu connais le temps de fabrication, écris-le (exemple : 12, ou 7,5) ; sinon laisse-la vide. Il s'imprime sur la fiche et sert au planning de l'atelier.
 
+Sur les lignes d'**huisserie** : choisis le **type de support** (Cloison, Doublage, Tunnel, Feuillure, SAD) et son épaisseur. La case **« Section (Pd) »** montre alors en gris la profondeur de l'huisserie calculée (cloison de 72 → 90). Si ce n'est pas la bonne, tape la tienne dans la case : c'est elle qui compte.
+
+Pour un **châssis** : bouton **« Châssis »** (à côté de « Huisserie seule »), et la case **« Vitrages »** = le nombre de vitrages **par châssis** (un châssis à 2 montants intermédiaires = 3 vitrages). Pour une **porte vitrée** : nature « Vitrée » et la case « Vitrages » (une traverse intermédiaire = 2 vitrages). Ce nombre sert au planning de l'atelier.
+
 **Tu es poseur ou à l'atelier**
 1. Remplis la fiche de fabrication comme d'habitude. « Type de série » : laisse **Automatique**, ou choisis le type.
 2. Touche **Envoyer**. Tu lis : « Envoyée à votre conducteur pour validation (pas encore de numéro de série) ».

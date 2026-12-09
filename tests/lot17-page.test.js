@@ -135,7 +135,7 @@ function scenario() {
   r.banniere = await page.evaluate(() => !!document.querySelector('.loue-brouillon [data-oui]'));
   await page.evaluate(() => { const b = document.querySelector('.loue-brouillon [data-oui]'); if (b) b.click(); }); await page.waitForTimeout(1500);
   r.brouillon = await page.evaluate(() => ({ temps: document.getElementById('temps-prevu').value, chantier: document.getElementById('meta-chantier').value, blocs: blocs.length, lignes: blocs[0] ? blocs[0].rows.length : 0 }));
-  r.apercu = await page.evaluate(async () => { blocs[0].rows[0].repere = 'H1'; blocs[0].rows[0].qt = '3'; blocs[0].rows[0].epSupport = '75';
+  r.apercu = await page.evaluate(async () => { blocs[0].rows[0].repere = 'H1'; blocs[0].rows[0].qt = '3'; blocs[0].rows[0].support = 'Cloison'; blocs[0].rows[0].epSupport = '72';
     await openPreview(); const t = document.getElementById('apercu-cadre').srcdoc; closePreview();
     return (/Temps prévu : <b[^>]*>([^<]*)<\\/b>/.exec(t) || [])[1] || ''; });
   await page.evaluate(() => { document.getElementById('delai-sem-val').value = '51'; document.getElementById('btn-envoyer').click(); });
@@ -215,8 +215,8 @@ setTimeout(() => {
       r.banniere === true && r.brouillon.temps === '7.5' && r.brouillon.chantier === 'CHANTIER TEST 1' && r.brouillon.blocs === 1 && r.brouillon.lignes === 1, j([r.banniere, r.brouillon]));
     verifier('l’aperçu de l’appli dit « Temps prévu : 7,5 h » ; sans temps tapé, il n’en parle pas ; après l’envoi, le champ est vidé',
       r.apercu === '7,5 h' && r.apercuSans === false && r.apresEnvoi === '', j([r.apercu, r.apercuSans, r.apresEnvoi]));
-    verifier('le serveur : le PDF dit « Temps prévu : 7,5 h » ; la ligne du registre porte 7,5 (heures) et « 3x75 » dans ses colonnes 19 et 20',
-      /Temps prévu : 7,5 h/.test(r.pdf) && j(r.registre17) === j([['', 'à valider', 7.5, '3x75']]), j([r.pdf.slice(0, 500), r.registre17]));
+    verifier('le serveur : le PDF dit « Temps prévu : 7,5 h » ; la ligne du registre porte 7,5 (heures) et « 3x90 » (Pd calculé : cloison de 72) dans ses colonnes 19 et 20',
+      /Temps prévu : 7,5 h/.test(r.pdf) && j(r.registre17) === j([['', 'à valider', 7.5, '3x90']]), j([r.pdf.slice(0, 500), r.registre17]));
   } catch (e) { echecs++; console.log('  ✗ ' + e.message); }
   spawnSync('playwright-cli', ['-s=loue-l17', 'close'], { shell: true });
   site.kill(); faux.kill();

@@ -21,6 +21,7 @@ function onOpen() {
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
+    .addItem('Placer une série…', 'menuPlacerSerie')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -379,6 +380,9 @@ function plgCommande_(nom, fonction) {
   finally { verrou.releaseLock(); }
 }
 function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'); }
+
+// ── Lot 19 : placer une série depuis la charge (planning/Placer.gs) ──
+function menuPlacerSerie() { return plgCommande_('Placer une série', (ss, ui) => psgPlacer_(ss, ui)); }
 
 // ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
 function menuPointAtelier() {

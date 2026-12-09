@@ -146,13 +146,17 @@ function pvJours_(heures, heuresJour) { return Math.ceil(heures / heuresJour * 2
 // Ce que contient UNE case de l'atelier : { absence: part de la journée (0 à 1), series: [numéros], autre: vrai s'il y a autre chose }
 function pvCase_(valeur, registre) {
   let absence = 0, autre = false;
-  const series = [];
-  plMorceaux_(valeur).forEach(m => {
+  const series = [], lignes = plMorceaux_(valeur);
+  lignes.forEach((m, i) => {
     const p = plPart_(m);
     if (plEstAbsence_(p.texte)) { absence += p.quarts ? p.quarts / 4 : 1; return; }
     const s = srSerieDe_(m, registre);
-    if (s) { if (series.indexOf(s.numero) < 0) series.push(s.numero); }
-    else autre = true;
+    if (s) { if (series.indexOf(s.numero) < 0) series.push(s.numero); return; }
+    // (lot 19, critique du plan) Le TITRE d'un bloc — une ligne de texte juste au-dessus d'une ligne de série (« Huisseries »
+    // puis « B0012 Huiss. 901 », ce que donne la frappe « hui b12 ») — n'est pas un autre travail : la journée est celle de la série.
+    // Un chantier (une ligne qui commence par un chiffre) reste, lui, un autre travail.
+    if (!/^\d/.test(plTexte_(m)) && lignes[i + 1] !== undefined && srSerieDe_(lignes[i + 1], registre)) return;
+    autre = true;
   });
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
@@ -208,13 +212,16 @@ function pvAPlanifier_(series, code) {
   return r;
 }
 // Le tableau écrit à droite d'une semaine (5 colonnes). charge = pvCharge_(…).parSemaine[lundi] ; aPlanifier = pvAPlanifier_(…).
-function pvBloc_(charge, aPlanifier, heuresJour) {
+function pvBloc_(charge, aPlanifier, heuresJour, partielles) {
   const b = [['CHARGE DE L’ATELIER — prévision (journée de ' + pvFr_(heuresJour) + ' h). Une aide pour étaler : rien n’est bloqué.', '', '', '', ''], PV_CHARGE_TITRES.slice()];
   charge.gars.forEach(g => b.push([g.nom, g.heures, g.jours, g.dispo, g.reste]));
   b.push(['Atelier (total)', charge.total.heures, charge.total.jours, charge.total.dispo, charge.total.reste]);
   b.push(['', '', '', '', '']);
   b.push(['À planifier (souhaitées pour cette semaine ou avant) : ' + aPlanifier.nb + ' série(s)', aPlanifier.heures, aPlanifier.heures ? pvJours_(aPlanifier.heures, heuresJour) : 0, '', '']);
   if (aPlanifier.sans) b.push(['… dont ' + aPlanifier.sans + ' sans heures prévues (pas comptées)', '', '', '', '']);
+  // lot 19 : une série placée en partie n'est plus « à planifier » ; son reste se voit ici (et dans SÉRIES, dernière colonne)
+  if (partielles && partielles.length) b.push(['Placées en partie — reste à placer : ' + partielles.slice(0, 8).map(x => x.numero + ' ' + pvFr_(x.reste) + ' j').join(' ; ')
+    + (partielles.length > 8 ? ' ; …' : ''), '', '', '', '']);
   if (charge.total.sansHeures) b.push([pvFr_(charge.total.sansHeures) + ' jour(s) placé(s) pour des séries sans heures prévues : comptés une journée entière', '', '', '', '']);
   return b;
 }
@@ -297,11 +304,15 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   // 1. SÉRIES : heures, jours, jours placés
   //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
   //    toucher tout le registre, et une écriture case par case ne tiendrait pas dans le temps d'une frappe.
-  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places)]);
+  const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)]);
   let ecrites = 0;
+  const partielles = [];
   voulues.forEach(x => {
     const places = x.numero && charge.poids[x.numero] ? charge.poids[x.numero] : '';
-    [x.heures, x.jours, places].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
+    // lot 19 : le reste à placer = jours prévus − jours placés, jamais sous zéro ; vide si la série n'a pas de jours prévus
+    const reste = x.jours === '' ? '' : Math.max(0, pvCentieme_(x.jours - (places === '' ? 0 : places)));
+    if (x.numero && places !== '' && reste !== '' && reste > 0) partielles.push({ numero: x.numero, reste: reste });
+    [x.heures, x.jours, places, reste].forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
   });
   if (ecrites) {
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.ref).getValues();
@@ -310,14 +321,14 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     else {
       const manque = SR_P.nb - reg.sh.getMaxColumns();
       if (manque > 0) reg.sh.insertColumnsAfter(reg.sh.getMaxColumns(), manque);
-      reg.sh.getRange(2, SR_P.heures, n, 3).setValues(bloc);
+      reg.sh.getRange(2, SR_P.heures, n, 4).setValues(bloc);
     }
   }
   // 2. La zone de charge de chaque semaine relue
   let zones = 0;
   lues.semaines.forEach(s => {
     if (!s.feuille || !charge.parSemaine[s.lundi]) return;
-    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj))) zones++; }
+    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj, partielles))) zones++; }
     catch (err) { console.error('prévision, zone de ' + plNomOnglet_(s.lundi) + ' :', err && err.message); remarques.push('La charge de la semaine ' + plNomOnglet_(s.lundi) + ' n’a pas pu être écrite (' + String(err && err.message).slice(0, 80) + ').'); }
   });
   return { ecrites: ecrites, zones: zones, remarques: remarques };
@@ -358,12 +369,19 @@ function pvgInstaller_(ss) {
       const n = Math.max(1, se.getMaxRows() - 1);
       se.getRange(2, SR_P.heuresFiche, n, 1).setNumberFormat('0.##');
       se.getRange(2, SR_P.quantites, n, 2).setNumberFormat('@');
-      se.getRange(2, SR_P.heures, n, 3).setNumberFormat('0.##');
+      se.getRange(2, SR_P.heures, n, 4).setNumberFormat('0.##');
       se.getRange(2, SR_P.calcul, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([PV_MODES.fiche, PV_MODES.forfait], true).setAllowInvalid(true).build());
-      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
-      se.getRange(1, SR_P.heures, se.getMaxRows(), 3).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
+      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100], [SR_P.reste, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
+      se.getRange(1, SR_P.heures, se.getMaxRows(), 4).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
-    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les six colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés).');
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les sept colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer).');
+  } else if (se && (se.getMaxColumns() < SR_P.nb || !plTexte_(se.getRange(1, SR_P.reste).getValue()))) {
+    // lot 19 : un onglet installé avant reçoit sa septième colonne (« Reste à placer »), rien d'autre n'est touché
+    const manque = SR_P.nb - se.getMaxColumns();
+    if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
+    se.getRange(1, SR_P.reste).setValue(SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+    try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Reste à placer » est ajoutée à droite de « Jours placés ».');
   } else if (se) faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
   if (re) {
     const manque = PV_R.colFin - re.getMaxColumns();

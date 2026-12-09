@@ -24,7 +24,7 @@ Rien de la marche 3 à 6 sans ton « essais faits » et mon accord.
 
 1. Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` (le serveur de TEST ; « À propos » doit dire **v11.7** et **10.8**).
 2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.3 ».
-3. **Une autorisation de plus, une seule** : le programme de **publication** demande maintenant le droit d'**envoyer des mails** (pour le point atelier du lundi, à une seule adresse, éteint par défaut). Dans le projet de publication, lance **`verifierPublication`** à la main (liste en haut → ▶) et accepte. **Aucune autre autorisation nouvelle** ne doit apparaître, ni dans le planning, ni dans l'appli : si c'est le cas, n'accepte pas et dis-le-moi.
+3. **Une autorisation de plus, une seule** : le programme de **publication** demande maintenant le droit d'**envoyer des mails** (pour le point atelier du lundi, aux adresses que tu écris toi-même dans RÉGLAGES ATELIER, éteint par défaut). Dans le projet de publication, lance **`verifierPublication`** à la main (liste en haut → ▶) et accepte. **Aucune autre autorisation nouvelle** ne doit apparaître, ni dans le planning, ni dans l'appli : si c'est le cas, n'accepte pas et dis-le-moi.
 4. Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)** (détail et réponses aux questions : `docs/lot16-procedure.md`, étape A, et `docs/lot16c-procedure.md`, étapes 0 et A).
 5. Tu me dis « envoi fait ». Je pose les déclencheurs de TEST, je lance l'installation côté appli et mes essais automatiques, puis je te dis « à toi ».
 6. Tu coches la case **Séries d'atelier** dans l'onglet *Réglages* du Sheet TEST.
@@ -48,13 +48,14 @@ Prends deux gars de la pose qui ont **le même véhicule** en colonne A (« l'é
 | 9 | Atelier : `hui 403 418 gt 432` | Huisseries / deux chantiers, puis Gaines techniques / un chantier ; les deux tâches en gras |
 | 10 | Atelier : `gaines spéciales 432`, puis menu **Vérifier la semaine** | même présentation que les autres ; la fenêtre propose d'ajouter « Gaines spéciales » à la liste : **Oui** |
 | 11 | Menu **Affiche A3** | toutes les lignes des gars **à la même hauteur** ; un chantier seul gros et centré, plusieurs plus petits ; la case du jeudi du troisième gars à la couleur de l'équipe, avec le véhicule entre crochets ; **une seule feuille** dans la fenêtre d'impression |
-| 12 | Charge une case exprès (quatre chantiers aux noms longs), menu **Vérifier la semaine** | si la case est illisible sur l'affiche, une remarque « case trop chargée » |
+| 12 | Charge une case de l'atelier exprès (deux tâches, quatre chantiers aux noms longs), menu **Affiche A3** | sur l'affiche, la case est **condensée** : une ligne par tâche, avec les **noms courts** (« Huisseries : 403 OPALE, 418 BELLE ÉPOQUE »), jamais plus petit que 7 points. Si elle reste illisible, « Vérifier la semaine » dit « case trop chargée » |
 | 13 | Menu **Ranger les onglets** | ordre : ACCUEIL, semaine en cours, suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3 ; LISTES, SALARIÉS, APPLI, ABSENCES, RÉGLAGES ATELIER cachés ; onglets bleus, orange, gris |
-| 14 | Onglet **ACCUEIL** : clique un lien | tu arrives sur l'onglet |
+| 14 | Onglet **ACCUEIL** : clique un lien ; puis, plus bas (« ONGLETS TECHNIQUES »), **coche la case** de LISTES | le lien t'amène sur l'onglet ; la case cochée **affiche et ouvre LISTES**, puis se décoche. Tu peux le modifier ; il sera caché de nouveau le lendemain matin |
 | 15 | Menu **Afficher les onglets cachés** → Oui | les onglets techniques reviennent, tout à droite ; LISTES contient « Gaines spéciales » en colonne K |
 | 16 | Menu **Créer la semaine suivante** | la nouvelle semaine se place juste après la semaine en cours |
 | 17 | **Le lendemain matin** | les onglets techniques sont de nouveau cachés, l'ordre est bon |
 | 18 | Sur ton téléphone : remplis une case | la saisie marche comme avant (pas plus lente : **plus de 4 secondes par frappe, dis-le-moi**) |
+| 19 | Atelier : `van 901` (avec « Vantaux GT » dans ta liste). Puis, si deux tâches de ta liste commencent pareil (Préparation et Prémontage), `pré 901` et **Vérifier la semaine** | `van` → **Vantaux GT** (deux lettres suffisent quand une seule tâche commence ainsi). `pré 901` reste tel quel et « Vérifier » dit que « pré » est le début de plusieurs tâches |
 
 ### B. Séries d'atelier (20 minutes)
 
@@ -62,10 +63,14 @@ Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B000
 
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
-| 11 | Sur une fiche de fabrication : remplis l'épaisseur et la quantité de deux lignes, et le temps prévu ; valide | dans SÉRIES, la colonne « Quantités par épaisseur » porte « 8x75 + 4x98 » (tes chiffres), la colonne « Heures prévues » ton temps |
+| 11 | Sur une fiche de fabrication, bloc « Huisserie seule » : deux lignes avec leur **type de support** et son épaisseur (Cloison 72, puis Feuillure), leur quantité, et le temps prévu ; valide | la case **« Section (Pd) »** de chaque ligne montre en gris le Pd calculé (90, puis 68) ; dans SÉRIES, la colonne des quantités porte « 3x68 + 5x90 » (tes chiffres), la colonne « Heures prévues » ton temps. Une case « Section » remplie à la main l'emporte |
 | 12 | Onglet RÉGLAGES ATELIER, table des temps par épaisseur (colonnes R et S) : tape tes temps (fichier `_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), puis menu **Vérifier l'atelier** | la prévision de charge de la série se calcule ; une série dont une épaisseur manque (« 3x? ») est dite « à vérifier », jamais comptée à moitié |
 | 13 | Avec un compte de poseur, dans un chantier qui a une série : tuile **Atelier** | les séries du chantier : numéro, type, état, semaines prévues. **Ni opérateur, ni temps, ni montant** |
 | 14 | Menu **Point atelier : aperçu** | le texte du point du lundi s'affiche ; **aucun mail ne part** |
+| 15 | Fiche de fabrication : ajoute un bloc **« Châssis »** (1 châssis, **3 vitrages**) ; sur une porte, nature **Vitrée** et **2 vitrages** ; envoie | dans SÉRIES, les quantités finissent par « 5v » (5 vitrages). Sans le nombre de vitrages : « ?v », et la série est dite « sans heures » |
+| 16 | RÉGLAGES ATELIER, table des temps (colonnes R et S) : sur la ligne **« vitrage »**, tape tes heures par vitrage ; menu **Vérifier l'atelier** | les heures de la série = huisseries par Pd **+** vitrages × ta valeur |
+| 17 | Avec un compte de poseur, envoie une fiche avec un temps prévu. Avec ton compte, page **Séries** → « à valider » : **corrige les heures et les quantités**, valide | dans SÉRIES, les deux cases portent **tes** corrections. Refais l'essai en tapant d'abord une valeur à la main dans la case du registre : elle n'est **pas** remplacée |
+| 18 | RÉGLAGES ATELIER : case **« Point atelier du lundi : adresses qui le reçoivent »** : tape ton adresse (plusieurs : séparées par des virgules, 5 au plus). Dans le projet de publication, lance `verifierPublication` | « adresses : 1 réglée(s) ». Case vide : « AUCUNE lisible : rien ne partira » |
 
 ### C. Commandes (10 minutes)
 
@@ -79,7 +84,7 @@ Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-proced
 
 - ce que devient `+403` tapé dans une case (geste A2) ;
 - les tailles de texte case par case et le centrage sur l'onglet AFFICHE A3, et le rendu imprimé (geste A11) ;
-- le déplacement et le masquage des onglets pendant la nuit (geste A17), et les liens d'ACCUEIL (geste A14) ;
+- le déplacement et le masquage des onglets pendant la nuit (geste A17), les liens d'ACCUEIL et **la case à cocher qui ouvre un onglet caché** (geste A14 : si l'onglet s'affiche mais ne s'ouvre pas tout seul, dis-le-moi) ;
 - la mémoire du binôme : une petite note sur la case H1 de la semaine (colonne cachée) — n'y touche pas ;
 - les formules des listes (SÉRIES, COMMANDES), déjà listées dans les procédures des lots 16 et 16 C ;
 - le temps d'une frappe quand deux personnes écrivent en même temps.
@@ -106,7 +111,7 @@ Ils sont sur ton PC, dans `_prive\jour1-atelier\` du dossier principal (jamais d
 |---|---|---|
 | Séries d'atelier | case de l'onglet *Réglages* (Sheet de l'appli) | la case est décochée |
 | Le chef d'atelier reçoit les fiches validées | même onglet | la case est décochée |
-| Point atelier du lundi | RÉGLAGES ATELIER (« oui ») **et** propriété `POINT_ATELIER_MAIL` du projet de publication | l'un des deux manque |
+| Point atelier du lundi | onglet RÉGLAGES ATELIER : la case « oui » **et** au moins une adresse dans la case « adresses qui le reçoivent » | l'un des deux manque |
 | Mail unique | propriété `MAIL_UNIQUE` du serveur | elle vaut `non` ou n'existe pas |
 | Boîte des commandes | propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` du projet de publication | les deux sont vides |
 

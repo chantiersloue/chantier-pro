@@ -265,7 +265,7 @@ test('la série placée dans le planning : « Jours placés » dans SÉRIES, et 
   const z = p.zone('2026-S48');
   assert.ok(/^CHARGE DE L’ATELIER — prévision \(journée de 7 h\)/.test(z[0][0]), z[0][0]);
   egal(z.slice(1, 5), [['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'], ['Paul M.', 20, 2.9, 5, 2.1], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 20, 2.9, 10, 7.1]]);
-  egal(z.slice(5), [['À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', 0, 0, '', ''], ['… dont 1 sans heures prévues (pas comptées)', '', '', '', '']]);
+  egal(z.slice(5), [['À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', 0, 0, '', ''], ['… dont 1 sans heures prévues (pas comptées)', '', '', '', ''], ['Placées en partie — reste à placer : B0012 1 j', '', '', '', '']]);
   // la semaine en cours : personne n'y est placé ; la même série reste à planifier
   egal(p.zone('2026-S47').slice(2, 5), [['Paul M.', 0, 0, 5, 5], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 0, 0, 10, 10]]);
   assert.ok(p.g.onglet('PLANNING', '2026-S48').maxColonnes >= 30, 'les colonnes manquantes sont ajoutées à droite');
@@ -287,7 +287,7 @@ test('rien ne change : rien n’est réécrit ; une absence tapée met la charge
   const s = p.ctx.plgLireSemaine_(p.ss.getSheetByName('2026-S48'));
   p.ctx.plgEcrireSemaine_(p.ss, p.ss.getSheetByName('2026-S48'), p.ctx.plRetirerGars_(s, 'Thomas R.').semaine, p.ctx.plgListes_(p.ss));
   p.ctx.srgCalculer_(p.ss, '2026-11-19');
-  egal(p.zone('2026-S48').slice(2).map(l => l[0]), ['Paul M.', 'Atelier (total)', 'À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', '… dont 1 sans heures prévues (pas comptées)']);
+  egal(p.zone('2026-S48').slice(2).map(l => l[0]), ['Paul M.', 'Atelier (total)', 'À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', '… dont 1 sans heures prévues (pas comptées)', 'Placées en partie — reste à placer : B0012 2 j']);
 });
 test('une série commencée depuis longtemps : ses semaines plus anciennes comptent dans la répartition (relues seulement pour elle)', () => {
   const p = installe([

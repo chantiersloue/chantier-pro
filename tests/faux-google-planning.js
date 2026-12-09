@@ -118,6 +118,7 @@ function creerFaux(options = {}) {
       hideSheet: () => { if (f.cache) return f.api; if (classeur.onglets.filter(o => !o.cache).length <= 1) throw new Error('You cannot hide all the sheets in a document.'); f.cache = true; f.masquages = (f.masquages || 0) + 1; return f.api; },
       showSheet: () => { f.cache = false; return f.api; },
       isSheetHidden: () => !!f.cache,
+      getActiveCell: () => f.api.getRange(f.curseur ? f.curseur[0] : 1, f.curseur ? f.curseur[1] : 1),
       setTabColor: c => { f.couleur = c || null; f.colorations = (f.colorations || 0) + 1; return f.api; },
       getTabColor: () => f.couleur || null,
       getTabColorObject: () => (f.couleur ? { asRgbColor: () => ({ asHexString: () => String(f.couleur).toLowerCase() }) } : null),

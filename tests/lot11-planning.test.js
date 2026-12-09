@@ -70,9 +70,9 @@ test('relancé : rien n’est remplacé (ni les listes, ni les salariés, ni les
   assert.ok(r.every(l => /^•/.test(l)), r.join('\n'));
   egal(j([p.g.onglet('PLANNING', 'LISTES').lignes, p.g.onglet('PLANNING', 'SALARIÉS').lignes, p.f.lignes]), avant);
 });
-test('le menu « Planning Loué » propose les quatorze commandes (lot 16 : deux pour les séries d’atelier, deux pour les commandes ; lot 17 : l’aperçu du point atelier ; planning 1.3 : les onglets)', () => {
+test('le menu « Planning Loué » propose les quinze commandes (lot 19 : placer une série ; lot 16 : deux pour les séries d’atelier, deux pour les commandes ; lot 17 : l’aperçu du point atelier ; planning 1.3 : les onglets)', () => {
   const p = planning(); p.ctx.onOpen();
-  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuAfficherCommandes', 'menuPointAtelier', 'menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars',
+  egal(p.g.ui.menus[0].items.map(i => i[1]), ['menuVerifier', 'menuAffiche', 'menuVerifierAtelier', 'menuAfficherCommandes', 'menuPointAtelier', 'menuPlacerSerie', 'menuSemaineSuivante', 'menuAjouterGars', 'menuRetirerGars',
     'menuRangerOnglets', 'menuAfficherOngletsCaches', 'menuInstaller', 'menuInstallerSeries', 'menuInstallerCommandes', 'menuAPropos'], '« Vérifier » et « Affiche A3 » en tête : ce sont les plus utilisées');
   p.g.ui.menus[0].items.forEach(i => assert.strictEqual(typeof p.ctx[i[1]], 'function', i[1]));
 });
