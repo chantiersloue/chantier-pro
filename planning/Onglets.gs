@@ -5,11 +5,12 @@
 //   - l'ORDRE des onglets : ACCUEIL, la semaine en cours, la semaine suivante, SÉRIES (avec « à planifier »), COMMANDES,
 //     À COMMANDER, AFFICHE A3, puis le reste (les semaines plus lointaines, la semaine dernière, les autres listes de
 //     l'atelier, les onglets que Franck a créés lui-même) ;
-//   - les onglets MASQUÉS, jamais supprimés : les semaines passées depuis plus d'une semaine, et les onglets techniques ;
+//   - les onglets MASQUÉS (ce fichier ne supprime rien) : les semaines passées depuis plus d'une semaine, et les onglets techniques ;
 //   - une COULEUR d'onglet par famille (planning : bleu ; atelier et commandes : orange ; technique : gris) ;
 //   - l'onglet ACCUEIL : un lien vers chaque onglet important.
 // Règles de prudence :
-//   - rien n'est jamais supprimé, et rien n'est jamais RÉAFFICHÉ tout seul (un onglet masqué à la main le reste) : seul le
+//   - ce rangement ne supprime rien (le passage de nuit du lot 11, lui, recopie dans l'historique les semaines de plus de
+//     deux mois, puis retire leur onglet : c'est dit sur la page d'accueil) ; et rien n'est jamais RÉAFFICHÉ tout seul (un onglet masqué à la main le reste) : seul le
 //     menu « Afficher les onglets cachés » réaffiche ;
 //   - un onglet que le programme ne connaît pas (créé par Franck) n'est ni masqué ni coloré : il est seulement rangé après
 //     les autres ;
@@ -29,7 +30,8 @@ const OG_COULEURS = { planning: '#3D85C6', atelier: '#E69138', technique: '#9999
 const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, max: 40 };
 const OG_TITRE = 'PLANNING LOUÉ — ACCUEIL';
 const OG_AIDE = 'Clique sur un nom pour aller à l’onglet. Cette page est refaite par le programme : n’y écris rien.';
-const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Planning Loué » → « Afficher les onglets cachés ».';
+const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés : menu « Planning Loué » → « Afficher les onglets cachés ». '
+  + 'Une semaine de plus de deux mois est recopiée dans l’onglet ' + PL_ONGLETS.historique + ', puis son onglet est retiré.';
 
 // ══════════════════════════════════════════════════════════
 // LES RÈGLES (aucun service de Google)
@@ -171,13 +173,19 @@ function oggCreerAccueil_(ss) {
   } catch (err) { console.error('oggCreerAccueil_, présentation :', oggErreur_(err)); }
   return sh;
 }
+// L'onglet ACCUEIL est-il celui du programme ? Oui s'il est vide, s'il porte son titre, ou sa référence. Un onglet du même nom
+// rempli par quelqu'un d'autre n'est JAMAIS vidé (relecture du 09/12/2026).
+function oggAccueilAMoi_(sh) {
+  if (sh.getLastRow() === 0) return true;
+  return plTexte_(sh.getRange(OG_A.ligTitre, 1).getValue()) === plTexte_(OG_TITRE) || /^réf\. /.test(plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()));
+}
 // Écrit l'onglet ACCUEIL s'il n'est pas à jour. Rend '' (rien à changer), 'écrit', ou 'sans liens' (les liens n'ont pas pu
 // être posés : les noms sont écrits quand même, et ce sera réessayé au prochain rangement).
 // Un lien « #gid=… » est celui que Google Sheets écrit lui-même (Insertion → Lien → « Feuilles de ce classeur ») : il reste
 // bon dans une copie du classeur, et ne contient pas l'adresse du classeur.
 function oggEcrireAccueil_(ss, plan, parNom) {
   const sh = ss.getSheetByName(OG_ACCUEIL);
-  if (!sh) return '';
+  if (!sh || !oggAccueilAMoi_(sh)) return '';
   const lignes = ogAccueil_(plan).slice(0, OG_A.max).filter(l => !!parNom[l.onglet]).map(l => ({ texte: l.texte, quoi: l.quoi, gid: parNom[l.onglet].getSheetId() }));
   const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes));
   if (plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()) === ref) return '';
@@ -206,6 +214,8 @@ function oggRanger_(ss, aujourdhui, options) {
   if (!ss.getSheetByName(OG_ACCUEIL)) {
     try { oggCreerAccueil_(ss); r.accueil = 'créé'; active = true; feuilles = ss.getSheets(); }
     catch (err) { r.remarques.push('onglet ' + OG_ACCUEIL + ' pas créé (' + oggErreur_(err) + ')'); }
+  } else if (!oggAccueilAMoi_(ss.getSheetByName(OG_ACCUEIL))) {
+    r.remarques.push('un onglet ' + OG_ACCUEIL + ' existait déjà, avec autre chose dedans : il n’est pas touché (renomme-le pour avoir la page de liens)');
   }
   const etat = feuilles.map(sh => ({ nom: sh.getName(), cache: oggCache_(sh) })), plan = ogPlan_(etat, aujourdhui), parNom = {};
   feuilles.forEach(sh => { parNom[sh.getName()] = sh; });
@@ -285,7 +295,7 @@ function menuRangerOnglets() {
       lignes.push(r.deplaces || r.masques || r.colores || r.accueil ? 'Fait : ' + ogTexte_({ accueil: r.accueil, deplaces: r.deplaces, masques: r.masques, colores: r.colores }) + '.' : 'Tout était déjà rangé : rien n’a été changé.');
       r.remarques.forEach(x => lignes.push('⚠ ' + x + '.'));
       lignes.push('');
-      lignes.push('Ordre : ' + OG_ACCUEIL + ', la semaine en cours, la semaine suivante, puis l’atelier et les commandes. Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Afficher les onglets cachés ».');
+      lignes.push('Ordre : ' + OG_ACCUEIL + ', la semaine en cours, la semaine suivante, puis l’atelier et les commandes. Les anciennes semaines et les onglets techniques sont cachés : menu « Afficher les onglets cachés ».');
     }
     ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
     return r;
@@ -306,7 +316,7 @@ function menuAfficherOngletsCaches() {
     const lignes = [r.montres.length + ' onglet(s) réaffiché(s), tout à droite : ' + r.montres.join(', ') + '.'];
     r.pannes.forEach(x => lignes.push('⚠ ' + x + '.'));
     lignes.push('');
-    lignes.push('Ils seront cachés de nouveau cette nuit, ou tout de suite par le menu « Ranger les onglets ». Rien n’est jamais supprimé.');
+    lignes.push('Ils seront cachés de nouveau cette nuit, ou tout de suite par le menu « Ranger les onglets ».');
     ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
     return r;
   });

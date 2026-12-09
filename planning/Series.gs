@@ -209,6 +209,13 @@ function srGroupes_(lignes) {
 // ══════════════════════════════════════════════════════════
 // LES GESTES SUR LE SHEET (ss = le classeur « Planning Loué »)
 // ══════════════════════════════════════════════════════════
+// Les séries OUVERTES du registre (ni faites, ni annulées) : { 'B0012': true }. À la frappe, seul un numéro ouvert est lu comme
+// une série (plSerieConnue_) : « B2 » redevient un simple texte dès que la série B0002 est finie.
+function srOuvertes_(lignes) {
+  const o = {}, fermes = [plNorm_(SR_ETATS.faite), plNorm_(SR_ETATS.annulee)];
+  (lignes || []).forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0) o[lu.numero] = true; });
+  return o;
+}
 // Le registre : null si l'onglet SÉRIES n'existe pas (lot pas installé : rien ne change dans le planning)
 function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);

@@ -304,11 +304,11 @@ test('LECTURE SEULE : rien n’est écrit dans le planning ni dans l’appli ; u
   egal([r.ok, r.code, r.data, /planning de l’atelier ne répond pas/.test(r.message)], [false, 'PLANNING', undefined, true]);
   g.classeurs.PLAN.enPanne = false;
   egal(vue(environnement({ planningEnv: 'TEST' }), 'kevin').code, 'PLANNING');
-  // un onglet SÉRIES vide, ou plus étroit que 18 colonnes : une liste vide ou partielle, jamais une erreur
+  // un onglet SÉRIES vide : une liste vide ; un onglet dont les colonnes ne sont pas celles attendues : refus clair, rien de lu de travers
   egal(vue(environnement(), 'kevin').data.series, []);
   const e = environnement({ titres: TITRES.slice(0, 5), colonnes: 5 });
   remplir(e, [['B0001', 'CHANTIER TEST 1', 'Huisseries', '2026-S46', 'à planifier']]);
-  egal(vue(e, 'kevin').data.series, [{ numero: 'B0001', type: 'Huisseries', etat: 'à faire', semaines: [], faiteLe: '' }]);
+  egal(vue(e, 'kevin').code, 'PLANNING');
 });
 test('le code : Atelier.gs n’écrit rien et n’ouvre le planning que par serRegistreOuvrir_ ; l’action est dans la liste du serveur', () => {
   const source = lire('apps-script/Atelier.gs');
@@ -319,6 +319,23 @@ test('le code : Atelier.gs n’écrit rien et n’ouvre le planning que par serR
   assert.ok(/commun\/atelier\.js\?v=/.test(lire('sw.js')), 'commun/atelier.js aussi');
   // la liste gardée dans le téléphone n'est pas dans la base des notes (dont le ménage efface toute sorte inconnue)
   assert.ok(/localStorage/.test(lire('commun/atelier.js')) && !/indexedDB|loue_notes_/.test(lire('commun/atelier.js').replace(/\/\/.*$/gm, '')));
+});
+test('aucune fuite entre chantiers : une clé n’est gardée que si elle ne peut désigner qu’un seul chantier (relecture du 09/12)', () => {
+  const g = environnement();
+  const ch = g.feuilles['Chantiers'].lignes;
+  [['DUPONT', '2'], ['DUPONT 2', '9'], ['LOGEMENTS', '36'], ['36 LOGEMENTS', '77'], ['CLOS ST-JEAN', '12'], ['Clos St Jean', '13']].forEach(x => ch.push([x[0], 'LIEU', 'En cours', 'Sébastien ESSAI', x[1]]));
+  const cles = n => Object.keys(g.ctx.serClesChantier_(n)).sort();
+  egal(cles('DUPONT'), ['2', '2 dupont', 'dupont'], '« dupont 2 » est le nom d’un AUTRE chantier : pas une clé de DUPONT');
+  egal(cles('DUPONT 2'), ['9', '9 dupont 2', 'dupont 2', 'dupont 2 9']);
+  egal(cles('LOGEMENTS'), ['36', 'logements', 'logements 36'], '« 36 logements » est un autre chantier');
+  egal(cles('36 LOGEMENTS'), ['36 logements', '36 logements 77', '77', '77 36 logements']);
+  egal([cles('CLOS ST-JEAN'), cles('Clos St Jean')], [[], []], 'deux chantiers écrits presque pareil : rien n’est montré, à aucun des deux');
+  egal(cles('Chantier inconnu'), []);
+  // de bout en bout : la série écrite « DUPONT 2 » n'apparaît pas dans la vue de DUPONT
+  const lignes = [['B0001', 'DUPONT', 'Huisseries', '2026-S46', 'à planifier'], ['B0002', 'DUPONT 2', 'Huisseries', '2026-S46', 'à planifier'], ['B0003', '2 dupont', 'Huisseries', '2026-S46', 'à planifier']]
+    .map(l => { const r = new Array(18).fill(''); l.forEach((v, i) => { r[i] = v; }); return r; });
+  egal(g.ctx.serAtelierSeries_(lignes, g.ctx.serClesChantier_('DUPONT'), '2026-11-19').map(s => s.numero), ['B0001', 'B0003']);
+  egal(g.ctx.serAtelierSeries_(lignes, g.ctx.serClesChantier_('DUPONT 2'), '2026-11-19').map(s => s.numero), ['B0002']);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

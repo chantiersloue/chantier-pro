@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 99328ff0d7
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte d731fcab90
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -227,7 +227,7 @@ function plAjouterRetirer_(saisie, avant, index) {
   const m = /^([+-])\s*(\S.*)$/.exec(plTexte_(saisie));
   if (!m) return null;
   const mots = m[2].split(/[\s;+]+/).map(x => (m[1] === '-' ? x.replace(/^-+/, '') : x)).filter(Boolean);
-  const cibles = mots.map(x => { const c = plChantier_(x, index), s = c ? '' : plSerieSeule_(x); return c ? { cle: plNorm_(c.numero), ligne: c.libelle } : (s ? { cle: plNorm_(s), ligne: s } : null); });
+  const cibles = mots.map(x => { const c = plChantier_(x, index), s = c ? '' : plSerieConnue_(x, index); return c ? { cle: plNorm_(c.numero), ligne: c.libelle } : (s ? { cle: plNorm_(s), ligne: s } : null); });
   if (!cibles.length || cibles.some(c => !c)) return null;
   const cleDe = l => { const x = plPart_(l).texte, n = plNumero_(x, index), s = n || typeof srLireNumero_ !== 'function' ? null : srLireNumero_(x); return plNorm_(n || (s ? s.numero : '')); };
   let lignes = plMorceaux_(avant);
@@ -240,6 +240,27 @@ function plSerieSeule_(mot) {
   if (typeof srLireNumero_ !== 'function') return '';
   const s = srLireNumero_(plTexte_(mot));
   return s && !s.reste ? s.numero : '';
+}
+// Un numéro de série ACCEPTÉ À LA FRAPPE (relecture du 09/12/2026). Quand la liste des séries OUVERTES du registre est connue
+// (index.series = { 'B0012': true } : ni faites, ni annulées), le numéro doit y être : « b99 » inconnu, ou « B2 » d'une série
+// finie, restent du texte. Sans cette liste (lot 16 pas installé, essais), tout numéro bien écrit est accepté, comme avant.
+function plSerieConnue_(mot, index) { const s = plSerieSeule_(mot); return s && index && index.series && !index.series[s] ? '' : s; }
+// Les mots de lieu : juste après l'un d'eux, « B2 » est un bâtiment, jamais une série (« hui 901 bât. B2 »)
+const PL_MOTS_LIEU = ['bât', 'bat', 'bâtiment', 'batiment', 'bloc', 'cage', 'hall', 'aile', 'tranche', 'niveau', 'étage', 'zone'];
+function plEstMotDeLieu_(mot) { const x = plNorm_(String(mot || '').replace(/[.,;:]+$/, '')); return !!x && PL_MOTS_LIEU.some(m => plNorm_(m) === x); }
+// « +999 » ou « -999 » tapé dans une case REMPLIE alors que le numéro n'est pas dans la liste (faute de frappe) : la case garde
+// ce qu'elle contenait, et on le dit — jamais « +999 » à la place des chantiers. À l'atelier, « +hui 903 » ajoute ce bloc sous
+// ce que la case contenait. Rend { valeur, message }, ou null (un texte libre, « - voir avec Paul », reste un texte libre).
+function plSigneInconnu_(saisie, avant, atelier, index) {
+  const m = /^([+-])\s*(\S.*)$/.exec(plTexte_(saisie)), lignes = plMorceaux_(avant);
+  if (!m || !lignes.length) return null;
+  const mots = m[2].split(/[\s;+]+/).map(x => (m[1] === '-' ? x.replace(/^-+/, '') : x)).filter(Boolean);
+  const numero = x => /^(\d{1,6}|b-?\d{1,6})$/i.test(x);
+  if (mots.length && mots.every(numero)) {
+    const inconnus = mots.filter(x => !plChantier_(x, index) && !plSerieConnue_(x, index));
+    return inconnus.length ? { valeur: lignes.join('\n'), message: '« ' + inconnus.join(' », « ') + ' » n’est pas dans la liste : la case n’a pas été changée.' } : null;
+  }
+  return atelier && m[1] === '+' ? { valeur: lignes.join('\n') + '\n' + m[2], message: '' } : null;
 }
 // Une ligne de case qui commence par un numéro de série (« B0012 Huiss. 901 »)
 function plEstLigneSerie_(ligne) { return typeof srLireNumero_ === 'function' && !!srLireNumero_(plTexte_(ligne)); }
@@ -273,20 +294,22 @@ function plTacheEnTete_(texte, taches) {
 function plSaisieAtelier_(texte, index) {
   const mots = plTexte_(texte).split(' ').filter(Boolean), lignes = [], cas = index.cas.map(plNorm_);
   // un numéro de chantier ou de série, à lui seul ; la virgule ou le point-virgule collés derrière sont tolérés (« 901, 903 »)
-  const numero = x => { if (x === undefined) return ''; const net = x.replace(/[,;]+$/, ''), c = plChantier_(net, index); return c ? c.libelle : plSerieSeule_(net); };
+  // (la série : seulement si elle est ouverte dans le registre, et jamais juste après un mot de lieu — « bât. B2 » est un bâtiment)
+  const numero = k => { const x = mots[k]; if (x === undefined) return ''; const net = x.replace(/[,;]+$/, ''), c = plChantier_(net, index);
+    return c ? c.libelle : (k > 0 && plEstMotDeLieu_(mots[k - 1]) ? '' : plSerieConnue_(net, index)); };
   if (!mots.length || cas.indexOf(plNorm_(texte)) > -1) return null;
-  if (plSerieSeule_(mots[0]) && mots.slice(1).some(x => !numero(x))) return null;        // « B0012 Huiss. 901 » : une ligne de série déjà rangée
+  if (plSerieSeule_(mots[0]) && mots.slice(1).some((x, k) => !numero(k + 1))) return null;        // « B0012 Huiss. 901 » : une ligne de série déjà rangée
   let i = 0;
   while (i < mots.length) {
-    const n = numero(mots[i]);
+    const n = numero(i);
     if (n) { lignes.push(n); i++; continue; }
     const tete = plTacheEnTete_(mots.slice(i).join(' '), index.taches);
     if (tete) {
       const k = mots.length - i - (tete.reste ? tete.reste.split(' ').length : 0);
-      if (tete.exacte || i + k >= mots.length || numero(mots[i + k])) { lignes.push(tete.tache); i += k; continue; }
+      if (tete.exacte || i + k >= mots.length || numero(i + k)) { lignes.push(tete.tache); i += k; continue; }
     }
     const libres = [];
-    while (i < mots.length && !numero(mots[i])) { libres.push(mots[i]); i++; }
+    while (i < mots.length && !numero(i)) { libres.push(mots[i]); i++; }
     if (i >= mots.length) return null;                                                     // un texte libre au bout : rien n'est découpé
     const complet = plCompleterMorceau_(libres.join(' '), index);
     lignes.push(cas.indexOf(plNorm_(complet)) > -1 ? complet : plMajuscule_(libres.join(' ')));
@@ -520,8 +543,10 @@ function plVerifier_(s, index) {
 //     celle du premier est vidée ; si le premier n'a plus de chantier (« Congés »), l'équipier garde les siens.
 // Le véhicule compté est celui du JOUR quand la ligne « véhicule du jour » en porte un, sinon celui de la semaine.
 // etat = { 'nom|jour': 'nom du premier|empreinte du texte recopié' } : la mémoire de ce qui a été recopié (modifiée ici).
-// valeurs : toutes les lignes de la feuille (modifiées ici). Rend les cases écrites : [{ ligne, colonne, valeur }].
-function plBinome_(valeurs, ligne, colonne, index, etat) {
+// valeurs : toutes les lignes de la feuille (modifiées ici). Rend les cases écrites : [{ ligne, colonne, valeur, avant, cle }]
+// (avant : ce que la case contenait ; cle : sa place dans la mémoire — pour que celui qui écrit puisse relire la case d'abord).
+// gardees(ligne, colonne) : les cases tapées ou collées dans le MÊME geste — elles ne sont jamais écrites (relecture du 09/12).
+function plBinome_(valeurs, ligne, colonne, index, etat, gardees) {
   const ecrits = [], j = colonne - PL_S.colJour1, r = valeurs[ligne - 1] || [];
   if (plTexte_(r[PL_S.colMarque - 1]) !== PL_M.pose || j < 0 || j > 4) return ecrits;
   const nomDe = l => plNorm_(valeurs[l - 1][PL_S.colNom - 1]);
@@ -535,6 +560,7 @@ function plBinome_(valeurs, ligne, colonne, index, etat) {
     if (l === ligne || plTexte_((valeurs[l - 1] || [])[PL_S.colMarque - 1]) !== PL_M.pose) continue;
     const nom = nomDe(l);
     if (!nom || nom === source || vehiculeDe(l) !== vehicule) continue;
+    if (gardees && gardees(l, colonne)) continue;
     const actuel = plMorceaux_(valeurs[l - 1][colonne - 1]).join('\n'), note = etat[cle(nom)];
     const suit = !!note && note === source + '|' + plEmpreinte_(actuel);
     if (note && !suit && note.split('|')[0] === source) delete etat[cle(nom)];              // changée à la main entre-temps
@@ -544,7 +570,7 @@ function plBinome_(valeurs, ligne, colonne, index, etat) {
     if (valeur === null) continue;
     valeurs[l - 1][colonne - 1] = valeur;
     if (valeur) etat[cle(nom)] = source + '|' + plEmpreinte_(valeur); else delete etat[cle(nom)];
-    ecrits.push({ ligne: l, colonne: colonne, valeur: valeur });
+    ecrits.push({ ligne: l, colonne: colonne, valeur: valeur, avant: actuel, cle: cle(nom) });
   }
   return ecrits;
 }
@@ -1192,6 +1218,13 @@ function srGroupes_(lignes) {
 // ══════════════════════════════════════════════════════════
 // LES GESTES SUR LE SHEET (ss = le classeur « Planning Loué »)
 // ══════════════════════════════════════════════════════════
+// Les séries OUVERTES du registre (ni faites, ni annulées) : { 'B0012': true }. À la frappe, seul un numéro ouvert est lu comme
+// une série (plSerieConnue_) : « B2 » redevient un simple texte dès que la série B0002 est finie.
+function srOuvertes_(lignes) {
+  const o = {}, fermes = [plNorm_(SR_ETATS.faite), plNorm_(SR_ETATS.annulee)];
+  (lignes || []).forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0) o[lu.numero] = true; });
+  return o;
+}
 // Le registre : null si l'onglet SÉRIES n'existe pas (lot pas installé : rien ne change dans le planning)
 function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
@@ -2863,11 +2896,12 @@ function ptgPoint_(ss, aujourdhui) {
 //   - l'ORDRE des onglets : ACCUEIL, la semaine en cours, la semaine suivante, SÉRIES (avec « à planifier »), COMMANDES,
 //     À COMMANDER, AFFICHE A3, puis le reste (les semaines plus lointaines, la semaine dernière, les autres listes de
 //     l'atelier, les onglets que Franck a créés lui-même) ;
-//   - les onglets MASQUÉS, jamais supprimés : les semaines passées depuis plus d'une semaine, et les onglets techniques ;
+//   - les onglets MASQUÉS (ce fichier ne supprime rien) : les semaines passées depuis plus d'une semaine, et les onglets techniques ;
 //   - une COULEUR d'onglet par famille (planning : bleu ; atelier et commandes : orange ; technique : gris) ;
 //   - l'onglet ACCUEIL : un lien vers chaque onglet important.
 // Règles de prudence :
-//   - rien n'est jamais supprimé, et rien n'est jamais RÉAFFICHÉ tout seul (un onglet masqué à la main le reste) : seul le
+//   - ce rangement ne supprime rien (le passage de nuit du lot 11, lui, recopie dans l'historique les semaines de plus de
+//     deux mois, puis retire leur onglet : c'est dit sur la page d'accueil) ; et rien n'est jamais RÉAFFICHÉ tout seul (un onglet masqué à la main le reste) : seul le
 //     menu « Afficher les onglets cachés » réaffiche ;
 //   - un onglet que le programme ne connaît pas (créé par Franck) n'est ni masqué ni coloré : il est seulement rangé après
 //     les autres ;
@@ -2887,7 +2921,8 @@ const OG_COULEURS = { planning: '#3D85C6', atelier: '#E69138', technique: '#9999
 const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, max: 40 };
 const OG_TITRE = 'PLANNING LOUÉ — ACCUEIL';
 const OG_AIDE = 'Clique sur un nom pour aller à l’onglet. Cette page est refaite par le programme : n’y écris rien.';
-const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Planning Loué » → « Afficher les onglets cachés ».';
+const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés : menu « Planning Loué » → « Afficher les onglets cachés ». '
+  + 'Une semaine de plus de deux mois est recopiée dans l’onglet ' + PL_ONGLETS.historique + ', puis son onglet est retiré.';
 
 // ══════════════════════════════════════════════════════════
 // LES RÈGLES (aucun service de Google)
@@ -3029,13 +3064,19 @@ function oggCreerAccueil_(ss) {
   } catch (err) { console.error('oggCreerAccueil_, présentation :', oggErreur_(err)); }
   return sh;
 }
+// L'onglet ACCUEIL est-il celui du programme ? Oui s'il est vide, s'il porte son titre, ou sa référence. Un onglet du même nom
+// rempli par quelqu'un d'autre n'est JAMAIS vidé (relecture du 09/12/2026).
+function oggAccueilAMoi_(sh) {
+  if (sh.getLastRow() === 0) return true;
+  return plTexte_(sh.getRange(OG_A.ligTitre, 1).getValue()) === plTexte_(OG_TITRE) || /^réf\. /.test(plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()));
+}
 // Écrit l'onglet ACCUEIL s'il n'est pas à jour. Rend '' (rien à changer), 'écrit', ou 'sans liens' (les liens n'ont pas pu
 // être posés : les noms sont écrits quand même, et ce sera réessayé au prochain rangement).
 // Un lien « #gid=… » est celui que Google Sheets écrit lui-même (Insertion → Lien → « Feuilles de ce classeur ») : il reste
 // bon dans une copie du classeur, et ne contient pas l'adresse du classeur.
 function oggEcrireAccueil_(ss, plan, parNom) {
   const sh = ss.getSheetByName(OG_ACCUEIL);
-  if (!sh) return '';
+  if (!sh || !oggAccueilAMoi_(sh)) return '';
   const lignes = ogAccueil_(plan).slice(0, OG_A.max).filter(l => !!parNom[l.onglet]).map(l => ({ texte: l.texte, quoi: l.quoi, gid: parNom[l.onglet].getSheetId() }));
   const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes));
   if (plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()) === ref) return '';
@@ -3064,6 +3105,8 @@ function oggRanger_(ss, aujourdhui, options) {
   if (!ss.getSheetByName(OG_ACCUEIL)) {
     try { oggCreerAccueil_(ss); r.accueil = 'créé'; active = true; feuilles = ss.getSheets(); }
     catch (err) { r.remarques.push('onglet ' + OG_ACCUEIL + ' pas créé (' + oggErreur_(err) + ')'); }
+  } else if (!oggAccueilAMoi_(ss.getSheetByName(OG_ACCUEIL))) {
+    r.remarques.push('un onglet ' + OG_ACCUEIL + ' existait déjà, avec autre chose dedans : il n’est pas touché (renomme-le pour avoir la page de liens)');
   }
   const etat = feuilles.map(sh => ({ nom: sh.getName(), cache: oggCache_(sh) })), plan = ogPlan_(etat, aujourdhui), parNom = {};
   feuilles.forEach(sh => { parNom[sh.getName()] = sh; });
@@ -3143,7 +3186,7 @@ function menuRangerOnglets() {
       lignes.push(r.deplaces || r.masques || r.colores || r.accueil ? 'Fait : ' + ogTexte_({ accueil: r.accueil, deplaces: r.deplaces, masques: r.masques, colores: r.colores }) + '.' : 'Tout était déjà rangé : rien n’a été changé.');
       r.remarques.forEach(x => lignes.push('⚠ ' + x + '.'));
       lignes.push('');
-      lignes.push('Ordre : ' + OG_ACCUEIL + ', la semaine en cours, la semaine suivante, puis l’atelier et les commandes. Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Afficher les onglets cachés ».');
+      lignes.push('Ordre : ' + OG_ACCUEIL + ', la semaine en cours, la semaine suivante, puis l’atelier et les commandes. Les anciennes semaines et les onglets techniques sont cachés : menu « Afficher les onglets cachés ».');
     }
     ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
     return r;
@@ -3164,7 +3207,7 @@ function menuAfficherOngletsCaches() {
     const lignes = [r.montres.length + ' onglet(s) réaffiché(s), tout à droite : ' + r.montres.join(', ') + '.'];
     r.pannes.forEach(x => lignes.push('⚠ ' + x + '.'));
     lignes.push('');
-    lignes.push('Ils seront cachés de nouveau cette nuit, ou tout de suite par le menu « Ranger les onglets ». Rien n’est jamais supprimé.');
+    lignes.push('Ils seront cachés de nouveau cette nuit, ou tout de suite par le menu « Ranger les onglets ».');
     ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
     return r;
   });
@@ -3301,7 +3344,9 @@ const BT_TRAITES_JOURS = 365;            // un fichier rangé depuis plus de 12 
 const BT_PURGE_MAX = 50;                 // … 50 par jour au plus
 const BT_NOM = /^(\d+) - CHANTIERPRO - (commande|arc) (.+)\.json$/i;       // le nom donné par le programme du PC
 const BT_REF = /^[A-Za-z0-9][A-Za-z0-9-]{2,39}$/;
-const BT_ESTIMATION = /\?\s*$/;          // « 2027-S03 ? » dans « Livraison (ARC) » : une estimation du programme, pas un ARC
+// « 2027-S03 ? » dans « Livraison (ARC) » : une estimation du programme, pas un ARC. Un autre texte fini par « ? » (« voir avec
+// Paul ? ») n'en est pas une : il n'est jamais remplacé (relecture du 09/12/2026).
+const BT_ESTIMATION = /^\d{4}-S\d{2}\s*\?\s*$/;
 const BT_R = { inscrit: 'inscrit', complete: 'complété', deja: 'déjà inscrit', refuse: 'refusé' };
 
 // ══════════════════════════════════════════════════════════

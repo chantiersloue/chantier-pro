@@ -25,9 +25,9 @@ Une ligne par commande, la plus récente en bas. Les colonnes sont celles que tu
 
 | Commandée le | Fournisseur | Famille | Chantier | Série(s) | Résumé | N° devis | N° cde fournisseur | ARC reçu le | Livraison (ARC) | Besoin | État | Alerte | Reçu | Reçue le | N° BL | Reliquat | Bon | Annulée | Remarque | Réf. |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 30/11/2026 | FOURNISSEUR A | Portes | 901 CHANTIER ESSAI 1 | H-0012 | 12 portes pré-ferrées | | 4500123 | 02/12/2026 | 2026-S51 | 2026-S51 | reçue | | ☑ | 14/12/2026 | BL 778 | | bon portes H12.xlsx | ☐ | | 901/PORTES-H0012-1 |
-| 07/12/2026 | FOURNISSEUR A | Portes | 903 CHANTIER ESSAI 2 | H-0015 H-0016 | 20 portes EI30 | | 4500131 | 09/12/2026 | 2027-S04 | 2027-S02 | ARC reçu | **après le besoin** | ☐ | | | | | ☐ | | |
-| 27/11/2026 | FOURNISSEUR B | Vitrage | 905 CHANTIER ESSAI 3 | A-0044 | 6 vitrages feuilletés | | | | | 2026-S51 | commandée | **ARC manquant** | ☐ | | | | | ☐ | | |
+| 30/11/2026 | FOURNISSEUR A | Portes | 901 CHANTIER ESSAI 1 | B0012 | 12 portes pré-ferrées | | 4500123 | 02/12/2026 | 2026-S51 | 2026-S51 | reçue | | ☑ | 14/12/2026 | BL 778 | | bon portes H12.xlsx | ☐ | | 901/PORTES-H0012-1 |
+| 07/12/2026 | FOURNISSEUR A | Portes | 903 CHANTIER ESSAI 2 | B0015 B0016 | 20 portes EI30 | | 4500131 | 09/12/2026 | 2027-S04 | 2027-S02 | ARC reçu | **après le besoin** | ☐ | | | | | ☐ | | |
+| 27/11/2026 | FOURNISSEUR B | Vitrage | 905 CHANTIER ESSAI 3 | B0044 | 6 vitrages feuilletés | | | | | 2026-S51 | commandée | **ARC manquant** | ☐ | | | | | ☐ | | |
 | 16/11/2026 | FOURNISSEUR C | Panneaux et chants | 901 CHANTIER ESSAI 1 | | 30 panneaux MDF 19 | D-2291 | | 18/11/2026 | 2026-S49 | 2026-S50 | reçue partiellement | **en retard** | ☐ | | BL 91 | 5 panneaux | | ☐ | | |
 | | FOURNISSEUR D | Quincaillerie | 903 CHANTIER ESSAI 2 | | serrures 3 points | | | | | 2026-S50 | à commander | **à envoyer** | ☐ | | | | | ☐ | | |
 
@@ -56,7 +56,7 @@ Une ligne par commande, la plus récente en bas. Les colonnes sont celles que tu
 
 Ce que **le programme complète** à la frappe (rien n'est jamais refusé) :
 - **Fournisseur** : une liste tirée de FOURNISSEURS (avertissement seulement : un nom hors liste est accepté, et signalé par « Vérifier l'atelier »). La **famille** se remplit quand le fournisseur n'en a qu'une.
-- **Série(s)** : « H12 » devient « H-0012 » ; une commande pour plusieurs séries : « H15 H16 ». Le **chantier** (« N° NOM », d'après la liste du planning) et le **besoin** viennent alors de la série.
+- **Série(s)** : « b12 » devient « B0012 » ; une commande pour plusieurs séries : « b15 b16 ». Le **chantier** (« N° NOM », d'après la liste du planning) et le **besoin** viennent alors de la série.
 - **Chantier** sans série : tu le choisis dans la liste « N° NOM » du planning.
 - **Besoin** : la première semaine où la série est placée dans le planning ; sinon sa semaine souhaitée ; plusieurs séries : la plus proche. Sans série, tu tapes la semaine et le programme n'y touche pas.
 - **Livraison (ARC)** : « 2 » ou « S2 » devient « 2027-S02 » (année déduite de la date de commande). Pour un reliquat, tu y écris la semaine annoncée du reliquat : « en retard » continue de veiller tant que « Reçu » n'est pas coché.
@@ -72,7 +72,7 @@ Trois listes côte à côte : **PORTES À COMMANDER**, **VITRAGES À COMMANDER**
 | PORTES À COMMANDER | | | | | |
 |---|---|---|---|---|---|
 | **N°** | **Chantier** | **Type** | **Souhaitée** | **Prévu** | **Remarque** |
-| H-0017 | CHANTIER ESSAI 5 | Huisseries | 2027-S01 | **Paul M. : lun. 04/01** | |
+| B0017 | CHANTIER ESSAI 5 | Huisseries | 2027-S01 | **Paul M. : lun. 04/01** | |
 
 Une série y figure dès que l'appli l'a validée, si son type demande cette commande (deux cases à cocher par type dans RÉGLAGES ATELIER) et tant qu'**aucune commande réellement partie** (ni annulée, ni encore « à commander ») ne porte son numéro pour cette famille. Un bon préparé mais pas envoyé ne la fait donc pas sortir du rappel. **En rouge** : la série est déjà placée dans le planning. Rien à commander (tu as le stock) ? Tape **sans** dans sa case « Commande portes » de SÉRIES.
 

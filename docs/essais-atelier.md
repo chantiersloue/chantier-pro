@@ -1,0 +1,117 @@
+# Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.3, groupe B et mail unique
+
+> Pour Franck. **Une seule séance sur TEST**, puis la production marche par marche.
+> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.3** (les deux programmes de `A-COLLER-PLANNING/`).
+> Elle contient tout ce qui n'est pas encore en production : groupe B (« À commander », point du vendredi), mail unique, lot 16 (séries d'atelier), lot 16 C (commandes, fournisseurs, boîte des commandes), lot 17 (prévision de charge, délais, point du lundi, vue « Atelier »), planning 1.3.
+> **État au 09/12/2026** : construit et testé contre le faux serveur, le faux Google et dans Chrome. **Rien n'a tourné chez Google.** Tout ce qui est nouveau arrive **éteint**.
+> **Ne passe à la marche suivante que si la précédente est verte.** Sinon : arrête-toi et envoie-moi une capture.
+
+## L'ordre de mise en service
+
+| Marche | Quoi | Où | Qui |
+|---|---|---|---|
+| 0 | Production du **groupe A** (déjà essayé) | production | toi, `docs/essais-groupes.md` |
+| 1 | Installation de cette livraison | TEST | toi (15 min), puis moi |
+| 2 | Tes essais | TEST | toi (1 h, en deux fois si tu veux) |
+| 3 | Serveur et appli | production | toi (20 min) |
+| 4 | Programme du planning, puis programme de publication | vrai planning | toi (15 min) |
+| 5 | Fichiers du « jour 1 » relus et collés | vrai planning | toi |
+| 6 | Ce que tu allumes, un par un, quand tu veux | production | toi |
+
+Rien de la marche 3 à 6 sans ton « essais faits » et mon accord.
+
+## Marche 1 — installer sur TEST
+
+1. Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` (le serveur de TEST ; « À propos » doit dire **v11.7** et **10.8**).
+2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.3 ».
+3. **Une autorisation de plus, une seule** : le programme de **publication** demande maintenant le droit d'**envoyer des mails** (pour le point atelier du lundi, à une seule adresse, éteint par défaut). Dans le projet de publication, lance **`verifierPublication`** à la main (liste en haut → ▶) et accepte. **Aucune autre autorisation nouvelle** ne doit apparaître, ni dans le planning, ni dans l'appli : si c'est le cas, n'accepte pas et dis-le-moi.
+4. Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)** (détail et réponses aux questions : `docs/lot16-procedure.md`, étape A, et `docs/lot16c-procedure.md`, étapes 0 et A).
+5. Tu me dis « envoi fait ». Je pose les déclencheurs de TEST, je lance l'installation côté appli et mes essais automatiques, puis je te dis « à toi ».
+6. Tu coches la case **Séries d'atelier** dans l'onglet *Réglages* du Sheet TEST.
+
+## Marche 2 — tes essais sur TEST
+
+### A. Planning 1.3 (20 minutes, au PC)
+
+Prends deux gars de la pose qui ont **le même véhicule** en colonne A (« l'équipe »), et un troisième d'un autre véhicule.
+
+| N° | Tu fais | Tu dois voir |
+|---|---|---|
+| 1 | Case vide du premier gars de l'équipe, mardi : tape deux numéros de ta liste séparés par une espace (`418 384`) | les deux chantiers l'un sous l'autre ; **la case du mardi de son équipier se remplit pareil** |
+| 2 | Même case : tape `+` et un troisième numéro (`+403`) | le troisième chantier **s'ajoute** ; l'équipier suit. **Si la case ne contient plus que ce numéro, dis-le-moi** (Google a lu un nombre : c'est le point que je ne peux pas vérifier ici) |
+| 3 | Même case : tape `-384` | ce chantier est retiré, les autres restent ; l'équipier suit |
+| 4 | Case de l'**équipier** : tape autre chose à la main. Puis change la case du premier | la case de l'équipier **ne bouge plus** |
+| 5 | Mercredi : remplis la case du premier, puis tape `cong` dans cette même case | le premier est en congés ; l'équipier **garde** son chantier |
+| 6 | Jeudi, ligne « véhicule du jour » du troisième gars : choisis le véhicule de l'équipe | sa case du jeudi et la case véhicule du dessous prennent **la couleur de l'équipe** |
+| 7 | Jeudi : tape un chantier dans la case vide du premier gars de l'équipe | le chantier se recopie chez son équipier **et chez le troisième gars** (il est dans ce véhicule ce jour-là) |
+| 8 | Vendredi, « véhicule du jour » d'un gars : tape un véhicule que personne n'a cette semaine | les deux cases sont **grises** |
+| 9 | Atelier : `hui 403 418 gt 432` | Huisseries / deux chantiers, puis Gaines techniques / un chantier ; les deux tâches en gras |
+| 10 | Atelier : `gaines spéciales 432`, puis menu **Vérifier la semaine** | même présentation que les autres ; la fenêtre propose d'ajouter « Gaines spéciales » à la liste : **Oui** |
+| 11 | Menu **Affiche A3** | toutes les lignes des gars **à la même hauteur** ; un chantier seul gros et centré, plusieurs plus petits ; la case du jeudi du troisième gars à la couleur de l'équipe, avec le véhicule entre crochets ; **une seule feuille** dans la fenêtre d'impression |
+| 12 | Charge une case exprès (quatre chantiers aux noms longs), menu **Vérifier la semaine** | si la case est illisible sur l'affiche, une remarque « case trop chargée » |
+| 13 | Menu **Ranger les onglets** | ordre : ACCUEIL, semaine en cours, suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3 ; LISTES, SALARIÉS, APPLI, ABSENCES, RÉGLAGES ATELIER cachés ; onglets bleus, orange, gris |
+| 14 | Onglet **ACCUEIL** : clique un lien | tu arrives sur l'onglet |
+| 15 | Menu **Afficher les onglets cachés** → Oui | les onglets techniques reviennent, tout à droite ; LISTES contient « Gaines spéciales » en colonne K |
+| 16 | Menu **Créer la semaine suivante** | la nouvelle semaine se place juste après la semaine en cours |
+| 17 | **Le lendemain matin** | les onglets techniques sont de nouveau cachés, l'ordre est bon |
+| 18 | Sur ton téléphone : remplis une case | la saisie marche comme avant (pas plus lente : **plus de 4 secondes par frappe, dis-le-moi**) |
+
+### B. Séries d'atelier (20 minutes)
+
+Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B0001**, **B0002**…). En plus :
+
+| N° | Tu fais | Tu dois voir |
+|---|---|---|
+| 11 | Sur une fiche de fabrication : remplis l'épaisseur et la quantité de deux lignes, et le temps prévu ; valide | dans SÉRIES, la colonne « Quantités par épaisseur » porte « 8x75 + 4x98 » (tes chiffres), la colonne « Heures prévues » ton temps |
+| 12 | Onglet RÉGLAGES ATELIER, table des temps par épaisseur (colonnes R et S) : tape tes temps (fichier `_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), puis menu **Vérifier l'atelier** | la prévision de charge de la série se calcule ; une série dont une épaisseur manque (« 3x? ») est dite « à vérifier », jamais comptée à moitié |
+| 13 | Avec un compte de poseur, dans un chantier qui a une série : tuile **Atelier** | les séries du chantier : numéro, type, état, semaines prévues. **Ni opérateur, ni temps, ni montant** |
+| 14 | Menu **Point atelier : aperçu** | le texte du point du lundi s'affiche ; **aucun mail ne part** |
+
+### C. Commandes (10 minutes)
+
+Les 11 gestes du tableau de `docs/lot16c-procedure.md`, étape B. La boîte des commandes (C3) reste **éteinte** : elle s'essaiera quand le premier skill écrira ses fichiers (`docs/lot16c-procedure.md`, seconde partie).
+
+### D. Groupe B et mail unique
+
+Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-procedure.md` (mail unique, réglage `MAIL_UNIQUE`). Une vérification de plus si tu allumes `MAIL_UNIQUE` sur TEST : valide une fiche de fabrication → **un seul mail**, les destinataires en copie cachée.
+
+### Ce que seul Google peut dire (regarde-le pendant ces essais)
+
+- ce que devient `+403` tapé dans une case (geste A2) ;
+- les tailles de texte case par case et le centrage sur l'onglet AFFICHE A3, et le rendu imprimé (geste A11) ;
+- le déplacement et le masquage des onglets pendant la nuit (geste A17), et les liens d'ACCUEIL (geste A14) ;
+- la mémoire du binôme : une petite note sur la case H1 de la semaine (colonne cachée) — n'y touche pas ;
+- les formules des listes (SÉRIES, COMMANDES), déjà listées dans les procédures des lots 16 et 16 C ;
+- le temps d'une frappe quand deux personnes écrivent en même temps.
+
+À la fin : tu me dis « essais faits » (ou ce qui ne va pas). **Je retire les déclencheurs de TEST.**
+
+## Marche 3 — production : serveur et appli
+
+Comme pour le groupe A (`docs/essais-groupes.md`, « Production du groupe A »), avec le `Code.gs` du dossier `chantier-pro-lot16` (**v11.7**) : coller, lancer les installations que je te listerai ce jour-là, **Nouveau déploiement**, me donner l'adresse ; je la mets dans `commun/config.js` et je te donne le lien de fusion. « À propos » : **10.8**.
+
+## Marche 4 — production : le planning
+
+1. Colle les deux programmes dans le **vrai** planning et son projet de publication. Lance `verifierPublication` (l'autorisation « envoyer des mails »).
+2. Menus **Installer les séries d'atelier**, puis **Installer les commandes d'atelier**.
+3. Menu **Ranger les onglets** : la page ACCUEIL arrive, les onglets techniques se cachent.
+
+## Marche 5 — les fichiers du « jour 1 »
+
+Ils sont sur ton PC, dans `_prive\jour1-atelier\` du dossier principal (jamais dans le dépôt). Ouvre d'abord **`LISEZ-MOI.txt`** : il dit quoi coller où, dans quel ordre, et quoi relire avant. Ce sont de vraies données : **relis chaque fichier avant de le coller**.
+
+## Marche 6 — ce que tu allumes toi-même, un par un
+
+| Quoi | Où | Éteint tant que |
+|---|---|---|
+| Séries d'atelier | case de l'onglet *Réglages* (Sheet de l'appli) | la case est décochée |
+| Le chef d'atelier reçoit les fiches validées | même onglet | la case est décochée |
+| Point atelier du lundi | RÉGLAGES ATELIER (« oui ») **et** propriété `POINT_ATELIER_MAIL` du projet de publication | l'un des deux manque |
+| Mail unique | propriété `MAIL_UNIQUE` du serveur | elle vaut `non` ou n'existe pas |
+| Boîte des commandes | propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` du projet de publication | les deux sont vides |
+
+## Retour arrière
+
+- **Planning** : recolle les deux programmes de la version 1.2 (dossier `chantier-pro-lot14`, `A-COLLER-PLANNING/`). Les onglets ajoutés peuvent rester : ils ne gênent pas. Les onglets cachés se réaffichent par un clic droit sur un onglet → « Afficher ».
+- **Serveur** : remets l'ancienne adresse de déploiement dans `commun/config.js` (je le fais avec toi).
+- **Chaque nouveauté** s'éteint par sa case ou sa propriété (tableau ci-dessus), sans rien recoller.

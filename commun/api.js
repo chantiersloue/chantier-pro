@@ -59,6 +59,7 @@
     var c = lireCompteLocal();
     try { if (c && c.profil) localStorage.removeItem(CLE_LISTES + '_' + c.profil.id); } catch (e) {}
     oublierSignalements('');   // lot 7 : les listes de signalements gardées dans le téléphone
+    try { localStorage.removeItem('loue_atelier_' + (CONFIG.env || 'prod')); } catch (e) {}   // lot 17 : la vue « Atelier » gardée (commun/atelier.js)
     ecrireCompteLocal(null);
     LOUE.signaler({ type: 'compte', etat: 'deconnecte' });
   };

@@ -212,8 +212,8 @@ test('partent « à valider » : un gars de l’atelier, un compte désactivé, 
   egal(journal(g).map(l => [l[7], l[8]]), [['à valider', 'atelier1'], ['à valider', 'chef'], ['à valider', 'sans compte'], ['à valider', 'seb'], ['à valider', 'marc'], ['à valider', 'thomas27']]);
   regler(g, R_CHEF_VALIDE, 'Chef');
   egal(envoyer(g, 'chef').message, 'Série B0001 : fiche enregistrée.', 'réglage rempli : il valide comme un conducteur');
-  egal(appel(g, 'chef', 'moi').data.series, { allume: true, valideur: true, aValider: 6 });
-  egal(appel(g, 'atelier1', 'moi').data.series, { allume: true, valideur: false, aValider: 0 });
+  egal(appel(g, 'chef', 'moi').data.series, { allume: true, atelier: true, valideur: true, aValider: 6 });
+  egal(appel(g, 'atelier1', 'moi').data.series, { allume: true, atelier: true, valideur: false, aValider: 0 });
 });
 test('chantier sans conducteur : le mail « à valider » part au conducteur choisi sur la fiche, à défaut à l’administrateur', () => {
   const g = environnement();
@@ -411,8 +411,8 @@ test('les types viennent de la colonne E de RÉGLAGES ATELIER, relus une fois pa
   assert.ok(types.indexOf('Placards sur mesure') > -1 && types.length === 6, j(types));
   assert.ok(!/colTypePrefixe|serPrefixeDe_/.test(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Series.gs'), 'utf8')), 'plus de préfixe par type dans le serveur');
 });
-test('la lettre des séries : la case A6 de RÉGLAGES ATELIER ; vide ou illisible : « B » ; une autre lettre a son propre compteur', () => {
-  [['', 'B0001'], ['b', 'B0001'], ['HM', 'B0001'], ['7', 'B0001'], ['B-', 'B0001'], ['C', 'C0001']].forEach(c => {
+test('la lettre des séries est TOUJOURS « B » : la case A6 de RÉGLAGES ATELIER n’est pas lue (un ancien tableau avec « H » ne donne jamais de H0001)', () => {
+  [['', 'B0001'], ['b', 'B0001'], ['HM', 'B0001'], ['7', 'B0001'], ['B-', 'B0001'], ['C', 'B0001'], ['H', 'B0001'], ['a', 'B0001']].forEach(c => {
     const g = environnement({ prefixe: c[0] });
     g.now += 11 * MINUTE; g.ctx.traiterComptes();
     egal(envoyer(g, 'seb', fiche()).data.serie, c[1], 'A6 = ' + j(c[0]));
@@ -596,7 +596,7 @@ test('éteindre le réglage n’abandonne aucune fiche : celles qui attendent se
   regler(g, R_LOT, false);
   g.mails.length = 0;
   const liste = appel(g, 'seb', 'series').data;
-  egal([liste.allume, liste.eteint, liste.aValider.length, appel(g, 'seb', 'moi').data.series], [true, true, 1, { allume: true, valideur: true, aValider: 1 }]);
+  egal([liste.allume, liste.eteint, liste.aValider.length, appel(g, 'seb', 'moi').data.series], [true, true, 1, { allume: true, atelier: false, valideur: true, aValider: 1 }]);   // atelier : la vue des chantiers est éteinte avec le réglage
   egal(envoyer(g, 'kevin', fiche({ serie: '0415' })).message, 'Fiche enregistrée. Envoyé à 2 destinataire(s).', 'une nouvelle fiche part comme avant');
   egal([journal(g).length, appel(g, 'seb', 'serieNouvelle', { id: 'serie-0009-abcd', chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).code], [1, 'INDISPONIBLE']);
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
@@ -634,6 +634,18 @@ test('le journal a sa colonne « Essais d’envoi »', () => {
   const g = environnement();
   const sh = g.ctx.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Séries (journal)');
   egal(sh.getRange(1, 1, 1, 23).getValues()[0][22], 'Essais d’envoi');
+});
+test('garde-fou des colonnes : une colonne insérée dans SÉRIES → rien n’est écrit au mauvais endroit, la ligne attend, et tout reprend quand les colonnes sont remises', () => {
+  const g = environnement();
+  const f = g.classeurs.PLAN.feuilles['SÉRIES'];
+  f.lignes[0].splice(5, 0, 'Ma colonne');                    // le bureau insère une colonne en F
+  const r = envoyer(g, 'seb', fiche());
+  egal([r.data.serie, f.lignes.length, journal(g)[0][13]], ['B0001', 1, 'à écrire'], 'le numéro est donné, rien n’est écrit dans le registre');
+  g.now += 11 * MINUTE; g.ctx.traiterComptes();
+  egal(f.lignes.length, 1, 'toujours rien au passage suivant');
+  f.lignes[0].splice(5, 1);                                  // la colonne est retirée
+  g.now += 11 * MINUTE; g.ctx.traiterComptes();
+  egal([f.lignes.length, f.lignes[1][0], f.lignes[1][16] !== ''], [2, 'B0001', true], 'la ligne est écrite, à sa place');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

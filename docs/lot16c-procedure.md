@@ -1,5 +1,7 @@
 # Lot 16 C1 + C2 — Le suivi unique des commandes et l'onglet FOURNISSEURS : procédure de déploiement et d'essai
 
+> **Depuis le 09/12/2026, ce lot se livre avec les lots 16 et 17 en une seule séance : suis `docs/essais-atelier.md`.** Cette page-ci garde l'essai préalable, le détail de l'installation et le tableau des 11 gestes.
+
 > Pour Franck. Tout se passe dans le Sheet « Planning Loué ». **L'appli des poseurs, son serveur et ses mails ne changent pas.**
 > **Aucun programme n'envoie quoi que ce soit à un fournisseur.**
 > Construit et testé contre le faux Google seulement : **rien n'a encore tourné chez Google**. D'abord le planning TEST, puis le vrai.
@@ -99,7 +101,7 @@ Une commande d'essai se supprime en vidant ses cases (sélectionne la ligne, tou
 
 ## Retour arrière
 
-Rien n'est détruit par ce lot. Pour revenir en arrière : recolle les deux programmes d'avant (branche `lot-16`). Les onglets COMMANDES, À COMMANDER, CDE À RECEVOIR, CDE REÇUES et FOURNISSEURS restent, avec leurs données, mais ne sont plus calculés ; tu peux les garder ou les supprimer à la main.
+Rien n'est détruit par ce lot. Pour revenir en arrière : recolle les deux programmes d'avant (planning 1.2, dossier `chantier-pro-lot14`). Les onglets COMMANDES, À COMMANDER, CDE À RECEVOIR, CDE REÇUES et FOURNISSEURS restent, avec leurs données, mais ne sont plus calculés ; tu peux les garder ou les supprimer à la main.
 
 ## Si quelque chose ne va pas
 

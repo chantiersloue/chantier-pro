@@ -616,5 +616,34 @@ test('« Créer la semaine suivante » range les onglets : ACCUEIL, la semaine e
   p.ctx.menuAfficherOngletsCaches();
   egal(!!p.g.onglet('PLANNING', 'LISTES').cache, false);
 });
+test('relecture du 09/12 — binôme : une case tapée chez l’équipier pendant le traitement n’est pas écrasée ; un collage sur les deux lignes non plus', () => {
+  const p = avecSemaine();
+  const taper = (l, c, v, avant) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss, oldValue: avant }); return p.f.lignes[l - 1][c - 1]; };
+  taper(7, 6, ''); taper(8, 6, 'Fourgon 2'); taper(5, 6, '');
+  // quelqu'un tape « Congés » chez Kévin entre la lecture du programme (lancé par la frappe chez Bruno) et son écriture
+  const vrai = p.ctx.plBinome_;
+  p.ctx.plBinome_ = function () { const r = vrai.apply(null, arguments); p.sh.getRange(7, 6).setValue('Congés'); return r; };
+  egal(taper(5, 6, '920'), '920 MAIRIE');
+  p.ctx.plBinome_ = vrai;
+  egal(p.f.lignes[6][5], 'Congés', 'la case de Kévin est relue avant d’être écrite : elle garde ce qui vient d’y être tapé');
+  assert.ok(!p.f.notes['1:8'], 'et elle ne suit pas Bruno');
+  // Kévin suit Bruno, puis un collage couvre les deux lignes : chacun garde ce qui a été collé
+  taper(7, 6, '', 'Congés');
+  taper(5, 6, '920', '920 MAIRIE');
+  egal(p.f.lignes[6][5], '920 MAIRIE', 'il suit');
+  p.sh.getRange(5, 6).setValue('903'); p.sh.getRange(6, 6).setValue(''); p.sh.getRange(7, 6).setValue('901 LES TILLEULS');
+  p.ctx.onEdit({ range: p.sh.getRange(5, 6, 3, 1), source: p.ss });
+  egal([p.f.lignes[4][5], p.f.lignes[6][5]], ['903 LES LILAS', '901 LES TILLEULS']);
+});
+test('relecture du 09/12 — « +999 » (numéro hors liste) ne remplace jamais la case : elle garde ses chantiers ; à l’atelier, « +plac 903 » s’ajoute dessous', () => {
+  const p = avecSemaine();
+  const taper = (l, c, v, avant) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss, oldValue: avant }); return p.f.lignes[l - 1][c - 1]; };
+  egal(taper(7, 3, '+999', '901 LES TILLEULS'), '901 LES TILLEULS');
+  egal(taper(7, 3, '+903 999', '901 LES TILLEULS'), '901 LES TILLEULS', 'un seul numéro inconnu : rien n’est changé');
+  egal(taper(7, 3, '-999', '901 LES TILLEULS'), '901 LES TILLEULS');
+  egal(taper(10, 4, 'hui 901'), 'Huisseries\n901 LES TILLEULS');
+  egal(taper(10, 4, '+plac 903', 'Huisseries\n901 LES TILLEULS'), 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS');
+  egal(taper(10, 4, '+999', 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS'), 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS');
+});
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -36,7 +36,9 @@ const BT_TRAITES_JOURS = 365;            // un fichier rangé depuis plus de 12 
 const BT_PURGE_MAX = 50;                 // … 50 par jour au plus
 const BT_NOM = /^(\d+) - CHANTIERPRO - (commande|arc) (.+)\.json$/i;       // le nom donné par le programme du PC
 const BT_REF = /^[A-Za-z0-9][A-Za-z0-9-]{2,39}$/;
-const BT_ESTIMATION = /\?\s*$/;          // « 2027-S03 ? » dans « Livraison (ARC) » : une estimation du programme, pas un ARC
+// « 2027-S03 ? » dans « Livraison (ARC) » : une estimation du programme, pas un ARC. Un autre texte fini par « ? » (« voir avec
+// Paul ? ») n'en est pas une : il n'est jamais remplacé (relecture du 09/12/2026).
+const BT_ESTIMATION = /^\d{4}-S\d{2}\s*\?\s*$/;
 const BT_R = { inscrit: 'inscrit', complete: 'complété', deja: 'déjà inscrit', refuse: 'refusé' };
 
 // ══════════════════════════════════════════════════════════

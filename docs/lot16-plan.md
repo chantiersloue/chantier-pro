@@ -126,7 +126,7 @@ Un programme qui écrit dans le Sheet ne déclenche pas le programme du planning
 
 **Retenu : A.** Les deux colonnes sont **à droite du planning**, hors de la zone lue pour l'affiche A3 et le PDF des gars (ils sont fabriqués à partir des 7 premières colonnes seulement) : ni imprimées, ni publiées. La semaine se compare par la date de son lundi (déjà écrite dans chaque onglet). Une série en retard reste visible dans la semaine en cours, en rouge : elle ne peut pas être oubliée dans un onglet passé.
 
-**Placer une série** : dans la case d'un gars d'atelier, tu tapes son numéro (« H12 ») ; le programme complète en **texte court** (« H12 Huiss. 901 », abréviation réglable par type) pour ne pas faire rétrécir l'affiche A3. Une série peut être placée sur plusieurs jours ou plusieurs gars.
+**Placer une série** : dans la case d'un gars d'atelier, tu tapes son numéro (« b12 ») ; le programme complète en **texte court** (« B0012 Huiss. 901 », abréviation réglable par type) pour ne pas faire rétrécir l'affiche A3. Une série peut être placée sur plusieurs jours ou plusieurs gars.
 
 **Un seul état, à un seul endroit : le registre.** Le planning ne recopie pas l'état, il le montre par formule. Rien n'est écrit dans la case du gars quand la série est faite (un « ✓ » y changerait le planning publié et afficherait « modifié depuis la publication » à tort) : le gris est dans le registre et dans la colonne « Séries de la semaine ».
 

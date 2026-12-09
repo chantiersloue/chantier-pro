@@ -1,7 +1,8 @@
 # Lot 16 — Les séries d'atelier (parties A et B) : procédure de déploiement et d'essai
 
 > Pour Franck. Plan : `docs/lot16-plan.md`. Choix de construction : `DECISIONS.md` (D16-…).
-> Une livraison : le **serveur v11.5**, les **pages, appli 10.6**, les **deux programmes du planning** (`A-COLLER-PLANNING/`, remis à jour) et un petit programme pour ton PC (`outils/reprise_series.py`).
+> **Depuis le 09/12/2026, ce lot se livre avec les lots 16 C et 17, le groupe B et le mail unique, en une seule séance : suis `docs/essais-atelier.md`** (l'ordre, ce que je fais, ce que tu fais). Cette page-ci garde le détail des réglages et le tableau des 10 gestes.
+> Une livraison : le **serveur v11.7**, les **pages, appli 10.8**, les **deux programmes du planning** (`A-COLLER-PLANNING/`, remis à jour) et un petit programme pour ton PC (`outils/reprise_series.py`).
 > **Le lot 16 est construit par-dessus le groupe A** (lots 8d, 12, 13, 14, 15 — serveur v11.4) : il ne s'essaie sur TEST qu'**après** le groupe A.
 > **État au 08/12/2026** : construit, testé contre le faux serveur et dans Chrome, relu par un agent indépendant et corrigé. **Rien n'a tourné chez Google**, ni sur TEST ni en production ; aucun vrai mail n'est parti ; aucun vrai téléphone.
 > **Le lot est livré ÉTEINT** : tant que la case « Séries d'atelier » de l'onglet *Réglages* n'est pas cochée, la fiche de fabrication, l'accueil et les mails sont **exactement comme aujourd'hui**.
@@ -35,7 +36,7 @@ L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (co
 
 ## Étape A — la copie TEST (après le groupe A)
 
-1. **J'attends ton « envoi fait » du groupe A.** Ensuite je t'écris : « dossier prêt, branche lot-16, serveur v11.5 ».
+1. **J'attends ton « envoi fait » du groupe A.** Ensuite je t'écris : « dossier prêt, branche lot-17, serveur v11.7 ».
 2. Dans le dossier `chantier-pro-lot16`, tu lances :
    ```
    node outils\envoyer-test.js --avec-porte

@@ -684,7 +684,7 @@ const feuille = () => [[], [], [],
   ['', 'Atelier 1', '', '', '', '', '', 'A']];
 test('binôme : ce qui est tapé dans la case d’un gars se recopie chez ses équipiers (même véhicule) si leur case est vide, et seulement les chantiers', () => {
   const v = feuille(), etat = {};
-  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat); };
+  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat).map(x => ({ ligne: x.ligne, colonne: x.colonne, valeur: x.valeur })); };
   egal(taper(4, 3, '901 LES TILLEULS'), [{ ligne: 6, colonne: 3, valeur: '901 LES TILLEULS' }], 'Bruno (Plateau 1) reçoit le chantier ; Léo (Fourgon 2) non');
   egal([v[5][2], v[7][2], v[9][2], v[11][2]], ['901 LES TILLEULS', '', '', ''], 'ni l’autre véhicule, ni un gars sans véhicule, ni l’atelier');
   // jamais une absence, ni un texte libre ; d'une case mêlée, seuls les chantiers
@@ -705,7 +705,7 @@ test('binôme : ce qui est tapé dans la case d’un gars se recopie chez ses é
 });
 test('binôme : si la case du premier change, l’équipier suit — sauf si sa case a été changée à la main entre-temps', () => {
   const v = feuille(), etat = {};
-  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat); };
+  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat).map(x => ({ ligne: x.ligne, colonne: x.colonne, valeur: x.valeur })); };
   taper(4, 3, '901 LES TILLEULS');
   egal(taper(4, 3, '903 LES LILAS'), [{ ligne: 6, colonne: 3, valeur: '903 LES LILAS' }], 'il suit');
   egal(taper(4, 3, '903 LES LILAS\n920 MAIRIE'), [{ ligne: 6, colonne: 3, valeur: '903 LES LILAS\n920 MAIRIE' }], 'un chantier ajouté : il suit');

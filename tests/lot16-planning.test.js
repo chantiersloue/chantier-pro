@@ -345,5 +345,19 @@ test('les deux fichiers à coller du planning sont à jour et contiennent les s�
   assert.ok(r.every(x => x.aJour), 'lancer : node outils/construire-planning.js');
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => assert.ok(/function srCalculer_/.test(fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8')), f));
 });
+test('relecture du 09/12 — à la frappe, « b12 » n’est une série que si elle est OUVERTE dans le registre, et jamais juste après « bât. »', () => {
+  const r = R(), index = r.plIndex_([{ numero: '901', nom: 'LES TILLEULS' }], ['Absent'], ['Huisseries']);
+  egal(r.plSaisieAtelier_('hui 901 b99', index), ['Huisseries', '901 LES TILLEULS', 'B0099'], 'sans registre connu : comme avant');
+  index.series = r.srOuvertes_([LIGNE('B0002', 'à planifier'), LIGNE('B0003', 'faite'), LIGNE('B0004', 'annulée'), LIGNE('B0005', 'en cours')]);
+  egal(index.series, { B0002: true, B0005: true });
+  egal(r.plSaisieAtelier_('hui 901 b2', index), ['Huisseries', '901 LES TILLEULS', 'B0002']);
+  egal(r.plSaisieAtelier_('hui 901 bât. B2', index), null, '« bât. B2 » est un bâtiment : la ligne n’est pas découpée');
+  egal(r.plSaisieAtelier_('hui 901 bâtiment b2', index), null);
+  egal(r.plSaisieAtelier_('hui b99', index), null, 'une série qui n’existe pas reste un texte');
+  egal(r.plSaisieAtelier_('hui 901 b3', index), null, 'une série finie aussi');
+  egal(r.plAjouterRetirer_('+b99', '901 LES TILLEULS', index), null);
+  egal(r.plSigneInconnu_('+b99', '901 LES TILLEULS', true, index).valeur, '901 LES TILLEULS');
+  egal([r.plCompleterAtelier_('hui 901 bât. B2', index), r.plCompleterAtelier_('hui b99', index)], ['Huisseries\n901 bât. B2', 'hui b99'], 'aucune série écrite');
+});
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

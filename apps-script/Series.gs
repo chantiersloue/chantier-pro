@@ -42,6 +42,8 @@ const SER_ETAT_REGISTRE = { aValider: 'à valider', aPlanifier: 'à planifier', 
 // ligne ; ensuite seulement dans une case vide (jamais par-dessus ce que le bureau a écrit) ; et seulement si l'onglet a bien
 // ces deux colonnes avec leurs titres (SER_P_TITRES : le début attendu, sans accent ni majuscule). Les colonnes 21 à 24 : jamais.
 const SER_P = { heuresFiche: 19, quantites: 20 };
+// Les titres repères de SÉRIES : [colonne, début attendu (sans accent ni majuscule), comme on le lit]
+const SER_C_REPERES = [[2, 'chantier', 'Chantier'], [5, 'etat', 'État'], [15, 'faite', 'Faite le'], [17, 'ref', 'Réf.'], [18, 'semaines', 'Semaines prévues']];
 const SER_P_TITRES = { heuresFiche: 'heures prevues', quantites: 'quantites' };
 const SER_HEURES_MAX = 9999;                 // un temps prévu au-delà n'est pas pris (faute de frappe)
 // Les trois lignes de l'onglet « Réglages »
@@ -147,7 +149,7 @@ function serTypes_() {
   let lu = null;
   try { lu = JSON.parse(propriete_(SER_PROP_TYPES) || 'null'); } catch (e) { lu = null; }
   const types = (lu && Array.isArray(lu.types) ? lu.types : []).map(x => String(Array.isArray(x) ? x[0] : x).trim()).filter(Boolean);
-  return { prefixe: lu && /^[A-Z]$/.test(String(lu.prefixe)) ? String(lu.prefixe) : SER_PREFIXE_DEFAUT, types: (types.length ? types : SER_TYPES_DEFAUT).map(x => ({ type: x })) };
+  return { prefixe: SER_PREFIXE_DEFAUT, types: (types.length ? types : SER_TYPES_DEFAUT).map(x => ({ type: x })) };
 }
 // Le type tel qu'il est écrit dans la liste, ou '' s'il n'y est pas
 function serTypeConnu_(texte) {
@@ -202,12 +204,12 @@ function serQuantitesTexte_(v) {
   const x = String(v === null || v === undefined ? '' : v).trim();
   return /^[0-9x?+, ch]{1,200}$/.test(x) ? x : '';
 }
-// Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe : la case A6 (UNE lettre ; vide ou autre chose : « B »).
+// Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe est TOUJOURS « B » (une seule lettre pour toutes les
+// séries, demande de Franck du 09/12/2026) : la case A6 n'est pas lue — le planning, lui, ne reconnaît que les numéros en B.
 // Les types : la colonne E. La colonne F (l'ancien « préfixe par type ») n'est JAMAIS lue.
 function serRafraichirTypes_() {
   const regl = serRegistreOuvrir_().regl;
-  const lu = String(regl.getRange(SER_R.lig1, SER_R.colPrefixe).getValue() || '').trim().toUpperCase();
-  const prefixe = /^[A-Z]$/.test(lu) ? lu : SER_PREFIXE_DEFAUT;
+  const prefixe = SER_PREFIXE_DEFAUT;
   const types = [], vus = {};
   regl.getRange(SER_R.lig1, SER_R.colType, SER_R.max, 1).getValues().forEach(r => {
     const type = String(r[0] || '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -687,7 +689,8 @@ function serPourAccueil_(compte) {
   try {
     if (!serEnService_()) return { allume: false };
     const valideur = serPeutValider_(compte);
-    return { allume: true, valideur: valideur, aValider: valideur ? serReste_().aValider : 0 };
+    // atelier : la vue « Atelier » des chantiers n'existe que si le réglage est vraiment allumé (pas seulement « il reste des fiches à valider »)
+    return { allume: true, atelier: seriesAllume_(), valideur: valideur, aValider: valideur ? serReste_().aValider : 0 };
   } catch (err) { console.error('serPourAccueil_ :', err.message); return { allume: false }; }
 }
 
@@ -729,6 +732,14 @@ function serRegistreOuvrir_() {
   if (!sh || !regl) throw new Error('les séries ne sont pas installées dans le planning (onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES + ')');
   const env = String(regl.getRange(SER_R.ligEnv, SER_R.colValeur).getValue()).trim().toUpperCase(), ici = environnementReel_().env;
   if ((ici !== 'TEST' && ici !== 'PRODUCTION') || env !== ici) throw new Error('garde-fou : ce planning est marqué « ' + (env || 'rien') + ' » et ce serveur est « ' + ici + ' » : rien n’est écrit');
+  // Garde-fou des colonnes (relecture du 09/12/2026) : une colonne insérée, supprimée ou déplacée dans SÉRIES ferait écrire les
+  // séries au mauvais endroit, et en double. Cinq titres repères sont relus ; s'ils ne sont pas à leur place, rien n'est lu ni
+  // écrit (comme un planning en panne : la fiche part, la ligne attend, une alerte par jour).
+  const titres = sh.getRange(1, 1, 1, SER_C.nb).getValues()[0];
+  SER_C_REPERES.forEach(x => {
+    if (serCle_(titres[x[0] - 1]).indexOf(x[1]) !== 0) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES + ', la colonne ' + x[0] + ' devrait s’appeler « ' + x[2]
+      + '… » : une colonne a été ajoutée, retirée ou déplacée. Rien n’est écrit tant que les colonnes ne sont pas remises');
+  });
   return { sh: sh, regl: regl };
 }
 // Lot 17 : l'onglet SÉRIES a-t-il les deux colonnes de la prévision (19 et 20), avec leurs titres ? Dans le doute : non.

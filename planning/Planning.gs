@@ -77,6 +77,11 @@ function plgSurEdition_(ss, sh, plage, avant) {
   const nb = sh.getLastRow();
   if (nb < PL_S.lig1) return 'vide';
   const valeurs = sh.getRange(1, 1, nb, PL_S.nbCol).getValues();
+  // Une case d'ATELIER est-elle touchée ? Le registre des séries est alors lu UNE fois : à la frappe, « b12 » n'est lu comme une
+  // série que si elle est OUVERTE dans SÉRIES (relecture du 09/12/2026 : « B2 » d'un bâtiment, « b99 » qui n'existe pas).
+  let atelier = false, reg = null;
+  for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb) && !atelier; l++) atelier = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier && c2 >= PL_S.colJour1;
+  if (atelier) { try { reg = srgRegistre_(ss); if (reg) listes.index.series = srOuvertes_(reg.lignes); } catch (err) { console.error('séries :', err && err.message); } }
   // 1. Les cases modifiées de la pose et de l'atelier sont complétées, puis réécrites avec le numéro du chantier en petit
   //    (un gros collage n'est pas traité ici : « Vérifier la semaine » le rattrape)
   const la = Math.max(l1, PL_S.lig1), lb = Math.min(l2, nb), ca = Math.max(c1, PL_S.colJour1), cb = Math.min(c2, PL_S.colJour1 + 4);
@@ -89,7 +94,16 @@ function plgSurEdition_(ss, sh, plage, avant) {
       for (let c = ca; c <= cb; c++) {
         let v = valeurs[l - 1][c - 1];
         // planning 1.3 : « +384 » ajoute un chantier à ce que la case contenait, « -384 » le retire (une case à la fois)
-        if (seule) { const signe = plgSigne_(plage, v), r = signe ? plAjouterRetirer_(signe, avant, listes.index) : null; if (r !== null) v = r; }
+        if (seule) {
+          const signe = plgSigne_(plage, v);
+          let r = signe ? plAjouterRetirer_(signe, avant, listes.index) : null;
+          // un numéro hors liste (« +999 ») : la case garde ce qu'elle contenait, et on le dit ; à l'atelier, « +hui 903 » s'ajoute dessous
+          if (signe && r === null) {
+            const x = plSigneInconnu_(signe, avant, marque === PL_M.atelier, listes.index);
+            if (x) { r = x.valeur; if (x.message) { try { ss.toast(x.message, 'Planning', 10); } catch (err) { /* pas de message possible ici */ } } }
+          }
+          if (r !== null) v = r;
+        }
         valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(v, listes.index) : plCompleterAtelier_(v, listes.index);
       }
       plgEcrireRiches_(sh, valeurs, listes.index, l, l, ca, cb);
@@ -97,7 +111,14 @@ function plgSurEdition_(ss, sh, plage, avant) {
       sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
       // planning 1.3 : le binôme — les chantiers tapés se recopient chez les équipiers (même véhicule) dont la case est vide
       if (marque === PL_M.pose) {
-        for (let c = ca; c <= cb; c++) plBinome_(valeurs, l, c, listes.index, etat).forEach(x => { suiveurs[x.ligne] = true; plgEcrireRiches_(sh, valeurs, listes.index, x.ligne, x.ligne, x.colonne, x.colonne); });
+        // (relecture du 09/12/2026) Une case tapée ou collée dans le même geste n'est jamais écrite ; et la case de l'équipier est
+        // RELUE juste avant d'être écrite : si quelqu'un vient d'y taper (« Congés »), elle n'est pas touchée et ne suit plus.
+        const gardees = (x, y) => x >= la && x <= lb && y >= ca && y <= cb;
+        for (let c = ca; c <= cb; c++) plBinome_(valeurs, l, c, listes.index, etat, gardees).forEach(x => {
+          const frais = sh.getRange(x.ligne, x.colonne).getValue();
+          if (plMorceaux_(frais).join('\n') !== x.avant) { valeurs[x.ligne - 1][x.colonne - 1] = frais; delete etat[x.cle]; return; }
+          suiveurs[x.ligne] = true; plgEcrireRiches_(sh, valeurs, listes.index, x.ligne, x.ligne, x.colonne, x.colonne);
+        });
       }
     }
     Object.keys(suiveurs).forEach(l => sh.setRowHeight(Number(l), plHauteur_(PL_M.pose, valeurs[Number(l) - 1], largeurs)));
@@ -106,11 +127,8 @@ function plgSurEdition_(ss, sh, plage, avant) {
   // 2. Lot 16 : les cases d'ATELIER modifiées. « b12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
   //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
   //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
-  let atelier = false;
-  for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb) && !atelier; l++) atelier = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier && c2 >= PL_S.colJour1;
   if (atelier) {
     try {
-      const reg = srgRegistre_(ss);
       if (reg) {
         if ((l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
           const types = srgReglages_(ss).types;

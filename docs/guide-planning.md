@@ -36,7 +36,7 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 - Tu changes ensuite la case du premier : **l'équipier suit**… sauf si tu as changé sa case à la main entre-temps (elle est alors à toi, le programme n'y touche plus).
 - Tu vides la case du premier : celle de l'équipier (recopiée) se vide aussi. Tu mets le premier en congés : l'équipier **garde** ses chantiers.
 - L'équipe se lit **jour par jour** : le jour où un gars a un « véhicule du jour », il fait équipe avec ceux de CE véhicule, et plus avec son équipe habituelle. Remplis donc le véhicule du jour **avant** les chantiers ; une case déjà remplie ne change pas quand tu changes le véhicule après coup.
-- Une case déjà remplie n'est **jamais** écrasée.
+- Une case déjà remplie n'est **jamais** écrasée, même si elle est tapée ou collée au même moment que celle du premier.
 
 ## L'atelier
 
@@ -62,8 +62,9 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 ### Les séries d'atelier (lot 16)
 
 - **L'onglet SÉRIES** est le registre : une ligne par série. L'appli écrit la ligne, le numéro et le lien du PDF. **Toi**, tu écris l'état « faite » (ou « annulée »), l'opérateur, le temps, le montant des matériaux, les commandes.
-- **Placer une série** : dans la case d'un gars de l'atelier, tape son numéro en court, **b12** (ou B12). Le programme complète (« B0012 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours » le jour venu. Tu peux écrire à la suite (« H12 finir les bâtis ») : la série compte quand même.
-- **Attention au format de papier** : dans une case d'atelier, « A3 plans » est lu comme la série A-0003 (dès qu'elle existe). Écris « plans A3 » ou « format A3 » (le numéro d'une série se met **en premier** dans la case).
+- **Placer une série** : dans la case d'un gars de l'atelier, tape son numéro en court, **b12** (ou B12). Le programme complète (« B0012 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours » le jour venu. Tu peux écrire à la suite (« b12 finir les bâtis ») : la série compte quand même.
+- **Attention aux textes qui commencent par « B » et un nombre** : dans une case d'atelier, « B5 plans » est lu comme la série B0005 (dès qu'elle existe). Écris « plans B5 ». Les anciens numéros (« H12 », « A 9924 ») ne sont plus des séries : ils restent du texte.
+- **Un bâtiment « B2 » n'est pas une série** : écris **« bât. B2 »** (ou bâtiment, bloc, cage, hall, étage…) : juste après un de ces mots, le programme ne lit pas un numéro de série. Et « b12 » n'est lu comme une série que si elle existe dans SÉRIES et n'est ni faite ni annulée : « b99 » qui n'existe pas reste un texte. Si une série passe quand même « en cours » par erreur, corrige la case puis remets son état à la main dans l'onglet SÉRIES.
 - **À droite de chaque semaine** (jamais imprimé, jamais publié) : **« À planifier »** (les séries validées pas encore placées, les plus en retard en haut) et **« Séries de la semaine »**.
 - **Une série est finie** : choisis « faite » dans la colonne État. La date se met toute seule ; sept jours après, la ligne est masquée et se lit dans l'onglet SÉRIES FAITES.
 - **Ne tape jamais un numéro toi-même** dans SÉRIES : demande-le par le lien « Nouvelle série » de l'onglet RÉGLAGES ATELIER. Ne supprime ni ne déplace une ligne.
@@ -98,6 +99,13 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 - **RÉGLAGES ATELIER** : colonnes H et I, les types qui demandent une commande de portes ou de vitrage ; colonne K, la liste des familles (« Portes » et « Vitrage » doivent garder ces noms) ; case N6, le délai de l'alerte « à envoyer » ; colonne P, la liste des chantiers (une formule : ne rien y écrire).
 - **Archiver les commandes** (quand **Vérifier l'atelier** dit que l'onglet approche de sa limite — pas avant plusieurs années) : menu **Afficher toutes les commandes** ; clic droit sur l'onglet COMMANDES → Dupliquer, renomme la copie « COMMANDES 2026 » ; puis, dans COMMANDES, supprime à la main les lignes **reçues** de l'année finie.
 
+### La prévision de charge, le point du lundi, la boîte des commandes (lot 17)
+
+- **Prévision de charge** : pour chaque série, le programme compte les heures à partir des quantités d'huisseries par épaisseur écrites par la fiche de fab (« 8x75 + 4x98 ») et de **ta table des temps** (onglet RÉGLAGES ATELIER, colonnes R et S : les tranches d'épaisseur et les heures, plus la ligne « châssis »). Tu changes un temps : tout est recompté. Une épaisseur ou une quantité qui manque (« 3x? ») : la série est dite « à vérifier », jamais comptée à moitié.
+- **Point atelier du lundi** : menu **Point atelier : aperçu** pour le lire quand tu veux (aucun mail ne part). Le mail du lundi matin ne part que si la case de RÉGLAGES ATELIER dit « oui » **et** si une adresse est réglée dans le programme de publication ; une seule adresse, une fois par semaine.
+- **Boîte des commandes** : éteinte tant que ses deux dossiers ne sont pas réglés. Allumée, le passage de nuit inscrit dans COMMANDES les fichiers déposés par le programme du PC ; un ARC ne remplace qu'une case vide ou une semaine estimée par le programme (« 2027-S03 ? »), jamais un texte que tu as tapé.
+- Le détail des réglages : `docs/essais-atelier.md`.
+
 ## Le menu « Planning Loué » (sur PC)
 
 | Commande | Ce qu'elle fait |
@@ -115,7 +123,9 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 
 - **Ordre**, de gauche à droite : ACCUEIL, la semaine en cours, la semaine suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3, puis le reste.
 - **ACCUEIL** : une page de liens. Clique sur un nom pour aller à l'onglet. N'y écris rien : elle est refaite par le programme.
-- **Cachés, jamais supprimés** : les semaines passées depuis plus d'une semaine, et les onglets techniques (LISTES, SALARIÉS, APPLI, ABSENCES, HISTORIQUE, RÉGLAGES ATELIER). Pour ajouter un chantier, une tâche ou un nom court dans LISTES : menu **Afficher les onglets cachés**, fais ta modification ; l'onglet se recachera tout seul la nuit.
+- **Cachés** : les semaines passées depuis plus d'une semaine, et les onglets techniques (LISTES, SALARIÉS, APPLI, ABSENCES, HISTORIQUE, RÉGLAGES ATELIER). Le rangement ne supprime rien. **Comme depuis la première version**, le passage de nuit recopie dans HISTORIQUE les semaines de plus de deux mois, puis retire leur onglet ; les lignes d'HISTORIQUE de plus de 12 mois sont effacées.
+- **Si tu avais déjà un onglet ACCUEIL à toi**, le programme n'y touche pas et te le dit : renomme-le pour avoir la page de liens.
+- **RÉGLAGES ATELIER est caché lui aussi** (lien « Nouvelle série », temps par épaisseur, interrupteur du point du lundi) : menu **Afficher les onglets cachés** quand tu en as besoin. Pour ajouter un chantier, une tâche ou un nom court dans LISTES : menu **Afficher les onglets cachés**, fais ta modification ; l'onglet se recachera tout seul la nuit.
 - **Couleurs des onglets** : bleu = le planning (semaines, affiche, accueil) ; orange = l'atelier et les commandes ; gris = technique.
 - Un onglet que tu as créé toi-même n'est ni caché ni coloré : il est seulement rangé après les autres.
 

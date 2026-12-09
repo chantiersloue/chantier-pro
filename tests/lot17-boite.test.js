@@ -524,5 +524,13 @@ test('la boîte est livrée dans le programme de PUBLICATION seulement (pas dans
   assert.ok(pub.indexOf('function btgPassage_(') > -1 && pub.indexOf('btgPassage_(ss, pubAujourdhui_(), pubMaintenant_())') > -1, 'lancer : node outils/construire-planning.js');
   assert.ok(pla.indexOf('btgPassage_') < 0, 'le programme du planning ne lit pas la boîte');
 });
+test('relecture du 09/12 — un texte fini par « ? » qui n’est pas une semaine estimée (« voir avec Paul ? ») n’est jamais remplacé par l’ARC : la différence est notée', () => {
+  const m = monde();
+  m.deposer(NOM_C, commande({ commandee_le: '2026-11-18' })); m.passer();
+  m.coller(2, { livraison: 'voir avec Paul ?' });
+  m.deposer(NOM_A, arc()); m.passer();
+  egal(m.v(2, 'livraison')[0], 'voir avec Paul ?');
+  assert.ok(m.v(2, 'remarque')[0].indexOf('livraison annoncée 2027-S02') > -1, m.v(2, 'remarque')[0]);
+});
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

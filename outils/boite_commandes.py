@@ -337,7 +337,7 @@ def passage(chantiers_pc, racine, memoire, suivis, aujourdhui, environnement="PR
             if repere in premiers:
                 if premiers[repere][0] != empreinte:   # règle 8 : deux fichiers différents de même référence dans un chantier
                     bilan["a_voir"].append("%s — fichier de commande refusé : %s (un autre fichier porte la même référence dans ce "
-                                           "chantier : « %s » ; garde-en un seul)" % (qui, relatif, premiers[repere][1]))
+                                           "chantier : « %s » ; gardes-en un seul)" % (qui, relatif, premiers[repere][1]))
                 continue
             premiers[repere] = (empreinte, relatif)
             if copies.get(repere, {}).get("empreinte") == empreinte:

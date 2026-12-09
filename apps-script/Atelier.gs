@@ -12,19 +12,29 @@ const SER_ATELIER_SEMAINES = 4;              // semaines prévues rendues par s�
 const SER_ATELIER_ETATS = { aFaire: 'à faire', planifiee: 'planifiée', enCours: 'en cours', prete: 'prête à charger' };
 
 // Les clés sous lesquelles un chantier peut être écrit dans le registre (tapé à la main, collé…) : son nom, « numéro nom »,
-// « nom numéro », et son numéro seul quand aucun autre chantier ne porte ce numéro.
+// « nom numéro », et son numéro seul. UNE CLÉ N'EST GARDÉE QUE SI ELLE NE PEUT DÉSIGNER QU'UN SEUL CHANTIER (relecture du
+// 09/12/2026) : dans le doute, la série n'est montrée à personne plutôt qu'aux gars d'un autre chantier.
+//   - deux chantiers dont les noms ne diffèrent que par un accent, un tiret ou une ponctuation (« CLOS ST-JEAN », « Clos St Jean ») :
+//     aucune clé, la vue reste vide pour les deux ;
+//   - une clé composée (« 2 DUPONT », « DUPONT 2 ») n'est pas gardée si un autre chantier porte ce nom, ou la même clé composée ;
+//   - le numéro seul : seulement si aucun autre chantier n'a ce numéro, ni ce nom.
 function serClesChantier_(chantier) {
   const nom = serCle_(chantier), cles = {};
   if (!nom) return cles;
-  cles[nom] = true;
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_CHANTIERS);
-  const lignes = sh ? sh.getDataRange().getValues().slice(1) : [];
-  const moi = lignes.filter(r => serCle_(r[0]) === nom)[0];
-  const numero = moi ? serCle_(moi[4]) : '';
-  if (numero) {
-    cles[numero + ' ' + nom] = true; cles[nom + ' ' + numero] = true;
-    if (lignes.filter(r => serCle_(r[4]) === numero).length === 1 && !lignes.some(r => serCle_(r[0]) === numero)) cles[numero] = true;
-  }
+  const tous = (sh ? sh.getDataRange().getValues().slice(1) : []).map(r => ({ nom: serCle_(r[0]), numero: serCle_(r[4]) })).filter(x => x.nom);
+  const memes = tous.filter(x => x.nom === nom);
+  if (memes.length !== 1) return cles;                 // inconnu, ou deux chantiers écrits presque pareil : rien n'est montré
+  cles[nom] = true;
+  const numero = memes[0].numero;
+  if (!numero) return cles;
+  const noms = {}, composees = {};
+  tous.forEach(x => {
+    noms[x.nom] = true;
+    if (x.numero) [x.numero + ' ' + x.nom, x.nom + ' ' + x.numero].forEach(k => { composees[k] = (composees[k] || 0) + 1; });
+  });
+  [numero + ' ' + nom, nom + ' ' + numero].forEach(k => { if (!noms[k] && composees[k] === 1) cles[k] = true; });
+  if (tous.filter(x => x.numero === numero).length === 1 && !noms[numero] && !composees[numero]) cles[numero] = true;
   return cles;
 }
 // Une date du registre (une vraie date, « 03/12/2026 » ou « 2026-12-03 ») → « AAAA-MM-JJ », ou ''

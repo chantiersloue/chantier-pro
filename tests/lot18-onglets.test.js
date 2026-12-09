@@ -222,7 +222,7 @@ test('« Afficher les onglets cachés » : OUI = les onglets techniques seulemen
   egal(m.caches(), ['2026-S48', '2026-S47']);
   const a = m.g.ui.alertes;
   assert.ok(/OUI : seulement les onglets techniques \(LISTES, SALARIÉS/.test(a[0].texte) && /les 2 autre\(s\)/.test(a[0].texte), a[0].texte);
-  assert.ok(/6 onglet\(s\) réaffiché\(s\)/.test(a[1].texte) && /cachés de nouveau cette nuit/.test(a[1].texte) && /jamais supprimé/.test(a[1].texte), a[1].texte);
+  assert.ok(/6 onglet\(s\) réaffiché\(s\)/.test(a[1].texte) && /cachés de nouveau cette nuit/.test(a[1].texte), a[1].texte);
   m.ctx.oggRanger_(m.ss, MERCREDI);
   egal([m.caches(), m.noms()], [CACHES, VISIBLES.concat(CACHES)]);
 });
@@ -247,7 +247,7 @@ test('« Ranger les onglets » : range sans masquer l’onglet ouvert, et dit ce
   const r = m.ctx.menuRangerOnglets();
   egal([r.ok, m.ss.getActiveSheet().getName(), m.caches().indexOf('RÉGLAGES ATELIER')], [true, 'RÉGLAGES ATELIER', -1]);
   const t = m.g.ui.alertes[0].texte;
-  assert.ok(/^Fait : accueil créé, \d+ déplacé\(s\), 7 masqué\(s\), 21 coloré\(s\)\./.test(t) && /« RÉGLAGES ATELIER » reste affiché/.test(t) && /jamais supprimés/.test(t), t);
+  assert.ok(/^Fait : accueil créé, \d+ déplacé\(s\), 7 masqué\(s\), 21 coloré\(s\)\./.test(t) && /« RÉGLAGES ATELIER » reste affiché/.test(t) && /sont cachés : menu/.test(t), t);
   m.ss.setActiveSheet(m.ss.getSheetByName('2026-S50'));
   m.ctx.menuRangerOnglets();
   m.ctx.menuRangerOnglets();
@@ -277,6 +277,20 @@ test('les noms des onglets viennent des constantes des autres fichiers (aucun no
   // sans Series.gs ni Commandes.gs (fichier chargé seul avec les règles) : rien ne casse
   const seul = charger(creerFaux({}), ['Regles.gs', 'Onglets.gs']);
   egal(seul.ogPlan_(etat(['2026-S50', 'LISTES', 'SÉRIES']), MERCREDI).masquer, ['LISTES']);
+});
+test('relecture du 09/12 — un onglet ACCUEIL déjà là, rempli par quelqu’un d’autre, n’est jamais vidé : c’est dit, et le reste est rangé', () => {
+  const m = monde(['ACCUEIL'].concat(AVANT)), f = m.g.onglet('PLANNING', 'ACCUEIL');
+  f.lignes = [['Mes notes à moi', 'À faire lundi']];
+  const r = m.ctx.oggRanger_(m.ss, MERCREDI);
+  egal(f.lignes, [['Mes notes à moi', 'À faire lundi']]);
+  assert.ok(r.remarques.some(x => /existait déjà/.test(x)), JSON.stringify(r.remarques));
+  egal([r.accueil, m.caches().length, m.noms()[0]], ['', CACHES.length, 'ACCUEIL']);
+  // la page écrite par le programme, elle, est reconnue (à son titre) et mise à jour
+  const n = monde(); n.ctx.oggRanger_(n.ss, MERCREDI);
+  const lignes = n.accueil().length;
+  n.g.onglet('PLANNING', 'ACCUEIL').lignes[0][2] = '';
+  n.ctx.oggRanger_(n.ss, MERCREDI);
+  assert.ok(lignes > 3 && n.accueil().length === lignes, 'réécrite');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
