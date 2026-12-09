@@ -69,7 +69,7 @@ Depuis 2025, l'écran d'autorisation de Google laisse choisir les droits un par 
 3. Choisis la fonction `redemanderAutorisations` → **Exécuter**. L'écran d'autorisation revient : **coche « Tout sélectionner »**, puis Continuer.
 4. Relance la vérification habituelle (`verifierConfig` pour l'appli, `verifierPublication` pour la publication), puis supprime le fichier `Temporaire` (⋮ à côté de son nom → Supprimer).
 
-Cette fonction n'agit que sur le projet où elle est lancée. **Ne passe pas par la page « Connexions tierces » du compte Google** : deux projets peuvent y porter le même nom, et retirer l'accès du mauvais arrêterait la production.
+Cette fonction n'agit que sur le projet où elle est lancée. **À partir du prochain envoi, plus besoin du fichier `Temporaire`** : `verifierConfig` (appli) et `verifierPublication` (publication) commencent eux-mêmes par ce contrôle, et la fonction `redemanderAutorisations` existe dans les deux programmes. **Ne passe pas par la page « Connexions tierces » du compte Google** : deux projets peuvent y porter le même nom, et retirer l'accès du mauvais arrêterait la production.
 
 ## Marche 2 — tes essais sur TEST
 

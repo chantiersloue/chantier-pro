@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 6f122092b9 (pages 94d519e477)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur b7f06203c7 (pages 94d519e477)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '6f122092b9';
+const EMPREINTE_SERVEUR = 'b7f06203c7';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -8960,10 +8960,22 @@ function retirerDeclencheurs() {
   Logger.log(m); return m;
 }
 
+// Google laisse maintenant cocher les droits UN PAR UN sur son écran d'autorisation (« granular OAuth consent », 2025) : s'il en
+// manque un, le programme tourne quand même et n'échoue qu'à la ligne qui en a besoin (« Vous n'êtes pas autorisé à appeler… »),
+// sans rien redemander. Lancée À LA MAIN dans l'éditeur, cette fonction fait revenir l'écran quand un droit manque (l'exécution
+// s'arrête là : c'est voulu, il n'y a donc PAS de try/catch autour) ; quand tout est donné, elle ne fait rien.
+// Elle n'agit que sur le projet où elle est lancée. Ne jamais l'appeler depuis un réveil ou depuis l'appli (personne pour répondre).
+function redemanderAutorisations() {
+  if (typeof ScriptApp.requireAllScopes !== 'function' || !ScriptApp.AuthMode) return 'Autorisations Google : ce Google ne sait pas les contrôler (rien n’est redemandé)';
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  return 'Autorisations Google : toutes données';
+}
+
 // À lancer après chaque modification des Propriétés du script : vérifie que tout est en place
 function verifierConfig() {
+  const droits = redemanderAutorisations();   // d'abord : un droit manquant fait revenir l'écran d'autorisation de Google
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const lignes = ['Loué App API ' + VERSION_API];
+  const lignes = ['Loué App API ' + VERSION_API, '✅ ' + droits];
   const ok = (cond, texte) => lignes.push((cond ? '✅ ' : '❌ ') + texte);
   try { ok(true, 'Dossier racine : ' + DriveApp.getFolderById(driveRootId_()).getName()); }
   catch (e) { ok(false, 'DRIVE_ROOT_ID : ' + e.message); }

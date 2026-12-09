@@ -338,4 +338,17 @@ test('le serveur de l’appli lit l’onglet APPLI écrit par la publication : l
   egal(Object.values(a.classeurs.PLAN.feuilles).reduce((n, f) => n + (f.ecritures || 0), 0), 0, 'l’appli n’écrit jamais dans le planning');
 });
 
+test('verifierPublication : les droits Google manquants sont redemandés d’abord (écran à cases) ; les passages automatiques ne le font jamais', () => {
+  const m = monde(), S = m.ctx.ScriptApp, appels = [];
+  assert.ok(/ne sait pas les contrôler/.test(m.ctx.verifierPublication()));
+  S.AuthMode = { FULL: 'FULL' }; S.requireAllScopes = mode => { appels.push(mode); };
+  assert.ok(/✅ Autorisations Google : toutes données/.test(m.ctx.verifierPublication()));
+  m.ctx.installerPublication();
+  egal(appels, ['FULL', 'FULL']);
+  m.ctx.passagePublication(); m.ctx.passageDeNuit();
+  egal(appels.length, 2, 'un réveil ne redemande rien : personne n’est là pour répondre');
+  S.requireAllScopes = () => { throw new Error('autorisation demandée'); };
+  assert.throws(() => m.ctx.verifierPublication(), /autorisation demandée/);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
