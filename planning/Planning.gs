@@ -44,7 +44,7 @@ function onEdit(e) {
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
-    // Lot 17 : un réglage de la prévision changé (heures par jour, temps forfaitaires) → tout est recompté
+    // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
@@ -151,7 +151,7 @@ function plgSurEditionSeries_(ss, plage) {
 // Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
 function plgSurEditionReglages_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
-  if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colType || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
+  if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
   srgCalculer_(ss, plgAujourdhui_());
   return 'fait';
 }

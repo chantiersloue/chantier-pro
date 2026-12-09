@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 0c2b21dfd2
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte d34210dd57
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -851,7 +851,7 @@ const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, o
 // Lot 17 — la prévision de charge : six colonnes de plus, À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
 // L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les trois dernières sont écrites par le programme.
 const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, nb: 24 };
-const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités (forfait) : « 12 » ou « 12 hsn + 4 hlc »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
+const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par épaisseur (forfait) : « 8x75 + 4x98 + 2 ch »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
   'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)
@@ -2181,23 +2181,28 @@ function frgInstaller_(ss) {
 //   - pour chaque série (onglet SÉRIES, colonnes 19 à 24) : des heures prévues et un nombre de jours. Deux façons de calculer,
 //     au choix par série (colonne « Calcul des heures ») :
 //       « fiche »   : les heures prévues de la fiche de fabrication (colonne 19) ;
-//       « forfait » : des quantités × des temps forfaitaires réglables (« 12 hsn + 4 hlc ») ;
+//       « forfait » : le nombre d'huisseries de chaque ÉPAISSEUR (Pd, lue sur la fiche de fab : « 8x75 + 4x98 ») × le temps
+//                     moyen d'une huisserie de cette épaisseur ; les châssis à part (« 2 ch ») ;
 //       vide        : la fiche si elle a des heures, sinon le forfait ;
 //   - à droite de chaque semaine, la zone « CHARGE DE L'ATELIER » : pour chaque gars et pour l'atelier, ce qui est prévu,
 //     comparé aux jours disponibles (les absences écrites dans le planning sont retirées).
-// Les réglages (heures par jour, temps forfaitaires) sont dans l'onglet RÉGLAGES ATELIER. Aucun temps n'est écrit dans ce
-// fichier : tant qu'un forfait n'a pas ses heures, il ne calcule rien (une case reste vide plutôt qu'inventée).
+// Il n'y a PAS de temps fixe par série (décision de Franck du 09/12/2026) : seulement un temps moyen par huisserie, selon son
+// épaisseur, par tranches réglables. Les réglages (heures par jour, tranches et leurs heures, ligne « châssis ») sont dans
+// l'onglet RÉGLAGES ATELIER. Aucun temps n'est écrit dans ce fichier (le dépôt est public) : tant qu'une tranche n'a pas ses
+// heures, elle ne calcule rien (une case reste vide plutôt qu'inventée).
 // Les fonctions « pv…_ » sont des règles (aucun service de Google) ; les fonctions « pvg…_ » touchent au Sheet.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PV_VERSION = 'Prévision de charge 1.0';
+const PV_VERSION = 'Prévision de charge 1.1';
 const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
-// Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des forfaits (18 à 21)
-const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, colCode: 18, colTache: 19, colHeures: 20, colType: 21, max: 40 };
+// Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des temps par
+// épaisseur (colonnes 18 et 19 : R et S)
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
 const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
 const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
-const PV_FORFAITS_TITRES = ['Code', 'Tâche (temps forfaitaire)', 'Heures par unité', 'Type de série (pour une quantité donnée sans code)'];
-// Deux lignes d'exemple, SANS heures : c'est Franck qui donne ses temps
-const PV_FORFAITS_DEFAUT = [['hsn', 'Huisserie sapin du Nord', '', 'Huisseries'], ['hlc', 'Huisserie lamellé-collé', '', '']];
+const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … mm', 'Heures par huisserie'];
+// Les tranches proposées (les bornes seulement), la ligne du reste et la ligne des châssis — SANS heures : c'est Franck qui donne ses temps
+const PV_AU_DELA = 'et plus', PV_CHASSIS = 'châssis';
+const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_CHASSIS, '']];
 const PV_MODES = { fiche: 'fiche', forfait: 'forfait' };
 const PV_CHARGE_TITRES = ['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'];
 const PV_ANCIENNES_MAX = 8;                // semaines plus anciennes relues, au plus (séries commencées depuis longtemps)
@@ -2214,43 +2219,57 @@ function pvNombre_(v) {
   const t = plTexte_(v).replace(/\s*(h|heures?)\.?$/i, '').replace(',', '.');
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 }
-function pvCode_(t) { return plNorm_(t).replace(/[^a-z0-9]/g, ''); }
-// Les temps forfaitaires. lignes = [code, tâche, heures par unité, type de série].
-// Rend { liste, parCode: { hsn: { code, tache, heures (nombre ou null), type } }, parType: { huisseries: forfait }, problemes }.
-// Un code écrit deux fois : la première ligne sert. Le forfait « d'un type » est celui qui nomme ce type ; si DEUX forfaits
-// nomment le même type, une quantité sans code est ambiguë : parType vaut null, et rien n'est calculé (jamais deviné).
+// Les temps par épaisseur. lignes = [tranche, heures par huisserie] : la tranche est une borne en mm (« 75 » : jusqu'à 75 mm compris),
+// « et plus » (tout ce qui dépasse la dernière borne) ou « châssis ».
+// Rend { tranches: [{ max, heures (nombre ou null) }] par borne croissante, auDela: { heures } ou null, chassis: { heures } ou null, problemes }.
+// Une borne écrite deux fois : la première ligne sert.
 function pvForfaits_(lignes) {
-  const liste = [], parCode = {}, parType = {}, problemes = [];
+  const tranches = [], problemes = [];
+  let auDela = null, chassis = null;
   (lignes || []).forEach(l => {
-    const brut = plTexte_(l[0]), tache = plTexte_(l[1]), heures = plTexte_(l[2]), type = plTexte_(l[3]);
-    if (!brut && !tache && !heures && !type) return;
-    const code = pvCode_(brut);
-    if (!/^[a-z][a-z0-9]{0,11}$/.test(code)) { problemes.push('temps forfaitaires : le code « ' + brut.slice(0, 20) + ' » n’est pas lisible (des lettres, sans espace : « hsn »)'); return; }
-    if (parCode[code]) { problemes.push('temps forfaitaires : le code « ' + code + ' » est écrit deux fois (seule la première ligne sert)'); return; }
-    const h = pvNombre_(l[2]);
-    if (heures && (h === null || h <= 0)) problemes.push('temps forfaitaires : les heures de « ' + code + ' » ne sont pas lisibles (« ' + heures.slice(0, 12) + ' »)');
-    const f = { code: code, tache: tache, heures: h !== null && h > 0 ? h : null, type: type };
-    parCode[code] = f;
-    liste.push(f);
-    if (type) parType[plNorm_(type)] = parType[plNorm_(type)] === undefined ? f : null;
+    const brut = plTexte_(l[0]), heures = plTexte_(l[1]);
+    if (!brut && !heures) return;
+    const cle = plNorm_(brut).replace(/\s*mm$/, ''), h = pvNombre_(l[1]), max = pvNombre_(cle);
+    const nom = max !== null ? 'jusqu’à ' + pvFr_(max) : brut.slice(0, 20);
+    if (heures && (h === null || h <= 0)) problemes.push('temps par épaisseur : les heures de la ligne « ' + nom + ' » ne sont pas lisibles (« ' + heures.slice(0, 12) + ' »)');
+    const f = { heures: h !== null && h > 0 ? h : null };
+    if (/^(et plus|au-dela|au dela|plus|\+)$/.test(cle)) { if (auDela) problemes.push('temps par épaisseur : la ligne « ' + PV_AU_DELA + ' » est écrite deux fois (seule la première sert)'); else auDela = f; }
+    else if (/^(chassis|ch)$/.test(cle)) { if (chassis) problemes.push('temps par épaisseur : la ligne « ' + PV_CHASSIS + ' » est écrite deux fois (seule la première sert)'); else chassis = f; }
+    else if (max !== null && max > 0) {
+      if (tranches.some(x => x.max === max)) problemes.push('temps par épaisseur : la tranche « ' + nom + ' » est écrite deux fois (seule la première sert)');
+      else tranches.push({ max: max, heures: f.heures });
+    } else problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est pas lisible (une épaisseur en mm, « ' + PV_AU_DELA + ' » ou « ' + PV_CHASSIS + ' »)');
   });
-  return { liste: liste, parCode: parCode, parType: parType, problemes: problemes };
+  tranches.sort((a, b) => a.max - b.max);
+  return { tranches: tranches, auDela: auDela, chassis: chassis, problemes: problemes };
 }
-// Les quantités tapées : « 12 », « 12 hsn + 4 hlc », « 12hsn ; 4 hlc », « 12 x hsn ».
-// Rend { morceaux: [{ quantite, code ('' : sans code) }], illisible: le premier morceau qui n'a pas pu être lu, ou '' }.
+// Les quantités d'une série, écrites par l'appli d'après la fiche de fab (ou tapées) : « 8x75 + 4x98 + 2 ch » = 8 huisseries de
+// 75 mm, 4 de 98 mm, 2 châssis. Aussi « 8 x 75 », « 8×75 », « 2 châssis » ; « 3x? » = 3 huisseries dont l'épaisseur manque.
+// Rend { morceaux: [{ quantite, epaisseur (nombre ; null : inconnue), chassis }], illisible: le premier morceau non lu, ou '' }.
 function pvQuantites_(texte) {
   const morceaux = [];
   let illisible = '';
   String(texte === null || texte === undefined ? '' : texte).split(/\+|;|\n|\s+et\s+/i).map(plTexte_).filter(Boolean).forEach(m => {
-    const x = /^(\d+(?:[.,]\d+)?)\s*(?:(?:x\s+|[×*]\s*))?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*)?$/.exec(m);
-    if (!x || Number(x[1].replace(',', '.')) <= 0) { illisible = illisible || m; return; }
-    morceaux.push({ quantite: Number(x[1].replace(',', '.')), code: pvCode_(x[2] || '') });
+    const nombre = v => Number(String(v).replace(',', '.'));
+    let x = /^(\d+)\s*(?:ch|ch[aâ]ssis)\.?$/i.exec(m);
+    if (x && nombre(x[1]) > 0) { morceaux.push({ quantite: nombre(x[1]), epaisseur: null, chassis: true }); return; }
+    x = /^(\d+)\s*[x×*]\s*(\d+(?:[.,]\d+)?|\?)\s*(?:mm)?$/i.exec(m);
+    if (x && nombre(x[1]) > 0 && (x[2] === '?' || nombre(x[2]) > 0)) { morceaux.push({ quantite: nombre(x[1]), epaisseur: x[2] === '?' ? null : nombre(x[2]), chassis: false }); return; }
+    x = /^(\d+)$/.exec(m);
+    if (x && nombre(x[1]) > 0) { morceaux.push({ quantite: nombre(x[1]), epaisseur: null, chassis: false }); return; }   // « 12 » : l'épaisseur manque
+    illisible = illisible || m;
   });
   return { morceaux: morceaux, illisible: illisible };
 }
-// LES HEURES PRÉVUES D'UNE SÉRIE. s = { heuresFiche, quantites, calcul, type } (tels que lus dans SÉRIES).
+// La tranche d'une épaisseur : la première dont la borne est au moins l'épaisseur ; au-delà de la dernière borne, la ligne « et plus »
+function pvTranche_(epaisseur, forfaits) {
+  const t = forfaits.tranches.filter(x => epaisseur <= x.max)[0];
+  if (t) return { heures: t.heures, nom: 'jusqu’à ' + pvFr_(t.max) + ' mm' };
+  return forfaits.auDela ? { heures: forfaits.auDela.heures, nom: PV_AU_DELA } : null;
+}
+// LES HEURES PRÉVUES D'UNE SÉRIE. s = { heuresFiche, quantites, calcul } (tels que lus dans SÉRIES).
 // Rend { heures: nombre ou null, source: 'fiche' | 'forfait' | '', pourquoi: la raison quand rien n'est calculable }.
-// Jamais de chiffre inventé : un code inconnu, un forfait sans heures → null, et la raison.
+// Jamais de chiffre inventé ni de somme partielle : une épaisseur qui manque, une tranche sans heures → null, et la raison.
 function pvHeures_(s, forfaits) {
   const mode = plNorm_(s.calcul), fiche = pvNombre_(s.heuresFiche), aFiche = plTexte_(s.heuresFiche) !== '', aQuantites = plTexte_(s.quantites) !== '';
   const rien = pourquoi => ({ heures: null, source: '', pourquoi: pourquoi });
@@ -2259,16 +2278,22 @@ function pvHeures_(s, forfaits) {
   const parForfait = () => {
     if (!aQuantites) return rien('pas de quantité');
     const q = pvQuantites_(s.quantites);
-    if (q.illisible || !q.morceaux.length) return rien('quantité « ' + (q.illisible || plTexte_(s.quantites)).slice(0, 20) + ' » illisible');
+    if (q.illisible || !q.morceaux.length) return rien('quantité « ' + (q.illisible || plTexte_(s.quantites)).slice(0, 20) + ' » illisible (attendu : « 8x75 + 4x98 »)');
     let total = 0, pourquoi = '';
     q.morceaux.forEach(m => {
-      const f = m.code ? forfaits.parCode[m.code] : forfaits.parType[plNorm_(s.type)];
-      if (f === null) pourquoi = pourquoi || 'plusieurs forfaits pour le type « ' + plTexte_(s.type).slice(0, 30) + ' » : écris le code (« 12 hsn »)';
-      else if (!f) pourquoi = pourquoi || (m.code ? 'code « ' + m.code + ' » inconnu' : 'pas de forfait pour le type « ' + plTexte_(s.type).slice(0, 30) + ' » : écris le code (« 12 hsn »)');
-      else if (f.heures === null) pourquoi = pourquoi || 'le forfait « ' + f.code + ' » n’a pas encore ses heures';
-      else total += m.quantite * f.heures;
+      if (m.chassis) {
+        if (!forfaits.chassis) pourquoi = pourquoi || 'pas de ligne « ' + PV_CHASSIS + ' » dans les temps par épaisseur';
+        else if (forfaits.chassis.heures === null) pourquoi = pourquoi || 'la ligne « ' + PV_CHASSIS + ' » n’a pas encore ses heures';
+        else total += m.quantite * forfaits.chassis.heures;
+        return;
+      }
+      if (m.epaisseur === null) { pourquoi = pourquoi || 'épaisseur manquante pour ' + m.quantite + ' huisserie(s) (attendu : « ' + m.quantite + 'x75 »)'; return; }
+      const t = pvTranche_(m.epaisseur, forfaits);
+      if (!t) pourquoi = pourquoi || 'pas de tranche pour l’épaisseur ' + pvFr_(m.epaisseur) + ' mm';
+      else if (t.heures === null) pourquoi = pourquoi || 'la tranche « ' + t.nom + ' » n’a pas encore ses heures';
+      else total += m.quantite * t.heures;
     });
-    return pourquoi ? rien(pourquoi) : { heures: total, source: PV_MODES.forfait, pourquoi: '' };
+    return pourquoi ? rien(pourquoi) : { heures: pvCentieme_(total), source: PV_MODES.forfait, pourquoi: '' };
   };
   if (mode === PV_MODES.fiche) return parFiche();
   if (mode === PV_MODES.forfait) return parForfait();
@@ -2372,15 +2397,15 @@ function pvMeme_(a, b) {
 function pvgReglages_(ss) {
   const r = { heuresJour: PV_HEURES_JOUR, point: false, forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
-  if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colType) return r;
+  if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;
   const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
-  const v = sh.getRange(SR_R.lig1, PV_R.colReglage, nb, PV_R.colType - PV_R.colReglage + 1).getValues();
+  const v = sh.getRange(SR_R.lig1, PV_R.colReglage, nb, PV_R.colFin - PV_R.colReglage + 1).getValues();
   const reglage = lig => (v[lig - SR_R.lig1] || [])[PV_R.colValeur - PV_R.colReglage];
   const h = pvNombre_(reglage(PV_R.ligHeures));
   if (h !== null && h >= 1 && h <= 12) r.heuresJour = h;
   else if (plTexte_(reglage(PV_R.ligHeures))) r.problemes.push('RÉGLAGES ATELIER : « heures de travail par jour » n’est pas lisible (' + plTexte_(reglage(PV_R.ligHeures)).slice(0, 12) + ') : ' + PV_HEURES_JOUR + ' h sont comptées.');
   r.point = pvOui_(reglage(PV_R.ligPoint));
-  r.forfaits = pvForfaits_(v.map(l => l.slice(PV_R.colCode - PV_R.colReglage)));
+  r.forfaits = pvForfaits_(v.map(l => [l[PV_R.colTranche - PV_R.colReglage], l[PV_R.colHeures - PV_R.colReglage]]));
   r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
   return r;
 }
@@ -2489,7 +2514,7 @@ function pvgInstaller_(ss) {
     faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les six colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés).');
   } else if (se) faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
   if (re) {
-    const manque = PV_R.colType - re.getMaxColumns();
+    const manque = PV_R.colFin - re.getMaxColumns();
     if (manque > 0) re.insertColumnsAfter(re.getMaxColumns(), manque);
     const titre = (lig, c, n, valeurs) => re.getRange(lig, c, 1, n).setValues([valeurs]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
@@ -2500,14 +2525,13 @@ function pvgInstaller_(ss) {
       poses++;
     });
     if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non).');
-    if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colCode).getValue())) {
-      titre(SR_R.ligTitres, PV_R.colCode, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
-      re.getRange(SR_R.lig1, PV_R.colCode, PV_R.max, 2).setNumberFormat('@');
-      re.getRange(SR_R.lig1, PV_R.colType, PV_R.max, 1).setNumberFormat('@');
-      re.getRange(SR_R.lig1, PV_R.colCode, PV_FORFAITS_DEFAUT.length, 4).setValues(PV_FORFAITS_DEFAUT);
-      try { [[PV_R.colCode, 80], [PV_R.colTache, 260], [PV_R.colHeures, 130], [PV_R.colType, 300], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
-      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps forfaitaires est posée (colonnes R à U), avec deux lignes d’exemple SANS heures : à toi de donner tes temps.');
-    } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps forfaitaires y est déjà.');
+    if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colTranche).getValue())) {
+      titre(SR_R.ligTitres, PV_R.colTranche, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
+      re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).setNumberFormat('@');
+      re.getRange(SR_R.lig1, PV_R.colTranche, PV_FORFAITS_DEFAUT.length, 2).setValues(PV_FORFAITS_DEFAUT);
+      try { [[PV_R.colTranche, 300], [PV_R.colHeures, 160], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
+      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' » et « ' + PV_CHASSIS + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
+    } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
   }
   return faits;
 }

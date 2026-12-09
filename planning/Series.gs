@@ -32,7 +32,7 @@ const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, o
 // Lot 17 — la prévision de charge : six colonnes de plus, À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
 // L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les trois dernières sont écrites par le programme.
 const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, nb: 24 };
-const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités (forfait) : « 12 » ou « 12 hsn + 4 hlc »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
+const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par épaisseur (forfait) : « 8x75 + 4x98 + 2 ch »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
   'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)

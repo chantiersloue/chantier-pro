@@ -5,7 +5,7 @@
 
 ## 1. Ce que Franck a demandé (résumé)
 
-1. **Prévision de charge de l'atelier** (primordial) : pour chaque série, des heures prévues et un nombre de jours ; deux façons de calculer au choix par série (temps de la fiche de fab, ou temps forfaitaires × quantités) ; heures par jour réglables ; affichage dans « À planifier » et, à droite de chaque semaine, le total prévu par gars et pour l'atelier, comparé aux jours disponibles (absences comprises). **Une aide pour étaler, pas un juge** : aucune alerte bloquante, c'est Franck qui place les jours.
+1. **Prévision de charge de l'atelier** (primordial) : pour chaque série, des heures prévues et un nombre de jours ; deux façons de calculer au choix par série (temps de la fiche de fab, ou nombre d'huisseries de chaque épaisseur × le temps moyen de cette épaisseur — décision du 09/12/2026 : plus de temps fixe par série) ; heures par jour réglables ; affichage dans « À planifier » et, à droite de chaque semaine, le total prévu par gars et pour l'atelier, comparé aux jours disponibles (absences comprises). **Une aide pour étaler, pas un juge** : aucune alerte bloquante, c'est Franck qui place les jours.
 2. **Délais habituels des fournisseurs** : par fournisseur et par famille ; proposés comme semaine de livraison prévue (modifiable) ; une commande qui dépasse son délai habituel se voit.
 3. **Point atelier du lundi** : un mail à Franck, lundi 7 h, court, seulement ce qui demande une action, avec le lien vers le Sheet ; un réglage pour l'allumer et l'éteindre.
 4. **Vue « Atelier » dans chaque chantier de l'appli** : pour les poseurs, lecture seule, lisible hors réseau.
@@ -21,7 +21,7 @@ Hors de ce plan (faits à part) : les fichiers de départ du « jour 1 » (prép
 | Col. | Titre | Qui écrit |
 |---|---|---|
 | 19 | Heures prévues (fiche de fab) | l'appli quand la fiche les porte, sinon Franck ou le chef d'atelier |
-| 20 | Quantités (forfait) | l'appli (total des quantités de la fiche), un skill, ou à la main : « 12 » ou « 12 hsn + 4 hlc » |
+| 20 | Quantités par épaisseur (forfait) | l'appli, d'après la fiche de fab (quantités GP + DP de chaque ligne, regroupées par épaisseur Pd), ou à la main : « 8x75 + 4x98 + 2 ch » (« 3x? » : épaisseur illisible sur la fiche) |
 | 21 | Calcul des heures | choix : « fiche » ou « forfait » ; vide = automatique |
 | 22 | Heures (prévision) | le programme |
 | 23 | Jours (prévision) | le programme |
@@ -31,18 +31,18 @@ Hors de ce plan (faits à part) : les fichiers de départ du « jour 1 » (prép
 
 **Règle du calcul** (une seule fonction, sans service de Google, testée) :
 - « fiche » : les heures de la colonne 19 ;
-- « forfait » : somme des quantités × heures par unité de la table des forfaits ; une quantité sans code (« 12 ») prend le forfait rattaché au type de la série ;
+- « forfait » : pour chaque épaisseur, quantité × heures par huisserie de sa tranche (« jusqu'à 75 mm », « jusqu'à 98 »…, « et plus »), plus les châssis × la ligne « châssis ». Une épaisseur qui manque ou une tranche sans heures : rien n'est calculé (pas de somme partielle), et la raison est écrite ;
 - vide (automatique) : la fiche si elle a des heures, sinon le forfait s'il est calculable ;
 - rien de calculable : les cases restent vides et la série est comptée « sans heures prévues » (jamais de chiffre inventé) ;
 - jours = heures ÷ heures par jour, arrondis au demi-jour supérieur.
 
-**Réglages** (onglet RÉGLAGES ATELIER, colonnes libres à droite) : « heures de travail par jour » (valeur de départ neutre : 7) et la table des **temps forfaitaires** : Code | Tâche | Heures par unité | Type de série (pour une quantité sans code). Le programme pose deux lignes d'exemple **sans heures** (huisserie sapin du Nord, huisserie lamellé-collé) : tant que Franck n'a pas donné ses valeurs, le forfait ne calcule rien. Les valeurs suggérées d'après l'historique sont dans un fichier privé, marquées « suggestion ».
+**Réglages** (onglet RÉGLAGES ATELIER, colonnes libres à droite) : « heures de travail par jour » (valeur de départ neutre : 7) et la table des **temps par épaisseur d'huisserie** (colonnes R et S) : « Épaisseur (Pd) : jusqu'à … mm » | « Heures par huisserie ». Le programme pose trois tranches (75, 98, 128), la ligne « et plus » et la ligne « châssis », **sans heures** : tant que Franck n'a pas écrit ses valeurs, le forfait ne calcule rien. Les tranches et les heures se changent à la main. Les valeurs de départ de Franck sont dans un fichier privé (jamais dans le dépôt, qui est public).
 
 | Choix | Retenu | Écarté, et pourquoi |
 |---|---|---|
 | Qui calcule | **le programme** (aux mêmes moments que le calcul des états : frappe dans l'atelier, frappe dans SÉRIES, « Vérifier l'atelier », nuit) | des formules dans SÉRIES : l'appli ajoute des lignes en bas, une formule par ligne serait à recopier, et lire « 12 hsn + 4 hlc » en formule est illisible pour un débutant |
 | Temps de la fiche | **un champ facultatif « Temps prévu (heures) » ajouté à la fiche de fabrication de l'appli**, écrit par le serveur dans la colonne 19 (les 4 endroits : modèle, écran, aperçu PDF, serveur) ; modifiable ensuite dans le Sheet | saisie dans le Sheet seulement : la demande dit « saisis sur la fiche de fab » |
-| Forfaits | **table réglable + saisie courte « 12 hsn + 4 hlc »** | une colonne par tâche dans SÉRIES : il faudrait ajouter une colonne à chaque nouvelle tâche |
+| Forfaits | **table de tranches d'épaisseur réglable + quantités « 8x75 + 4x98 »** (09/12) | un temps fixe par série ou par code de tâche (première version, abandonnée : le temps dépend surtout de l'épaisseur) |
 
 ### 2.2 L'affichage
 

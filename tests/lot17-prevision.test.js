@@ -65,7 +65,8 @@ function installe(lignes, semaines) {
   return p;
 }
 const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }); return charger(g, ['Regles.gs', 'Series.gs', 'Prevision.gs']); };
-const FORFAITS = r => r.pvForfaits_([['hsn', 'Huisserie sapin du Nord', 2, 'Huisseries'], ['HLC', 'Huisserie lamellé-collé', '3,5', ''], ['pl', 'Plinthes (le lot)', '', 'Plinthes']]);
+// Des temps INVENTÉS (aucun rapport avec les vrais) : jusqu'à 75 mm → 2 h ; jusqu'à 98 → 1 h ; jusqu'à 128 → sans heures ; au-delà → 4 h ; châssis → 1,5 h
+const FORFAITS = r => r.pvForfaits_([['75', 2], ['98 mm', '1'], [128, ''], ['Et plus', 4], ['Châssis', '1,5']]);
 const REG = { 'B0012': { numero: 'B0012' }, 'B0203': { numero: 'B0203' }, 'B0107': { numero: 'B0107' } };
 
 console.log('Lot 17 — les règles : nombres, forfaits, quantités');
@@ -73,50 +74,50 @@ test('un nombre se lit avec une virgule ou un « h » ; une case vide ou illisib
   const r = R();
   egal([7, '7,5', '7.5 h', ' 12 heures', '', 'abc', -1, '7h30'].map(v => r.pvNombre_(v)), [7, 7.5, 7.5, 12, null, null, null, null]);
 });
-test('la table des forfaits : code sans majuscules, heures facultatives, doublon et code illisible signalés', () => {
+test('la table des temps par épaisseur : des bornes en mm, « et plus », « châssis » ; heures facultatives ; doublon et ligne illisible signalés', () => {
   const r = R();
-  const f = r.pvForfaits_([['hsn', 'Sapin', 2, 'Huisseries'], ['HLC', 'Lamellé', '3,5', ''], ['hsn', 'encore', 9, ''], ['2 x', 'pas un code', 1, ''], ['pl', 'Plinthes', 'beaucoup', ''], ['', '', '', '']]);
-  egal(f.liste.map(x => [x.code, x.heures]), [['hsn', 2], ['hlc', 3.5], ['pl', null]]);
-  egal(f.problemes.length, 3);
-  assert.ok(/« hsn » est écrit deux fois/.test(f.problemes[0]) && /« 2 x » n’est pas lisible/.test(f.problemes[1]) && /heures de « pl »/.test(f.problemes[2]), j(f.problemes));
+  const f = r.pvForfaits_([['98', '1'], ['75', 2], ['75', 9], ['épais', 1], [128, 'beaucoup'], ['et plus', 4], ['Au-delà', 5], ['châssis', '1,5'], ['ch', 2], ['', '']]);
+  egal(f.tranches, [{ max: 75, heures: 2 }, { max: 98, heures: 1 }, { max: 128, heures: null }], 'rangées par épaisseur croissante');
+  egal([f.auDela, f.chassis], [{ heures: 4 }, { heures: 1.5 }]);
+  egal(f.problemes.length, 5);
+  assert.ok(/« jusqu’à 75 » est écrite deux fois/.test(f.problemes[0]) && /« épais » n’est pas lisible/.test(f.problemes[1]) && /heures de la ligne « jusqu’à 128 »/.test(f.problemes[2])
+    && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« châssis » est écrite deux fois/.test(f.problemes[4]), j(f.problemes));
+  egal(r.pvForfaits_([]), { tranches: [], auDela: null, chassis: null, problemes: [] });
 });
-test('deux forfaits pour le même type : une quantité sans code est ambiguë (jamais devinée)', () => {
-  const r = R();
-  const f = r.pvForfaits_([['hsn', 'Sapin', 2, 'Huisseries'], ['hlc', 'Lamellé', 3, 'huisseries']]);
-  egal(f.parType.huisseries, null);
-  const h = r.pvHeures_({ heuresFiche: '', quantites: '12', calcul: '', type: 'Huisseries' }, f);
-  egal([h.heures, /plusieurs forfaits/.test(h.pourquoi)], [null, true]);
-  egal(r.pvHeures_({ heuresFiche: '', quantites: '12 hlc', calcul: '', type: 'Huisseries' }, f).heures, 36);
+test('la tranche d’une épaisseur : la première borne qui la contient (« jusqu’à » compris) ; au-delà de la dernière borne, « et plus »', () => {
+  const r = R(), f = FORFAITS(r);
+  egal([60, 75, 76, 80, 98, 108, 128, 129, 137, 200].map(e => { const t = r.pvTranche_(e, f); return t.heures; }), [2, 2, 1, 1, 1, null, null, 4, 4, 4]);
+  egal(r.pvTranche_(140, r.pvForfaits_([['75', 2]])), null, 'sans ligne « et plus » : pas de tranche');
 });
-test('les quantités : « 12 », « 12 hsn + 4 hlc », « 12hsn ; 4 hlc », « 12 x hsn », « 3 et 2 hlc » ; le reste est dit illisible', () => {
+test('les quantités : « 8x75 + 4x98 + 2 ch », « 8 x 75 », « 8×75 mm », « 2 châssis », « 3x? » ; le reste est dit illisible', () => {
   const r = R();
-  egal(r.pvQuantites_('12').morceaux, [{ quantite: 12, code: '' }]);
-  egal(r.pvQuantites_('12 hsn + 4 HLC').morceaux, [{ quantite: 12, code: 'hsn' }, { quantite: 4, code: 'hlc' }]);
-  egal(r.pvQuantites_('12hsn ; 4 hlc').morceaux, [{ quantite: 12, code: 'hsn' }, { quantite: 4, code: 'hlc' }]);
-  egal(r.pvQuantites_('12 x hsn').morceaux, [{ quantite: 12, code: 'hsn' }]);
-  egal(r.pvQuantites_('3 et 2,5 hlc').morceaux, [{ quantite: 3, code: '' }, { quantite: 2.5, code: 'hlc' }]);
-  egal(['douze', '0 hsn', 'hsn 12', '12 hsn 4'].map(t => r.pvQuantites_(t).illisible), ['douze', '0 hsn', 'hsn 12', '12 hsn 4']);
+  egal(r.pvQuantites_('8x75 + 4x98 + 2 ch').morceaux, [{ quantite: 8, epaisseur: 75, chassis: false }, { quantite: 4, epaisseur: 98, chassis: false }, { quantite: 2, epaisseur: null, chassis: true }]);
+  egal(r.pvQuantites_('8 x 75 ; 4×98 mm et 2 Châssis').morceaux.map(m => [m.quantite, m.epaisseur, m.chassis]), [[8, 75, false], [4, 98, false], [2, null, true]]);
+  egal(r.pvQuantites_('3x? + 12').morceaux.map(m => [m.quantite, m.epaisseur, m.chassis]), [[3, null, false], [12, null, false]], 'épaisseur inconnue : gardée, jamais devinée');
+  egal(['douze', '0x75', 'x75', '8x75x2', '12 hsn', '8x0'].map(t => r.pvQuantites_(t).illisible), ['douze', '0x75', 'x75', '8x75x2', '12 hsn', '8x0']);
   egal(r.pvQuantites_(''), { morceaux: [], illisible: '' });
 });
 
 console.log('\nLot 17 — les règles : les heures et les jours d’une série');
-test('« fiche » : les heures de la fiche ; « forfait » : quantités × heures par unité ; vide : la fiche d’abord, sinon le forfait', () => {
+test('« fiche » : les heures de la fiche ; « forfait » : nombre d’huisseries de chaque épaisseur × le temps de sa tranche ; vide : la fiche d’abord, sinon le forfait', () => {
   const r = R(), f = FORFAITS(r);
-  const h = (fiche, q, calcul, type) => { const x = r.pvHeures_({ heuresFiche: fiche, quantites: q, calcul: calcul, type: type || 'Huisseries' }, f); return [x.heures, x.source]; };
-  egal(h(24, '12 hsn', 'fiche'), [24, 'fiche']);
-  egal(h(24, '12 hsn + 4 hlc', 'Forfait'), [38, 'forfait']);
-  egal(h(24, '12 hsn', ''), [24, 'fiche']);
-  egal(h('', '12 hsn', ''), [24, 'forfait']);
-  egal(h('', '12', ''), [24, 'forfait'], 'sans code : le forfait du type de la série');
+  const h = (fiche, q, calcul) => { const x = r.pvHeures_({ heuresFiche: fiche, quantites: q, calcul: calcul }, f); return [x.heures, x.source]; };
+  egal(h(24, '8x75', 'fiche'), [24, 'fiche']);
+  egal(h(24, '8x75 + 4x98 + 2x140 + 2 ch', 'Forfait'), [31, 'forfait'], '8 × 2 + 4 × 1 + 2 × 4 + 2 × 1,5');
+  egal(h(24, '8x75', ''), [24, 'fiche']);
+  egal(h('', '8x75', ''), [16, 'forfait']);
+  egal(h('', '3x60 + 3x80', ''), [9, 'forfait'], 'une épaisseur entre deux bornes va dans la tranche du dessus');
   egal(h('', '', 'fiche'), [null, '']);
 });
-test('jamais de chiffre inventé : code inconnu, forfait sans heures, type sans forfait, quantité illisible → rien, et la raison', () => {
+test('pas de temps fixe par série, jamais de chiffre inventé : épaisseur manquante, tranche sans heures, châssis sans ligne, quantité illisible → rien, et la raison', () => {
   const r = R(), f = FORFAITS(r);
-  const p = (fiche, q, calcul, type) => { const x = r.pvHeures_({ heuresFiche: fiche, quantites: q, calcul: calcul, type: type || 'Huisseries' }, f); assert.strictEqual(x.heures, null); return x.pourquoi; };
-  assert.ok(/code « hsx » inconnu/.test(p('', '12 hsx', '')));
-  assert.ok(/code « hsx » inconnu/.test(p('', '12 hsn + 1 hsx', '')), 'pas de somme partielle');
-  assert.ok(/« pl » n’a pas encore ses heures/.test(p('', '3', '', 'Plinthes')));
-  assert.ok(/pas de forfait pour le type « Mobilier »/.test(p('', '3', '', 'Mobilier')));
+  const p = (fiche, q, calcul, forfaits) => { const x = r.pvHeures_({ heuresFiche: fiche, quantites: q, calcul: calcul }, forfaits || f); assert.strictEqual(x.heures, null); return x.pourquoi; };
+  assert.ok(/épaisseur manquante pour 12 huisserie\(s\)/.test(p('', '12', '')), 'un nombre seul ne donne plus d’heures');
+  assert.ok(/épaisseur manquante pour 3 huisserie\(s\)/.test(p('', '8x75 + 3x?', '')), 'pas de somme partielle');
+  assert.ok(/la tranche « jusqu’à 128 mm » n’a pas encore ses heures/.test(p('', '8x75 + 2x108', '')));
+  assert.ok(/pas de tranche pour l’épaisseur 140 mm/.test(p('', '2x140', '', r.pvForfaits_([['75', 2]]))));
+  assert.ok(/pas de ligne « châssis »/.test(p('', '2 ch', '', r.pvForfaits_([['75', 2]]))));
+  assert.ok(/la ligne « châssis » n’a pas encore ses heures/.test(p('', '2 ch', '', r.pvForfaits_([['châssis', '']]))));
   assert.ok(/illisible/.test(p('', 'une douzaine', '')));
   assert.ok(/heures de la fiche illisibles/.test(p('beaucoup', '', 'fiche')));
   assert.ok(/calcul « au pif » inconnu/.test(p('', '', 'au pif')));
@@ -183,28 +184,28 @@ test('ce qui reste à placer pour une semaine : les « à planifier » souhaité
 });
 
 console.log('\nLot 17 — dans le Sheet : l’installation');
-test('l’installation ajoute les six colonnes à SÉRIES, les deux réglages et la table des forfaits (sans heures) ; relancée, elle ne remplace rien', () => {
+test('l’installation ajoute les six colonnes à SÉRIES, les deux réglages et la table des temps par épaisseur (sans heures) ; relancée, elle ne remplace rien', () => {
   const p = installe();
   egal(p.series.lignes[0].slice(18), p.ctx.lire('SR_P_TITRES'));
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER').lignes;
   egal(re[6].slice(12, 14), ['Prévision de charge : heures de travail par jour', 7]);
   egal(re[7].slice(12, 14), ['Point atelier du lundi (mail à 7 h) : oui ou non', 'non']);
-  egal(re[4].slice(17, 21), p.ctx.lire('PV_FORFAITS_TITRES'));
-  egal([re[5].slice(17, 21), re[6].slice(17, 21)], [['hsn', 'Huisserie sapin du Nord', '', 'Huisseries'], ['hlc', 'Huisserie lamellé-collé', '', '']]);
+  egal(re[4].slice(17, 19), p.ctx.lire('PV_FORFAITS_TITRES'));
+  egal([5, 6, 7, 8, 9].map(i => re[i].slice(17, 19)), [['75', ''], ['98', ''], ['128', ''], ['et plus', ''], ['châssis', '']]);
   egal(p.ctx.pvgReglages_(p.ss).heuresJour, 7);
   egal(p.ctx.pvgReglages_(p.ss).point, false);
   const sh = p.ss.getSheetByName('RÉGLAGES ATELIER');
-  sh.getRange(7, 14).setValue('7,5'); sh.getRange(6, 20).setValue(2); sh.getRange(8, 14).setValue('Oui');
+  sh.getRange(7, 14).setValue('7,5'); sh.getRange(6, 19).setValue(2); sh.getRange(8, 14).setValue('Oui');
   const bilan = p.ctx.srgInstaller_(p.ss).join('\n');
-  assert.ok(/les colonnes de la prévision y sont déjà/.test(bilan) && /la table des temps forfaitaires y est déjà/.test(bilan), bilan);
+  assert.ok(/les colonnes de la prévision y sont déjà/.test(bilan) && /la table des temps par épaisseur y est déjà/.test(bilan), bilan);
   const r = p.ctx.pvgReglages_(p.ss);
-  egal([r.heuresJour, r.point, r.forfaits.parCode.hsn.heures, r.problemes], [7.5, true, 2, []]);
+  egal([r.heuresJour, r.point, r.forfaits.tranches[0].heures, r.problemes], [7.5, true, 2, []]);
 });
 test('les positions des réglages tiennent avec celles des commandes (même tableau « Réglage / Valeur », lignes différentes)', () => {
   const p = installe();
   const PV = p.ctx.lire('PV_R'), CD = p.ctx.lire('CD_R'), SR = p.ctx.lire('SR_R');
   egal([PV.colReglage, PV.colValeur, PV.ligHeures, PV.ligPoint], [CD.colReglage, CD.colValeur, SR.lig1 + 1, SR.lig1 + 2]);
-  assert.ok(PV.colCode > CD.colChantiers, 'la table des forfaits est à droite de tout ce que les commandes utilisent');
+  assert.ok(PV.colTranche > CD.colChantiers, 'la table des temps par épaisseur est à droite de tout ce que les commandes utilisent');
   p.ctx.cdgInstaller_(p.ss, '2026-11-19');
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER').lignes;
   assert.ok(/Bon prêt/.test(re[5][12]) && /Prévision de charge/.test(re[6][12]), 'l’installation des commandes n’écrase pas les réglages de la prévision');
@@ -228,10 +229,10 @@ test('les formules « À planifier » : la seconde (heures, jours) trie comme la
 console.log('\nLot 17 — dans le Sheet : le calcul');
 test('une quantité tapée dans SÉRIES : les heures et les jours s’écrivent ; sans forfait réglé, la raison est écrite à la place', () => {
   const p = installe();
-  egal(p.ecrireSerie('B0012', 20, '10'), undefined);
-  egal(p.prevision('B0012'), ['', '10', '', '? le forfait « hsn » n’a pas encore ses heures', '', '']);
-  p.regler(6, 20, 2);          // hsn : 2 h par huisserie → tout est recompté à la frappe du réglage
-  egal(p.prevision('B0012'), ['', '10', '', 20, 3, '']);
+  egal(p.ecrireSerie('B0012', 20, '10x75'), undefined);
+  egal(p.prevision('B0012'), ['', '10x75', '', '? la tranche « jusqu’à 75 mm » n’a pas encore ses heures', '', '']);
+  p.regler(6, 19, 2);          // jusqu'à 75 mm : 2 h par huisserie (valeur inventée) → tout est recompté à la frappe du réglage
+  egal(p.prevision('B0012'), ['', '10x75', '', 20, 3, '']);
   p.ecrireSerie('B0012', 19, 12);       // les heures de la fiche passent devant (calcul automatique)
   egal(p.prevision('B0012').slice(3), [12, 2, '']);
   p.ecrireSerie('B0012', 21, 'forfait');
@@ -250,8 +251,8 @@ test('une frappe dans une colonne qui ne compte pas (opérateur) ne relance rien
 });
 test('la série placée dans le planning : « Jours placés » dans SÉRIES, et la charge à droite de la semaine (gars, total, à planifier)', () => {
   const p = installe();
-  p.regler(6, 20, 2);
-  p.ecrireSerie('B0012', 20, '10');
+  p.regler(6, 19, 2);
+  p.ecrireSerie('B0012', 20, '10x75');
   p.taper('2026-S48', 'Paul M.', 0, 'B0012');
   p.taper('2026-S48', 'Paul M.', 1, 'B0012');
   egal(p.serie('B0012')[4], 'planifiée');
@@ -268,8 +269,8 @@ test('la série placée dans le planning : « Jours placés » dans SÉRIES, et 
 });
 test('rien ne change : rien n’est réécrit ; une absence tapée met la charge à jour', () => {
   const p = installe();
-  p.regler(6, 20, 2);
-  p.ecrireSerie('B0012', 20, '10');
+  p.regler(6, 19, 2);
+  p.ecrireSerie('B0012', 20, '10x75');
   p.taper('2026-S48', 'Paul M.', 0, 'B0012');
   const r = p.ctx.srgCalculer_(p.ss, '2026-11-19');
   egal([r.prevision.ecrites, r.prevision.zones], [0, 0]);
@@ -316,15 +317,15 @@ test('une panne de la prévision n’empêche jamais le calcul des états, et el
 test('« Vérifier l’atelier » dit les réglages illisibles ; le passage de nuit (programme de publication) calcule aussi la prévision', () => {
   const p = installe();
   p.regler(7, 14, 'beaucoup');
-  p.regler(6, 20, 'deux');
+  p.regler(6, 19, 'deux');
   const r = p.ctx.plgVerifierAtelier_(p.ss);
-  assert.ok(/« heures de travail par jour » n’est pas lisible/.test(r.message) && /les heures de « hsn » ne sont pas lisibles/.test(r.message), r.message);
+  assert.ok(/« heures de travail par jour » n’est pas lisible/.test(r.message) && /les heures de la ligne « jusqu’à 75 » ne sont pas lisibles/.test(r.message), r.message);
   const source = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '2-Programme-de-publication.gs'), 'utf8');
   assert.ok(/function pvgCalculer_/.test(source) && /function pvCharge_/.test(source));
 });
-test('aucun temps n’est écrit dans le programme : les forfaits de départ n’ont pas d’heures', () => {
+test('aucun temps n’est écrit dans le programme : les tranches de départ n’ont pas d’heures', () => {
   const r = R();
-  egal(r.lire('PV_FORFAITS_DEFAUT').map(l => l[2]), ['', '']);
+  egal(r.lire('PV_FORFAITS_DEFAUT').map(l => l[1]), ['', '', '', '', '']);
 });
 test('les deux fichiers à coller du planning sont à jour', () => {
   const { construire } = require('../outils/construire-planning');
