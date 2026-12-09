@@ -54,12 +54,13 @@ function monde(options) {
   const g = creerFaux({ maintenant: o.maintenant || paris(23, 3, 0),
     classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } }, APPLI: { nom: 'ChantierPro', onglets: { 'Chantiers': CHANTIERS_APPLI() } } },
     dossiers: { DOSSIER: 'Planning' }, actif: 'PLANNING',
-    proprietes: Object.assign({ PLANNING_ID: 'PLANNING', APPLI_SHEET_ID: 'APPLI', DOSSIER_PLANNING_ID: 'DOSSIER', POINT_ATELIER_MAIL: ADRESSE }, o.proprietes || {}) });
+    proprietes: Object.assign({ PLANNING_ID: 'PLANNING', APPLI_SHEET_ID: 'APPLI', DOSSIER_PLANNING_ID: 'DOSSIER' }, o.proprietes || {}) });
   const ctx = charger(g, o.fichiers || FICHIERS), ss = g.classeurs.PLANNING.api;
   const m = { g: g, ctx: ctx, ss: ss };
   [['2026-S48', '2026-11-23', [{ nom: 'Paul M.', jours: ['', '', 'B0014', '', ''] }]], ['2026-S49', '2026-11-30', [{ nom: 'Paul M.', jours: ['B0013', '', '', '', ''] }]]]
     .forEach(x => ctx.plgEcrireSemaine_(ss, ss.insertSheet(x[0], 0), semaine(x[1], x[2]), ctx.plgListes_(ss)));
   m.regler = valeur => ss.getSheetByName('RÉGLAGES ATELIER').getRange(8, 14).setValue(valeur);
+  m.adresses = valeur => ss.getSheetByName('RÉGLAGES ATELIER').getRange(9, 14).setValue(valeur);
   m.a = (jour, heure, minute) => { g.maintenant = paris(jour, heure, minute); };
   m.etat = () => JSON.parse(g.proprietes.PUB_ETAT || '{}');
   m.ecritures = () => g.classeurs.PLANNING.onglets.reduce((n, f) => n + f.ecritures, 0);
@@ -72,6 +73,7 @@ function monde(options) {
     ss.getSheetByName('COMMANDES').getRange(2, 1, cde.length, 23).setValues(cde);
   }
   if (o.allume !== false) m.regler('oui');
+  m.adresses(o.adresses === undefined ? ADRESSE : o.adresses);
   if (!o.sansNuit) ctx.passageDeNuit();        // le passage de 3 h du lundi : les états et les alertes sont calculés
   return m;
 }
@@ -193,17 +195,23 @@ test('réglage « non » (ou vide) : rien ne part ; allumé le mardi : il part a
   const n = monde({ allume: false });
   n.regler('oui'); n.a(26, 9, 0); egal([n.ctx.passagePublication(), n.g.mails.length], ['rien à faire', 0]);
 });
-test('adresse absente, ou qui n’est pas UNE adresse : rien ne part, et « Vérifier » le dit sans jamais afficher l’adresse', () => {
-  ['', 'pas une adresse', 'a@loue-essai.example, b@loue-essai.example', 'a@loue-essai.example;b@loue-essai.example'].forEach(a => {
-    const m = monde({ proprietes: { POINT_ATELIER_MAIL: a } });
+test('les destinataires sont la case de RÉGLAGES ATELIER : vide ou illisible, rien ne part et « Vérifier » le dit ; plusieurs adresses séparées par des virgules ; 5 au plus', () => {
+  ['', 'pas une adresse', 'a@loue-essai, b'].forEach(a => {
+    const m = monde({ adresses: a });
     m.a(23, 7, 5);
     egal([m.ctx.passagePublication(), m.g.mails.length], ['point atelier : adresse absente', 0], a);
-    assert.ok(/Point atelier du lundi : allumé ; adresse \(POINT_ATELIER_MAIL\) : ABSENTE ou illisible : rien ne partira ; dernier : ⚠ pas envoyé/.test(m.ctx.verifierPublication()));
+    assert.ok(/Point atelier du lundi : allumé ; adresses \(onglet RÉGLAGES ATELIER\) : AUCUNE lisible : rien ne partira/.test(m.ctx.verifierPublication()), m.ctx.verifierPublication());
   });
-  const m = monde(); m.a(23, 7, 5); m.ctx.passagePublication();
+  const m = monde({ adresses: 'a@loue-essai.example, b@loue-essai.example ; A@loue-essai.example,pas une adresse' }); m.a(23, 7, 5);
+  egal([m.ctx.passagePublication(), m.g.mails.length, m.g.mails[0].to], ['point atelier : envoyé', 1, 'a@loue-essai.example,b@loue-essai.example']);
   const v = m.ctx.verifierPublication();
-  assert.ok(/✅ Point atelier du lundi : allumé ; adresse \(POINT_ATELIER_MAIL\) : réglée ; dernier : envoyé le 23\/11 à 7 h 05 ; mails encore possibles aujourd’hui : 100/.test(v), v);
-  assert.ok(v.indexOf(ADRESSE) < 0 && j(m.g.classeurs.PLANNING.onglets.map(f => f.lignes)).indexOf(ADRESSE) < 0, 'l’adresse n’est écrite nulle part');
+  assert.ok(/✅ Point atelier du lundi : allumé ; adresses \(onglet RÉGLAGES ATELIER\) : 2 réglée\(s\), 1 illisible\(s\) ou en trop \(5 au plus\) ; dernier : envoyé le 23\/11 à 7 h 05 ; mails encore possibles aujourd’hui : 100/.test(v), v);
+  assert.ok(v.indexOf('loue-essai') < 0, '« Vérifier » n’affiche jamais les adresses');
+  const r = m.ctx.pvAdresses_(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(x => x + '@loue-essai.example').join(','));
+  egal([r.adresses.length, r.refusees], [5, 2]);
+  // aucune adresse dans le code, plus de propriété
+  const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Publication.gs'), 'utf8');
+  assert.ok(code.indexOf('POINT_ATELIER_MAIL') < 0);
 });
 test('l’envoi échoue : 3 essais dans la journée, pas un toutes les 10 minutes ; le lendemain il réessaie ; une publication n’est jamais empêchée', () => {
   const m = monde();
@@ -225,7 +233,7 @@ test('envoyerPointAtelier (à la main) : part tout de suite avec « [ESSAI] », 
   m.a(26, 15, 0);
   egal(m.ctx.envoyerPointAtelier(), 'point atelier : essai envoyé');
   egal([m.g.mails.length, m.g.mails[0].to, /^\[ESSAI\] Point atelier S48 : /.test(m.g.mails[0].subject), m.etat().point.semaine], [1, ADRESSE, true, undefined]);
-  const sans = monde({ proprietes: { POINT_ATELIER_MAIL: '' } });
+  const sans = monde({ adresses: '' });
   egal([sans.ctx.envoyerPointAtelier(), sans.g.mails.length], ['point atelier : adresse absente', 0]);
 });
 test('sans Point.gs, ou sans les séries : le passage de 10 minutes ne change pas', () => {

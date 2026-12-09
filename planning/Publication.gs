@@ -18,7 +18,7 @@
 // d'une semaine de plus de deux mois, une fois ses lignes recopiées et relues dans HISTORIQUE ; et les lignes de plus de
 // 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli.
 //   - lot 17 : le lundi à 7 h, il envoie UN mail, le « point atelier » (Point.gs), à UNE seule adresse — celle du réglage
-//     POINT_ATELIER_MAIL — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
+//     de RÉGLAGES ATELIER (case « adresses qui le reçoivent ») — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
 //     de ce programme : aucun autre destinataire, aucune pièce jointe.
 //   - lot 16 C3 : toutes les 10 minutes aussi, il lit la « boîte des commandes » (Boite.gs) : les fichiers déposés par le
 //     programme du PC y deviennent des lignes de l'onglet COMMANDES, puis sont rangés dans « traités » (corbeille à 12 mois).
@@ -28,7 +28,6 @@
 //   APPLI_SHEET_ID       : identifiant du Sheet de l'appli (lu seulement : onglet Chantiers)
 //   DOSSIER_PLANNING_ID  : identifiant du dossier Drive « Planning » de l'appli (où vont les PDF)
 //   DOSSIER_SAUVEGARDE_ID: (facultatif) un AUTRE dossier, où une copie de chaque PDF publié est gardée
-//   POINT_ATELIER_MAIL   : (facultatif) l'adresse qui reçoit le point atelier du lundi ; sans elle, rien n'est envoyé
 //   BOITE_COMMANDES_ID   : (facultatif, lot 16 C3) le dossier « boîte » où le programme du PC dépose les fichiers « commande » et « arc »
 //   BOITE_TRAITES_ID     : (facultatif, lot 16 C3) le dossier où ces fichiers sont rangés une fois lus. Les DEUX vides : la boîte est éteinte
 // Les règles (calculs) sont dans Regles.gs ; l'écriture de l'affiche dans Affiche.gs.
@@ -50,7 +49,7 @@ const PUB_ABS_TITRES = ['Numéro', 'Nom (planning)', 'Du', 'Au', 'Durée', 'Appe
 const PUB_ABS_GARDER_JOURS = 365;
 // Lot 17 — le point atelier : la propriété de l'adresse, l'heure (de Paris) à partir de laquelle il part le lundi, le nombre de
 // jours de rattrapage (lundi, mardi, mercredi : au-delà, il attend le lundi suivant), et les essais par jour
-const PUB_POINT = { prop: 'POINT_ATELIER_MAIL', heure: 7, jours: 3, essaisParJour: 3 };
+const PUB_POINT = { heure: 7, jours: 3, essaisParJour: 3 };
 var PUB_HORLOGE_ = null;                  // remplacée dans les tests
 
 function pubMaintenant_() { return typeof PUB_HORLOGE_ === 'function' ? PUB_HORLOGE_() : Date.now(); }
@@ -269,8 +268,9 @@ function pubEcrireAppli_(ss, s, quand, listes) {
 // ══════════════════════════════════════════════════════════
 // LOT 17 — LE POINT ATELIER DU LUNDI (le seul mail de ce programme)
 // ══════════════════════════════════════════════════════════
-// L'adresse du réglage : UNE adresse, bien formée ; sinon '' (rien ne part). Elle n'est jamais écrite dans le Sheet ni dans le journal.
-function pubPointAdresse_() { const a = pubProp_(PUB_POINT.prop); return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(a) ? a : ''; }
+// Ceux qui le reçoivent : la case « adresses qui le reçoivent » de RÉGLAGES ATELIER (1 à 5 adresses, séparées par des virgules ;
+// décision de Franck du 09/12/2026). Elles ne sont jamais écrites dans le journal ni dans le code. Une case vide : rien ne part.
+function pubPointAdresses_(ss) { const d = pvgReglages_(ss).destinataires || { adresses: [], refusees: 0 }; return d; }
 // Décide s'il faut envoyer le point, et l'envoie. Rend '' (rien à faire) ou un mot pour le bilan. Ne lève jamais d'erreur.
 //   - il part le lundi à partir de 7 h (heure de Paris), au premier passage ; si le programme n'a pas tourné, il est rattrapé
 //     jusqu'au mercredi ; UNE seule fois par semaine (etat.point.semaine) ;
@@ -291,9 +291,9 @@ function pubPoint_(ss, etat, force) {
       if (p.essaisLe === aujourdhui && p.essais >= PUB_POINT.essaisParJour) return '';
       if (!pvgReglages_(ss).point) return '';
     }
-    const adresse = pubPointAdresse_();
-    if (!adresse) {
-      const dit = '⚠ pas envoyé : le réglage ' + PUB_POINT.prop + ' (Propriétés du script) est absent ou n’est pas une adresse';
+    const adresses = pubPointAdresses_(ss).adresses;
+    if (!adresses.length) {
+      const dit = '⚠ pas envoyé : la case des adresses du point du lundi (onglet ' + SR_ONGLETS.reglages + ') est vide ou illisible';
       if (p.dernier !== dit) { p.dernier = dit; pubGarderEtat_(etat); }
       return 'point atelier : adresse absente';
     }
@@ -304,7 +304,7 @@ function pubPoint_(ss, etat, force) {
     notes.push('Pour ne plus recevoir ce point : onglet RÉGLAGES ATELIER, « Point atelier du lundi » → non.');
     const m = ptTexte_(point, { lien: ss.getUrl(), notes: notes });
     if (!force) { p.essais = p.essaisLe === aujourdhui ? (p.essais || 0) + 1 : 1; p.essaisLe = aujourdhui; pubGarderEtat_(etat); }
-    MailApp.sendEmail({ to: adresse, subject: (force ? '[ESSAI] ' : '') + m.objet, body: m.corps });
+    MailApp.sendEmail({ to: adresses.join(','), subject: (force ? '[ESSAI] ' : '') + m.objet, body: m.corps });
     if (!force) p.semaine = code;
     p.dernier = (force ? 'essai envoyé le ' : 'envoyé le ') + pubQuand_();
     pubGarderEtat_(etat);
@@ -462,8 +462,9 @@ function verifierPublication() {
   ['passagePublication', 'passageDeNuit'].forEach(f => lignes.push((poses.indexOf(f) > -1 ? '✅' : '❌') + ' Minuterie ' + f + (poses.indexOf(f) > -1 ? ' : posée' : ' : absente (lance installerPublication)')));
   // Lot 17 : le point atelier du lundi (l'adresse n'est jamais affichée)
   if (typeof ptgPoint_ === 'function') voir('Point atelier du lundi', () => {
-    const allume = pvgReglages_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))).point, p = pubEtat_().point || {};
-    return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresse (' + PUB_POINT.prop + ') : ' + (pubPointAdresse_() ? 'réglée' : 'ABSENTE ou illisible : rien ne partira')
+    const regl = pvgReglages_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))), allume = regl.point, d = regl.destinataires || { adresses: [], refusees: 0 }, p = pubEtat_().point || {};
+    return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresses (onglet RÉGLAGES ATELIER) : ' + (d.adresses.length ? d.adresses.length + ' réglée(s)' : 'AUCUNE lisible : rien ne partira')
+      + (d.refusees ? ', ' + d.refusees + ' illisible(s) ou en trop (' + PV_DESTINATAIRES_MAX + ' au plus)' : '')
       + ' ; dernier : ' + (p.dernier || 'jamais envoyé') + ' ; mails encore possibles aujourd’hui : ' + MailApp.getRemainingDailyQuota();
   });
   const e = pubEtat_();

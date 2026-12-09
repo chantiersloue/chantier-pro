@@ -277,8 +277,13 @@ test('« hui 901 » → « Huisseries » et, dessous, « 901 LES TILLEULS » ; l
   egal(R.plCompleterAtelier_('gaines tech 920', indexA), 'Gaines techniques\n920 MAIRIE', 'une tâche en deux mots');
   egal(R.plCompleterAtelier_('vantaux gt 901', indexA), 'Vantaux GT\n901 LES TILLEULS');
   egal(R.plCompleterAtelier_('vantaux 901', indexA), 'Vantaux\n901 LES TILLEULS', 'écrite en entier, elle gagne sur « Vantaux GT »');
-  egal(R.plCompleterAtelier_('van 901', indexA), 'Van\n901 LES TILLEULS', '« van » peut être deux tâches : on ne devine pas — planning 1.3 : c’est une tâche hors liste, que « Vérifier » signale');
-  egal(R.plCompleterAtelier_('hu 901', indexA), 'Hu\n901 LES TILLEULS', 'deux lettres : trop court pour désigner « Huisseries » (tâche hors liste)');
+  egal(R.plCompleterAtelier_('van 901', indexA), 'van 901', '« van » est le début de deux tâches de cette liste (Vantaux GT, Vantaux) : rien n’est deviné, la ligne reste telle quelle');
+  egal([R.plTachesAmbigues_('van', TACHES), R.plTachesAmbigues_('hui', TACHES), R.plTachesAmbigues_('vantaux', TACHES), R.plTachesAmbigues_('zz', TACHES)], [['Vantaux GT', 'Vantaux'], [], [], []]);
+  egal(R.plCompleterAtelier_('van 901', R.plIndex_(CHANTIERS, R.lire('PL_CAS'), ['Huisseries', 'Vantaux GT'])), 'Vantaux GT\n901 LES TILLEULS', 'une seule tâche commence par « van » : c’est elle (réponse de Franck du 09/12)');
+  egal(R.plCompleterAtelier_('hu 901', indexA), 'Huisseries\n901 LES TILLEULS', 'deux lettres suffisent quand une seule tâche commence ainsi');
+  const ambigu = R.plVerifier_({ lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Thomas', jours: ['van 901', 'Cartons 901', '', '', ''] }] }, indexA);
+  assert.ok(ambigu.remarques.some(x => /Thomas, lundi : « van » est le début de plusieurs tâches \(Vantaux GT, Vantaux\)/.test(x)), ambigu.remarques.join(' | '));
+  egal(ambigu.horsListe, ['Cartons'], 'le mot ambigu n’est pas proposé comme tâche à ajouter ; un mot qui n’est le début d’aucune tâche, si');
   egal(R.plCompleterAtelier_('hui', indexA), 'Huisseries', 'une tâche sans chantier');
   egal(R.plCompleterAtelier_('901', indexA), '901 LES TILLEULS', 'un chantier sans tâche');
   egal(R.plCompleterAtelier_('Huisseries rangement', indexA), 'Huisseries\nrangement', 'la tâche écrite en entier, suivie d’un texte libre : gardé tel quel, dessous');
@@ -412,7 +417,7 @@ test('planning 1.3 — l’affiche : toutes les lignes des gars ont la même hau
   assert.ok(seul > simple.taille, 'un chantier seul est écrit plus gros que la taille de base : ' + seul + ' contre ' + simple.taille);
   assert.ok(seul <= Math.round(simple.taille * 1.3));
   egal(deux, simple.taille, 'deux chantiers : la taille de base');
-  assert.ok(trois < deux && quat < trois && quat >= 5, 'trois : plus petit ; quatre : plus petit encore (' + [seul, deux, trois, quat].join(', ') + ')');
+  assert.ok(trois < deux && quat < trois && quat >= 7, 'trois : plus petit ; quatre : plus petit encore (' + [seul, deux, trois, quat].join(', ') + ')');
   egal(triple.tailles[3][2], seul, '… dans cette case seulement : le gars d’en dessous garde son gros texte');
   egal(simple.tailles[2][5], simple.taille, 'une case vide garde la taille de base');
   egal(simple.tailles[2].slice(0, 2), [simple.taille, simple.taille], 'le véhicule et le nom : la taille de base');
@@ -422,11 +427,20 @@ test('planning 1.3 — l’affiche : toutes les lignes des gars ont la même hau
   const s = { lundi: '2026-11-23', pose: [], atelier: [] };
   for (let i = 0; i < 20; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\n921 MAISON DUPONT' : '901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
   for (let i = 0; i < 7; i++) s.atelier.push({ nom: 'Atelier ' + i, jours: ['Huisseries\n901 LES TILLEULS', '', '', '', ''] });
-  const plein = R.plMesuresAffiche_(R.plAffiche_(s, index));
+  s.atelier[0].jours[0] = 'Huisseries\n901 LES TILLEULS\n903 LES LILAS\nPréparation\n920 MAIRIE';
+  const aff = R.plAffiche_(s, index), plein = R.plMesuresAffiche_(aff);
   assert.ok(plein.taille >= 9 && plein.taille < simple.taille, 'plus de gars : une taille de base plus petite (' + plein.taille + ')');
   assert.ok(Math.abs(plein.hauteursMm.reduce((x, y) => x + y, 0) - 281) < 0.01, 'tout tient sur la feuille');
-  egal(plein.chargees.map(x => [x.ligne, x.colonne]), [[2, 2]], 'la case aux quatre chantiers est trop chargée pour 27 gars');
-  egal(plein.tailles[2][2], 5, 'jamais sous 5 points');
+  // réponse de Franck du 09/12 : une case qui ne tient pas à 7 points est CONDENSÉE sur une ligne, avec le nom court des chantiers
+  egal(aff.lignes[2][2], '901 Tilleuls, 903 LES LILAS, 920 MAIRIE, 921 MAISON DUPONT', 'la case aux quatre chantiers, pour 27 gars');
+  egal(aff.lignes[23][2], 'Huisseries : 901 Tilleuls, 903 LES LILAS\nPréparation : 920 MAIRIE', 'à l’atelier : un bloc par ligne');
+  egal(aff.lignes[3][2], '901 Tilleuls', 'les autres cases ne changent pas');
+  assert.ok(plein.tailles[2][2] >= 7 && plein.tailles[23][2] >= 7, 'jamais sous 7 points : ' + plein.tailles[2][2] + ', ' + plein.tailles[23][2]);
+  egal(plein.chargees, [], 'condensées, elles tiennent');
+  // une case que même cela ne sauve pas : écrite à 7 points, et signalée
+  s.pose[0].jours[0] = [1, 2, 3, 4].map(i => 'Un texte libre vraiment très long numéro ' + i + ' qui ne tient pas dans la case').join('\n');
+  const trop = R.plMesuresAffiche_(R.plAffiche_(s, index));
+  egal([trop.chargees.map(x => [x.ligne, x.colonne]), trop.tailles[2][2]], [[[2, 2]], 7], 'jamais sous 7 points');
   const v = R.plVerifier_(s, index);
   assert.ok(v.remarques.some(x => /Poseur 0, lundi : case trop chargée pour l’affiche/.test(x)), '« Vérifier » le dit : ' + v.remarques.join(' | '));
   // un texte libre très long : il passe à la ligne plutôt que d'être écrit minuscule ; il n'est jamais perdu

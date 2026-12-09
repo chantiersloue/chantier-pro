@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 4be0f82e96
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte a9933bb6b1
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -51,7 +51,7 @@ const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que pos
 const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
 // L'affiche (planning 1.3) : un chantier seul est écrit plus gros (× gros) ; aucune case n'est écrite sous « mini » points ; sous
 // « alerte » points, « Vérifier » dit que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne
-const PL_AFFICHE = { gros: 1.3, mini: 5, alerte: 6, sansCoupe: 9 };
+const PL_AFFICHE = { gros: 1.3, mini: 7, alerte: 7, sansCoupe: 9 };
 const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
@@ -271,7 +271,7 @@ function plMajuscule_(texte) { const x = plTexte_(texte); return x.charAt(0).toU
 
 // ── L'atelier : la tâche, et dessous son chantier (décision de Franck du 08/12/2026) ──
 // La tâche écrite au DÉBUT d'un texte : { tache, reste, exacte }, ou null. Elle est reconnue écrite en entier (exacte), ou par
-// son début (3 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 » ; ou par ses
+// son début (2 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 » ; ou par ses
 // initiales (planning 1.3 : « gt » → Gaines techniques), pour une tâche de plusieurs mots, si elles ne désignent qu'UNE tâche.
 function plTacheEnTete_(texte, taches) {
   const mots = plTexte_(texte).split(' ').filter(Boolean);
@@ -279,13 +279,24 @@ function plTacheEnTete_(texte, taches) {
     const debut = plNorm_(mots.slice(0, k).join(' ')), reste = mots.slice(k).join(' ');
     const exact = (taches || []).filter(t => plNorm_(t) === debut);
     if (exact.length) return { tache: exact[0], reste: reste, exacte: true };
-    if (debut.length >= 3) { const d = (taches || []).filter(t => plNorm_(t).indexOf(debut) === 0); if (d.length === 1) return { tache: d[0], reste: reste, exacte: false }; }
+    if (debut.length >= 2) { const d = (taches || []).filter(t => plNorm_(t).indexOf(debut) === 0); if (d.length === 1) return { tache: d[0], reste: reste, exacte: false }; }
     if (k === 1 && debut.length >= 2) {
       const ini = (taches || []).filter(t => { const x = plNorm_(t).split(' ').filter(Boolean); return x.length >= 2 && x.map(y => y.charAt(0)).join('') === debut; });
       if (ini.length === 1) return { tache: ini[0], reste: reste, exacte: false };
     }
   }
   return null;
+}
+// Un mot ABRÉGÉ qui désigne PLUSIEURS tâches de la liste (leur début, ou leurs initiales) : rend ces tâches, sinon []. Un tel
+// mot n'est ni une tâche de la liste, ni une tâche hors liste : la ligne reste telle quelle et « Vérifier » le signale
+// (réponse de Franck du 09/12/2026 : seul un mot qui n'est le début d'AUCUNE tâche devient une tâche hors liste).
+function plTachesAmbigues_(mot, taches) {
+  const debut = plNorm_(String(mot || '').replace(/[.,;:]+$/, '')), liste = taches || [];
+  if (debut.length < 2 || liste.some(t => plNorm_(t) === debut)) return [];
+  const d = liste.filter(t => plNorm_(t).indexOf(debut) === 0);
+  if (d.length) return d.length > 1 ? d : [];
+  const ini = liste.filter(t => { const x = plNorm_(t).split(' ').filter(Boolean); return x.length >= 2 && x.map(y => y.charAt(0)).join('') === debut; });
+  return ini.length > 1 ? ini : [];
 }
 // Planning 1.3 — une ligne tapée à l'atelier avec PLUSIEURS tâches et PLUSIEURS chantiers : « hui 403 418 gt 432 » →
 // Huisseries / 403 OPALE / 418 BELLE ÉPOQUE / Gaines techniques / 432 TERRE NEUVE. Chaque mot de tâche ouvre un bloc, les
@@ -314,6 +325,7 @@ function plSaisieAtelier_(texte, index) {
     const libres = [];
     while (i < mots.length && !numero(i)) { libres.push(mots[i]); i++; }
     if (i >= mots.length) return null;                                                     // un texte libre au bout : rien n'est découpé
+    if (plTachesAmbigues_(libres[0], index.taches).length) return null;                    // « pré 920 » : Préparation ou Prémontage ? rien n'est deviné
     const complet = plCompleterMorceau_(libres.join(' '), index);
     lignes.push(cas.indexOf(plNorm_(complet)) > -1 ? complet : plMajuscule_(libres.join(' ')));
   }
@@ -516,7 +528,13 @@ function plVerifier_(s, index) {
       if (equipe === 'atelier') {
         const blocs = plAtelierDetail_(propre, index).blocs;
         if (blocs.length > 4) remarques.push(ou + ' : plus de 4 tâches dans la journée.');
-        blocs.forEach(b => { if (b.horsListe && !hors[plNorm_(b.tache)]) { hors[plNorm_(b.tache)] = true; horsListe.push({ tache: plTexte_(b.tache), ou: ou }); } });
+        blocs.forEach(b => {
+          if (!b.horsListe) return;
+          // un mot qui est le début de plusieurs tâches : signalé, jamais proposé comme tâche à ajouter
+          const mot1 = plTexte_(b.tache).split(' ')[0], plusieurs = plTachesAmbigues_(mot1, index.taches);
+          if (plusieurs.length) { remarques.push(ou + ' : « ' + mot1 + ' » est le début de plusieurs tâches (' + plusieurs.join(', ') + ') : écris un mot plus long.'); return; }
+          if (!hors[plNorm_(b.tache)]) { hors[plNorm_(b.tache)] = true; horsListe.push({ tache: plTexte_(b.tache), ou: ou }); }
+        });
         return propre;
       }
       const lu = plLireCase_(propre, index);
@@ -603,6 +621,30 @@ function plTexteAfficheAtelier_(valeur, index) {
   plBlocsAtelier_(valeur, index).forEach(b => { if (b.tache) lignes.push(court(b.tache)); plMorceaux_(b.chantier).forEach(l => lignes.push(court(l))); });
   return lignes.join('\n');
 }
+// La même case, CONDENSÉE (réponse de Franck du 09/12/2026) : quand elle ne tient pas à 7 points, chaque bloc s'écrit sur UNE
+// ligne, avec le NOM COURT des chantiers : « Huisseries : 403 Opale, 418 Belle Époque » ; à la pose : les chantiers à la suite.
+function plTexteAfficheCondense_(valeur, index, atelier) {
+  const court = l => { const p = plPart_(l); return plPartDevant_(p.quarts, p.texte, index) + plCourt_(p.texte, index); };
+  if (!atelier) return plLireCase_(valeur, index).morceaux.map(m => plPartDevant_(m.quarts, m.texte, index) + plCourt_(m.texte, index)).join(', ');
+  return plBlocsAtelier_(valeur, index).map(b => { const ch = plMorceaux_(b.chantier).map(court).join(', '); return b.tache ? court(b.tache) + (ch ? ' : ' + ch : '') : ch; })
+    .filter(Boolean).join('\n');
+}
+// Remplace dans l'affiche les cases qui demanderaient moins de 7 points par leur texte condensé, quand il se lit plus gros.
+// condenses : pour chaque ligne du tableau, le texte condensé de chaque case ('' = rien à condenser). Rend l'affiche (modifiée).
+function plCondenserAffiche_(a, condenses) {
+  const faits = [];
+  plMesuresAffiche_(a).chargees.forEach(x => {
+    const texte = (condenses[x.ligne] || [])[x.colonne];
+    if (!texte || texte === a.lignes[x.ligne][x.colonne]) return;
+    faits.push({ ligne: x.ligne, colonne: x.colonne, avant: a.lignes[x.ligne][x.colonne], taille: x.taille });
+    a.lignes[x.ligne][x.colonne] = texte;
+  });
+  if (!faits.length) return a;
+  const encore = {};
+  plMesuresAffiche_(a).chargees.forEach(x => { encore[x.ligne + ':' + x.colonne] = x.taille; });
+  faits.forEach(f => { const t = encore[f.ligne + ':' + f.colonne]; if (t !== undefined && t <= f.taille) a.lignes[f.ligne][f.colonne] = f.avant; });   // pas mieux : comme avant
+  return a;
+}
 // Marque courte d'un véhicule : « Plateau 2 » → « Pla. » (4 lettres au plus)
 function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t : t.slice(0, 3) + '.'; }
 // Le tableau de l'affiche : { titre, lignes: [[véhicule, nom, lundi…vendredi]], sortes: ['entete'|'section'|'pose'|'atelier'],
@@ -611,9 +653,9 @@ function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t 
 //   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case, et cette case prend la couleur de ce véhicule
 //   (planning 1.3 : même règle que dans le planning, voir plCouleurJour_).
 function plAffiche_(s, index) {
-  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]];
+  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]], condenses = [[]];
   let plusLong = 0;
-  const pousser = (l, sorte, autres) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
+  const pousser = (l, sorte, autres, serre) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); condenses.push(serre || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
   if (s.pose.length) pousser(['POSE', '', '', '', '', '', ''], 'section');
   s.pose.forEach(g => {
     const ceJour = PL_JOURS.map((x, i) => plTexte_((g.vehiculesJour || [])[i]) || g.vehicule);
@@ -623,14 +665,16 @@ function plAffiche_(s, index) {
       const l = t.split('\n');
       l[0] += ' [' + plMarqueVehicule_(ceJour[i]) + ']';
       return l.join('\n');
-    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)));
+    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)),
+    ['', ''].concat(g.jours.map((j, i) => { const t = plTexteAfficheCondense_(j, index, false); return t && plNorm_(ceJour[i]) !== plNorm_(g.vehicule) ? t + ' [' + plMarqueVehicule_(ceJour[i]) + ']' : t; })));
   });
   if (s.atelier.length) pousser(['ATELIER', '', '', '', '', '', ''], 'section');
-  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier'));
+  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier', null, ['', ''].concat(g.jours.map(j => plTexteAfficheCondense_(j, index, true)))));
   // duJour : pour chaque ligne du tableau, les cinq jours ; le véhicule du jour quand il n'est PAS celui de la semaine ('' sinon).
   // deLaSemaine : les véhicules de la semaine des gars (pour la couleur de ces cases, voir plCouleurJour_).
-  return { titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
-    deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) };
+  // … et une case qui ne tiendrait pas à 7 points est condensée sur une ligne (réponse de Franck du 09/12/2026)
+  return plCondenserAffiche_({ titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
+    deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) }, condenses);
 }
 // Largeur estimée d'un texte en gras (Arial), en nombre de fois la taille du texte : une capitale est plus large qu'une minuscule
 function plLargeurTexte_(t) {
@@ -652,7 +696,8 @@ function plLargeurTexte_(t) {
 //   - un chantier seul : gros (jusqu'à 1,3 fois la taille de base) ; deux lignes : la taille de base ; trois ou quatre : plus
 //     petit, dans cette case seulement ;
 //   - une ligne trop longue pour sa colonne réduit le texte de SA case ; sous 9 points, elle passe plutôt à la ligne ;
-//   - jamais sous 5 points ; une case qui demanderait moins de 6 points est rendue dans « chargees » (« Vérifier » la signale).
+//   - jamais sous 7 points ; une case qui demanderait moins est d'abord CONDENSÉE sur une ligne (plCondenserAffiche_) ; si cela
+//     ne suffit pas, elle est rendue dans « chargees » (« Vérifier » la signale) et écrite à 7 points.
 // Estimation (largeur des lettres, voir plLargeurTexte_) : à mesurer sur une vraie impression.
 // Rend { taille (de base), tailles (une par case : [ligne][colonne]), chargees: [{ ligne, colonne, taille }], lignesParCase,
 //   largeurs et hauteurs (points d'écran de Google Sheets), largeursMm et hauteursMm } ; la première hauteur est celle du titre.
@@ -2396,9 +2441,13 @@ const PV_VERSION = 'Prévision de charge 1.1';
 const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
 // Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des temps par
 // épaisseur (colonnes 18 et 19 : R et S)
-const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
 const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
 const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
+// Décision de Franck du 09/12/2026 : ceux qui reçoivent le point du lundi sont un réglage du Sheet (comme « Adresses de la
+// direction » dans l'appli), plus une propriété du programme. Aucune adresse n'est écrite dans le code.
+const PV_REGLAGE_DESTINATAIRES = 'Point atelier du lundi : adresses qui le reçoivent (séparées par des virgules)';
+const PV_DESTINATAIRES_MAX = 5;
 const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … mm', 'Heures par huisserie'];
 // Les tranches proposées (les bornes seulement), la ligne du reste et la ligne des châssis — SANS heures : c'est Franck qui donne ses temps
 const PV_AU_DELA = 'et plus', PV_CHASSIS = 'châssis';
@@ -2595,7 +2644,7 @@ function pvMeme_(a, b) {
 // Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
 // Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
 function pvgReglages_(ss) {
-  const r = { heuresJour: PV_HEURES_JOUR, point: false, forfaits: pvForfaits_([]), problemes: [] };
+  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;
   const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
@@ -2605,9 +2654,24 @@ function pvgReglages_(ss) {
   if (h !== null && h >= 1 && h <= 12) r.heuresJour = h;
   else if (plTexte_(reglage(PV_R.ligHeures))) r.problemes.push('RÉGLAGES ATELIER : « heures de travail par jour » n’est pas lisible (' + plTexte_(reglage(PV_R.ligHeures)).slice(0, 12) + ') : ' + PV_HEURES_JOUR + ' h sont comptées.');
   r.point = pvOui_(reglage(PV_R.ligPoint));
+  r.destinataires = pvAdresses_(reglage(PV_R.ligDestinataires));
   r.forfaits = pvForfaits_(v.map(l => [l[PV_R.colTranche - PV_R.colReglage], l[PV_R.colHeures - PV_R.colReglage]]));
   r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
   return r;
+}
+// Les adresses d'une case : { adresses (bien formées, sans doublon, 5 au plus), refusees (le nombre de morceaux illisibles ou en trop) }
+function pvAdresses_(v) {
+  const vues = {}, adresses = [];
+  let refusees = 0;
+  String(v === null || v === undefined ? '' : v).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).forEach(x => {
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(x)) { refusees++; return; }
+    const cle = x.toLowerCase();
+    if (vues[cle]) return;
+    vues[cle] = true;
+    if (adresses.length >= PV_DESTINATAIRES_MAX) { refusees++; return; }
+    adresses.push(x);
+  });
+  return { adresses: adresses, refusees: refusees };
 }
 function pvOui_(v) { return v === true || /^(true|vrai|oui|o|x|1)$/i.test(plTexte_(v)); }
 // Le calcul de la prévision, lancé APRÈS le calcul des états (il ne peut pas l'empêcher : srgCalculer_ le protège).
@@ -2719,12 +2783,12 @@ function pvgInstaller_(ss) {
     const titre = (lig, c, n, valeurs) => re.getRange(lig, c, 1, n).setValues([valeurs]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
     let poses = 0;
-    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non']].forEach(x => {
+    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non'], [PV_R.ligDestinataires, PV_REGLAGE_DESTINATAIRES, '']].forEach(x => {
       if (plTexte_(re.getRange(x[0], PV_R.colReglage).getValue())) return;
       re.getRange(x[0], PV_R.colReglage, 1, 2).setValues([[x[1], x[2]]]);
       poses++;
     });
-    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non).');
+    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non, et la case de ses destinataires, vide).');
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colTranche).getValue())) {
       titre(SR_R.ligTitres, PV_R.colTranche, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).setNumberFormat('@');
@@ -2916,12 +2980,15 @@ function ptgPoint_(ss, aujourdhui) {
 // Les fonctions « og…_ » sont des règles (aucun service de Google) ; les fonctions « ogg…_ » touchent au Sheet.
 // Ce fichier est dans les DEUX programmes (planning et publication).
 // ═══════════════════════════════════════════════════════════════════════════════
-const OG_VERSION = 'Onglets 1.0';
+const OG_VERSION = 'Onglets 1.1';
 const OG_ACCUEIL = 'ACCUEIL';
 const OG_COULEURS = { planning: '#3D85C6', atelier: '#E69138', technique: '#999999' };   // bleu, orange, gris
 // L'onglet ACCUEIL : le titre, une ligne d'aide, puis une ligne par onglet (le lien, et à quoi il sert) ; la référence (C1)
 // dit au programme si la page est à jour (elle n'est réécrite que si quelque chose a changé)
-const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, max: 40 };
+// Sous les liens (réponse de Franck du 09/12/2026) : les onglets techniques, cachés chaque nuit, avec une CASE À COCHER chacun
+// (colonne C) : la cocher affiche l'onglet et l'ouvre — un lien ne peut pas ouvrir un onglet caché.
+const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, colCase: 3, max: 40 };
+const OG_TECH_TITRE = 'ONGLETS TECHNIQUES (cachés chaque nuit) — coche la case pour afficher et ouvrir l’onglet';
 const OG_TITRE = 'PLANNING LOUÉ — ACCUEIL';
 const OG_AIDE = 'Clique sur un nom pour aller à l’onglet. Cette page est refaite par le programme : n’y écris rien.';
 const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés : menu « Planning Loué » → « Afficher les onglets cachés ». '
@@ -2942,6 +3009,9 @@ function ogConnus_() {
     planning: liste([OG_ACCUEIL, pl.affiche]),
     atelier: liste([sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
     technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages]),
+    quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
+      [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
+      [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)']].map(x => (x[0] ? x : null))),
     quoi: liste([[sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'], [cd.recevoir, 'Les commandes attendues'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
@@ -3024,6 +3094,8 @@ function ogAccueil_(plan) {
   });
   return lignes;
 }
+// La seconde partie de la page d'accueil : les onglets techniques qui existent — [{ onglet, quoi }]
+function ogTechniques_(existe) { return ogConnus_().quoiTechnique.filter(x => existe(x[0])).map(x => ({ onglet: x[0], quoi: x[1] })); }
 // Le bilan d'un rangement, en une ligne (journal du passage de nuit)
 function ogTexte_(r) {
   if (!r) return 'pas fait';
@@ -3081,9 +3153,12 @@ function oggEcrireAccueil_(ss, plan, parNom) {
   const sh = ss.getSheetByName(OG_ACCUEIL);
   if (!sh || !oggAccueilAMoi_(sh)) return '';
   const lignes = ogAccueil_(plan).slice(0, OG_A.max).filter(l => !!parNom[l.onglet]).map(l => ({ texte: l.texte, quoi: l.quoi, gid: parNom[l.onglet].getSheetId() }));
-  const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes));
+  const tech = ogTechniques_(n => !!parNom[n]);
+  const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes) + JSON.stringify(tech));
   if (plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()) === ref) return '';
-  sh.getRange(1, 1, Math.max(sh.getLastRow(), OG_A.lig1), OG_A.colRef).clearContent();
+  const haut = Math.max(sh.getLastRow(), OG_A.lig1);
+  try { sh.getRange(OG_A.lig1, OG_A.colCase, haut, 1).removeCheckboxes(); } catch (err) { /* aucune case à retirer */ }
+  sh.getRange(1, 1, haut, OG_A.colRef).clearContent();
   sh.getRange(OG_A.ligTitre, 1).setValue(OG_TITRE);
   sh.getRange(OG_A.ligAide, 1).setValue(OG_AIDE);
   let liens = true;
@@ -3093,9 +3168,30 @@ function oggEcrireAccueil_(ss, plan, parNom) {
     catch (err) { liens = false; console.error('oggEcrireAccueil_, liens :', oggErreur_(err)); plage.setValues(lignes.map(l => [l.texte])); }
     sh.getRange(OG_A.lig1, OG_A.colQuoi, lignes.length, 1).setValues(lignes.map(l => [l.quoi]));
   }
-  sh.getRange(OG_A.lig1 + lignes.length + 1, 1).setValue(OG_PIED);
+  let suite = OG_A.lig1 + lignes.length + 1;
+  if (tech.length) {
+    sh.getRange(suite, 1).setValue(OG_TECH_TITRE);
+    sh.getRange(suite + 1, 1, tech.length, 2).setValues(tech.map(x => [x.onglet, x.quoi]));
+    try { sh.getRange(suite + 1, OG_A.colCase, tech.length, 1).insertCheckboxes(); }
+    catch (err) { console.error('oggEcrireAccueil_, cases :', oggErreur_(err)); }
+    suite += tech.length + 2;
+  }
+  sh.getRange(suite, 1).setValue(OG_PIED);
   if (liens) sh.getRange(OG_A.ligTitre, OG_A.colRef).setValue(ref);
   return liens ? 'écrit' : 'sans liens';
+}
+// Une case cochée dans la partie « onglets techniques » de l'ACCUEIL (une saisie : aucune fenêtre possible) : l'onglet est
+// affiché et ouvert, la case est décochée. Il sera caché de nouveau au passage de nuit. Rend 'ouvert', 'refusé' ou ''.
+function oggSurEdition_(ss, sh, plage) {
+  if (plage.getNumRows() !== 1 || plage.getNumColumns() !== 1 || plage.getColumn() !== OG_A.colCase || plage.getRow() < OG_A.lig1) return '';
+  const v = plage.getValue();
+  if (!(v === true || String(v).toUpperCase() === 'TRUE')) return '';
+  const nom = plTexte_(sh.getRange(plage.getRow(), 1).getValue());
+  plage.setValue(false);
+  const cible = ogConnus_().technique.indexOf(nom) > -1 ? ss.getSheetByName(nom) : null;
+  if (!cible) return '';
+  try { cible.showSheet(); cible.activate(); return 'ouvert'; }
+  catch (err) { console.error('oggSurEdition_ :', oggErreur_(err)); return 'refusé'; }
 }
 // LE RANGEMENT. options.actif = le nom de l'onglet ouvert par celui qui lance la commande (il n'est pas masqué, et il reste
 // ouvert) ; rien à donner depuis une minuterie. Rend { ok, deplaces, masques, colores, accueil, remarques }.
@@ -3360,6 +3456,8 @@ function onEdit(e) {
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
+    // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
+    if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {

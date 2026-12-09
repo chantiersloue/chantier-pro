@@ -22,12 +22,15 @@
 // Les fonctions « og…_ » sont des règles (aucun service de Google) ; les fonctions « ogg…_ » touchent au Sheet.
 // Ce fichier est dans les DEUX programmes (planning et publication).
 // ═══════════════════════════════════════════════════════════════════════════════
-const OG_VERSION = 'Onglets 1.0';
+const OG_VERSION = 'Onglets 1.1';
 const OG_ACCUEIL = 'ACCUEIL';
 const OG_COULEURS = { planning: '#3D85C6', atelier: '#E69138', technique: '#999999' };   // bleu, orange, gris
 // L'onglet ACCUEIL : le titre, une ligne d'aide, puis une ligne par onglet (le lien, et à quoi il sert) ; la référence (C1)
 // dit au programme si la page est à jour (elle n'est réécrite que si quelque chose a changé)
-const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, max: 40 };
+// Sous les liens (réponse de Franck du 09/12/2026) : les onglets techniques, cachés chaque nuit, avec une CASE À COCHER chacun
+// (colonne C) : la cocher affiche l'onglet et l'ouvre — un lien ne peut pas ouvrir un onglet caché.
+const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, colCase: 3, max: 40 };
+const OG_TECH_TITRE = 'ONGLETS TECHNIQUES (cachés chaque nuit) — coche la case pour afficher et ouvrir l’onglet';
 const OG_TITRE = 'PLANNING LOUÉ — ACCUEIL';
 const OG_AIDE = 'Clique sur un nom pour aller à l’onglet. Cette page est refaite par le programme : n’y écris rien.';
 const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés : menu « Planning Loué » → « Afficher les onglets cachés ». '
@@ -48,6 +51,9 @@ function ogConnus_() {
     planning: liste([OG_ACCUEIL, pl.affiche]),
     atelier: liste([sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
     technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages]),
+    quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
+      [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
+      [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)']].map(x => (x[0] ? x : null))),
     quoi: liste([[sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'], [cd.recevoir, 'Les commandes attendues'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
@@ -130,6 +136,8 @@ function ogAccueil_(plan) {
   });
   return lignes;
 }
+// La seconde partie de la page d'accueil : les onglets techniques qui existent — [{ onglet, quoi }]
+function ogTechniques_(existe) { return ogConnus_().quoiTechnique.filter(x => existe(x[0])).map(x => ({ onglet: x[0], quoi: x[1] })); }
 // Le bilan d'un rangement, en une ligne (journal du passage de nuit)
 function ogTexte_(r) {
   if (!r) return 'pas fait';
@@ -187,9 +195,12 @@ function oggEcrireAccueil_(ss, plan, parNom) {
   const sh = ss.getSheetByName(OG_ACCUEIL);
   if (!sh || !oggAccueilAMoi_(sh)) return '';
   const lignes = ogAccueil_(plan).slice(0, OG_A.max).filter(l => !!parNom[l.onglet]).map(l => ({ texte: l.texte, quoi: l.quoi, gid: parNom[l.onglet].getSheetId() }));
-  const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes));
+  const tech = ogTechniques_(n => !!parNom[n]);
+  const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes) + JSON.stringify(tech));
   if (plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()) === ref) return '';
-  sh.getRange(1, 1, Math.max(sh.getLastRow(), OG_A.lig1), OG_A.colRef).clearContent();
+  const haut = Math.max(sh.getLastRow(), OG_A.lig1);
+  try { sh.getRange(OG_A.lig1, OG_A.colCase, haut, 1).removeCheckboxes(); } catch (err) { /* aucune case à retirer */ }
+  sh.getRange(1, 1, haut, OG_A.colRef).clearContent();
   sh.getRange(OG_A.ligTitre, 1).setValue(OG_TITRE);
   sh.getRange(OG_A.ligAide, 1).setValue(OG_AIDE);
   let liens = true;
@@ -199,9 +210,30 @@ function oggEcrireAccueil_(ss, plan, parNom) {
     catch (err) { liens = false; console.error('oggEcrireAccueil_, liens :', oggErreur_(err)); plage.setValues(lignes.map(l => [l.texte])); }
     sh.getRange(OG_A.lig1, OG_A.colQuoi, lignes.length, 1).setValues(lignes.map(l => [l.quoi]));
   }
-  sh.getRange(OG_A.lig1 + lignes.length + 1, 1).setValue(OG_PIED);
+  let suite = OG_A.lig1 + lignes.length + 1;
+  if (tech.length) {
+    sh.getRange(suite, 1).setValue(OG_TECH_TITRE);
+    sh.getRange(suite + 1, 1, tech.length, 2).setValues(tech.map(x => [x.onglet, x.quoi]));
+    try { sh.getRange(suite + 1, OG_A.colCase, tech.length, 1).insertCheckboxes(); }
+    catch (err) { console.error('oggEcrireAccueil_, cases :', oggErreur_(err)); }
+    suite += tech.length + 2;
+  }
+  sh.getRange(suite, 1).setValue(OG_PIED);
   if (liens) sh.getRange(OG_A.ligTitre, OG_A.colRef).setValue(ref);
   return liens ? 'écrit' : 'sans liens';
+}
+// Une case cochée dans la partie « onglets techniques » de l'ACCUEIL (une saisie : aucune fenêtre possible) : l'onglet est
+// affiché et ouvert, la case est décochée. Il sera caché de nouveau au passage de nuit. Rend 'ouvert', 'refusé' ou ''.
+function oggSurEdition_(ss, sh, plage) {
+  if (plage.getNumRows() !== 1 || plage.getNumColumns() !== 1 || plage.getColumn() !== OG_A.colCase || plage.getRow() < OG_A.lig1) return '';
+  const v = plage.getValue();
+  if (!(v === true || String(v).toUpperCase() === 'TRUE')) return '';
+  const nom = plTexte_(sh.getRange(plage.getRow(), 1).getValue());
+  plage.setValue(false);
+  const cible = ogConnus_().technique.indexOf(nom) > -1 ? ss.getSheetByName(nom) : null;
+  if (!cible) return '';
+  try { cible.showSheet(); cible.activate(); return 'ouvert'; }
+  catch (err) { console.error('oggSurEdition_ :', oggErreur_(err)); return 'refusé'; }
 }
 // LE RANGEMENT. options.actif = le nom de l'onglet ouvert par celui qui lance la commande (il n'est pas masqué, et il reste
 // ouvert) ; rien à donner depuis une minuterie. Rend { ok, deplaces, masques, colores, accueil, remarques }.

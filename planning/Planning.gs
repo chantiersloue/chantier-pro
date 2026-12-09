@@ -49,6 +49,8 @@ function onEdit(e) {
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
+    // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
+    if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {

@@ -21,9 +21,13 @@ const PV_VERSION = 'Prévision de charge 1.1';
 const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
 // Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des temps par
 // épaisseur (colonnes 18 et 19 : R et S)
-const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
 const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
 const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
+// Décision de Franck du 09/12/2026 : ceux qui reçoivent le point du lundi sont un réglage du Sheet (comme « Adresses de la
+// direction » dans l'appli), plus une propriété du programme. Aucune adresse n'est écrite dans le code.
+const PV_REGLAGE_DESTINATAIRES = 'Point atelier du lundi : adresses qui le reçoivent (séparées par des virgules)';
+const PV_DESTINATAIRES_MAX = 5;
 const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … mm', 'Heures par huisserie'];
 // Les tranches proposées (les bornes seulement), la ligne du reste et la ligne des châssis — SANS heures : c'est Franck qui donne ses temps
 const PV_AU_DELA = 'et plus', PV_CHASSIS = 'châssis';
@@ -220,7 +224,7 @@ function pvMeme_(a, b) {
 // Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
 // Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
 function pvgReglages_(ss) {
-  const r = { heuresJour: PV_HEURES_JOUR, point: false, forfaits: pvForfaits_([]), problemes: [] };
+  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;
   const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
@@ -230,9 +234,24 @@ function pvgReglages_(ss) {
   if (h !== null && h >= 1 && h <= 12) r.heuresJour = h;
   else if (plTexte_(reglage(PV_R.ligHeures))) r.problemes.push('RÉGLAGES ATELIER : « heures de travail par jour » n’est pas lisible (' + plTexte_(reglage(PV_R.ligHeures)).slice(0, 12) + ') : ' + PV_HEURES_JOUR + ' h sont comptées.');
   r.point = pvOui_(reglage(PV_R.ligPoint));
+  r.destinataires = pvAdresses_(reglage(PV_R.ligDestinataires));
   r.forfaits = pvForfaits_(v.map(l => [l[PV_R.colTranche - PV_R.colReglage], l[PV_R.colHeures - PV_R.colReglage]]));
   r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
   return r;
+}
+// Les adresses d'une case : { adresses (bien formées, sans doublon, 5 au plus), refusees (le nombre de morceaux illisibles ou en trop) }
+function pvAdresses_(v) {
+  const vues = {}, adresses = [];
+  let refusees = 0;
+  String(v === null || v === undefined ? '' : v).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).forEach(x => {
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(x)) { refusees++; return; }
+    const cle = x.toLowerCase();
+    if (vues[cle]) return;
+    vues[cle] = true;
+    if (adresses.length >= PV_DESTINATAIRES_MAX) { refusees++; return; }
+    adresses.push(x);
+  });
+  return { adresses: adresses, refusees: refusees };
 }
 function pvOui_(v) { return v === true || /^(true|vrai|oui|o|x|1)$/i.test(plTexte_(v)); }
 // Le calcul de la prévision, lancé APRÈS le calcul des états (il ne peut pas l'empêcher : srgCalculer_ le protège).
@@ -344,12 +363,12 @@ function pvgInstaller_(ss) {
     const titre = (lig, c, n, valeurs) => re.getRange(lig, c, 1, n).setValues([valeurs]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
     let poses = 0;
-    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non']].forEach(x => {
+    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non'], [PV_R.ligDestinataires, PV_REGLAGE_DESTINATAIRES, '']].forEach(x => {
       if (plTexte_(re.getRange(x[0], PV_R.colReglage).getValue())) return;
       re.getRange(x[0], PV_R.colReglage, 1, 2).setValues([[x[1], x[2]]]);
       poses++;
     });
-    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non).');
+    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non, et la case de ses destinataires, vide).');
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colTranche).getValue())) {
       titre(SR_R.ligTitres, PV_R.colTranche, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).setNumberFormat('@');

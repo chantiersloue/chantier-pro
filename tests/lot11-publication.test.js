@@ -240,7 +240,7 @@ test('le Sheet de l’appli est SEULEMENT LU : aucune écriture, jamais, quoi qu
   // lot 17 : UN seul envoi de mail dans tout le programme (le point atelier du lundi), à l'adresse du réglage, sans pièce jointe
   assert.ok(!/GmailApp/.test(code), 'jamais par Gmail');
   egal((code.match(/MailApp\.sendEmail/g) || []).length, 1);
-  assert.ok(/MailApp\.sendEmail\(\{ to: adresse, subject: [^}]*, body: m\.corps \}\)/.test(code), 'un seul destinataire, pas de pièce jointe');
+  assert.ok(/MailApp\.sendEmail\(\{ to: adresses\.join\(','\), subject: [^}]*, body: m\.corps \}\)/.test(code), 'les adresses du réglage du Sheet (5 au plus), pas de pièce jointe');
 });
 test('liste illisible (Sheet de l’appli indisponible, onglet absent, ou liste vide) : l’ancienne liste est gardée, l’état le dit, le reste de la nuit se fait', () => {
   const pannes = [m => { m.g.classeurs.APPLI.enPanne = true; }, m => { m.g.classeurs.APPLI.onglets = m.g.classeurs.APPLI.onglets.filter(o => o.nom !== 'Chantiers'); },

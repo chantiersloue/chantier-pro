@@ -44,7 +44,7 @@ const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que pos
 const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
 // L'affiche (planning 1.3) : un chantier seul est écrit plus gros (× gros) ; aucune case n'est écrite sous « mini » points ; sous
 // « alerte » points, « Vérifier » dit que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne
-const PL_AFFICHE = { gros: 1.3, mini: 5, alerte: 6, sansCoupe: 9 };
+const PL_AFFICHE = { gros: 1.3, mini: 7, alerte: 7, sansCoupe: 9 };
 const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
@@ -264,7 +264,7 @@ function plMajuscule_(texte) { const x = plTexte_(texte); return x.charAt(0).toU
 
 // ── L'atelier : la tâche, et dessous son chantier (décision de Franck du 08/12/2026) ──
 // La tâche écrite au DÉBUT d'un texte : { tache, reste, exacte }, ou null. Elle est reconnue écrite en entier (exacte), ou par
-// son début (3 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 » ; ou par ses
+// son début (2 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 » ; ou par ses
 // initiales (planning 1.3 : « gt » → Gaines techniques), pour une tâche de plusieurs mots, si elles ne désignent qu'UNE tâche.
 function plTacheEnTete_(texte, taches) {
   const mots = plTexte_(texte).split(' ').filter(Boolean);
@@ -272,13 +272,24 @@ function plTacheEnTete_(texte, taches) {
     const debut = plNorm_(mots.slice(0, k).join(' ')), reste = mots.slice(k).join(' ');
     const exact = (taches || []).filter(t => plNorm_(t) === debut);
     if (exact.length) return { tache: exact[0], reste: reste, exacte: true };
-    if (debut.length >= 3) { const d = (taches || []).filter(t => plNorm_(t).indexOf(debut) === 0); if (d.length === 1) return { tache: d[0], reste: reste, exacte: false }; }
+    if (debut.length >= 2) { const d = (taches || []).filter(t => plNorm_(t).indexOf(debut) === 0); if (d.length === 1) return { tache: d[0], reste: reste, exacte: false }; }
     if (k === 1 && debut.length >= 2) {
       const ini = (taches || []).filter(t => { const x = plNorm_(t).split(' ').filter(Boolean); return x.length >= 2 && x.map(y => y.charAt(0)).join('') === debut; });
       if (ini.length === 1) return { tache: ini[0], reste: reste, exacte: false };
     }
   }
   return null;
+}
+// Un mot ABRÉGÉ qui désigne PLUSIEURS tâches de la liste (leur début, ou leurs initiales) : rend ces tâches, sinon []. Un tel
+// mot n'est ni une tâche de la liste, ni une tâche hors liste : la ligne reste telle quelle et « Vérifier » le signale
+// (réponse de Franck du 09/12/2026 : seul un mot qui n'est le début d'AUCUNE tâche devient une tâche hors liste).
+function plTachesAmbigues_(mot, taches) {
+  const debut = plNorm_(String(mot || '').replace(/[.,;:]+$/, '')), liste = taches || [];
+  if (debut.length < 2 || liste.some(t => plNorm_(t) === debut)) return [];
+  const d = liste.filter(t => plNorm_(t).indexOf(debut) === 0);
+  if (d.length) return d.length > 1 ? d : [];
+  const ini = liste.filter(t => { const x = plNorm_(t).split(' ').filter(Boolean); return x.length >= 2 && x.map(y => y.charAt(0)).join('') === debut; });
+  return ini.length > 1 ? ini : [];
 }
 // Planning 1.3 — une ligne tapée à l'atelier avec PLUSIEURS tâches et PLUSIEURS chantiers : « hui 403 418 gt 432 » →
 // Huisseries / 403 OPALE / 418 BELLE ÉPOQUE / Gaines techniques / 432 TERRE NEUVE. Chaque mot de tâche ouvre un bloc, les
@@ -307,6 +318,7 @@ function plSaisieAtelier_(texte, index) {
     const libres = [];
     while (i < mots.length && !numero(i)) { libres.push(mots[i]); i++; }
     if (i >= mots.length) return null;                                                     // un texte libre au bout : rien n'est découpé
+    if (plTachesAmbigues_(libres[0], index.taches).length) return null;                    // « pré 920 » : Préparation ou Prémontage ? rien n'est deviné
     const complet = plCompleterMorceau_(libres.join(' '), index);
     lignes.push(cas.indexOf(plNorm_(complet)) > -1 ? complet : plMajuscule_(libres.join(' ')));
   }
@@ -509,7 +521,13 @@ function plVerifier_(s, index) {
       if (equipe === 'atelier') {
         const blocs = plAtelierDetail_(propre, index).blocs;
         if (blocs.length > 4) remarques.push(ou + ' : plus de 4 tâches dans la journée.');
-        blocs.forEach(b => { if (b.horsListe && !hors[plNorm_(b.tache)]) { hors[plNorm_(b.tache)] = true; horsListe.push({ tache: plTexte_(b.tache), ou: ou }); } });
+        blocs.forEach(b => {
+          if (!b.horsListe) return;
+          // un mot qui est le début de plusieurs tâches : signalé, jamais proposé comme tâche à ajouter
+          const mot1 = plTexte_(b.tache).split(' ')[0], plusieurs = plTachesAmbigues_(mot1, index.taches);
+          if (plusieurs.length) { remarques.push(ou + ' : « ' + mot1 + ' » est le début de plusieurs tâches (' + plusieurs.join(', ') + ') : écris un mot plus long.'); return; }
+          if (!hors[plNorm_(b.tache)]) { hors[plNorm_(b.tache)] = true; horsListe.push({ tache: plTexte_(b.tache), ou: ou }); }
+        });
         return propre;
       }
       const lu = plLireCase_(propre, index);
@@ -596,6 +614,30 @@ function plTexteAfficheAtelier_(valeur, index) {
   plBlocsAtelier_(valeur, index).forEach(b => { if (b.tache) lignes.push(court(b.tache)); plMorceaux_(b.chantier).forEach(l => lignes.push(court(l))); });
   return lignes.join('\n');
 }
+// La même case, CONDENSÉE (réponse de Franck du 09/12/2026) : quand elle ne tient pas à 7 points, chaque bloc s'écrit sur UNE
+// ligne, avec le NOM COURT des chantiers : « Huisseries : 403 Opale, 418 Belle Époque » ; à la pose : les chantiers à la suite.
+function plTexteAfficheCondense_(valeur, index, atelier) {
+  const court = l => { const p = plPart_(l); return plPartDevant_(p.quarts, p.texte, index) + plCourt_(p.texte, index); };
+  if (!atelier) return plLireCase_(valeur, index).morceaux.map(m => plPartDevant_(m.quarts, m.texte, index) + plCourt_(m.texte, index)).join(', ');
+  return plBlocsAtelier_(valeur, index).map(b => { const ch = plMorceaux_(b.chantier).map(court).join(', '); return b.tache ? court(b.tache) + (ch ? ' : ' + ch : '') : ch; })
+    .filter(Boolean).join('\n');
+}
+// Remplace dans l'affiche les cases qui demanderaient moins de 7 points par leur texte condensé, quand il se lit plus gros.
+// condenses : pour chaque ligne du tableau, le texte condensé de chaque case ('' = rien à condenser). Rend l'affiche (modifiée).
+function plCondenserAffiche_(a, condenses) {
+  const faits = [];
+  plMesuresAffiche_(a).chargees.forEach(x => {
+    const texte = (condenses[x.ligne] || [])[x.colonne];
+    if (!texte || texte === a.lignes[x.ligne][x.colonne]) return;
+    faits.push({ ligne: x.ligne, colonne: x.colonne, avant: a.lignes[x.ligne][x.colonne], taille: x.taille });
+    a.lignes[x.ligne][x.colonne] = texte;
+  });
+  if (!faits.length) return a;
+  const encore = {};
+  plMesuresAffiche_(a).chargees.forEach(x => { encore[x.ligne + ':' + x.colonne] = x.taille; });
+  faits.forEach(f => { const t = encore[f.ligne + ':' + f.colonne]; if (t !== undefined && t <= f.taille) a.lignes[f.ligne][f.colonne] = f.avant; });   // pas mieux : comme avant
+  return a;
+}
 // Marque courte d'un véhicule : « Plateau 2 » → « Pla. » (4 lettres au plus)
 function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t : t.slice(0, 3) + '.'; }
 // Le tableau de l'affiche : { titre, lignes: [[véhicule, nom, lundi…vendredi]], sortes: ['entete'|'section'|'pose'|'atelier'],
@@ -604,9 +646,9 @@ function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t 
 //   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case, et cette case prend la couleur de ce véhicule
 //   (planning 1.3 : même règle que dans le planning, voir plCouleurJour_).
 function plAffiche_(s, index) {
-  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]];
+  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]], condenses = [[]];
   let plusLong = 0;
-  const pousser = (l, sorte, autres) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
+  const pousser = (l, sorte, autres, serre) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); condenses.push(serre || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
   if (s.pose.length) pousser(['POSE', '', '', '', '', '', ''], 'section');
   s.pose.forEach(g => {
     const ceJour = PL_JOURS.map((x, i) => plTexte_((g.vehiculesJour || [])[i]) || g.vehicule);
@@ -616,14 +658,16 @@ function plAffiche_(s, index) {
       const l = t.split('\n');
       l[0] += ' [' + plMarqueVehicule_(ceJour[i]) + ']';
       return l.join('\n');
-    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)));
+    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)),
+    ['', ''].concat(g.jours.map((j, i) => { const t = plTexteAfficheCondense_(j, index, false); return t && plNorm_(ceJour[i]) !== plNorm_(g.vehicule) ? t + ' [' + plMarqueVehicule_(ceJour[i]) + ']' : t; })));
   });
   if (s.atelier.length) pousser(['ATELIER', '', '', '', '', '', ''], 'section');
-  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier'));
+  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier', null, ['', ''].concat(g.jours.map(j => plTexteAfficheCondense_(j, index, true)))));
   // duJour : pour chaque ligne du tableau, les cinq jours ; le véhicule du jour quand il n'est PAS celui de la semaine ('' sinon).
   // deLaSemaine : les véhicules de la semaine des gars (pour la couleur de ces cases, voir plCouleurJour_).
-  return { titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
-    deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) };
+  // … et une case qui ne tiendrait pas à 7 points est condensée sur une ligne (réponse de Franck du 09/12/2026)
+  return plCondenserAffiche_({ titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
+    deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) }, condenses);
 }
 // Largeur estimée d'un texte en gras (Arial), en nombre de fois la taille du texte : une capitale est plus large qu'une minuscule
 function plLargeurTexte_(t) {
@@ -645,7 +689,8 @@ function plLargeurTexte_(t) {
 //   - un chantier seul : gros (jusqu'à 1,3 fois la taille de base) ; deux lignes : la taille de base ; trois ou quatre : plus
 //     petit, dans cette case seulement ;
 //   - une ligne trop longue pour sa colonne réduit le texte de SA case ; sous 9 points, elle passe plutôt à la ligne ;
-//   - jamais sous 5 points ; une case qui demanderait moins de 6 points est rendue dans « chargees » (« Vérifier » la signale).
+//   - jamais sous 7 points ; une case qui demanderait moins est d'abord CONDENSÉE sur une ligne (plCondenserAffiche_) ; si cela
+//     ne suffit pas, elle est rendue dans « chargees » (« Vérifier » la signale) et écrite à 7 points.
 // Estimation (largeur des lettres, voir plLargeurTexte_) : à mesurer sur une vraie impression.
 // Rend { taille (de base), tailles (une par case : [ligne][colonne]), chargees: [{ ligne, colonne, taille }], lignesParCase,
 //   largeurs et hauteurs (points d'écran de Google Sheets), largeursMm et hauteursMm } ; la première hauteur est celle du titre.

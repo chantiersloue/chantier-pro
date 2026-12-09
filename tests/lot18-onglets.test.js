@@ -263,7 +263,7 @@ test('Onglets.gs ne supprime jamais un onglet, n’ouvre aucune fenêtre lui-mê
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Onglets.gs'), 'utf8');
   ['deleteSheet', 'getUi()', 'getActiveSpreadsheet', 'openById', 'MailApp', 'GmailApp', 'DriveApp', 'UrlFetchApp', 'PropertiesService', 'ScriptApp', 'showSheet()'].forEach(mot => {
     const n = code.split(mot).length - 1;
-    assert.strictEqual(n, mot === 'showSheet()' ? 1 : 0, mot + ' : ' + n + ' fois');      // showSheet : seulement dans oggAfficher_ (le menu)
+    assert.strictEqual(n, mot === 'showSheet()' ? 2 : 0, mot + ' : ' + n + ' fois');      // showSheet : dans oggAfficher_ (le menu) et oggSurEdition_ (la case de l’ACCUEIL)
   });
   assert.ok(code.indexOf(String.fromCharCode(96)) < 0, 'pas d’accent grave (gabarit de texte)');
   assert.ok(/\r\n/.test(code) && !/[^\r]\n/.test(code), 'fins de ligne CRLF');
@@ -291,6 +291,25 @@ test('relecture du 09/12 — un onglet ACCUEIL déjà là, rempli par quelqu’u
   n.g.onglet('PLANNING', 'ACCUEIL').lignes[0][2] = '';
   n.ctx.oggRanger_(n.ss, MERCREDI);
   assert.ok(lignes > 3 && n.accueil().length === lignes, 'réécrite');
+});
+test('réponse de Franck du 09/12 — ACCUEIL liste les onglets techniques cachés, avec une case à cocher : cochée, l’onglet est affiché et ouvert, la case se décoche', () => {
+  const m = monde(); m.ctx.oggRanger_(m.ss, MERCREDI);
+  const f = m.g.onglet('PLANNING', 'ACCUEIL'), noms = f.lignes.map(l => l[0] || '');
+  const titre = noms.findIndex(x => /^ONGLETS TECHNIQUES/.test(x));
+  assert.ok(titre > 0, JSON.stringify(noms));
+  const tech = noms.slice(titre + 1).filter(x => CACHES.indexOf(x) > -1);
+  egal(tech.slice().sort(), ['ABSENCES', 'APPLI', 'HISTORIQUE', 'LISTES', 'RÉGLAGES ATELIER', 'SALARIÉS']);
+  const ligne = noms.indexOf('LISTES') + 1;
+  egal([f.cases[ligne + ':3'], f.lignes[ligne - 1][2]], [true, false], 'une case à cocher, décochée');
+  assert.ok(m.caches().indexOf('LISTES') > -1);
+  // par la frappe (onEdit) : la case est cochée
+  const cocher = l => { m.ss.getSheetByName('ACCUEIL').getRange(l, 3).setValue(true); return m.ctx.oggSurEdition_(m.ss, m.ss.getSheetByName('ACCUEIL'), m.ss.getSheetByName('ACCUEIL').getRange(l, 3)); };
+  egal([cocher(ligne), m.caches().indexOf('LISTES'), f.lignes[ligne - 1][2]], ['ouvert', -1, false]);
+  // une case cochée ailleurs (ligne d'un lien, ligne vide) : rien
+  egal([cocher(4), cocher(titre + 1)], ['', '']);
+  // au rangement suivant, l'onglet est caché de nouveau, et la page n'est pas réécrite
+  const avant = f.ecritures; m.ctx.oggRanger_(m.ss, MERCREDI);
+  assert.ok(m.caches().indexOf('LISTES') > -1 && f.ecritures === avant);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
