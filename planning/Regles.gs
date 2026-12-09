@@ -18,7 +18,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.4';
+const PL_VERSION = 'Planning Loué 1.5';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -41,13 +41,17 @@ const PL_MAX_POSE = 20, PL_MAX_ATELIER = 7;        // au-delà, l'affiche A3 n'e
 const PL_PARTS = { 1: '¼', 2: '½', 3: '¾' };       // en quarts de journée ; écrites seulement devant une ABSENCE (« ½ Congés »)
 const PL_LARGEURS = [110, 140, 230, 230, 230, 230, 230];   // largeurs de départ des 7 colonnes (ensuite, celles que Franck règle sont gardées)
 const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que posait le programme 1.0 : un onglet resté ainsi prend les nouvelles
-const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
+// taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom ; planning 1.5 : le véhicule de la semaine
+// (colonne de gauche) est écrit à la taille des numéros de chantier (demande de Franck du 09/12/2026)
+const PL_TAILLES = { pose: 11, atelier: 10, numero: 8, vehicule: 8 };
 // L'affiche (planning 1.4) : UNE taille pour toutes les cases normales — à la pose, la taille de base (celle des prénoms : deux
 // chantiers tiennent dans la case) ; à l'atelier, celle qui fait tenir « lignesAtelier » lignes (la tâche et deux chantiers), sans
 // descendre sous « sansCoupe » points. Aucune case n'est écrite sous « mini » points ; sous « alerte » points, « Vérifier » dit
 // que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne. « pied » : la taille du
 // véhicule du jour, écrit en bas de la case, par rapport à la taille de base (la même sur toute l'affiche).
-const PL_AFFICHE = { mini: 7, alerte: 7, sansCoupe: 9, lignesAtelier: 3, pied: 0.65 };
+// « numero » : la taille du numéro d'un chantier par rapport au texte de sa case ; planning 1.5 : le véhicule de la semaine
+// (colonne de gauche) est écrit à cette même proportion de la taille de base.
+const PL_AFFICHE = { mini: 7, alerte: 7, sansCoupe: 9, lignesAtelier: 3, pied: 0.65, numero: 0.7 };
 const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
@@ -708,11 +712,13 @@ function plMesuresAffiche_(a) {
   const texteDe = t => String(t === null || t === undefined ? '' : t);
   const estGars = i => a.sortes[i] === 'pose' || a.sortes[i] === 'atelier';
   // Les largeurs des 7 colonnes (en mm) à une taille donnée : le véhicule et le nom à leur mesure, dans des limites
-  const plusLarge = c => { let w = 0; a.lignes.forEach((l, i) => { if (a.sortes[i] !== 'section') texteDe(l[c]).split('\n').forEach(x => { w = Math.max(w, plLargeurTexte_(x)); }); }); return w; };
-  const largeVehicule = plusLarge(0), largeNom = plusLarge(1);
+  // (planning 1.5 : le véhicule d'un gars est écrit petit ; le titre « Véhicule » de la colonne garde la taille de base)
+  const plusLarge = (c, petit) => { let w = 0; a.lignes.forEach((l, i) => { if (a.sortes[i] !== 'section') texteDe(l[c]).split('\n').forEach(x => { w = Math.max(w, plLargeurTexte_(x) * (petit && estGars(i) ? petit : 1)); }); }); return w; };
+  const petitDe = taille => Math.max(5, Math.round(taille * PL_AFFICHE.numero));      // la taille du véhicule (en points entiers)
+  const largeNom = plusLarge(1);
   const colonnes = taille => {
     const mesure = (w, mini, maxi) => Math.min(maxi, Math.max(mini, Math.ceil(w * taille * mmParPoint + 3.5)));
-    const v = mesure(largeVehicule, 20, 48), n = mesure(largeNom, 26, 60);
+    const v = mesure(plusLarge(0, petitDe(taille) / taille), 20, 48), n = mesure(largeNom, 26, 60);
     return [v, n].concat(PL_JOURS.map(() => (largeurUtile - v - n) / 5));
   };
   // Les hauteurs (en mm) à une taille donnée : le titre ; une ligne de texte pour les jours et les sections ; DEUX pour un gars
@@ -722,13 +728,14 @@ function plMesuresAffiche_(a) {
   for (let t = 24; t >= 7; t--) if (somme(hauteurs(t)) <= hauteurUtile) { taille = t; break; }
   const brut = hauteurs(taille), facteur = hauteurUtile / somme(brut), h = brut.map(x => x * facteur), cols = colonnes(taille);
   // La taille du texte de chaque case
-  const tailles = [], chargees = [], taillePied = Math.max(6, Math.round(taille * PL_AFFICHE.pied));
+  const tailles = [], chargees = [], taillePied = Math.max(6, Math.round(taille * PL_AFFICHE.pied)), tailleVehicule = petitDe(taille);
   let lignesParCase = 1;
   a.lignes.forEach((l, i) => {
     if (!estGars(i)) { tailles.push(l.map(() => taille)); return; }
     const haut = h[i + 1] / mmParPoint - 2;                              // la place en hauteur, en points
     tailles.push(l.map((t, c) => {
       const lignes = texteDe(t).split('\n').filter(x => plTexte_(x));
+      if (c === 0) return tailleVehicule;                               // le véhicule de la semaine : petit
       if (c < 2 || !lignes.length) return taille;
       const place = (cols[c] - 3) / mmParPoint;
       // le véhicule du jour, sur la dernière ligne : petit, à sa taille à lui ; il prend sa hauteur sur celle de la case
@@ -1002,7 +1009,7 @@ function plHtmlAffiche_(a, vehicules, index) {
 const PL_STYLE_AFFICHE = '<style>@page{size:A3 landscape;margin:8mm}html,body{margin:0;padding:0}'
   + '#affiche{border-collapse:collapse;table-layout:fixed;width:404mm;font-family:Arial,Helvetica,sans-serif;line-height:1.2;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
   + '#affiche td{border:0.25mm solid #666;padding:0 1.5mm;vertical-align:middle;font-weight:bold;overflow-wrap:anywhere}'
-  + '#affiche td.v{font-weight:normal}#affiche td.j{text-align:center}#affiche .n{font-size:70%;font-weight:normal;white-space:nowrap}#affiche .p{font-size:65%;font-weight:normal;line-height:1.2}'
+  + '#affiche td.v{font-weight:normal;font-size:70%}#affiche td.j{text-align:center}#affiche .n{font-size:70%;font-weight:normal;white-space:nowrap}#affiche .p{font-size:65%;font-weight:normal;line-height:1.2}'
   + '#affiche td.t{text-align:center;font-size:1.2em;border:none;border-bottom:0.25mm solid #666}'
   + '#affiche tr.entete td{background:#E8EEF7;text-align:center}#affiche tr.section td{background:#1A4A8A;color:#fff}'
   + '@media screen{#zone{position:absolute;left:-30000px;top:0;width:404mm}}'

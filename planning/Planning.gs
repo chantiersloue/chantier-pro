@@ -292,7 +292,7 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
     sh.setRowHeight(l, plHauteur_(marque, grille[l - 1], largeursJours));
     if (marque === PL_M.pose) {
       sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleChoix).setFontSize(PL_TAILLES.pose).setFontWeight('bold').setHorizontalAlignment('center');
-      sh.getRange(l, PL_S.colVehicule).setDataValidation(regleVehicule);
+      sh.getRange(l, PL_S.colVehicule).setDataValidation(regleVehicule).setFontSize(PL_TAILLES.vehicule);   // planning 1.5 : le véhicule en petit
       sh.getRange(l, PL_S.colNom).setFontWeight('bold');
     } else if (marque === PL_M.vehicule) {
       sh.getRange(l, 1, 1, 7).setFontSize(8).setFontStyle('italic');

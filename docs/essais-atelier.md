@@ -1,7 +1,7 @@
-# Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.4, groupe B et mail unique
+# Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.5, groupe B et mail unique
 
 > Pour Franck. **Une seule séance sur TEST**, puis la production marche par marche.
-> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.4** (les deux programmes de `A-COLLER-PLANNING/`).
+> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.5** (les deux programmes de `A-COLLER-PLANNING/`).
 > Elle contient tout ce qui n'est pas encore en production : groupe B (« À commander », point du vendredi), mail unique, lot 16 (séries d'atelier), lot 16 C (commandes, fournisseurs, boîte des commandes), lot 17 (prévision de charge, délais, point du lundi, vue « Atelier »), planning 1.3.
 > **État au 09/12/2026** : construit et testé contre le faux serveur, le faux Google et dans Chrome. **Rien n'a tourné chez Google.** Tout ce qui est nouveau arrive **éteint**.
 > **Ne passe à la marche suivante que si la précédente est verte.** Sinon : arrête-toi et envoie-moi une capture.
@@ -113,6 +113,7 @@ Recolle d'abord `A-COLLER-PLANNING/1-Programme-du-planning.gs` dans le Planning 
 | 6 | Atelier : mets un gars en `cong` | sa case est gris foncé aussi |
 | 7 | Menu **Affiche A3** | à la pose, **un chantier seul est écrit à la taille des prénoms**, comme deux chantiers ; à l'atelier, une, deux ou trois lignes à la **même taille** ; le véhicule du jour **en petit en bas de la case** (« N°9 Trafic »), plus de crochets ; les absences en gris foncé ; **aucun numéro de chantier coupé** |
 | 8 | Imprime-la en A3 | les deux gris se distinguent ; le texte blanc se lit sur le gris foncé |
+| 9 | **Planning 1.5** (programme recollé, « À propos » = 1.5) : menu **Vérifier la semaine**, puis menu **Affiche A3** | dans le planning, le véhicule de la colonne de gauche est écrit **en petit** (une semaine déjà créée le prend à « Vérifier la semaine ») ; sur l'affiche aussi, et la colonne « Véhicule » est plus étroite |
 
 ### B. Séries d'atelier (20 minutes)
 

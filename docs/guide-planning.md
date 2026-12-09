@@ -26,7 +26,7 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 
 ## Le véhicule et les couleurs
 
-- **Colonne A** : le véhicule de la semaine. **Toute la ligne du gars prend la couleur de ce véhicule**, et sa ligne « véhicule du jour » aussi. Deux gars dans le même véhicule ont la même couleur : on voit les équipes d'un coup d'œil.
+- **Colonne A** : le véhicule de la semaine, écrit **en petit** (à la taille des numéros de chantier), dans le planning comme sur l'affiche. **Toute la ligne du gars prend la couleur de ce véhicule**, et sa ligne « véhicule du jour » aussi. Deux gars dans le même véhicule ont la même couleur : on voit les équipes d'un coup d'œil.
 - **Ligne « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change de véhicule. Ce jour-là, **sa case du jour et la case « véhicule du jour » du dessous prennent la couleur de ce véhicule**, si c'est le véhicule de la semaine d'un autre gars : on voit avec qui il monte. Si ce véhicule n'est celui de personne cette semaine (camion pris pour un jour), les deux cases sont **gris clair**.
 - **Une absence** (Absent, Congés, RTT, Récupération, École, Formation, Férié) : la case est **gris foncé**, texte blanc, quelle que soit la couleur du véhicule, à la pose comme à l'atelier. Les deux gris se distinguent d'un coup d'œil : gris foncé = il n'est pas là ; gris clair = il a pris un camion qui n'est à personne.
 - **Une demi-journée d'absence avec un chantier dans la même case** (« ½ Congés » et un chantier) : la case **garde la couleur du véhicule**, parce que le gars travaille ce jour-là ; « ½ Congés » reste écrit. Une case qui ne contient **que** des absences (« ½ Congés » seul compris) est gris foncé.

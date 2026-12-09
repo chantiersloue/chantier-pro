@@ -421,7 +421,13 @@ test('planning 1.3 — l’affiche : toutes les lignes des gars ont la même hau
   assert.ok(trois < deux && quat < trois && quat >= 7, 'trois : plus petit ; quatre : plus petit encore (' + [seul, deux, trois, quat].join(', ') + ')');
   egal(triple.tailles[3][2], seul, '… dans cette case seulement : le gars d’en dessous garde la taille de base');
   egal(simple.tailles[2][5], simple.taille, 'une case vide garde la taille de base');
-  egal(simple.tailles[2].slice(0, 2), [simple.taille, simple.taille], 'le véhicule et le nom : la taille de base');
+  egal(simple.tailles[2].slice(0, 2), [Math.round(simple.taille * 0.7), simple.taille], 'le nom : la taille de base ; planning 1.5 : le véhicule est écrit petit, à la taille des numéros de chantier');
+  egal([simple.tailles[0][0], simple.tailles[1][0], simple.tailles[15][0]], [simple.taille, simple.taille, Math.round(simple.taille * 0.7)], 'le titre « Véhicule » et la ligne POSE gardent la taille de base ; l’atelier suit la même règle');
+  // la colonne du véhicule est plus étroite qu'avec un texte à la taille de base : la place va aux cinq jours
+  const large = nom => R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => ({ nom: 'Poseur ' + i, vehicule: nom, jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] })) }, index));
+  const lg = large('Fourgon long 12');
+  assert.ok(lg.largeursMm[0] > 20 && lg.largeursMm[0] < 48 && lg.largeursMm[0] < Math.ceil(R.plLargeurTexte_('Fourgon long 12') * lg.taille * 0.3528 + 3.5), 'largeur de la colonne du véhicule : ' + lg.largeursMm[0] + ' mm');
+  assert.ok(lg.largeursMm[0] >= R.plLargeurTexte_('Fourgon long 12') * lg.tailles[2][0] * 0.3528 + 3.5, 'le nom du véhicule, à la taille où il est écrit, tient dans sa colonne');
   egal([simple.chargees, triple.chargees], [[], []], 'rien de trop chargé');
   egal([simple.lignesParCase, triple.lignesParCase, quatre.lignesParCase], [2, 3, 4]);
   // 20 poseurs et 7 gars d'atelier, avec quatre chantiers dans une case : la case est écrite à la taille mini, et elle est signalée
@@ -635,6 +641,7 @@ test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre 
   const affiche = R.plHtmlAffiche_(R.plAffiche_(semaine(), index), [], index);
   const sans = R.plFenetreAffiche_('2026-S48', adresse, [], affiche);
   assert.ok(sans.indexOf('@page{size:A3 landscape;margin:8mm}') > -1, 'la feuille demandée au navigateur : A3 en paysage');
+  assert.ok(sans.indexOf('#affiche td.v{font-weight:normal;font-size:70%}') > -1, 'planning 1.5 : le véhicule est écrit petit sur l’affiche imprimée aussi');
   assert.ok(/\.n\{[^}]*white-space:nowrap/.test(sans) && /\.p\{font-size:65%/.test(sans), 'planning 1.4 : un numéro de chantier n’est jamais coupé en deux ; le véhicule du jour est petit');
   assert.ok(sans.indexOf('@media print{.ecran{display:none!important}') > -1 && sans.indexOf('<div id="zone"><table id="affiche"') > -1, 'à l’impression, on ne voit que l’affiche');
   assert.ok(/setTimeout\(imprimer,400\);<\/script>$/.test(sans) && sans.indexOf('window.print()') > -1, 'la fenêtre d’impression s’ouvre toute seule');

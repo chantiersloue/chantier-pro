@@ -52,7 +52,7 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
   sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
   // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
-    const petit = (i, c) => Math.max(5, Math.round(m.tailles[i][c] * 0.7));          // le numéro : 70 % de la taille de SA case
+    const petit = (i, c) => Math.max(5, Math.round(m.tailles[i][c] * PL_AFFICHE.numero));   // le numéro : 70 % de la taille de SA case
     // planning 1.4 : le véhicule du jour, sur la dernière ligne de la case, petit et maigre, à la même taille partout
     const pied = (i, c) => (((a.pieds || [])[i] || [])[c] ? m.taillePied : 0);
     plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map((t, c) => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit(i, c + 2), pied(i, c)) : []))));
