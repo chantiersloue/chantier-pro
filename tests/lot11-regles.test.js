@@ -211,7 +211,7 @@ test('semaine suivante : mêmes gars et véhicules, chantiers recopiés ; absenc
   egal(s.pose[0].vehiculesJour, ['', '', '', '', '']);
   egal(s.pose[0].vehicule, 'Plateau 1');
   egal(s.pose[1].jours, ['903 LES LILAS', 'Mr DUPONT', '', '', '']);
-  egal(s.atelier[0].jours, ['Huisseries\n901, 903\nPlacards 920', '', 'Bureau', '', ''], 'la tâche de la liste passe sur sa ligne, le reste est gardé tel quel');
+  egal(s.atelier[0].jours, ['Huisseries\n901 LES TILLEULS\n903 LES LILAS\nPlacards\n920 MAIRIE', '', 'Bureau', '', ''], 'planning 1.3 : chaque tâche sur sa ligne (même hors liste), ses chantiers dessous');
 });
 test('… depuis une semaine écrite par la version 1.0 : les « ½ » devant les chantiers ne sont pas recopiés, l’atelier est rangé', () => {
   const vieille = semaine();
@@ -259,7 +259,8 @@ test('vérifier la semaine : saisies complétées, gars triés, remarques (hors 
   assert.ok(/« bruno m\. » est écrit deux fois/.test(tout), tout);
   assert.ok(!/part/.test(tout), 'plus aucune remarque sur les parts : ' + tout);
   const r2 = R.plVerifier_(semaine(), index);
-  assert.ok(!/n’est pas dans la liste/.test(r2.remarques.filter(x => !/Mr DUPONT/.test(x)).join(' | ')), 'Absent, Congés, École… ne sont pas des remarques : ' + r2.remarques.join(' | '));
+  assert.ok(!/n’est pas dans la liste/.test(r2.remarques.filter(x => !/Mr DUPONT|la tâche « Placards »/.test(x)).join(' | ')), 'Absent, Congés, École… ne sont pas des remarques : ' + r2.remarques.join(' | '));
+  egal(r2.horsListe, ['Placards'], 'planning 1.3 : la tâche hors liste est rendue à part, pour proposer de l’ajouter');
   // le résumé écrit à côté de la case « Vérifier » : court (il tient dans la case) ; la liste est dans la note de la case
   egal(R.plResumeVerif_([], '08/12 à 14 h 05'), '✅ Rien à signaler (08/12 à 14 h 05)');
   egal(R.plResumeVerif_(['a'], '08/12 à 14 h 05'), '⚠ 1 remarque (08/12 à 14 h 05) : passe la souris ici pour la lire');
@@ -276,8 +277,8 @@ test('« hui 901 » → « Huisseries » et, dessous, « 901 LES TILLEULS » ; l
   egal(R.plCompleterAtelier_('gaines tech 920', indexA), 'Gaines techniques\n920 MAIRIE', 'une tâche en deux mots');
   egal(R.plCompleterAtelier_('vantaux gt 901', indexA), 'Vantaux GT\n901 LES TILLEULS');
   egal(R.plCompleterAtelier_('vantaux 901', indexA), 'Vantaux\n901 LES TILLEULS', 'écrite en entier, elle gagne sur « Vantaux GT »');
-  egal(R.plCompleterAtelier_('van 901', indexA), 'van 901', '« van » peut être deux tâches : on ne devine pas');
-  egal(R.plCompleterAtelier_('hu 901', indexA), 'hu 901', 'deux lettres : trop court');
+  egal(R.plCompleterAtelier_('van 901', indexA), 'Van\n901 LES TILLEULS', '« van » peut être deux tâches : on ne devine pas — planning 1.3 : c’est une tâche hors liste, que « Vérifier » signale');
+  egal(R.plCompleterAtelier_('hu 901', indexA), 'Hu\n901 LES TILLEULS', 'deux lettres : trop court pour désigner « Huisseries » (tâche hors liste)');
   egal(R.plCompleterAtelier_('hui', indexA), 'Huisseries', 'une tâche sans chantier');
   egal(R.plCompleterAtelier_('901', indexA), '901 LES TILLEULS', 'un chantier sans tâche');
   egal(R.plCompleterAtelier_('Huisseries rangement', indexA), 'Huisseries\nrangement', 'la tâche écrite en entier, suivie d’un texte libre : gardé tel quel, dessous');
@@ -392,25 +393,49 @@ test('taille du texte : environ 16 points pour 12 poseurs et 4 gars d’atelier,
   });
   egal(pire.hauteurs.length, 1 + 3 + 20 + 7, 'une hauteur par ligne : le titre, les jours, POSE, ATELIER et les gars');
 });
-test('planning 1.2 — deux chantiers l’un sous l’autre : la ligne du gars est plus haute, et le texte rétrécit s’il le faut pour tenir sur la feuille', () => {
-  const faire = (np, jour) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
-    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? jour : '901 LES TILLEULS', '901 LES TILLEULS', '903 LES LILAS', '903 LES LILAS', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
+test('planning 1.3 — l’affiche : toutes les lignes des gars ont la même hauteur, quoi qu’il y soit écrit ; c’est la taille du texte qui change, case par case', () => {
+  const faire = (np, jour) => { const s = { lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Atelier 1', jours: ['Huisseries\n901 LES TILLEULS', '', '', '', ''] }] };
+    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? jour : '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', '903 LES LILAS', '', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
     return R.plMesuresAffiche_(R.plAffiche_(s, index)); };
-  const simple = faire(12, '901 LES TILLEULS'), double = faire(12, '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
-  // les lignes : 0 titre, 1 jours, 2 POSE, 3 le premier gars, 4 le suivant
-  assert.ok(Math.abs(simple.hauteurs[3] - simple.hauteurs[4]) <= 1, 'un chantier par jour : toutes les lignes ont la même hauteur');
-  assert.ok(double.hauteurs[3] > 2 * double.hauteurs[4], 'trois chantiers : ' + double.hauteurs[3] + ' contre ' + double.hauteurs[4]);
-  egal([simple.lignesParCase, double.lignesParCase], [1, 3]);
-  // 20 gars avec, chacun, trois chantiers par jour : le texte est réduit, mais tout tient
+  const simple = faire(12, '901 LES TILLEULS'), triple = faire(12, '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE'), quatre = faire(12, '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\n921 MAISON DUPONT');
+  // les lignes de hauteurs : 0 titre, 1 jours, 2 POSE, 3 à 14 les poseurs, 15 ATELIER, 16 le gars de l'atelier
+  [simple, triple, quatre].forEach(m => {
+    const gars = m.hauteursMm.slice(3, 15).concat([m.hauteursMm[16]]);
+    assert.ok(gars.every(h => Math.abs(h - gars[0]) < 0.001), 'même hauteur pour tous les gars, pose et atelier');
+    assert.ok(Math.abs(m.hauteursMm.reduce((x, y) => x + y, 0) - 281) < 0.01, 'la feuille est remplie exactement');
+    assert.ok(gars[0] > 1.7 * m.hauteursMm[2], 'la ligne d’un gars a la hauteur de deux lignes de texte');
+  });
+  egal([simple.hauteursMm[3], simple.taille], [triple.hauteursMm[3], triple.taille], 'trois chantiers dans une case ne changent ni la hauteur ni la taille de base');
+  egal([quatre.hauteursMm[3], quatre.taille], [simple.hauteursMm[3], simple.taille]);
+  // les tailles : [ligne du tableau][colonne] ; la ligne 2 est le premier poseur (0 jours, 1 POSE)
+  const seul = simple.tailles[2][2], deux = simple.tailles[2][3], trois = triple.tailles[2][2], quat = quatre.tailles[2][2];
+  assert.ok(seul > simple.taille, 'un chantier seul est écrit plus gros que la taille de base : ' + seul + ' contre ' + simple.taille);
+  assert.ok(seul <= Math.round(simple.taille * 1.3));
+  egal(deux, simple.taille, 'deux chantiers : la taille de base');
+  assert.ok(trois < deux && quat < trois && quat >= 5, 'trois : plus petit ; quatre : plus petit encore (' + [seul, deux, trois, quat].join(', ') + ')');
+  egal(triple.tailles[3][2], seul, '… dans cette case seulement : le gars d’en dessous garde son gros texte');
+  egal(simple.tailles[2][5], simple.taille, 'une case vide garde la taille de base');
+  egal(simple.tailles[2].slice(0, 2), [simple.taille, simple.taille], 'le véhicule et le nom : la taille de base');
+  egal([simple.chargees, triple.chargees], [[], []], 'rien de trop chargé');
+  egal([simple.lignesParCase, triple.lignesParCase, quatre.lignesParCase], [2, 3, 4]);
+  // 20 poseurs et 7 gars d'atelier, avec quatre chantiers dans une case : la case est écrite à la taille mini, et elle est signalée
   const s = { lundi: '2026-11-23', pose: [], atelier: [] };
-  for (let i = 0; i < 20; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  for (let i = 0; i < 20; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\n921 MAISON DUPONT' : '901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  for (let i = 0; i < 7; i++) s.atelier.push({ nom: 'Atelier ' + i, jours: ['Huisseries\n901 LES TILLEULS', '', '', '', ''] });
   const plein = R.plMesuresAffiche_(R.plAffiche_(s, index));
-  assert.ok(plein.taille >= 7 && plein.taille < simple.taille, 'texte réduit : ' + plein.taille + ' contre ' + simple.taille);
-  assert.ok(plein.hauteursMm.reduce((x, y) => x + y, 0) <= 281.01, 'tout tient sur la feuille');
-  // un nom de chantier très long : au-dessus de 11 points on réduit le texte plutôt que de le couper ; il n'est jamais perdu
+  assert.ok(plein.taille >= 9 && plein.taille < simple.taille, 'plus de gars : une taille de base plus petite (' + plein.taille + ')');
+  assert.ok(Math.abs(plein.hauteursMm.reduce((x, y) => x + y, 0) - 281) < 0.01, 'tout tient sur la feuille');
+  egal(plein.chargees.map(x => [x.ligne, x.colonne]), [[2, 2]], 'la case aux quatre chantiers est trop chargée pour 27 gars');
+  egal(plein.tailles[2][2], 5, 'jamais sous 5 points');
+  const v = R.plVerifier_(s, index);
+  assert.ok(v.remarques.some(x => /Poseur 0, lundi : case trop chargée pour l’affiche/.test(x)), '« Vérifier » le dit : ' + v.remarques.join(' | '));
+  // un texte libre très long : il passe à la ligne plutôt que d'être écrit minuscule ; il n'est jamais perdu
   const longNom = R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: 'Poseur', vehicule: 'Plateau 1', vehiculesJour: ['', '', '', '', ''],
     jours: ['Un texte libre vraiment très long qui ne tient pas dans la colonne', '', '', '', ''] }] }, index));
   assert.ok(longNom.taille >= 7 && longNom.taille <= 24);
+  assert.ok(longNom.tailles[2][2] >= 9, 'texte long : coupé en lignes, à une taille lisible (' + longNom.tailles[2][2] + ')');
+  // même sans gars, ou avec un seul : rien ne casse
+  egal(R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', pose: [], atelier: [] }, index)).tailles.length, 1);
 });
 test('planning 1.2 — sur l’affiche tout est en gras (les noms des chantiers se lisent de loin), sauf le numéro, petit et maigre', () => {
   egal(R.plRunsAffiche_('901 Tilleuls\n903 LES LILAS', index, 8), [{ debut: 0, fin: 3, taille: 8, gras: false }, { debut: 3, fin: 13, gras: true }, { debut: 13, fin: 16, taille: 8, gras: false }, { debut: 16, fin: 26, gras: true }]);
@@ -486,18 +511,34 @@ test('historique : une ligne par gars, journée coupée sur une ligne', () => {
   egal(l[0], ['2026-11-23', 'Pose', 'Kévin L.', '901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS / 903 LES LILAS', 'Absent', 'Congés']);
   egal(l[2].slice(0, 4), ['2026-11-23', 'Atelier', 'Thomas R.', 'Huisseries 901, 903 / Placards 920']);
 });
-test('couleurs PAR VÉHICULE (l’équipe), pas par chantier : toute la ligne du gars et sa ligne « véhicule du jour » ; case du véhicule du jour remplie = grisée', () => {
+test('couleurs PAR VÉHICULE (l’équipe), pas par chantier : toute la ligne du gars et sa ligne « véhicule du jour » ; le jour où il change de véhicule, la case prend la couleur de CE véhicule (grise s’il n’est à personne)', () => {
   const vehicules = [{ nom: 'Plateau 1', couleur: '#ffe0b2' }, { nom: 'Fourgon 2', couleur: '#C8E6C9' }, { nom: 'Sans couleur', couleur: 'vert' }];
   const s = semaine(); s.pose[1].jours[1] = 'arrêt maladie'; s.pose[1].vehicule = 'Inconnu';
   s.pose.push({ nom: 'Yann P.', vehicule: 'plateau 1', jours: ['920 MAIRIE', '921 MAISON DUPONT', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
   const st = R.plStyles_(R.plGrilleSemaine_(s), vehicules, index);
   egal(st.fonds.length, 9); egal(st.fonds[0][0], '#1A4A8A', 'ligne POSE');
-  egal(st.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2'], 'Kévin : toute sa ligne en Plateau 1, quels que soient les chantiers et le véhicule du jour');
-  egal(st.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'sa ligne « véhicule du jour » : même couleur, le mercredi (Fourgon 2 choisi) grisé');
+  egal(st.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'Kévin : sa ligne en Plateau 1, quels que soient les chantiers ; le mercredi il prend le Fourgon 2, qui n’est le véhicule de la semaine de personne ici : gris');
+  egal(st.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'sa ligne « véhicule du jour » : même couleur, et la même case grise le mercredi');
+  // planning 1.3 : si ce véhicule est celui de la semaine d'un autre gars, la case du jour (et celle du dessous) prend SA couleur
+  const s2 = semaine();
+  const st2 = R.plStyles_(R.plGrilleSemaine_(s2), vehicules, index);
+  egal([s2.pose[0].nom, s2.pose[0].vehiculesJour[2], s2.pose[1].vehicule], ['Kévin L.', 'Fourgon 2', 'Fourgon 2'], 'Kévin monte le mercredi dans le Fourgon 2 de Bruno');
+  egal(st2.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#FFE0B2', '#FFE0B2'], 'le mercredi, la case de Kévin a la couleur de la ligne de Bruno');
+  egal(st2.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#FFE0B2', '#FFE0B2'], '… et la case « véhicule du jour » du dessous aussi');
+  egal(st2.fonds[3], ['#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9'], 'la ligne de Bruno ne change pas');
+  // le véhicule du jour égal au véhicule de la semaine : rien ne change ; sur l'affiche, même règle
+  const s3 = semaine(); s3.pose[0].vehiculesJour = ['Plateau 1', '', 'Fourgon 2', 'Camion de location', ''];
+  egal(R.plStyles_(R.plGrilleSemaine_(s3), vehicules, index).fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#B7B7B7', '#FFE0B2']);
+  const a3 = R.plAffiche_(s3, index);
+  egal(a3.duJour[2], ['', '', 'Fourgon 2', 'Camion de location', ''], 'l’affiche sait quel jour il change, et pour quel véhicule');
+  egal([R.plCouleurJour_('fourgon 2', a3.deLaSemaine, vehicules), R.plCouleurJour_('Camion de location', a3.deLaSemaine, vehicules)], ['#C8E6C9', '#B7B7B7']);
+  const html3 = R.plHtmlAffiche_(a3, vehicules, index);
+  assert.ok(/background:#C8E6C9"[^>]*>[^<]*<span class="n">901<\/span> Tilleuls \[Fou\.\]/.test(html3) || /background:#C8E6C9/.test(html3), 'sur l’affiche imprimée aussi');
+  assert.ok(/\[Fou\.\]/.test(html3), 'le véhicule du jour reste écrit entre crochets');
   egal(st.textes[2][4], '#000000');
   egal(st.fonds[3], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'véhicule inconnu : blanc');
   egal(st.fonds[4], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF']);
-  egal(st.fonds[5], st.fonds[1], 'deux gars du même véhicule (écrit autrement) : la même couleur, sur d’autres chantiers');
+  egal(st.fonds[5], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2'], 'deux gars du même véhicule (écrit autrement) : la même couleur, sur d’autres chantiers');
   egal(st.fonds[8], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'l’atelier n’a pas de véhicule');
   egal(st.textes[3][3], '#CC0000', 'mot à éviter en rouge');
   egal(st.textes[1][2], '#000000');
@@ -523,7 +564,9 @@ test('le numéro du chantier est écrit plus petit que son nom : positions dans 
   egal(R.plRuns_('constructor 12', index, 8, false, true), []);
   egal(R.plNumero_('constructor', index), '');
   // l'atelier dans le planning : la tâche en gras, le numéro du chantier en petit, une absence ni l'un ni l'autre
-  egal(R.plRuns_('Huisseries\n901 LES TILLEULS\n½ Congés\nrangement', indexA, 8, true), [{ debut: 0, fin: 10, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }]);
+  // (planning 1.3 : « rangement », tâche hors liste, a la même présentation que les autres)
+  egal(R.plRuns_('Huisseries\n901 LES TILLEULS\n½ Congés\nrangement', indexA, 8, true), [{ debut: 0, fin: 10, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }, { debut: 37, fin: 46, gras: true }]);
+  egal(R.plRuns_('Préparation\ndu camion', indexA, 8, true), [{ debut: 0, fin: 11, gras: true }], 'le texte libre écrit sous une tâche de la liste n’est pas une tâche');
   const t = 'Gaines techniques\n920 MAIRIE';
   R.plRuns_(t, indexA, 8, true).forEach(r => assert.ok(r.debut >= 0 && r.fin <= t.length && r.fin > r.debut));
 });
@@ -573,6 +616,118 @@ test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre 
   assert.ok(avec.indexOf('onclick="imprimer()"') > -1 && avec.indexOf('&lt;b&gt;x&lt;/b&gt;') > -1 && avec.indexOf('<b>x</b>') < 0, avec.slice(0, 900));
   // les balises sont équilibrées : la fenêtre ne peut pas être cassée par l'affiche
   ['table', 'tr', 'td', 'div', 'span', 'script', 'style'].forEach(b => egal((sans.match(new RegExp('<' + b + '[ >]', 'g')) || []).length, (sans.match(new RegExp('</' + b + '>', 'g')) || []).length, b));
+});
+
+console.log('\nPlanning 1.3 — la saisie de plusieurs chantiers, l’atelier à plusieurs tâches, le binôme');
+test('« 901 903 » : deux numéros de la liste séparés par une espace sont deux chantiers ; un texte n’est jamais coupé', () => {
+  egal(R.plCompleter_('901 903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('901 903 920', index), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  egal(R.plCompleter_('901 + 903', index), '901 LES TILLEULS\n903 LES LILAS', 'l’ancienne façon marche toujours');
+  egal(R.plCompleter_('901 LES TILLEULS', index), '901 LES TILLEULS');
+  egal(R.plCompleter_('901 pose des plinthes', index), '901 pose des plinthes', 'un texte après le numéro : gardé tel quel');
+  egal(R.plCompleter_('901 9010', index), '901 9010', '« 9010 » n’est pas un chantier : rien n’est coupé');
+  egal(R.plCompleter_(R.plCompleter_('901 903', index), index), '901 LES TILLEULS\n903 LES LILAS', 'une case rangée ne change plus');
+});
+test('« +903 » ajoute un chantier à la case, « -901 » le retire ; tout autre texte reste un texte', () => {
+  egal(R.plAjouterRetirer_('+903', '901 LES TILLEULS', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plAjouterRetirer_('+ 903 920', '901 LES TILLEULS', index), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  egal(R.plAjouterRetirer_('+903 +920', '901 LES TILLEULS', index), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  egal(R.plAjouterRetirer_('+901', '901 LES TILLEULS', index), '901 LES TILLEULS', 'déjà dans la case : pas de doublon');
+  egal(R.plAjouterRetirer_('+903', '', index), '903 LES LILAS', 'dans une case vide : le chantier');
+  egal(R.plAjouterRetirer_('+903', undefined, index), '903 LES LILAS');
+  egal(R.plAjouterRetirer_('+903', 'Congés', index), 'Congés\n903 LES LILAS', 'ce qui était écrit est gardé');
+  egal(R.plAjouterRetirer_('-901', '901 LES TILLEULS\n903 LES LILAS', index), '903 LES LILAS');
+  egal(R.plAjouterRetirer_(-901, '901 LES TILLEULS\n903 LES LILAS', index), '903 LES LILAS', 'un « -901 » que Google aurait lu comme un nombre');
+  egal(R.plAjouterRetirer_('-901 -903', '901 LES TILLEULS\n903 LES LILAS', index), '');
+  egal(R.plAjouterRetirer_('-920', '901 LES TILLEULS', index), '901 LES TILLEULS', 'pas dans la case : rien ne change');
+  egal(R.plAjouterRetirer_('-901', 'Huisseries\n901 LES TILLEULS\n903 LES LILAS', indexA), 'Huisseries\n903 LES LILAS', 'à l’atelier aussi');
+  egal(['- voir avec Paul', '+33 6 12 34', '901', '+', '-', '+ 901 demain', ''].map(x => R.plAjouterRetirer_(x, '901 LES TILLEULS', index)), [null, null, null, null, null, null, null]);
+});
+test('atelier : « hui 901 903 gt 920 » → chaque tâche ouvre un bloc, les numéros qui suivent lui appartiennent', () => {
+  const rangee = 'Huisseries\n901 LES TILLEULS\n903 LES LILAS\nGaines techniques\n920 MAIRIE';
+  egal(R.plCompleterAtelier_('hui 901 903 gt 920', indexA), rangee);
+  egal(R.plCompleterAtelier_('Huisseries 901, 903 gaines tech 920', indexA), rangee, 'tâches écrites en entier ou par leur début, virgule tolérée');
+  egal(R.plCompleterAtelier_(rangee, indexA), rangee, 'une case rangée ne change plus');
+  egal(R.plCompleterAtelier_('gt', indexA), 'Gaines techniques', 'les initiales d’une tâche de plusieurs mots');
+  egal(R.plTacheEnTete_('gt 920', TACHES), { tache: 'Gaines techniques', reste: '920', exacte: false });
+  egal(R.plTacheEnTete_('vg', TACHES), { tache: 'Vantaux GT', reste: '', exacte: false });
+  egal(R.plCompleterAtelier_('901 903', indexA), '901 LES TILLEULS\n903 LES LILAS', 'des chantiers sans tâche');
+  egal(R.plBlocsAtelier_(rangee, indexA), [{ tache: 'Huisseries', chantier: '901 LES TILLEULS\n903 LES LILAS' }, { tache: 'Gaines techniques', chantier: '920 MAIRIE' }]);
+  egal(R.plTexteAfficheAtelier_(rangee, indexA), 'Huisseries\n901 Tilleuls\n903 LES LILAS\nGaines techniques\n920 MAIRIE');
+  // les textes libres ne sont jamais abîmés
+  egal(['Livraison 901 portes', 'pré du haut', 'hui rangement', 'Débit R+1', 'Rangement', '½ journée de rangement'].map(x => R.plCompleterAtelier_(x, indexA)),
+    ['Livraison 901 portes', 'pré du haut', 'hui rangement', 'Débit R+1', 'Rangement', '½ journée de rangement']);
+  egal(R.plCompleterAtelier_('cong', indexA), 'Congés');
+  egal(R.plCompleterAtelier_('Formation', indexA), 'Formation');
+});
+test('atelier : une tâche hors liste (« gaines spéciales 920 ») a la même présentation que les autres, et « Vérifier » propose de l’ajouter', () => {
+  egal(R.plCompleterAtelier_('gaines spéciales 920', indexA), 'Gaines spéciales\n920 MAIRIE', 'majuscule en tête, au-dessus de son chantier');
+  egal(R.plCompleterAtelier_('hui 901 gaines spéciales 920 903', indexA), 'Huisseries\n901 LES TILLEULS\nGaines spéciales\n920 MAIRIE\n903 LES LILAS');
+  const rangee = 'Gaines spéciales\n920 MAIRIE\n903 LES LILAS';
+  egal(R.plCompleterAtelier_(rangee, indexA), rangee, 'une case rangée ne change plus');
+  egal(R.plBlocsAtelier_(rangee, indexA), [{ tache: 'Gaines spéciales', chantier: '920 MAIRIE\n903 LES LILAS' }]);
+  egal(R.plRuns_(rangee, indexA, 8, true), [{ debut: 0, fin: 16, gras: true }, { debut: 17, fin: 20, taille: 8, gras: false }, { debut: 28, fin: 31, taille: 8, gras: false }], 'en gras, comme une tâche de la liste');
+  egal(R.plAtelierDetail_('Huisseries\n901 LES TILLEULS\nGaines spéciales\nCongés\n½ journée de rangement', indexA).sortes, ['tache', 'chantier', 'tache', 'cas', 'texte']);
+  const s = { lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Paul M.', jours: ['gaines spéciales 920', 'Gaines spéciales', 'hui 901', 'Congés', ''] }] };
+  const v = R.plVerifier_(s, indexA);
+  egal(v.horsListe, ['Gaines spéciales'], 'une seule fois, même écrite deux jours');
+  egal(v.remarques.filter(x => /Gaines spéciales/.test(x)).length, 1);
+  assert.ok(/la tâche « Gaines spéciales » \(Paul M\., lundi\) n’est pas dans la liste des tâches.*LISTES, colonne K/.test(v.remarques.join(' | ')), v.remarques.join(' | '));
+  egal(v.semaine.atelier[0].jours[0], 'Gaines spéciales\n920 MAIRIE');
+});
+// Une feuille de semaine : lignes 1 à 3 (titre, cases, en-têtes), puis un gars par ligne « P » et, dessous, sa ligne « véhicule du jour »
+const feuille = () => [[], [], [],
+  ['Plateau 1', 'Kévin L.', '', '', '', '', '', 'P'], ['', '', '', '', '', '', '', 'V'],
+  ['Plateau 1', 'Bruno M.', '', '', '', '', '', 'P'], ['', '', '', 'Fourgon 2', '', '', '', 'V'],
+  ['Fourgon 2', 'Léo M.', '', '', '', '', '', 'P'], ['', '', '', '', '', '', '', 'V'],
+  ['', 'Sans Véhicule', '', '', '', '', '', 'P'], ['', '', '', '', '', '', '', 'V'],
+  ['', 'Atelier 1', '', '', '', '', '', 'A']];
+test('binôme : ce qui est tapé dans la case d’un gars se recopie chez ses équipiers (même véhicule) si leur case est vide, et seulement les chantiers', () => {
+  const v = feuille(), etat = {};
+  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat); };
+  egal(taper(4, 3, '901 LES TILLEULS'), [{ ligne: 6, colonne: 3, valeur: '901 LES TILLEULS' }], 'Bruno (Plateau 1) reçoit le chantier ; Léo (Fourgon 2) non');
+  egal([v[5][2], v[7][2], v[9][2], v[11][2]], ['901 LES TILLEULS', '', '', ''], 'ni l’autre véhicule, ni un gars sans véhicule, ni l’atelier');
+  // jamais une absence, ni un texte libre ; d'une case mêlée, seuls les chantiers
+  egal(taper(4, 5, 'Congés'), []);
+  egal(taper(4, 5, 'Mr DUPONT'), []);
+  egal(taper(4, 5, '½ Congés\n903 LES LILAS'), [{ ligne: 6, colonne: 5, valeur: '903 LES LILAS' }]);
+  // une case déjà remplie n'est jamais écrasée
+  v[5][5] = 'Formation';
+  egal(taper(4, 6, '920 MAIRIE'), []);
+  egal(v[5][5], 'Formation');
+  // le véhicule du JOUR compte : mardi, Bruno est dans le Fourgon 2 → il fait équipe avec Léo, pas avec Kévin
+  egal(taper(4, 4, '901 LES TILLEULS'), []);
+  egal(taper(8, 4, '903 LES LILAS'), [{ ligne: 6, colonne: 4, valeur: '903 LES LILAS' }]);
+  // un gars sans véhicule ne forme d'équipe avec personne ; une ligne d'atelier ou « véhicule du jour » ne recopie rien
+  egal(taper(10, 3, '920 MAIRIE'), []);
+  egal(taper(12, 3, 'Huisseries'), []);
+  egal(taper(5, 3, 'Plateau 1'), []);
+});
+test('binôme : si la case du premier change, l’équipier suit — sauf si sa case a été changée à la main entre-temps', () => {
+  const v = feuille(), etat = {};
+  const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat); };
+  taper(4, 3, '901 LES TILLEULS');
+  egal(taper(4, 3, '903 LES LILAS'), [{ ligne: 6, colonne: 3, valeur: '903 LES LILAS' }], 'il suit');
+  egal(taper(4, 3, '903 LES LILAS\n920 MAIRIE'), [{ ligne: 6, colonne: 3, valeur: '903 LES LILAS\n920 MAIRIE' }], 'un chantier ajouté : il suit');
+  egal(taper(4, 3, 'Congés'), [], 'le premier en congés : l’équipier garde ses chantiers');
+  egal(v[5][2], '903 LES LILAS\n920 MAIRIE');
+  egal(taper(4, 3, '901 LES TILLEULS'), [{ ligne: 6, colonne: 3, valeur: '901 LES TILLEULS' }], 'il suit toujours');
+  egal(taper(4, 3, ''), [{ ligne: 6, colonne: 3, valeur: '' }], 'la case du premier est vidée : la sienne aussi');
+  // changée à la main : elle ne suit plus
+  taper(4, 3, '901 LES TILLEULS');
+  egal(taper(6, 3, '920 MAIRIE'), [], 'Bruno change sa case : celle de Kévin (tapée à la main) ne bouge pas');
+  egal(v[3][2], '901 LES TILLEULS');
+  egal(taper(4, 3, '903 LES LILAS'), [], 'et Bruno ne suit plus Kévin');
+  egal(v[5][2], '920 MAIRIE');
+  egal(etat, {}, 'plus rien à retenir');
+  // l'équipier ne tire pas le premier : Kévin tape, Bruno suit ; puis c'est Bruno qui change → Kévin reste
+  const w = feuille(), e2 = {};
+  w[3][3] = '901 LES TILLEULS'; R.plBinome_(w, 4, 4, index, e2);          // mardi : Bruno est dans un autre véhicule → rien
+  w[3][5] = '901 LES TILLEULS'; R.plBinome_(w, 4, 6, index, e2);          // jeudi : Bruno suit
+  egal(w[5][5], '901 LES TILLEULS');
+  w[5][5] = '903 LES LILAS';
+  egal(R.plBinome_(w, 6, 6, index, e2), []);
+  egal(w[3][5], '901 LES TILLEULS');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

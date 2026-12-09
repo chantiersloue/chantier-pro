@@ -345,6 +345,8 @@ function pubNuit_() {
   etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes reçues depuis 15 jours)
   etape('commandes d’atelier', () => { const r = cdgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
+  // Planning 1.3 : l'ordre des onglets, les onglets masqués (jamais supprimés), les couleurs, la page d'accueil
+  etape('onglets', () => (typeof oggRanger_ === 'function' ? ogTexte_(oggRanger_(ss, aujourdhui)) : 'pas installé'));
   etat.nuit = aujourdhui;
   pubGarderEtat_(etat);
   return bilan.join(' ; ');

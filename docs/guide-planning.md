@@ -8,7 +8,10 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 |---|---|---|
 | un chantier toute la journée | `901` puis Entrée | 901 LES TILLEULS |
 | deux chantiers dans la journée | `901 + 903` | 901 LES TILLEULS, et dessous 903 LES LILAS |
-| trois ou quatre chantiers | `901 + 903 + 920` | les chantiers l'un sous l'autre (4 au plus) |
+| deux chantiers, plus vite | `901 903` (deux numéros, une espace) | la même chose |
+| trois ou quatre chantiers | `901 + 903 + 920` ou `901 903 920` | les chantiers l'un sous l'autre (4 au plus) |
+| **ajouter** un chantier à une case déjà remplie | `+903` | le 903 s'ajoute sous ce que la case contenait |
+| **retirer** un chantier d'une case | `-903` | le 903 est retiré, le reste ne bouge pas |
 | une absence | `abs` | Absent |
 | congés, école, formation, férié | `cong`, `eco`, `for`, `fer` | Congés, École, Formation, Férié |
 | une demi-journée d'absence | `1/2 cong + 901` | ½ Congés, et dessous 901 LES TILLEULS |
@@ -17,13 +20,23 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 - Le **numéro du chantier est écrit plus petit** que son nom : c'est voulu, pour lire le nom de loin.
 - Plus de « ½ » ni de « ¼ » devant les chantiers. La part n'est gardée que devant une **absence** (et devant un texte libre que tu as tapé toi-même, comme « ½ journée chez le client »).
 - Un « + » collé dans un texte n'est pas une coupure : `901 R+1` reste « 901 R+1 ». Pour deux chantiers, mets des espaces (`901 + 903`) ou tape deux numéros (`901+903`).
+- `+903` et `-903` marchent **une case à la fois** (pas en collant plusieurs cases), à la pose comme à l'atelier. Si la case redevient seulement « 903 » au lieu d'ajouter, c'est que Google a lu « +903 » comme un nombre : tape alors `901 903` (toute la case).
 - Tu peux aussi choisir dans la liste de la case. Le petit triangle rouge de Google sur une saisie libre ou sur une case à plusieurs lignes est normal : **rien n'est jamais refusé**.
 - **Jamais de mot de santé** (maladie, accident, arrêt…) : écris **Absent**. Une case qui en contient un passe en rouge.
 
 ## Le véhicule et les couleurs
 
 - **Colonne A** : le véhicule de la semaine. **Toute la ligne du gars prend la couleur de ce véhicule**, et sa ligne « véhicule du jour » aussi. Deux gars dans le même véhicule ont la même couleur : on voit les équipes d'un coup d'œil.
-- **Ligne « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change de véhicule. **La case remplie devient grise.**
+- **Ligne « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change de véhicule. Ce jour-là, **sa case du jour et la case « véhicule du jour » du dessous prennent la couleur de ce véhicule**, si c'est le véhicule de la semaine d'un autre gars : on voit avec qui il monte. Si ce véhicule n'est celui de personne cette semaine (camion pris pour un jour), les deux cases sont **grises**.
+
+### Le binôme (les gars du même véhicule)
+
+- Les gars qui ont **le même véhicule** forment une équipe. Tu remplis la case de l'un : **le chantier se recopie dans la case du même jour de ses équipiers, si elle est vide**.
+- Seuls les **chantiers** se recopient. Jamais une absence (Absent, Congés, École, Formation, Férié), ni un texte libre.
+- Tu changes ensuite la case du premier : **l'équipier suit**… sauf si tu as changé sa case à la main entre-temps (elle est alors à toi, le programme n'y touche plus).
+- Tu vides la case du premier : celle de l'équipier (recopiée) se vide aussi. Tu mets le premier en congés : l'équipier **garde** ses chantiers.
+- L'équipe se lit **jour par jour** : le jour où un gars a un « véhicule du jour », il fait équipe avec ceux de CE véhicule, et plus avec son équipe habituelle. Remplis donc le véhicule du jour **avant** les chantiers ; une case déjà remplie ne change pas quand tu changes le véhicule après coup.
+- Une case déjà remplie n'est **jamais** écrasée.
 
 ## L'atelier
 
@@ -33,8 +46,12 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 |---|---|
 | `hui 901` | Huisseries, et dessous 901 LES TILLEULS |
 | `hui 901 + prep 903` | Huisseries / 901 LES TILLEULS, puis dessous Préparation / 903 LES LILAS |
+| `hui 901 903 gt 920` | Huisseries / 901 LES TILLEULS / 903 LES LILAS, puis Gaines techniques / 920 MAIRIE |
+| `hui b12` | Huisseries, et dessous la série B0012 |
 
 - La liste des tâches est dans l'onglet *LISTES*, **colonne K** (Huisseries, Préparation, Gaines techniques, Vantaux GT…). Ajoute les tiennes à la suite : elles sont proposées dès les premières lettres (trois au moins).
+- **Plusieurs tâches et plusieurs chantiers dans une case** : chaque mot de tâche ouvre un bloc, les numéros qui suivent sont ses chantiers. Une tâche de plusieurs mots se tape aussi par ses **initiales** (`gt` = Gaines techniques).
+- Une tâche qui n'est pas dans la liste (`gaines spéciales 920`) est **présentée comme les autres** : en gras, au-dessus de ses chantiers, avec une majuscule. « Vérifier la semaine » la signale et **propose de l'ajouter à la liste** (menu) : réponds Oui, c'est fait.
 - Une tâche qui n'est pas dans la liste est acceptée telle quelle. Le petit triangle rouge de Google sur une case de l'atelier est normal (la case contient deux lignes, la liste n'en connaît qu'une).
 
 ## En haut de la semaine
@@ -91,6 +108,16 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 | **Afficher toutes les commandes** | remontre les lignes masquées de COMMANDES (jusqu'à la nuit suivante) |
 | **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences, congés, école, formation et fériés ne sont pas recopiés |
 | **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
+| **Ranger les onglets** | remet les onglets dans l'ordre, cache les anciennes semaines et les onglets techniques, pose les couleurs, refait la page ACCUEIL. Fait tout seul chaque nuit et à chaque nouvelle semaine |
+| **Afficher les onglets cachés** | remontre les onglets techniques (LISTES, SALARIÉS, RÉGLAGES ATELIER…) ou tous les onglets cachés. Ils seront cachés de nouveau la nuit suivante |
+
+### Les onglets (planning 1.3)
+
+- **Ordre**, de gauche à droite : ACCUEIL, la semaine en cours, la semaine suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3, puis le reste.
+- **ACCUEIL** : une page de liens. Clique sur un nom pour aller à l'onglet. N'y écris rien : elle est refaite par le programme.
+- **Cachés, jamais supprimés** : les semaines passées depuis plus d'une semaine, et les onglets techniques (LISTES, SALARIÉS, APPLI, ABSENCES, HISTORIQUE, RÉGLAGES ATELIER). Pour ajouter un chantier, une tâche ou un nom court dans LISTES : menu **Afficher les onglets cachés**, fais ta modification ; l'onglet se recachera tout seul la nuit.
+- **Couleurs des onglets** : bleu = le planning (semaines, affiche, accueil) ; orange = l'atelier et les commandes ; gris = technique.
+- Un onglet que tu as créé toi-même n'est ni caché ni coloré : il est seulement rangé après les autres.
 
 ### Le raccourci clavier de l'affiche (à régler une fois)
 
@@ -105,7 +132,9 @@ Ensuite : **Ctrl + Alt + Maj + 1** prépare l'affiche et ouvre la fenêtre d'imp
 
 - Dans la fenêtre d'impression : choisis l'imprimante, vérifie **A3** et **Paysage** (ils sont demandés par le programme ; l'imprimante doit avoir du papier A3), puis clique **Imprimer**. La petite fenêtre se ferme toute seule.
 - Les couleurs des véhicules ne sortent pas ? Dans la fenêtre d'impression : **Plus de paramètres** → coche **Graphiques d'arrière-plan** (Chrome s'en souvient).
-- Sur l'affiche : les chantiers sont **en gras**, leur numéro en petit ; deux chantiers le même jour sont **l'un sous l'autre** ; à l'atelier, la tâche est **au-dessus** de son chantier, comme dans le planning. Tout tient toujours sur **une** feuille : plus il y a de lignes, plus le texte est petit.
+- Sur l'affiche : les chantiers sont **en gras**, leur numéro en petit ; deux chantiers le même jour sont **l'un sous l'autre** ; à l'atelier, la tâche est **au-dessus** de son chantier, comme dans le planning. Tout tient toujours sur **une** feuille.
+- **Toutes les lignes des gars ont la même hauteur** (celle de deux lignes de texte). C'est la taille du texte qui change, **case par case** : un chantier seul est écrit gros et centré ; deux chantiers, plus petit, l'un sous l'autre ; trois ou quatre, plus petit encore, dans cette case seulement. Pareil pour l'atelier. « Vérifier la semaine » signale une case **trop chargée** (texte trop petit pour être lu).
+- Le jour où un gars change de véhicule, sa case a la **couleur de ce véhicule** (grise si le camion n'est à personne), et le véhicule reste écrit entre crochets : « [Fou.] ».
 - **Pour un texte plus gros** : donne un **nom court** aux chantiers dont le nom est long (onglet *LISTES*, colonne C). C'est le nom le plus long de la semaine qui décide de la taille du texte.
 - Rien ne s'ouvre, ou la feuille sort mal ? Dans la petite fenêtre, clique **ouvre le PDF A3** et imprime ce PDF (c'est l'ancienne façon ; elle marche toujours).
 

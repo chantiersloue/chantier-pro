@@ -64,8 +64,9 @@ function creerFaux(options = {}) {
         setNumberFormat: fmt => { chaque((l, k) => { if (fmt === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
         // Texte avec des morceaux écrits autrement (numéro du chantier en petit) : le texte est écrit, les morceaux sont gardés dans f.riches
         setRichTextValues: m => { matrice(m, 'setRichTextValues'); chaque((l, k, i, j) => { const x = m[i][j]; if (!x || typeof x.getText !== 'function') throw new Error('setRichTextValues attend des RichTextValue');
-          ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
-        setRichTextValue: x => { chaque((l, k) => { ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); }); return p; },
+          ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); f.liens = f.liens || {}; if (x.lien) f.liens[l + ':' + k] = x.lien; else delete f.liens[l + ':' + k]; }); return p; },
+        setRichTextValue: x => { chaque((l, k) => { ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); f.liens = f.liens || {}; if (x.lien) f.liens[l + ':' + k] = x.lien; else delete f.liens[l + ':' + k]; }); return p; },
+        getNote: () => f.notes[r + ':' + c] || '',
         setNote: t => { chaque((l, k) => { if (t) f.notes[l + ':' + k] = String(t); else delete f.notes[l + ':' + k]; }); return p; },
         clearNote: () => { chaque((l, k) => { delete f.notes[l + ':' + k]; }); return p; },
         merge: () => { f.fusions.push([r, c, nr, nc].join(':')); return p; },
@@ -80,6 +81,7 @@ function creerFaux(options = {}) {
         setFontColors: m => { matrice(m, 'setFontColors'); chaque((l, k, i, j) => { f.textes[l + ':' + k] = m[i][j]; }); return p; },
         setFontWeights: m => { matrice(m, 'setFontWeights'); f.gras = f.gras || {}; chaque((l, k, i, j) => { f.gras[l + ':' + k] = m[i][j]; }); return p; },
         setFontSize: n => { chaque((l, k) => { f.tailles[l + ':' + k] = n; }); return p; },
+        setFontSizes: m => { matrice(m, 'setFontSizes'); chaque((l, k, i, j) => { f.tailles[l + ':' + k] = m[i][j]; }); return p; },
         protect: () => { const pr = { description: '', editeurs: ['franck@loue.test', 'chef@loue.test'], domaine: true, r, c, nr, nc };
           pr.api = { setDescription: d => { pr.description = d; return pr.api; }, getEditors: () => pr.editeurs.slice(), removeEditors: l => { pr.editeurs = pr.editeurs.filter(e => l.indexOf(e) < 0); return pr.api; },
             canDomainEdit: () => pr.domaine, setDomainEdit: b => { pr.domaine = b; return pr.api; }, setWarningOnly: () => pr.api };
@@ -111,6 +113,15 @@ function creerFaux(options = {}) {
       getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
+      // Planning 1.3 (onglets) : un onglet masqué (jamais supprimé), la couleur de l'onglet, l'onglet actif. Comme chez Google :
+      // masquer le seul onglet visible lève une erreur ; un onglet sans couleur rend null.
+      hideSheet: () => { if (f.cache) return f.api; if (classeur.onglets.filter(o => !o.cache).length <= 1) throw new Error('You cannot hide all the sheets in a document.'); f.cache = true; f.masquages = (f.masquages || 0) + 1; return f.api; },
+      showSheet: () => { f.cache = false; return f.api; },
+      isSheetHidden: () => !!f.cache,
+      setTabColor: c => { f.couleur = c || null; f.colorations = (f.colorations || 0) + 1; return f.api; },
+      getTabColor: () => f.couleur || null,
+      getTabColorObject: () => (f.couleur ? { asRgbColor: () => ({ asHexString: () => String(f.couleur).toLowerCase() }) } : null),
+      activate: () => { classeur.actif = f; return f.api; },
     }, 'Sheet');
     return f;
   }
@@ -132,6 +143,10 @@ function creerFaux(options = {}) {
       getSpreadsheetTimeZone: () => 'Europe/Paris',
       getActiveSheet: () => (c.actif && c.onglets.indexOf(c.actif) > -1 ? c.actif.api : (c.onglets[0] ? c.onglets[0].api : null)),
       setActiveSheet: api => { c.actif = c.onglets.filter(o => o.api === api)[0] || null; return api; },
+      // Planning 1.3 (onglets) : l'onglet actif va à la position donnée (la première est 1), comme chez Google
+      moveActiveSheet: pos => { const o = c.actif && c.onglets.indexOf(c.actif) > -1 ? c.actif : c.onglets[0];
+        if (!(pos >= 1 && pos <= c.onglets.length)) throw new Error('moveActiveSheet : position ' + pos + ' hors du classeur');
+        c.onglets.splice(c.onglets.indexOf(o), 1); c.onglets.splice(pos - 1, 0, o); c.deplacements = (c.deplacements || 0) + 1; },
     }, 'Spreadsheet');
     Object.entries(onglets || {}).forEach(([n, l]) => c.onglets.push(creerOnglet(c, n, l)));
     g.classeurs[id] = c;
@@ -175,7 +190,9 @@ function creerFaux(options = {}) {
   const validation = () => { const v = { plage: null, invalide: false }; const api = tolerant({ requireValueInRange: p => { v.plage = p; return api; }, requireValueInList: l => { v.liste = l.slice(); return api; }, setAllowInvalid: b => { v.invalide = b; return api; }, build: () => v }, 'DataValidationBuilder'); return api; };
   const richTexte = () => { const v = { texte: '', runs: [] }; const api = { setText: t => { if (typeof t !== 'string') throw new Error('setText attend un texte'); v.texte = t; return api; },
     setTextStyle: (debut, fin, style) => { if (!(debut >= 0 && fin <= v.texte.length && fin > debut)) throw new Error('setTextStyle : positions hors du texte (' + debut + ', ' + fin + ')'); v.runs.push(Object.assign({ debut: debut, fin: fin }, style)); return api; },
-    build: () => ({ getText: () => v.texte, runs: v.runs.slice() }) }; return api; };
+    // Planning 1.3 (onglets) : un lien sur tout le texte (« #gid=1234 » : un onglet du même classeur), gardé dans f.liens
+    setLinkUrl: (a, b, u) => { v.lien = u === undefined ? a : u; return api; },
+    build: () => ({ getText: () => v.texte, runs: v.runs.slice(), lien: v.lien || '', getLinkUrl: () => v.lien || null }) }; return api; };
   const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, build: () => Object.assign({}, s) }; return api; };
   const verrou = () => ({ tryLock: () => !g.verrouOccupe, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {

@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte d34210dd57
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 8ffb426abb
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.2';
+const PL_VERSION = 'Planning Loué 1.3';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -46,6 +46,9 @@ const PL_PARTS = { 1: '¼', 2: '½', 3: '¾' };       // en quarts de journée ;
 const PL_LARGEURS = [110, 140, 230, 230, 230, 230, 230];   // largeurs de départ des 7 colonnes (ensuite, celles que Franck règle sont gardées)
 const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que posait le programme 1.0 : un onglet resté ainsi prend les nouvelles
 const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
+// L'affiche (planning 1.3) : un chantier seul est écrit plus gros (× gros) ; aucune case n'est écrite sous « mini » points ; sous
+// « alerte » points, « Vérifier » dit que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne
+const PL_AFFICHE = { gros: 1.3, mini: 5, alerte: 6, sansCoupe: 9 };
 const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
@@ -181,7 +184,8 @@ function plMorceaux_(valeur) {
 //   - une ligne qui est, en entier, un chantier, un cas ou une tâche de la liste n'est jamais coupée ; une ligne qui COMMENCE
 //     par une tâche de la liste contenant « + » ou « ; » (« Portes + bâtis 405 ») non plus ;
 //   - « + » sépare s'il est entouré d'espaces (« 901 + 903 ») ; collé (« 901+903 »), seulement si CHAQUE morceau est un numéro connu ;
-//   - « ; » sépare toujours.
+//   - « ; » sépare toujours ;
+//   - une espace sépare seulement si TOUS les mots du morceau sont des numéros de la liste (« 418 384 »).
 function plDecouperSaisie_(valeur, index) {
   const connus = {};
   index.libelles.concat(index.cas).concat(index.taches || []).forEach(l => { connus[plNorm_(l)] = true; });
@@ -196,7 +200,8 @@ function plDecouperSaisie_(valeur, index) {
       const serres = ligne.split('+').map(plTexte_).filter(Boolean);
       if (serres.length > 1 && serres.every(estNumero)) pieces = serres;
     }
-    pieces.forEach(p => morceaux.push(p));
+    // planning 1.3 : « 418 384 » — des numéros de la liste séparés par une espace, et rien d'autre — sont deux chantiers
+    pieces.forEach(p => { const mots = p.split(' ').filter(Boolean); if (mots.length > 1 && mots.every(estNumero)) mots.forEach(x => morceaux.push(x)); else morceaux.push(p); });
   });
   return morceaux;
 }
@@ -214,10 +219,36 @@ function plCompleter_(valeur, index) {
   return plDecouperSaisie_(valeur, index).map(x => { const p = plPart_(x), t = plCompleterMorceau_(p.texte, index); return t ? plAvecPart_(p.quarts, t, index) : ''; })
     .filter(Boolean).join('\n');
 }
+// Planning 1.3 — ajouter ou retirer un chantier dans une case déjà remplie, sans la retaper :
+//   « +384 » (ou « + 384 401 ») ajoute ces chantiers sous ceux de la case ; « -384 » les retire.
+// avant : ce que la case contenait (donné par Google à la frappe d'UNE case). Rend le nouveau contenu de la case, ou null si ce
+// n'est pas une telle saisie : un seul mot qui n'est pas un numéro connu suffit (« - voir avec Paul » reste un texte libre).
+function plAjouterRetirer_(saisie, avant, index) {
+  const m = /^([+-])\s*(\S.*)$/.exec(plTexte_(saisie));
+  if (!m) return null;
+  const mots = m[2].split(/[\s;+]+/).map(x => (m[1] === '-' ? x.replace(/^-+/, '') : x)).filter(Boolean);
+  const cibles = mots.map(x => { const c = plChantier_(x, index), s = c ? '' : plSerieSeule_(x); return c ? { cle: plNorm_(c.numero), ligne: c.libelle } : (s ? { cle: plNorm_(s), ligne: s } : null); });
+  if (!cibles.length || cibles.some(c => !c)) return null;
+  const cleDe = l => { const x = plPart_(l).texte, n = plNumero_(x, index), s = n || typeof srLireNumero_ !== 'function' ? null : srLireNumero_(x); return plNorm_(n || (s ? s.numero : '')); };
+  let lignes = plMorceaux_(avant);
+  if (m[1] === '+') cibles.forEach(c => { if (!lignes.some(l => cleDe(l) === c.cle)) lignes.push(c.ligne); });
+  else lignes = lignes.filter(l => !cibles.some(c => cleDe(l) === c.cle));
+  return lignes.join('\n');
+}
+// Un mot qui est, à lui seul, un numéro de série (« b12 », « B0012 ») : rend le numéro entier, ou ''. Sans les séries (lot 16), jamais.
+function plSerieSeule_(mot) {
+  if (typeof srLireNumero_ !== 'function') return '';
+  const s = srLireNumero_(plTexte_(mot));
+  return s && !s.reste ? s.numero : '';
+}
+// Une ligne de case qui commence par un numéro de série (« B0012 Huiss. 901 »)
+function plEstLigneSerie_(ligne) { return typeof srLireNumero_ === 'function' && !!srLireNumero_(plTexte_(ligne)); }
+function plMajuscule_(texte) { const x = plTexte_(texte); return x.charAt(0).toUpperCase() + x.slice(1); }
 
 // ── L'atelier : la tâche, et dessous son chantier (décision de Franck du 08/12/2026) ──
 // La tâche écrite au DÉBUT d'un texte : { tache, reste, exacte }, ou null. Elle est reconnue écrite en entier (exacte), ou par
-// son début (3 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 ».
+// son début (3 lettres au moins) s'il ne désigne qu'UNE tâche de la liste : « hui 405 » → Huisseries, reste « 405 » ; ou par ses
+// initiales (planning 1.3 : « gt » → Gaines techniques), pour une tâche de plusieurs mots, si elles ne désignent qu'UNE tâche.
 function plTacheEnTete_(texte, taches) {
   const mots = plTexte_(texte).split(' ').filter(Boolean);
   for (let k = mots.length; k >= 1; k--) {
@@ -225,12 +256,47 @@ function plTacheEnTete_(texte, taches) {
     const exact = (taches || []).filter(t => plNorm_(t) === debut);
     if (exact.length) return { tache: exact[0], reste: reste, exacte: true };
     if (debut.length >= 3) { const d = (taches || []).filter(t => plNorm_(t).indexOf(debut) === 0); if (d.length === 1) return { tache: d[0], reste: reste, exacte: false }; }
+    if (k === 1 && debut.length >= 2) {
+      const ini = (taches || []).filter(t => { const x = plNorm_(t).split(' ').filter(Boolean); return x.length >= 2 && x.map(y => y.charAt(0)).join('') === debut; });
+      if (ini.length === 1) return { tache: ini[0], reste: reste, exacte: false };
+    }
   }
   return null;
+}
+// Planning 1.3 — une ligne tapée à l'atelier avec PLUSIEURS tâches et PLUSIEURS chantiers : « hui 403 418 gt 432 » →
+// Huisseries / 403 OPALE / 418 BELLE ÉPOQUE / Gaines techniques / 432 TERRE NEUVE. Chaque mot de tâche ouvre un bloc, les
+// numéros qui le suivent lui appartiennent ; un numéro de série (« b12 ») est accepté comme un chantier. Des mots qui ne sont
+// pas une tâche de la liste, suivis de numéros, sont une tâche HORS LISTE, écrite avec une majuscule (« gaines spéciales 432 »).
+// Rend les lignes de la case, ou null si la ligne n'est pas de cette forme (elle est alors traitée comme avant). Pour ne
+// jamais abîmer un texte libre : la ligne doit FINIR par un numéro ou par une tâche de la liste (« Livraison 901 portes »
+// reste tel quel), et une tâche abrégée n'est reconnue que seule ou suivie d'un numéro (« pré du haut » reste tel quel).
+function plSaisieAtelier_(texte, index) {
+  const mots = plTexte_(texte).split(' ').filter(Boolean), lignes = [], cas = index.cas.map(plNorm_);
+  // un numéro de chantier ou de série, à lui seul ; la virgule ou le point-virgule collés derrière sont tolérés (« 901, 903 »)
+  const numero = x => { if (x === undefined) return ''; const net = x.replace(/[,;]+$/, ''), c = plChantier_(net, index); return c ? c.libelle : plSerieSeule_(net); };
+  if (!mots.length || cas.indexOf(plNorm_(texte)) > -1) return null;
+  if (plSerieSeule_(mots[0]) && mots.slice(1).some(x => !numero(x))) return null;        // « B0012 Huiss. 901 » : une ligne de série déjà rangée
+  let i = 0;
+  while (i < mots.length) {
+    const n = numero(mots[i]);
+    if (n) { lignes.push(n); i++; continue; }
+    const tete = plTacheEnTete_(mots.slice(i).join(' '), index.taches);
+    if (tete) {
+      const k = mots.length - i - (tete.reste ? tete.reste.split(' ').length : 0);
+      if (tete.exacte || i + k >= mots.length || numero(mots[i + k])) { lignes.push(tete.tache); i += k; continue; }
+    }
+    const libres = [];
+    while (i < mots.length && !numero(mots[i])) { libres.push(mots[i]); i++; }
+    if (i >= mots.length) return null;                                                     // un texte libre au bout : rien n'est découpé
+    const complet = plCompleterMorceau_(libres.join(' '), index);
+    lignes.push(cas.indexOf(plNorm_(complet)) > -1 ? complet : plMajuscule_(libres.join(' ')));
+  }
+  return lignes;
 }
 // Ce qu'on écrit dans une case de l'ATELIER à partir de ce qui a été tapé. Ne refuse JAMAIS.
 //   « hui 405 »            → « Huisseries » et, dessous, « 405 UPAD »
 //   « hui 405 + prep 406 » → les deux blocs tâche + chantier, l'un sous l'autre
+//   « hui 403 418 gt 432 » → Huisseries, ses deux chantiers, puis Gaines techniques et le sien (planning 1.3, voir plSaisieAtelier_)
 //   une case déjà rangée est rendue telle quelle ; un texte qui n'est ni une tâche ni un chantier est gardé tel quel.
 // Pour ne jamais abîmer un texte libre : un « autre cas » écrit en entier (« Formation », « SAV / divers ») gagne sur un début
 // de tâche ; une tâche ABRÉGÉE n'est reconnue que seule, ou suivie de chantiers de la liste (« pré du haut » reste tel quel) ;
@@ -241,6 +307,8 @@ function plCompleterAtelier_(valeur, index) {
   plDecouperSaisie_(valeur, index).forEach(x => {
     const p = plPart_(x), t = p.texte;
     if (!t) return;
+    const blocs = p.quarts ? null : plSaisieAtelier_(t, index);                                      // planning 1.3 : plusieurs tâches, plusieurs chantiers
+    if (blocs) { blocs.forEach(l => lignes.push(l)); return; }
     if (plNumero_(t, index)) { lignes.push(plCompleterMorceau_(t, index)); return; }               // une ligne de chantier
     const tete = cas.indexOf(plNorm_(t)) > -1 ? null : plTacheEnTete_(t, index.taches);
     if (tete && !tete.reste) { lignes.push(tete.tache); return; }                                    // la tâche, seule
@@ -251,18 +319,32 @@ function plCompleterAtelier_(valeur, index) {
   });
   return lignes.filter(Boolean).join('\n');
 }
-// Les blocs d'une case de l'atelier RANGÉE : [{ tache, chantier }]. Sous une tâche de la liste se range la ligne qui la suit
-// (son chantier, ou un texte libre) ; un chantier sans tâche, un « autre cas » (Congés, Absent…) ou un texte libre restent seuls.
-function plBlocsAtelier_(valeur, index) {
-  const blocs = [], cas = index.cas.map(plNorm_), taches = (index.taches || []).map(plNorm_);
+// Les blocs d'une case de l'atelier RANGÉE (planning 1.3) : { blocs: [{ tache, lignes, horsListe, cas }], sortes }.
+//   - une TÂCHE ouvre un bloc ; toutes les lignes de chantier (ou de série) qui la suivent lui appartiennent ;
+//   - une ligne qui n'est ni un chantier, ni une série, ni un « autre cas » (Congés, Absent…) et qui n'est pas dans la liste des
+//     tâches est une tâche HORS LISTE : même présentation que les autres (demande de Franck du 09/12/2026) ; seule exception,
+//     gardée de la version 1.2 : la ligne écrite juste sous une tâche de la liste encore sans chantier est son texte libre
+//     (« Préparation » puis « du camion ») ;
+//   - un chantier sans tâche, un « autre cas », un texte précédé d'une part (« ½ journée de rangement ») restent seuls.
+// sortes : pour chaque ligne de la case, 'tache', 'chantier', 'cas' ou 'texte' (ce qui s'écrit en gras : les tâches).
+function plAtelierDetail_(valeur, index) {
+  const blocs = [], sortes = [], cas = index.cas.map(plNorm_), taches = (index.taches || []).map(plNorm_);
   plMorceaux_(valeur).forEach(l => {
-    const t = plPart_(l).texte, dernier = blocs[blocs.length - 1], ouvert = !!dernier && dernier.ouvert;
-    if (plNumero_(t, index)) { if (ouvert) { dernier.chantier = l; dernier.ouvert = false; } else blocs.push({ tache: '', chantier: l, ouvert: false }); }
-    else if (taches.indexOf(plNorm_(t)) > -1) blocs.push({ tache: l, chantier: '', ouvert: true });
-    else if (ouvert && cas.indexOf(plNorm_(t)) < 0) { dernier.chantier = l; dernier.ouvert = false; }
-    else blocs.push({ tache: l, chantier: '', ouvert: false });
+    const p = plPart_(l), t = p.texte, dernier = blocs[blocs.length - 1], ouvert = !!dernier && dernier.ouvert;
+    if (plNumero_(t, index) || plEstLigneSerie_(t)) {
+      if (ouvert) dernier.lignes.push(l); else blocs.push({ tache: '', lignes: [l], ouvert: false });
+      sortes.push('chantier');
+    } else if (cas.indexOf(plNorm_(t)) > -1) { blocs.push({ tache: l, lignes: [], ouvert: false, cas: true }); sortes.push('cas'); }
+    else if (taches.indexOf(plNorm_(t)) > -1) { blocs.push({ tache: l, lignes: [], ouvert: true }); sortes.push('tache'); }
+    else if (ouvert && !dernier.horsListe && !dernier.lignes.length) { dernier.lignes.push(l); dernier.ouvert = false; sortes.push('texte'); }
+    else if (p.quarts) { blocs.push({ tache: l, lignes: [], ouvert: false }); sortes.push('texte'); }
+    else { blocs.push({ tache: l, lignes: [], ouvert: true, horsListe: true }); sortes.push('tache'); }
   });
-  return blocs.map(b => ({ tache: b.tache, chantier: b.chantier }));
+  return { blocs: blocs, sortes: sortes };
+}
+// Les blocs, en court : [{ tache, chantier }] ; « chantier » porte toutes les lignes du bloc, l'une sous l'autre
+function plBlocsAtelier_(valeur, index) {
+  return plAtelierDetail_(valeur, index).blocs.map(b => ({ tache: b.tache, chantier: b.lignes.join('\n') }));
 }
 // Un mot à éviter dans une case ? Rend le mot trouvé, ou ''. Une ligne qui est un chantier de la liste n'est pas regardée
 // (un chantier peut s'appeler « RÉSIDENCE DE L'HÔPITAL »).
@@ -394,7 +476,7 @@ function plRetirerGars_(s, nom) {
 }
 // Ce que « Vérifier la semaine » trouve : la semaine remise d'aplomb (saisies complétées, gars triés), et la liste des remarques
 function plVerifier_(s, index) {
-  const remarques = [], noms = {};
+  const remarques = [], noms = {}, hors = {}, horsListe = [];
   const voir = (g, equipe) => {
     const cle = plNorm_(g.nom);
     if (!cle) remarques.push('Une ligne ' + equipe + ' n’a pas de nom.');
@@ -405,7 +487,12 @@ function plVerifier_(s, index) {
       const ou = (g.nom || '?') + ', ' + PL_JOURS[i].toLowerCase();
       const mot = plMotAEviter_(propre, index);
       if (mot) remarques.push(ou + ' : le mot « ' + mot + ' » ne doit pas être écrit dans le planning (écris « Absent »).');
-      if (equipe === 'atelier') { if (plBlocsAtelier_(propre, index).length > 4) remarques.push(ou + ' : plus de 4 tâches dans la journée.'); return propre; }
+      if (equipe === 'atelier') {
+        const blocs = plAtelierDetail_(propre, index).blocs;
+        if (blocs.length > 4) remarques.push(ou + ' : plus de 4 tâches dans la journée.');
+        blocs.forEach(b => { if (b.horsListe && !hors[plNorm_(b.tache)]) { hors[plNorm_(b.tache)] = true; horsListe.push({ tache: plTexte_(b.tache), ou: ou }); } });
+        return propre;
+      }
       const lu = plLireCase_(propre, index);
       if (lu.probleme) remarques.push(ou + ' : ' + lu.probleme + '.');
       lu.morceaux.forEach(m => { if (!m.numero && index.cas.map(plNorm_).indexOf(plNorm_(m.texte)) < 0) remarques.push(ou + ' : « ' + m.texte + ' » n’est pas dans la liste (accepté tel quel).'); });
@@ -415,7 +502,51 @@ function plVerifier_(s, index) {
   s.pose.forEach(g => voir(g, 'pose'));
   s.atelier.forEach(g => voir(g, 'atelier'));
   s.pose = plTrier_(s.pose); s.atelier = plTrier_(s.atelier);
-  return { semaine: s, remarques: remarques };
+  // Planning 1.3 : une tâche de l'atelier qui n'est pas dans la liste est acceptée et présentée comme les autres ; « Vérifier »
+  // la signale une fois et propose de l'ajouter (menu « Vérifier la semaine »)
+  horsListe.forEach(h => remarques.push('Atelier : la tâche « ' + h.tache + ' » (' + h.ou + ') n’est pas dans la liste des tâches. Pour l’ajouter : menu « Vérifier la semaine » (il le propose), ou écris-la dans l’onglet '
+    + PL_ONGLETS.listes + ', colonne K.'));
+  // … et une case vraiment trop chargée pour l'affiche (son texte y serait écrit trop petit pour être lu)
+  try {
+    const a = plAffiche_(s, index);
+    plMesuresAffiche_(a).chargees.forEach(x => remarques.push((a.lignes[x.ligne][1] || '?') + ', ' + PL_JOURS[x.colonne - 2].toLowerCase() + ' : case trop chargée pour l’affiche (le texte y serait trop petit pour être lu) : allège-la.'));
+  } catch (err) {}
+  return { semaine: s, remarques: remarques, horsListe: horsListe.map(h => h.tache) };
+}
+// Planning 1.3 — LE BINÔME : les gars de la pose qui ont le même véhicule forment une équipe. Ce qui vient d'être écrit dans la
+// case d'un gars (ligne, colonne de la feuille) se recopie dans la case du même jour de ses équipiers :
+//   - si leur case est VIDE, et seulement les CHANTIERS (jamais Absent, Congés, École, Formation, Férié, ni un texte libre) ;
+//   - si leur case a été remplie ainsi et n'a pas été changée à la main depuis, elle SUIT : nouveaux chantiers, ou case vidée si
+//     celle du premier est vidée ; si le premier n'a plus de chantier (« Congés »), l'équipier garde les siens.
+// Le véhicule compté est celui du JOUR quand la ligne « véhicule du jour » en porte un, sinon celui de la semaine.
+// etat = { 'nom|jour': 'nom du premier|empreinte du texte recopié' } : la mémoire de ce qui a été recopié (modifiée ici).
+// valeurs : toutes les lignes de la feuille (modifiées ici). Rend les cases écrites : [{ ligne, colonne, valeur }].
+function plBinome_(valeurs, ligne, colonne, index, etat) {
+  const ecrits = [], j = colonne - PL_S.colJour1, r = valeurs[ligne - 1] || [];
+  if (plTexte_(r[PL_S.colMarque - 1]) !== PL_M.pose || j < 0 || j > 4) return ecrits;
+  const nomDe = l => plNorm_(valeurs[l - 1][PL_S.colNom - 1]);
+  const vehiculeDe = l => { const d = valeurs[l] || []; return plNorm_((plTexte_(d[PL_S.colMarque - 1]) === PL_M.vehicule ? plTexte_(d[colonne - 1]) : '') || valeurs[l - 1][PL_S.colVehicule - 1]); };
+  const chantiers = v => plMorceaux_(v).map(x => plPart_(x).texte).filter(x => !!plNumero_(x, index)).join('\n');
+  const source = nomDe(ligne), vehicule = vehiculeDe(ligne), cle = n => n + '|' + j;
+  if (source) delete etat[cle(source)];                    // tapée à la main : cette case ne suit plus personne
+  if (!source || !vehicule) return ecrits;
+  const copie = chantiers(r[colonne - 1]), vide = plTexte_(r[colonne - 1]) === '';
+  for (let l = PL_S.lig1; l <= valeurs.length; l++) {
+    if (l === ligne || plTexte_((valeurs[l - 1] || [])[PL_S.colMarque - 1]) !== PL_M.pose) continue;
+    const nom = nomDe(l);
+    if (!nom || nom === source || vehiculeDe(l) !== vehicule) continue;
+    const actuel = plMorceaux_(valeurs[l - 1][colonne - 1]).join('\n'), note = etat[cle(nom)];
+    const suit = !!note && note === source + '|' + plEmpreinte_(actuel);
+    if (note && !suit && note.split('|')[0] === source) delete etat[cle(nom)];              // changée à la main entre-temps
+    let valeur = null;
+    if (!actuel && copie) valeur = copie;
+    else if (suit && (copie || vide) && actuel !== copie) valeur = copie;
+    if (valeur === null) continue;
+    valeurs[l - 1][colonne - 1] = valeur;
+    if (valeur) etat[cle(nom)] = source + '|' + plEmpreinte_(valeur); else delete etat[cle(nom)];
+    ecrits.push({ ligne: l, colonne: colonne, valeur: valeur });
+  }
+  return ecrits;
 }
 // Le résultat d'une vérification, écrit à côté de la case « Vérifier la semaine » (quand = « 08/12 à 14:05 »)
 function plResumeVerif_(remarques, quand) {
@@ -440,7 +571,7 @@ function plTexteAffiche_(valeur, index) {
 function plTexteAfficheAtelier_(valeur, index) {
   const court = l => { const p = plPart_(l); return plPartDevant_(p.quarts, p.texte, index) + plCourt_(p.texte, index); };
   const lignes = [];
-  plBlocsAtelier_(valeur, index).forEach(b => { if (b.tache) lignes.push(court(b.tache)); if (b.chantier) lignes.push(court(b.chantier)); });
+  plBlocsAtelier_(valeur, index).forEach(b => { if (b.tache) lignes.push(court(b.tache)); plMorceaux_(b.chantier).forEach(l => lignes.push(court(l))); });
   return lignes.join('\n');
 }
 // Marque courte d'un véhicule : « Plateau 2 » → « Pla. » (4 lettres au plus)
@@ -448,25 +579,29 @@ function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t 
 // Le tableau de l'affiche : { titre, lignes: [[véhicule, nom, lundi…vendredi]], sortes: ['entete'|'section'|'pose'|'atelier'],
 //   plusLong: longueur de la plus longue ligne de texte d'une case }. Une case peut avoir plusieurs lignes (séparées par \n).
 //   La couleur d'une ligne de pose est celle du véhicule de la semaine (première colonne) ; un jour où le gars change de
-//   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case.
+//   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case, et cette case prend la couleur de ce véhicule
+//   (planning 1.3 : même règle que dans le planning, voir plCouleurJour_).
 function plAffiche_(s, index) {
-  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'];
+  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]];
   let plusLong = 0;
-  const pousser = (l, sorte) => { lignes.push(l); sortes.push(sorte); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
+  const pousser = (l, sorte, autres) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
   if (s.pose.length) pousser(['POSE', '', '', '', '', '', ''], 'section');
   s.pose.forEach(g => {
-    const duJour = g.vehiculesJour.map(v => plTexte_(v) || g.vehicule);
+    const ceJour = PL_JOURS.map((x, i) => plTexte_((g.vehiculesJour || [])[i]) || g.vehicule);
     pousser([g.vehicule, g.nom].concat(g.jours.map((j, i) => {
       const t = plTexteAffiche_(j, index);
-      if (!t || plNorm_(duJour[i]) === plNorm_(g.vehicule)) return t;
+      if (!t || plNorm_(ceJour[i]) === plNorm_(g.vehicule)) return t;
       const l = t.split('\n');
-      l[0] += ' [' + plMarqueVehicule_(duJour[i]) + ']';
+      l[0] += ' [' + plMarqueVehicule_(ceJour[i]) + ']';
       return l.join('\n');
-    })), 'pose');
+    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)));
   });
   if (s.atelier.length) pousser(['ATELIER', '', '', '', '', '', ''], 'section');
   s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier'));
-  return { titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong };
+  // duJour : pour chaque ligne du tableau, les cinq jours ; le véhicule du jour quand il n'est PAS celui de la semaine ('' sinon).
+  // deLaSemaine : les véhicules de la semaine des gars (pour la couleur de ces cases, voir plCouleurJour_).
+  return { titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
+    deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) };
 }
 // Largeur estimée d'un texte en gras (Arial), en nombre de fois la taille du texte : une capitale est plus large qu'une minuscule
 function plLargeurTexte_(t) {
@@ -480,18 +615,22 @@ function plLargeurTexte_(t) {
   });
   return w;
 }
-// Taille du texte et mesures de l'affiche sur une A3 en paysage (420 × 297 mm, marges de 8 mm) : le plus gros possible.
-// Les colonnes « Véhicule » et « Nom » prennent la largeur de leur texte le plus long (un nom ne passe pas à la ligne), les
-// cinq jours se partagent le reste.
-// Chaque ligne du tableau a la hauteur de sa case la plus remplie (deux chantiers l'un sous l'autre = deux lignes de texte) ;
-// si tout ne tient pas, c'est la taille du texte qui baisse (7 points au moins). Tant que le texte reste à 11 points ou plus,
-// aucun chantier n'est coupé en deux lignes ; en dessous, on préfère le laisser passer à la ligne plutôt que réduire encore.
+// Taille du texte et mesures de l'affiche sur une A3 en paysage (420 × 297 mm, marges de 8 mm) — planning 1.3.
+// Les colonnes « Véhicule » et « Nom » prennent la largeur de leur texte le plus long, les cinq jours se partagent le reste.
+// LA HAUTEUR NE DÉPEND PLUS DE CE QUI EST ÉCRIT (demande de Franck du 09/12/2026) : toutes les lignes des gars ont la même
+// hauteur, celle de DEUX lignes de texte ; la taille de base est la plus grande qui fait tenir toutes les lignes sur la feuille,
+// et la feuille est toujours remplie exactement. C'est la taille du texte qui s'adapte, CASE PAR CASE (pose et atelier) :
+//   - un chantier seul : gros (jusqu'à 1,3 fois la taille de base) ; deux lignes : la taille de base ; trois ou quatre : plus
+//     petit, dans cette case seulement ;
+//   - une ligne trop longue pour sa colonne réduit le texte de SA case ; sous 9 points, elle passe plutôt à la ligne ;
+//   - jamais sous 5 points ; une case qui demanderait moins de 6 points est rendue dans « chargees » (« Vérifier » la signale).
 // Estimation (largeur des lettres, voir plLargeurTexte_) : à mesurer sur une vraie impression.
-// Rend { taille, lignesParCase, largeurs et hauteurs (points d'écran de Google Sheets), largeursMm et hauteursMm } ; la
-// première hauteur est celle de la ligne de titre.
+// Rend { taille (de base), tailles (une par case : [ligne][colonne]), chargees: [{ ligne, colonne, taille }], lignesParCase,
+//   largeurs et hauteurs (points d'écran de Google Sheets), largeursMm et hauteursMm } ; la première hauteur est celle du titre.
 function plMesuresAffiche_(a) {
   const largeurUtile = 404, hauteurUtile = 281, mmParPoint = 0.3528;
   const texteDe = t => String(t === null || t === undefined ? '' : t);
+  const estGars = i => a.sortes[i] === 'pose' || a.sortes[i] === 'atelier';
   // Les largeurs des 7 colonnes (en mm) à une taille donnée : le véhicule et le nom à leur mesure, dans des limites
   const plusLarge = c => { let w = 0; a.lignes.forEach((l, i) => { if (a.sortes[i] !== 'section') texteDe(l[c]).split('\n').forEach(x => { w = Math.max(w, plLargeurTexte_(x)); }); }); return w; };
   const largeVehicule = plusLarge(0), largeNom = plusLarge(1);
@@ -500,43 +639,39 @@ function plMesuresAffiche_(a) {
     const v = mesure(largeVehicule, 20, 48), n = mesure(largeNom, 26, 60);
     return [v, n].concat(PL_JOURS.map(() => (largeurUtile - v - n) / 5));
   };
-  // Le nombre de lignes de texte de chaque ligne du tableau, à une taille donnée. retourJours faux : rend null si le texte
-  // d'un jour devait passer à la ligne (un véhicule ou un nom plus long que la limite de sa colonne, lui, le peut toujours).
-  const lignesDe = (taille, retourJours) => {
-    const cols = colonnes(taille);
-    let coupe = false;
-    const n = a.lignes.map((l, i) => {
-      if (a.sortes[i] !== 'pose' && a.sortes[i] !== 'atelier') return 1;
-      let max = 1;
-      l.forEach((t, c) => {
-        const place = (cols[c] - 3) / (taille * mmParPoint);
-        let k = 0;
-        texteDe(t).split('\n').forEach(x => {
-          const w = plLargeurTexte_(x);
-          const tours = w <= place ? 1 : Math.ceil(w * 1.15 / place);
-          if (tours > 1 && c >= 2) coupe = true;
-          k += tours;
-        });
-        max = Math.max(max, k);
-      });
-      return max;
-    });
-    return coupe && !retourJours ? null : n;
-  };
-  const hauteurs = (taille, n) => [1.5 * Math.min(26, taille + 4) * mmParPoint].concat(n.map(k => (1.2 * k + 0.3) * taille * mmParPoint));
+  // Les hauteurs (en mm) à une taille donnée : le titre ; une ligne de texte pour les jours et les sections ; DEUX pour un gars
+  const hauteurs = taille => [1.5 * Math.min(26, taille + 4) * mmParPoint].concat(a.lignes.map((l, i) => ((estGars(i) ? 2 : 1) * 1.2 + 0.3) * taille * mmParPoint));
   const somme = h => h.reduce((s, x) => s + x, 0);
-  const chercher = retourJours => {
-    for (let t = 24; t >= 7; t--) { const n = lignesDe(t, retourJours); if (n && somme(hauteurs(t, n)) <= hauteurUtile) return t; }
-    return 0;
-  };
-  let taille = chercher(false);
-  if (taille < 11) taille = chercher(true) || 7;
-  const n = lignesDe(taille, true), cols = colonnes(taille);
-  let h = hauteurs(taille, n);
-  const facteur = Math.max(1, hauteurUtile / somme(h));          // la feuille est remplie : la place qui reste est partagée
-  h = h.map(x => x * facteur);
+  let taille = 7;
+  for (let t = 24; t >= 7; t--) if (somme(hauteurs(t)) <= hauteurUtile) { taille = t; break; }
+  const brut = hauteurs(taille), facteur = hauteurUtile / somme(brut), h = brut.map(x => x * facteur), cols = colonnes(taille);
+  // La taille du texte de chaque case
+  const tailles = [], chargees = [];
+  let lignesParCase = 1;
+  a.lignes.forEach((l, i) => {
+    if (!estGars(i)) { tailles.push(l.map(() => taille)); return; }
+    const haut = h[i + 1] / mmParPoint - 2;                              // la place en hauteur, en points
+    tailles.push(l.map((t, c) => {
+      const lignes = texteDe(t).split('\n').filter(x => plTexte_(x));
+      if (c < 2 || !lignes.length) return taille;
+      const place = (cols[c] - 3) / mmParPoint, larges = lignes.map(plLargeurTexte_), k = lignes.length;
+      lignesParCase = Math.max(lignesParCase, k);
+      const plafond = k === 1 ? Math.round(taille * PL_AFFICHE.gros) : taille;
+      // 1. sans couper aucune ligne
+      let s = Math.min(plafond, Math.floor(haut / (1.2 * k)), Math.floor(place / Math.max.apply(null, larges.concat([0.01]))));
+      // 2. trop petit : on laisse les lignes trop longues passer à la ligne, et on prend la plus grande taille qui tient
+      if (s < PL_AFFICHE.sansCoupe) {
+        for (let x = Math.min(plafond, PL_AFFICHE.sansCoupe); x > s; x--) {
+          const n = larges.reduce((nb, w) => nb + (w * x <= place ? 1 : Math.ceil(w * x * 1.15 / place)), 0);
+          if (n * 1.2 * x <= haut) { s = x; break; }
+        }
+      }
+      if (s < PL_AFFICHE.alerte) chargees.push({ ligne: i, colonne: c, taille: Math.max(0, s) });
+      return Math.max(PL_AFFICHE.mini, s);
+    }));
+  });
   const px = mm => Math.round(mm * 3.7795);                      // 96 points par pouce : ce que comptent les mesures de Google Sheets
-  return { taille: taille, lignesParCase: Math.max.apply(null, n.concat([1])), largeurs: cols.map(px), hauteurs: h.map(px), largeursMm: cols, hauteursMm: h };
+  return { taille: taille, tailles: tailles, chargees: chargees, lignesParCase: lignesParCase, largeurs: cols.map(px), hauteurs: h.map(px), largeursMm: cols, hauteursMm: h };
 }
 // Les morceaux d'une case de l'AFFICHE (voir plRuns_) : tout est en gras, pour se lire de loin, sauf le numéro du chantier,
 // petit et maigre (demande de Franck du 08/12/2026 : les noms des chantiers en gras, le numéro reste petit)
@@ -638,24 +773,37 @@ function plCouleurVehicule_(nom, vehicules) {
 // Décision de Franck du 08/12/2026 : la couleur est celle de l'ÉQUIPE (le véhicule), jamais celle du chantier.
 //   - toute la ligne d'un gars de la pose (véhicule, nom, les cinq jours) ET sa ligne « véhicule du jour » prennent la couleur
 //     de son véhicule de la semaine : deux gars du même véhicule ont la même couleur ;
-//   - une case « véhicule du jour » REMPLIE est grisée : on voit tout de suite qu'il change de véhicule ce jour-là ;
+//   - planning 1.3 (demande de Franck du 09/12/2026, remplace « la case véhicule du jour remplie est grisée ») : le jour où
+//     « véhicule du jour » porte un AUTRE véhicule que celui de la semaine, la case de ce jour ET la case « véhicule du jour »
+//     du dessous prennent la couleur de CE véhicule s'il est le véhicule de la semaine d'un gars de la semaine (on voit avec
+//     qui il monte) ; s'il n'est le véhicule de la semaine de personne (camion pris ponctuellement), elles sont grises ;
 //   - une case qui contient un mot à éviter est écrite en rouge.
 function plStyles_(valeurs, vehicules, index) {
   const v = valeurs || [], fonds = [], textes = [];
+  const marqueDe = l => plTexte_((v[l - 1] || [])[PL_S.colMarque - 1]);
+  const deLaSemaine = [];                              // les véhicules de la semaine de tous les gars de la pose
+  for (let l = PL_S.lig1; l <= v.length; l++) if (marqueDe(l) === PL_M.pose) { const x = plNorm_((v[l - 1] || [])[PL_S.colVehicule - 1]); if (x) deLaSemaine.push(x); }
   let couleurGars = PL_COULEUR_DEFAUT;                 // la couleur du dernier gars de la pose lu (pour sa ligne « véhicule du jour »)
+  let joursGars = [];                                  // … et, pour chacun de ses cinq jours, la couleur du véhicule du jour ('' : pas de changement)
   for (let l = PL_S.lig1; l <= v.length; l++) {
-    const r = v[l - 1] || [], marque = plTexte_(r[PL_S.colMarque - 1]);
+    const r = v[l - 1] || [], marque = marqueDe(l);
     const fond = [], texte = [];
     for (let c = 1; c <= 7; c++) { fond.push(PL_COULEUR_DEFAUT); texte.push('#000000'); }
     if (marque === PL_M.pose) {
       couleurGars = plCouleurVehicule_(r[PL_S.colVehicule - 1], vehicules);
+      const dessous = marqueDe(l + 1) === PL_M.vehicule ? v[l] || [] : [];
+      joursGars = PL_JOURS.map((x, j) => { const duJour = plTexte_(dessous[PL_S.colJour1 - 1 + j]); return duJour && plNorm_(duJour) !== plNorm_(r[PL_S.colVehicule - 1]) ? plCouleurJour_(duJour, deLaSemaine, vehicules) : ''; });
       for (let c = 0; c < 7; c++) fond[c] = couleurGars;
-      for (let j = 0; j < 5; j++) if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE;
+      for (let j = 0; j < 5; j++) {
+        if (joursGars[j]) fond[2 + j] = joursGars[j];
+        if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE;
+      }
     } else if (marque === PL_M.vehicule) {
       for (let c = 0; c < 7; c++) { fond[c] = couleurGars; texte[c] = '#555555'; }
-      for (let j = 0; j < 5; j++) if (plTexte_(r[PL_S.colJour1 - 1 + j])) { fond[2 + j] = PL_COULEUR_CHANGEMENT; texte[2 + j] = '#000000'; }
+      for (let j = 0; j < 5; j++) if (joursGars[j]) { fond[2 + j] = joursGars[j]; texte[2 + j] = '#000000'; }
+      joursGars = [];
     } else {
-      couleurGars = PL_COULEUR_DEFAUT;
+      couleurGars = PL_COULEUR_DEFAUT; joursGars = [];
       if (marque === PL_M.titre) { for (let c = 0; c < 7; c++) { fond[c] = PL_COULEUR_SECTION; texte[c] = '#FFFFFF'; } }
       else if (marque === PL_M.atelier) { for (let j = 0; j < 5; j++) if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE; }
     }
@@ -663,22 +811,31 @@ function plStyles_(valeurs, vehicules, index) {
   }
   return { fonds: fonds, textes: textes };
 }
+// La couleur de la case d'un jour où un gars change de véhicule : celle de ce véhicule s'il est le véhicule de la semaine d'un
+// gars de la semaine (deLaSemaine : leurs noms, sans majuscules ni accents) ; sinon gris (camion pris ponctuellement)
+function plCouleurJour_(vehiculeDuJour, deLaSemaine, vehicules) {
+  return (deLaSemaine || []).indexOf(plNorm_(vehiculeDuJour)) > -1 ? plCouleurVehicule_(vehiculeDuJour, vehicules) : PL_COULEUR_CHANGEMENT;
+}
 // Les morceaux d'un texte de case à écrire autrement que le reste : [{ debut, fin, taille, gras }] (positions dans le texte).
 //   - le NUMÉRO du chantier est écrit plus petit que son nom (demande de Franck du 08/12/2026) : petit = sa taille ;
-//   - tachesEnGras (atelier, dans le planning) : la ligne d'une tâche de la liste est en gras, les autres ne le sont pas.
+//   - tachesEnGras (atelier, dans le planning) : la ligne d'une tâche est en gras — de la liste ou hors liste, même présentation
+//     (planning 1.3, voir plAtelierDetail_) ; les chantiers, les « autres cas » et les textes libres ne le sont pas.
 // Le texte est lu ligne par ligne, et morceau par morceau sur l'affiche (séparés par « / »).
 //   - dans le planning, seul le PREMIER MOT de la ligne peut être un numéro (« Livraison 12 portes » : le 12 n'est pas un chantier) ;
 //   - partout (vrai, sur l'affiche) : le premier numéro connu du morceau (« Huisseries 405 Upad », « [Pla.] 901 Tilleuls »).
 function plRuns_(texte, index, petit, tachesEnGras, partout) {
-  const t = texte === null || texte === undefined ? '' : String(texte), runs = [], taches = (index.taches || []).map(plNorm_);
+  const t = texte === null || texte === undefined ? '' : String(texte), runs = [];
+  const sortes = tachesEnGras ? plAtelierDetail_(t, index).sortes : null;
+  let rang = 0;
   const voir = (morceau, position) => {
+    const sorte = sortes && plTexte_(morceau) ? sortes[rang++] : '';
     let numero = null;
     if (partout) { const mots = /\S+/g; let m = null; while (!numero && (m = mots.exec(morceau))) if (plChantier_(m[0], index)) numero = { index: m.index, mot: m[0] }; }
     else { const m = /^(\s*(?:(?:¼|½|¾|1\/4|1\/2|2\/4|3\/4)\s+|[¼½¾])?)(\S+)/.exec(morceau); if (m && plChantier_(m[2], index)) numero = { index: m[1].length, mot: m[2] }; }
     if (numero) runs.push({ debut: position + numero.index, fin: position + numero.index + numero.mot.length, taille: petit, gras: false });
-    else if (tachesEnGras && taches.indexOf(plNorm_(morceau)) > -1) runs.push({ debut: position, fin: position + morceau.length, gras: true });
+    else if (sorte === 'tache') runs.push({ debut: position, fin: position + morceau.length, gras: true });
   };
-  const coupe = /\n| \/ /g;
+  const coupe = sortes ? /\n/g : /\n| \/ /g;             // dans une case de l'atelier, une ligne est un tout (« SAV / divers »)
   let debut = 0, x = null;
   while ((x = coupe.exec(t))) { voir(t.slice(debut, x.index), debut); debut = x.index + x[0].length; }
   voir(t.slice(debut), debut);
@@ -712,8 +869,8 @@ function plHtmlCase_(texte, index) {
   return html + brut(t.slice(pos));
 }
 // Le tableau de l'affiche en HTML, aux mesures d'une A3 en paysage (en millimètres) : mêmes lignes, mêmes couleurs et même
-// taille de texte que l'onglet « AFFICHE A3 ». Les hauteurs font ensemble 277 mm : une feuille, moins 4 mm pour les traits
-// (même quand l'affiche est trop chargée pour la taille mini : c'est alors le texte qui est réduit à l'impression).
+// taille de texte que l'onglet « AFFICHE A3 ». Les hauteurs font ensemble 277 mm : une feuille, moins 4 mm pour les traits.
+// Planning 1.3 : chaque case d'un gars porte SA taille de texte (en « em », par rapport à la taille de base) et est centrée.
 function plHtmlAffiche_(a, vehicules, index) {
   const m = plMesuresAffiche_(a), mm = x => (Math.round(x * 100) / 100) + 'mm', reduit = 277 / m.hauteursMm.reduce((s, x) => s + x, 0);
   const lignes = ['<tr style="height:' + mm(m.hauteursMm[0] * reduit) + '"><td colspan="7" class="t">' + plHtml_(a.titre) + '</td></tr>'];
@@ -721,7 +878,14 @@ function plHtmlAffiche_(a, vehicules, index) {
     const sorte = a.sortes[i], gars = sorte === 'pose' || sorte === 'atelier';
     const fond = sorte === 'pose' ? plCouleurVehicule_(l[0], vehicules) : '';
     const cases = sorte === 'section' ? '<td colspan="7">' + plHtml_(l[0]) + '</td>'
-      : l.map((t, c) => '<td' + (gars && c === 0 ? ' class="v"' : '') + '>' + (gars && c >= 2 ? plHtmlCase_(t, index) : plHtml_(t)) + '</td>').join('');
+      : l.map((t, c) => {
+        const jour = gars && c >= 2, rapport = jour ? Math.round(m.tailles[i][c] / m.taille * 100) / 100 : 1;
+        const autre = sorte === 'pose' && jour ? ((a.duJour || [])[i] || [])[c - 2] : '', styles = [];
+        if (rapport !== 1) styles.push('font-size:' + rapport + 'em');
+        if (autre) styles.push('background:' + plCouleurJour_(autre, a.deLaSemaine, vehicules));       // le jour où il change de véhicule
+        const attributs = gars && c === 0 ? ' class="v"' : (jour ? ' class="j"' + (styles.length ? ' style="' + styles.join(';') + '"' : '') : '');
+        return '<td' + attributs + '>' + (jour ? plHtmlCase_(t, index) : plHtml_(t)) + '</td>';
+      }).join('');
     lignes.push('<tr class="' + sorte + '" style="height:' + mm(m.hauteursMm[i + 1] * reduit) + (fond ? ';background:' + fond : '') + '">' + cases + '</tr>');
   });
   const cols = m.largeursMm.map(x => '<col style="width:' + mm(x) + '">').join('');
@@ -732,7 +896,7 @@ function plHtmlAffiche_(a, vehicules, index) {
 const PL_STYLE_AFFICHE = '<style>@page{size:A3 landscape;margin:8mm}html,body{margin:0;padding:0}'
   + '#affiche{border-collapse:collapse;table-layout:fixed;width:404mm;font-family:Arial,Helvetica,sans-serif;line-height:1.2;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
   + '#affiche td{border:0.25mm solid #666;padding:0 1.5mm;vertical-align:middle;font-weight:bold;overflow-wrap:anywhere}'
-  + '#affiche td.v{font-weight:normal}#affiche .n{font-size:70%;font-weight:normal}'
+  + '#affiche td.v{font-weight:normal}#affiche td.j{text-align:center}#affiche .n{font-size:70%;font-weight:normal}'
   + '#affiche td.t{text-align:center;font-size:1.2em;border:none;border-bottom:0.25mm solid #666}'
   + '#affiche tr.entete td{background:#E8EEF7;text-align:center}#affiche tr.section td{background:#1A4A8A;color:#fff}'
   + '@media screen{#zone{position:absolute;left:-30000px;top:0;width:404mm}}'
@@ -2691,6 +2855,321 @@ function ptgPoint_(ss, aujourdhui) {
   return p;
 }
 
+// ─────────────── Onglets.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — LE RANGEMENT DES ONGLETS ET L'ONGLET « ACCUEIL » (planning 1.3)
+//
+// Demande de Franck du 09/12/2026. Chaque nuit (programme de publication), à chaque nouvelle semaine créée, et par le menu :
+//   - l'ORDRE des onglets : ACCUEIL, la semaine en cours, la semaine suivante, SÉRIES (avec « à planifier »), COMMANDES,
+//     À COMMANDER, AFFICHE A3, puis le reste (les semaines plus lointaines, la semaine dernière, les autres listes de
+//     l'atelier, les onglets que Franck a créés lui-même) ;
+//   - les onglets MASQUÉS, jamais supprimés : les semaines passées depuis plus d'une semaine, et les onglets techniques ;
+//   - une COULEUR d'onglet par famille (planning : bleu ; atelier et commandes : orange ; technique : gris) ;
+//   - l'onglet ACCUEIL : un lien vers chaque onglet important.
+// Règles de prudence :
+//   - rien n'est jamais supprimé, et rien n'est jamais RÉAFFICHÉ tout seul (un onglet masqué à la main le reste) : seul le
+//     menu « Afficher les onglets cachés » réaffiche ;
+//   - un onglet que le programme ne connaît pas (créé par Franck) n'est ni masqué ni coloré : il est seulement rangé après
+//     les autres ;
+//   - seuls des onglets VISIBLES sont déplacés, et le moins possible (ceux qui sont déjà dans le bon ordre entre eux ne
+//     bougent pas) ; un onglet qui va être masqué est d'abord envoyé derrière les autres : les masqués restent au fond ;
+//   - l'onglet ouvert par celui qui lance la commande n'est pas masqué sous ses yeux, et il reste ouvert ;
+//   - tout est fait onglet par onglet : une panne sur l'un n'empêche pas les autres, et elle est dite ;
+//   - relancé sans changement, le rangement n'écrit rien.
+// Les fonctions « og…_ » sont des règles (aucun service de Google) ; les fonctions « ogg…_ » touchent au Sheet.
+// Ce fichier est dans les DEUX programmes (planning et publication).
+// ═══════════════════════════════════════════════════════════════════════════════
+const OG_VERSION = 'Onglets 1.0';
+const OG_ACCUEIL = 'ACCUEIL';
+const OG_COULEURS = { planning: '#3D85C6', atelier: '#E69138', technique: '#999999' };   // bleu, orange, gris
+// L'onglet ACCUEIL : le titre, une ligne d'aide, puis une ligne par onglet (le lien, et à quoi il sert) ; la référence (C1)
+// dit au programme si la page est à jour (elle n'est réécrite que si quelque chose a changé)
+const OG_A = { ligTitre: 1, ligAide: 2, lig1: 4, colLien: 1, colQuoi: 2, colRef: 3, max: 40 };
+const OG_TITRE = 'PLANNING LOUÉ — ACCUEIL';
+const OG_AIDE = 'Clique sur un nom pour aller à l’onglet. Cette page est refaite par le programme : n’y écris rien.';
+const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Planning Loué » → « Afficher les onglets cachés ».';
+
+// ══════════════════════════════════════════════════════════
+// LES RÈGLES (aucun service de Google)
+// ══════════════════════════════════════════════════════════
+// Les onglets que le programme connaît, par leur nom (pris dans les constantes des autres fichiers, jamais réécrits ici)
+function ogConnus_() {
+  const pl = typeof PL_ONGLETS !== 'undefined' ? PL_ONGLETS : {}, sr = typeof SR_ONGLETS !== 'undefined' ? SR_ONGLETS : {}, cd = typeof CD_ONGLETS !== 'undefined' ? CD_ONGLETS : {};
+  const liste = l => l.filter(Boolean);
+  return { accueil: OG_ACCUEIL,
+    // après les deux semaines, dans cet ordre (« À PLANIFIER / SÉRIES » de la demande : c'est l'onglet SÉRIES)
+    tete: liste([sr.series, cd.commandes, cd.aCommander, pl.affiche]),
+    // puis, après les autres semaines visibles
+    suite: liste([cd.recevoir, cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
+    planning: liste([OG_ACCUEIL, pl.affiche]),
+    atelier: liste([sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
+    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages]),
+    quoi: liste([[sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
+      [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'], [cd.recevoir, 'Les commandes attendues'],
+      [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
+      [sr.anciennes, 'L’historique des séries d’avant l’appli']].map(x => (x[0] ? x : null))) };
+}
+// La famille d'un onglet : 'planning' (une semaine, l'affiche, l'accueil), 'atelier', 'technique', ou '' (onglet inconnu)
+function ogFamille_(nom, connus) {
+  const k = connus || ogConnus_();
+  if (plLundiDeNom_(nom) || k.planning.indexOf(nom) > -1) return 'planning';
+  if (k.atelier.indexOf(nom) > -1) return 'atelier';
+  if (k.technique.indexOf(nom) > -1) return 'technique';
+  return '';
+}
+// LE PLAN DE RANGEMENT. onglets = [{ nom, cache }] dans l'ordre actuel ; aujourdhui = « AAAA-MM-JJ ».
+// Rend { ordre: tous les noms dans l'ordre voulu (les affichés, puis ceux à masquer, puis les déjà masqués), visibles: ceux
+//        qui restent affichés (dans l'ordre voulu), masquer: ceux qu'il faut masquer (affichés aujourd'hui, dans leur ordre
+//        actuel), couleurs: { nom: couleur }, courante, suivante, derniere: noms ou '' }.
+// Masqués : les onglets techniques, et les semaines dont le lundi est AVANT celui de la semaine dernière (la semaine
+// dernière reste affichée). Un onglet déjà masqué (par le programme ou à la main) reste masqué.
+function ogPlan_(onglets, aujourdhui) {
+  const k = ogConnus_(), courant = plLundi_(aujourdhui), suivant = plDecaler_(courant, 7), dernier = plDecaler_(courant, -7);
+  const lignes = (onglets || []).map((o, i) => {
+    const nom = String(o.nom), lundi = plLundiDeNom_(nom), famille = ogFamille_(nom, k);
+    let rang = 40, cle = '';
+    if (nom === k.accueil) rang = 0;
+    else if (lundi && lundi === courant) rang = 1;
+    else if (lundi && lundi === suivant) rang = 2;
+    else if (k.tete.indexOf(nom) > -1) rang = 3 + k.tete.indexOf(nom);
+    else if (lundi && lundi > suivant) { rang = 10; cle = lundi; }
+    else if (lundi && lundi === dernier) rang = 11;
+    else if (k.suite.indexOf(nom) > -1) rang = 20 + k.suite.indexOf(nom);
+    return { nom: nom, i: i, lundi: lundi, famille: famille, cache: !!o.cache, aMasquer: famille === 'technique' || (!!lundi && lundi < dernier), rang: rang, cle: cle };
+  });
+  const visibles = lignes.filter(l => !l.cache && !l.aMasquer).sort((a, b) => a.rang - b.rang || (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0) || a.i - b.i);
+  const derriere = lignes.filter(l => l.aMasquer && !l.cache).concat(lignes.filter(l => l.cache));
+  const couleurs = {};
+  lignes.forEach(l => { if (l.famille) couleurs[l.nom] = OG_COULEURS[l.famille]; });
+  const nomDe = lundi => { const l = visibles.filter(x => x.lundi === lundi)[0]; return l ? l.nom : ''; };
+  return { ordre: visibles.concat(derriere).map(l => l.nom), visibles: visibles.map(l => l.nom), masquer: lignes.filter(l => l.aMasquer && !l.cache).map(l => l.nom),
+    couleurs: couleurs, courante: nomDe(courant), suivante: nomDe(suivant), derniere: nomDe(dernier) };
+}
+// LES DÉPLACEMENTS à faire pour que les onglets « cibles » se suivent dans cet ordre, en bougeant le moins d'onglets possible :
+// la plus longue suite d'onglets déjà rangés entre eux ne bouge pas. ordre = tous les noms, dans l'ordre actuel.
+// Rend [{ nom, position }], à faire dans l'ordre : position = la place d'arrivée de l'onglet (la première est 1) parmi TOUS
+// les onglets, masqués compris, au moment de ce déplacement. Un onglet qui n'est pas dans « cibles » n'est jamais déplacé.
+function ogDeplacements_(ordre, cibles) {
+  const liste = (ordre || []).slice(), rang = {};
+  (cibles || []).forEach((n, i) => { rang[n] = i; });
+  const cur = liste.filter(n => rang[n] !== undefined), lon = cur.map(() => 1), prec = cur.map(() => -1);
+  let fin = -1;
+  cur.forEach((n, i) => {
+    for (let k = 0; k < i; k++) if (rang[cur[k]] < rang[n] && lon[k] + 1 > lon[i]) { lon[i] = lon[k] + 1; prec[i] = k; }
+    if (fin < 0 || lon[i] > lon[fin]) fin = i;
+  });
+  const fixes = {};
+  for (let i = fin; i > -1; i = prec[i]) fixes[cur[i]] = true;
+  const gestes = [];
+  (cibles || []).forEach((nom, k) => {
+    if (fixes[nom] || liste.indexOf(nom) < 0) return;
+    liste.splice(liste.indexOf(nom), 1);
+    const place = k === 0 ? 0 : liste.indexOf(cibles[k - 1]) + 1;      // juste après celui qui doit le précéder
+    liste.splice(place, 0, nom);
+    gestes.push({ nom: nom, position: place + 1 });
+  });
+  return gestes;
+}
+// Les lignes de l'onglet ACCUEIL : [{ onglet, texte (le lien), quoi (à quoi sert l'onglet) }], dans l'ordre des onglets.
+// Seulement les onglets affichés que le programme connaît (un lien vers un onglet masqué ne mènerait nulle part).
+function ogAccueil_(plan) {
+  const k = ogConnus_(), quoi = {};
+  k.quoi.forEach(x => { quoi[x[0]] = x[1]; });
+  const lignes = [];
+  plan.visibles.forEach(nom => {
+    if (nom === k.accueil) return;
+    const lundi = plLundiDeNom_(nom);
+    if (lundi) {
+      const devant = nom === plan.courante ? 'Semaine en cours : ' : nom === plan.suivante ? 'Semaine suivante : ' : nom === plan.derniere ? 'Semaine dernière : ' : 'Semaine ';
+      lignes.push({ onglet: nom, texte: devant + nom, quoi: plTitre_(lundi) });
+    } else if (quoi[nom]) lignes.push({ onglet: nom, texte: nom, quoi: quoi[nom] });
+  });
+  return lignes;
+}
+// Le bilan d'un rangement, en une ligne (journal du passage de nuit)
+function ogTexte_(r) {
+  if (!r) return 'pas fait';
+  const morceaux = [];
+  if (r.accueil) morceaux.push('accueil ' + r.accueil);
+  if (r.deplaces) morceaux.push(r.deplaces + ' déplacé(s)');
+  if (r.masques) morceaux.push(r.masques + ' masqué(s)');
+  if (r.colores) morceaux.push(r.colores + ' coloré(s)');
+  if (r.remarques && r.remarques.length) morceaux.push('⚠ ' + r.remarques.join(' ; '));
+  return morceaux.length ? morceaux.join(', ') : 'rien à changer';
+}
+
+// ══════════════════════════════════════════════════════════
+// DANS LE SHEET
+// ══════════════════════════════════════════════════════════
+function oggErreur_(err) { return String(err && err.message ? err.message : err).slice(0, 120); }
+function oggCache_(sh) { try { return !!sh.isSheetHidden(); } catch (err) { return false; } }
+// La couleur actuelle d'un onglet, « #rrggbb » en minuscules ; '' s'il n'en a pas (ou si elle ne peut pas être lue)
+function oggCouleur_(sh) {
+  try {
+    const c = sh.getTabColorObject();
+    if (!c) return '';
+    const t = String(c.asRgbColor().asHexString()).toLowerCase();
+    return '#' + t.slice(-6);
+  } catch (err) { return ''; }
+}
+// L'onglet ACCUEIL, créé en première position (une seule fois). La présentation n'est posée qu'à la création.
+function oggCreerAccueil_(ss) {
+  const sh = ss.insertSheet(OG_ACCUEIL, 0);
+  try {
+    sh.setColumnWidth(OG_A.colLien, 320);
+    sh.setColumnWidth(OG_A.colQuoi, 460);
+    sh.setColumnWidth(OG_A.colRef, 110);
+    sh.getRange(OG_A.ligTitre, 1).setFontSize(18).setFontWeight('bold');
+    sh.getRange(OG_A.lig1, OG_A.colLien, OG_A.max, 1).setFontSize(14);
+    sh.getRange(OG_A.lig1, OG_A.colLien, OG_A.max, 2).setVerticalAlignment('middle');
+    sh.setRowHeights(OG_A.lig1, OG_A.max, 34);
+    sh.getRange(OG_A.ligTitre, OG_A.colRef).setFontColor('#B7B7B7').setFontSize(8);
+    sh.setHiddenGridlines(true);
+    sh.getRange(1, 1, sh.getMaxRows(), OG_A.colRef).protect().setDescription('Accueil : page refaite par le programme').setWarningOnly(true);
+  } catch (err) { console.error('oggCreerAccueil_, présentation :', oggErreur_(err)); }
+  return sh;
+}
+// Écrit l'onglet ACCUEIL s'il n'est pas à jour. Rend '' (rien à changer), 'écrit', ou 'sans liens' (les liens n'ont pas pu
+// être posés : les noms sont écrits quand même, et ce sera réessayé au prochain rangement).
+// Un lien « #gid=… » est celui que Google Sheets écrit lui-même (Insertion → Lien → « Feuilles de ce classeur ») : il reste
+// bon dans une copie du classeur, et ne contient pas l'adresse du classeur.
+function oggEcrireAccueil_(ss, plan, parNom) {
+  const sh = ss.getSheetByName(OG_ACCUEIL);
+  if (!sh) return '';
+  const lignes = ogAccueil_(plan).slice(0, OG_A.max).filter(l => !!parNom[l.onglet]).map(l => ({ texte: l.texte, quoi: l.quoi, gid: parNom[l.onglet].getSheetId() }));
+  const ref = 'réf. ' + plEmpreinte_(OG_VERSION + JSON.stringify(lignes));
+  if (plTexte_(sh.getRange(OG_A.ligTitre, OG_A.colRef).getValue()) === ref) return '';
+  sh.getRange(1, 1, Math.max(sh.getLastRow(), OG_A.lig1), OG_A.colRef).clearContent();
+  sh.getRange(OG_A.ligTitre, 1).setValue(OG_TITRE);
+  sh.getRange(OG_A.ligAide, 1).setValue(OG_AIDE);
+  let liens = true;
+  if (lignes.length) {
+    const plage = sh.getRange(OG_A.lig1, OG_A.colLien, lignes.length, 1);
+    try { plage.setRichTextValues(lignes.map(l => [SpreadsheetApp.newRichTextValue().setText(l.texte).setLinkUrl('#gid=' + l.gid).build()])); }
+    catch (err) { liens = false; console.error('oggEcrireAccueil_, liens :', oggErreur_(err)); plage.setValues(lignes.map(l => [l.texte])); }
+    sh.getRange(OG_A.lig1, OG_A.colQuoi, lignes.length, 1).setValues(lignes.map(l => [l.quoi]));
+  }
+  sh.getRange(OG_A.lig1 + lignes.length + 1, 1).setValue(OG_PIED);
+  if (liens) sh.getRange(OG_A.ligTitre, OG_A.colRef).setValue(ref);
+  return liens ? 'écrit' : 'sans liens';
+}
+// LE RANGEMENT. options.actif = le nom de l'onglet ouvert par celui qui lance la commande (il n'est pas masqué, et il reste
+// ouvert) ; rien à donner depuis une minuterie. Rend { ok, deplaces, masques, colores, accueil, remarques }.
+// Ne supprime rien, ne réaffiche rien. Relancé sans changement : aucune écriture.
+function oggRanger_(ss, aujourdhui, options) {
+  const o = options || {}, r = { ok: true, deplaces: 0, masques: 0, colores: 0, accueil: '', remarques: [] };
+  let feuilles = ss.getSheets(), active = false;
+  if (!feuilles.some(sh => !!plLundiDeNom_(sh.getName()))) { r.ok = false; r.remarques.push('aucune semaine dans ce classeur : rien n’est rangé'); return r; }
+  // 1. L'onglet ACCUEIL, s'il manque
+  if (!ss.getSheetByName(OG_ACCUEIL)) {
+    try { oggCreerAccueil_(ss); r.accueil = 'créé'; active = true; feuilles = ss.getSheets(); }
+    catch (err) { r.remarques.push('onglet ' + OG_ACCUEIL + ' pas créé (' + oggErreur_(err) + ')'); }
+  }
+  const etat = feuilles.map(sh => ({ nom: sh.getName(), cache: oggCache_(sh) })), plan = ogPlan_(etat, aujourdhui), parNom = {};
+  feuilles.forEach(sh => { parNom[sh.getName()] = sh; });
+  // 2. Les couleurs (seulement celles qui ne sont pas déjà bonnes)
+  Object.keys(plan.couleurs).forEach(nom => {
+    try { if (oggCouleur_(parNom[nom]) !== plan.couleurs[nom].toLowerCase()) { parNom[nom].setTabColor(plan.couleurs[nom]); r.colores++; } }
+    catch (err) { r.remarques.push('couleur de « ' + nom + ' » pas posée (' + oggErreur_(err) + ')'); }
+  });
+  // 3. L'ordre, AVANT de masquer : les onglets affichés qui le restent, puis ceux qui vont être masqués (ils partent au fond).
+  //    « moveActiveSheet(position) » : la place d'arrivée, la première est 1, tous les onglets comptés (documentation de
+  //    Google : la position ne dépasse pas le nombre d'onglets). Les places sont calculées d'avance : au premier refus, on
+  //    s'arrête de déplacer (rien n'est abîmé), et l'ordre est repris au rangement suivant.
+  const cibles = plan.visibles.concat(plan.masquer);
+  let panne = false;
+  ogDeplacements_(etat.map(e => e.nom), cibles).forEach(d => {
+    if (panne) return;
+    try {
+      parNom[d.nom].activate();
+      active = true;
+      ss.moveActiveSheet(d.position);
+      r.deplaces++;
+    } catch (err) { panne = true; r.remarques.push('« ' + d.nom + ' » pas déplacé (' + oggErreur_(err) + ') : l’ordre sera repris au prochain rangement'); }
+  });
+  // 4. Masquer (jamais l'onglet ouvert, jamais le dernier onglet affiché)
+  let affiches = etat.filter(e => !e.cache).length;
+  plan.masquer.forEach(nom => {
+    if (o.actif && nom === o.actif) { r.remarques.push('« ' + nom + ' » reste affiché : c’est l’onglet ouvert (il sera caché au prochain rangement)'); return; }
+    if (affiches <= 1) { r.remarques.push('« ' + nom + ' » reste affiché : c’est le dernier onglet visible'); return; }
+    try { parNom[nom].hideSheet(); affiches--; r.masques++; }
+    catch (err) { r.remarques.push('« ' + nom + ' » pas masqué (' + oggErreur_(err) + ')'); }
+  });
+  // 5. Celui qui a lancé la commande retrouve son onglet
+  if (active && o.actif && parNom[o.actif]) { try { parNom[o.actif].activate(); } catch (err) {} }
+  // 6. La page d'accueil
+  try {
+    const e = oggEcrireAccueil_(ss, plan, parNom);
+    if (e && !r.accueil) r.accueil = 'mis à jour';
+    if (e === 'sans liens') r.remarques.push('onglet ' + OG_ACCUEIL + ' : les liens n’ont pas pu être posés (les noms sont écrits)');
+  } catch (err) { r.remarques.push('onglet ' + OG_ACCUEIL + ' pas mis à jour (' + oggErreur_(err) + ')'); }
+  // 7. Contrôle : les onglets que le programme range sont-ils dans l'ordre voulu ? (un onglet masqué à la main n'est pas regardé)
+  try {
+    const obtenus = ss.getSheets().map(sh => sh.getName()).filter(n => cibles.indexOf(n) > -1);
+    if (!panne && JSON.stringify(obtenus) !== JSON.stringify(cibles)) r.remarques.push('l’ordre voulu n’est pas obtenu en entier (rien n’est perdu : à reprendre à la main, ou au prochain rangement)');
+  } catch (err) {}
+  return r;
+}
+// Les onglets masqués : { technique: [noms], autres: [noms] (anciennes semaines, onglets masqués à la main) }
+function oggCaches_(ss) {
+  const k = ogConnus_(), c = { technique: [], autres: [] };
+  ss.getSheets().forEach(sh => { if (oggCache_(sh)) (k.technique.indexOf(sh.getName()) > -1 ? c.technique : c.autres).push(sh.getName()); });
+  return c;
+}
+// Réaffiche les onglets masqués : les techniques seulement, ou tous (tout = vrai). Rend { montres: [noms], pannes: [textes] }.
+function oggAfficher_(ss, tout) {
+  const k = ogConnus_(), r = { montres: [], pannes: [] };
+  ss.getSheets().forEach(sh => {
+    let nom = '';
+    try {
+      nom = sh.getName();
+      if (!oggCache_(sh) || (!tout && k.technique.indexOf(nom) < 0)) return;
+      sh.showSheet();
+      r.montres.push(nom);
+    } catch (err) { r.pannes.push('« ' + nom + ' » pas réaffiché (' + oggErreur_(err) + ')'); }
+  });
+  return r;
+}
+
+// ── Les deux commandes du menu (programme du planning seulement : elles passent par plgCommande_) ──
+function menuRangerOnglets() {
+  const titre = 'Ranger les onglets';
+  return plgCommande_(titre, (ss, ui) => {
+    const actif = ss.getActiveSheet();
+    const r = oggRanger_(ss, plgAujourdhui_(), { actif: actif ? actif.getName() : '' });
+    const lignes = [];
+    if (!r.ok) lignes.push('Pas fait : ' + r.remarques.join(' ; ') + '.');
+    else {
+      lignes.push(r.deplaces || r.masques || r.colores || r.accueil ? 'Fait : ' + ogTexte_({ accueil: r.accueil, deplaces: r.deplaces, masques: r.masques, colores: r.colores }) + '.' : 'Tout était déjà rangé : rien n’a été changé.');
+      r.remarques.forEach(x => lignes.push('⚠ ' + x + '.'));
+      lignes.push('');
+      lignes.push('Ordre : ' + OG_ACCUEIL + ', la semaine en cours, la semaine suivante, puis l’atelier et les commandes. Les anciennes semaines et les onglets techniques sont cachés, jamais supprimés : menu « Afficher les onglets cachés ».');
+    }
+    ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
+    return r;
+  });
+}
+function menuAfficherOngletsCaches() {
+  const titre = 'Afficher les onglets cachés';
+  return plgCommande_(titre, (ss, ui) => {
+    const c = oggCaches_(ss);
+    if (!c.technique.length && !c.autres.length) { ui.alert(titre, 'Aucun onglet n’est caché.', ui.ButtonSet.OK); return null; }
+    let tout = !c.technique.length;
+    if (c.technique.length && c.autres.length) {
+      const rep = ui.alert(titre, 'OUI : seulement les onglets techniques (' + c.technique.join(', ') + ').\n\nNON : tous les onglets cachés, c’est-à-dire aussi les ' + c.autres.length + ' autre(s) (anciennes semaines…).', ui.ButtonSet.YES_NO_CANCEL);
+      if (rep !== ui.Button.YES && rep !== ui.Button.NO) return null;
+      tout = rep === ui.Button.NO;
+    }
+    const r = oggAfficher_(ss, tout);
+    const lignes = [r.montres.length + ' onglet(s) réaffiché(s), tout à droite : ' + r.montres.join(', ') + '.'];
+    r.pannes.forEach(x => lignes.push('⚠ ' + x + '.'));
+    lignes.push('');
+    lignes.push('Ils seront cachés de nouveau cette nuit, ou tout de suite par le menu « Ranger les onglets ». Rien n’est jamais supprimé.');
+    ui.alert(titre, lignes.join('\n'), ui.ButtonSet.OK);
+    return r;
+  });
+}
+
 // ─────────────── Affiche.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — ÉCRIRE L'AFFICHE COMPACTE DANS UN ONGLET (lot 11.1)
@@ -2719,7 +3198,12 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
       if (sorte === 'titre') { b = 'bold'; }
       else if (sorte === 'entete') { f = PL_COULEUR_ENTETE; b = 'bold'; }
       else if (sorte === 'section') { f = PL_COULEUR_SECTION; t = '#FFFFFF'; b = 'bold'; }
-      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold'; }   // le nom et les chantiers en gras
+      else if (sorte === 'pose') {
+        f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold';   // le nom et les chantiers en gras
+        // planning 1.3 : le jour où il change de véhicule, la case a la couleur de CE véhicule (gris s'il n'est à personne)
+        const autre = c >= 2 ? ((a.duJour || [])[i - 1] || [])[c - 2] : '';
+        if (autre) f = plCouleurJour_(autre, a.deLaSemaine, vehicules);
+      }
       else if (sorte === 'atelier') b = 'bold';
       fond.push(f); texte.push(t); g.push(b);
     }
@@ -2729,14 +3213,20 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
     .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, '#666666', null);
+  // Planning 1.3 : chaque case d'un gars a SA taille de texte (un chantier seul : gros ; trois ou quatre : plus petit, dans cette
+  // case seulement) et son texte est centré ; la hauteur des lignes ne dépend plus de ce qui est écrit
+  if (a.lignes.length) {
+    sh.getRange(2, 1, a.lignes.length, nbCol).setFontSizes(m.tailles);
+    sh.getRange(2, 3, a.lignes.length, 5).setHorizontalAlignment('center');
+  }
   // Le titre (la semaine et ses dates) : centré sur toute la largeur de l'affiche
   sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
   // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
-    const petit = Math.max(6, Math.round(m.taille * 0.7));
-    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit) : []))));
+    const petit = (i, c) => Math.max(5, Math.round(m.tailles[i][c] * 0.7));          // le numéro : 70 % de la taille de SA case
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map((t, c) => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit(i, c + 2)) : []))));
   }
-  // 4. Les mesures : tout tient sur la feuille ; une ligne est d'autant plus haute que sa case la plus remplie a de lignes
+  // 4. Les mesures : tout tient sur la feuille ; toutes les lignes des gars ont la même hauteur (deux lignes de texte)
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
   m.hauteurs.forEach((h, i) => sh.setRowHeight(i + 1, h));
   sh.setFrozenRows(2);
@@ -3120,6 +3610,8 @@ function pubNuit_() {
   etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes reçues depuis 15 jours)
   etape('commandes d’atelier', () => { const r = cdgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
+  // Planning 1.3 : l'ordre des onglets, les onglets masqués (jamais supprimés), les couleurs, la page d'accueil
+  etape('onglets', () => (typeof oggRanger_ === 'function' ? ogTexte_(oggRanger_(ss, aujourdhui)) : 'pas installé'));
   etat.nuit = aujourdhui;
   pubGarderEtat_(etat);
   return bilan.join(' ; ');

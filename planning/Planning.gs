@@ -26,6 +26,9 @@ function onOpen() {
     .addItem('Ajouter un gars…', 'menuAjouterGars')
     .addItem('Retirer un gars…', 'menuRetirerGars')
     .addSeparator()
+    .addItem('Ranger les onglets', 'menuRangerOnglets')
+    .addItem('Afficher les onglets cachés', 'menuAfficherOngletsCaches')
+    .addSeparator()
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
     .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
     .addItem('Installer les commandes d’atelier (une seule fois)', 'menuInstallerCommandes')
@@ -53,7 +56,7 @@ function onEdit(e) {
       if (cochee === true || String(cochee).toUpperCase() === 'TRUE') plgSurCaseVerifier_(ss, sh);
       return;
     }
-    plgSurEdition_(ss, sh, e.range);
+    plgSurEdition_(ss, sh, e.range, e.oldValue);
   } catch (err) { console.error('onEdit :', err && err.message); }
 }
 // La case « Vérifier la semaine » vient d'être cochée. Lancée par une saisie, cette fonction ne peut pas ouvrir de fenêtre
@@ -66,7 +69,8 @@ function plgSurCaseVerifier_(ss, sh) {
   catch (err) { dire('⚠ Pas vérifiée : ' + (err && err.message ? err.message : err)); return 'erreur'; }
   finally { verrou.releaseLock(); }
 }
-function plgSurEdition_(ss, sh, plage) {
+// avant : ce que la case contenait (donné par Google quand UNE seule case est tapée ; sinon rien)
+function plgSurEdition_(ss, sh, plage, avant) {
   const l1 = plage.getRow(), c1 = plage.getColumn(), l2 = l1 + plage.getNumRows() - 1, c2 = c1 + plage.getNumColumns() - 1;
   if (l2 < PL_S.lig1 || c1 > PL_S.colJour1 + 4) return 'hors du tableau';
   const listes = plgListes_(ss);
@@ -78,14 +82,26 @@ function plgSurEdition_(ss, sh, plage) {
   const la = Math.max(l1, PL_S.lig1), lb = Math.min(l2, nb), ca = Math.max(c1, PL_S.colJour1), cb = Math.min(c2, PL_S.colJour1 + 4);
   if (lb >= la && cb >= ca && (l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
     let largeurs = null;
+    const seule = l1 === l2 && c1 === c2, etat = plgBinomeEtat_(sh), etatAvant = JSON.stringify(etat), suiveurs = {};
     for (let l = la; l <= lb; l++) {
       const marque = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]);
       if (marque !== PL_M.pose && marque !== PL_M.atelier) continue;
-      for (let c = ca; c <= cb; c++) valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(valeurs[l - 1][c - 1], listes.index) : plCompleterAtelier_(valeurs[l - 1][c - 1], listes.index);
+      for (let c = ca; c <= cb; c++) {
+        let v = valeurs[l - 1][c - 1];
+        // planning 1.3 : « +384 » ajoute un chantier à ce que la case contenait, « -384 » le retire (une case à la fois)
+        if (seule) { const signe = plgSigne_(plage, v), r = signe ? plAjouterRetirer_(signe, avant, listes.index) : null; if (r !== null) v = r; }
+        valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(v, listes.index) : plCompleterAtelier_(v, listes.index);
+      }
       plgEcrireRiches_(sh, valeurs, listes.index, l, l, ca, cb);
       largeurs = largeurs || plgLargeursJours_(sh);
       sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
+      // planning 1.3 : le binôme — les chantiers tapés se recopient chez les équipiers (même véhicule) dont la case est vide
+      if (marque === PL_M.pose) {
+        for (let c = ca; c <= cb; c++) plBinome_(valeurs, l, c, listes.index, etat).forEach(x => { suiveurs[x.ligne] = true; plgEcrireRiches_(sh, valeurs, listes.index, x.ligne, x.ligne, x.colonne, x.colonne); });
+      }
     }
+    Object.keys(suiveurs).forEach(l => sh.setRowHeight(Number(l), plHauteur_(PL_M.pose, valeurs[Number(l) - 1], largeurs)));
+    if (JSON.stringify(etat) !== etatAvant) plgBinomeGarder_(sh, etat);
   }
   // 2. Lot 16 : les cases d'ATELIER modifiées. « b12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
   //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
@@ -120,6 +136,29 @@ function plgSurEdition_(ss, sh, plage) {
   // 3. Les couleurs de tout le tableau (le véhicule de chacun, les changements de véhicule en gris, les mots à éviter en rouge)
   plgColorer_(sh, valeurs, listes);
   return 'fait';
+}
+// Planning 1.3 — ce qui a été tapé, si cela commence par « + » ou « - » (sinon ''). Selon le format de la case, Google peut
+// avoir lu « +384 » comme une formule (« =+384 ») : c'est alors la formule qui est relue. Si Google n'a gardé que le nombre
+// (384, le « + » perdu), rien ne le distingue d'un « 384 » tapé : la case est remplacée (à vérifier sur le vrai Sheet).
+function plgSigne_(plage, valeur) {
+  let t = plTexte_(valeur);
+  try { const f = plTexte_(plage.getFormula()); if (/^=\s*[+-]/.test(f)) t = plTexte_(f.slice(1)); } catch (err) {}
+  return /^[+-]/.test(t) ? t : '';
+}
+// Planning 1.3 — la mémoire du binôme d'une semaine (quelle case a été recopiée de qui) : la NOTE de la case H1 de la feuille
+// (colonne H, cachée). Le programme du planning ne sort pas du Sheet : ni propriété du script, ni autre service. Sans cette
+// note (effacée, illisible), le binôme ne fait que remplir les cases vides : rien n'est perdu.
+const PL_BINOME_NOTE = 'Mémoire du binôme (écrite par le programme, ne pas modifier)\n';
+function plgBinomeEtat_(sh) {
+  try {
+    const note = String(sh.getRange(PL_S.ligTitre, PL_S.colMarque).getNote() || ''), i = note.indexOf('{');
+    const e = i < 0 ? {} : JSON.parse(note.slice(i));
+    return e && typeof e === 'object' ? e : {};
+  } catch (err) { return {}; }
+}
+function plgBinomeGarder_(sh, etat) {
+  try { const texte = JSON.stringify(etat); sh.getRange(PL_S.ligTitre, PL_S.colMarque).setNote(texte === '{}' ? '' : PL_BINOME_NOTE + texte); }
+  catch (err) { console.error('binôme :', err && err.message); }
 }
 // Écrit les cases des jours des lignes l1 à l2 (colonnes c1 à c2, les cinq jours par défaut) : le numéro du chantier en petit
 // et, à l'atelier, la tâche en gras. Les lignes qui ne sont ni de la pose ni de l'atelier sont réécrites telles quelles.
@@ -338,6 +377,8 @@ function menuPointAtelier() {
 function menuSemaineSuivante() {
   return plgCommande_('Créer la semaine suivante', (ss, ui) => {
     const r = plgCreerSuivante_(ss);
+    // Planning 1.3 : la nouvelle semaine prend sa place dans les onglets (jamais bloquant)
+    if (r && r.ok && typeof oggRanger_ === 'function') { try { oggRanger_(ss, plgAujourdhui_(), { actif: r.nom }); } catch (err) { console.error('menuSemaineSuivante, onglets :', err && err.message); } }
     ui.alert('Créer la semaine suivante', r.message, ui.ButtonSet.OK);
     return r;
   });
@@ -348,7 +389,7 @@ function plgCreerSuivante_(ss) {
   const reg = srgRegistre_(ss);
   const suivante = plSemaineSuivante_(s, listes.index, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) : null), nom = plNomOnglet_(suivante.lundi);
   const deja = ss.getSheetByName(nom);
-  if (deja) { ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
+  if (deja) { try { if (deja.isSheetHidden()) deja.showSheet(); } catch (err) {} ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
   ss.setActiveSheet(sh);
@@ -436,6 +477,13 @@ function menuVerifier() {
       ? r.remarques.slice(0, 25).join('\n') + (r.remarques.length > 25 ? '\n… et ' + (r.remarques.length - 25) + ' autre(s).' : '')
       : 'Rien à signaler.';
     ui.alert('Vérifier la semaine ' + r.nom, 'La semaine a été remise d’aplomb (saisies complétées, couleurs, ordre alphabétique).\n\n' + texte, ui.ButtonSet.OK);
+    // planning 1.3 : les tâches de l'atelier qui ne sont pas dans la liste — proposer de les y ajouter
+    if (r.horsListe.length) {
+      const liste = r.horsListe.slice(0, 15).map(x => '• ' + x).join('\n');
+      const oui = ui.alert('Tâches de l’atelier hors liste', 'Ces tâches sont écrites dans la semaine, mais ne sont pas dans la liste des tâches (onglet ' + PL_ONGLETS.listes + ', colonne K) :\n' + liste
+        + '\n\nLes ajouter à la liste ? Elles seront alors reconnues par leur début (3 lettres) ou par leurs initiales.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) { r.ajoutees = plgAjouterTaches_(ss, r.horsListe); ui.alert('Tâches de l’atelier', r.ajoutees + ' tâche(s) ajoutée(s) à la liste.', ui.ButtonSet.OK); }
+    }
     return r;
   });
 }
@@ -455,7 +503,21 @@ function plgVerifier_(ss, onglet) {
   const resultat = sh.getRange(PL_S.ligPublier, PL_S.colVerifEtat);
   resultat.setValue(plResumeVerif_(r.remarques, plgQuand_()));
   if (r.remarques.length) resultat.setNote(r.remarques.slice(0, 40).join('\n'));
-  return { nom: sh.getName(), remarques: r.remarques };
+  return { nom: sh.getName(), remarques: r.remarques, horsListe: r.horsListe || [] };
+}
+// Planning 1.3 — ajoute des tâches à la liste des tâches de l'atelier (LISTES, colonne K), sous la dernière ; jamais de doublon.
+// Rend le nombre de tâches ajoutées.
+function plgAjouterTaches_(ss, taches) {
+  const li = ss.getSheetByName(PL_ONGLETS.listes);
+  if (!li) return 0;
+  const n = Math.max(1, Math.min(PL_L.max, li.getLastRow() - PL_L.lig1 + 1));
+  const v = li.getRange(PL_L.lig1, PL_L.colTache, n, 1).getValues().map(x => plTexte_(x[0])), deja = {}, nouvelles = [];
+  let dernier = 0;
+  v.forEach((x, i) => { if (x) { deja[plNorm_(x)] = true; dernier = i + 1; } });
+  (taches || []).forEach(x => { const tache = plTexte_(x); if (tache && !deja[plNorm_(tache)]) { deja[plNorm_(tache)] = true; nouvelles.push([tache]); } });
+  if (!nouvelles.length) return 0;
+  li.getRange(PL_L.lig1 + dernier, PL_L.colTache, nouvelles.length, 1).setNumberFormat('@').setValues(nouvelles);
+  return nouvelles.length;
 }
 
 // ── Affiche A3, en un geste (menu, ou raccourci clavier d'une macro) : la semaine est vérifiée, l'affiche refaite dans un onglet

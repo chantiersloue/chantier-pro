@@ -2,6 +2,26 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Lot 17 — Numéros de série « B0001 », prévision de charge par épaisseur, point atelier du lundi, **Planning Loué 1.3** — programmes du planning (**Planning Loué 1.3**, **Prévision de charge 1.1**, **Onglets 1.0**) — **construit et testé contre le faux Google ; rien sur TEST, rien en production** (09/12/2026)
+
+**Quoi**
+- **Numéros de série** : une seule lettre **B** et 4 chiffres (B0001, B0002…), quel que soit le type ; le type reste dans sa colonne. Saisie courte « b12 » → B0012, partout. Un seul préfixe dans RÉGLAGES ATELIER. Les anciens numéros (ANCIENNES SÉRIES) ne changent pas.
+- **Prévision de charge par épaisseur** : plus de temps fixe par série ; un temps moyen par huisserie selon l'épaisseur lue sur la fiche de fab (« 8x75 + 4x98 + 2 ch »), table réglable dans RÉGLAGES ATELIER (tranches, heures, ligne « châssis »). **Aucune heure n'est écrite dans le programme** : Franck les tape (le dépôt est public).
+- **Point atelier du lundi** : un seul mail, éteint tant que l'adresse n'est pas réglée.
+- **Planning 1.3 — affiche A3** : toutes les lignes des gars à la même hauteur ; la taille du texte s'ajuste case par case (un chantier : gros et centré ; deux, trois, quatre : de plus en plus petit, dans cette case seulement) ; « Vérifier » signale une case trop chargée.
+- **Planning 1.3 — binôme** : la saisie d'un gars se recopie dans la case vide du même jour de ses équipiers (même véhicule ce jour-là), chantiers seulement ; l'équipier suit les changements tant que sa case n'a pas été retouchée à la main.
+- **Planning 1.3 — véhicule du jour** : la case du jour prend la couleur du véhicule emprunté (grise s'il n'est à personne), dans le planning et sur l'affiche. Remplace la case grisée de la 1.2.
+- **Planning 1.3 — saisies** : « 418 384 » = deux chantiers ; « +384 » ajoute, « -384 » retire. La liste à choix multiples de Google ne peut pas être posée par un programme : abandonnée.
+- **Planning 1.3 — atelier** : plusieurs tâches et plusieurs chantiers par case (« hui 403 418 gt 432 ») ; une tâche hors liste a la même présentation, et le menu « Vérifier la semaine » propose de l'ajouter à LISTES.
+- **Planning 1.3 — onglets** : ordre remis chaque nuit et à chaque nouvelle semaine, anciennes semaines et onglets techniques cachés (jamais supprimés), couleurs par famille, onglet ACCUEIL avec des liens, menus « Ranger les onglets » et « Afficher les onglets cachés ».
+- Fichiers : `planning/Regles.gs`, `Planning.gs`, `Affiche.gs`, `Publication.gs`, `Series.gs`, `Prevision.gs`, `Point.gs`, `Onglets.gs` (nouveau), `outils/construire-planning.js`, les deux fichiers de `A-COLLER-PLANNING/` ; tests : `lot11-regles`, `lot11-planning`, `lot17-prevision`, `lot17-point`, `lot18-onglets`, et les séries des lots 14, 16 et 16 C.
+
+**Pourquoi** : demandes de Franck des 08/12 et 09/12/2026, après l'essai du planning 1.2 sur TEST.
+
+**Pas vérifié** (seul Google peut le dire, c'est dans la procédure d'essais) : ce que Google fait de « +384 » tapé dans une case ; les tailles par case et le centrage sur l'onglet AFFICHE A3 ; le déplacement et le masquage des onglets depuis le passage de nuit ; les liens de la page ACCUEIL ; l'envoi réel du mail du lundi.
+
+**Comment déployer** : pas encore — après les groupes A et B, par la procédure unique d'essais (`docs/essais-groupes.md`). Décisions : D17-1 à D17-24.
+
 ## Lot 16 C1 + C2 — Le suivi unique des commandes et l'onglet FOURNISSEURS — programmes du planning seulement (**Commandes d'atelier 2.0**, **Fournisseurs 1.0**) — **construit et testé contre le faux Google ; rien n'a tourné chez Google**
 
 **Quoi**
