@@ -155,6 +155,14 @@ Comme pour le groupe A (`docs/essais-groupes.md`, « Production du groupe A »),
 
 Ils sont sur ton PC, dans `_prive\jour1-atelier\` du dossier principal (jamais dans le dépôt). Ouvre d'abord **`LISEZ-MOI.txt`** : il dit quoi coller où, dans quel ordre, et quoi relire avant. Ce sont de vraies données : **relis chaque fichier avant de le coller**.
 
+L'ordre :
+
+1. **Les temps** : `temps-par-epaisseur-a-coller.txt` → RÉGLAGES ATELIER, colonnes R et S (avec tes heures sur les lignes « vitrage » et « oculus »).
+2. **Les fournisseurs** : `fournisseurs-depart.xlsx` → onglet FOURNISSEURS, puis tes délais habituels.
+3. **Les commandes en cours** : l'onglet **COMMANDES EN COURS** de **`import-depuis-planning-S50.xlsx`** (préparé depuis ton Excel de planning : il a le n° de commande, la semaine de livraison, le BL et le reliquat) → onglet COMMANDES du planning, colonnes A à U, sans la ligne de titres, à la première ligne libre, Ctrl+Maj+V. **Il remplace l'onglet COMMANDES de `commandes-en-cours.xlsx` : ne colle pas les deux**, les commandes seraient en double. Puis menu **Vérifier l'atelier** : une livraison annoncée dans une semaine passée donne « en retard » (coche « Reçu » pour ce qui est arrivé), une ligne sans semaine donne « ARC manquant ».
+4. **L'historique** : `anciennes-series.xlsx` → *Fichier → Importer* (il ne se colle pas).
+5. **Les séries et leurs jours** : les onglets SÉRIES À PLANIFIER et PLACEMENTS ATELIER du fichier d'import **ne se collent pas**. Chaque série se recrée dans l'appli (elle reçoit son numéro B…), puis se place avec le menu **Placer une série…** (le premier jour et le gars sont dans le fichier). Taper seulement la tâche et le chantier dans les cases remplirait la semaine, mais sans numéro de série : le planning ne saurait pas que la série est placée. « Placer une série » n'écrit que dans les semaines déjà créées : commence par les deux semaines qui viennent.
+
 ## Marche 6 — ce que tu allumes toi-même, un par un
 
 | Quoi | Où | Éteint tant que |
