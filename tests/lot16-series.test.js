@@ -19,15 +19,13 @@ const TITRES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prév
 const j = x => JSON.stringify(x);
 const egal = (a, b, m) => assert.strictEqual(j(a), j(b), m);
 
-// L'onglet RÉGLAGES ATELIER du planning : B2 = environnement ; à partir de la ligne 6, préfixes (A à C) et types (E à G)
-function reglagesAtelier(env, typesEnPlus) {
-  const prefixes = [['H', 'Huisseries'], ['M', 'Mobilier'], ['A', 'Autres']];
-  const types = [['Huisseries', 'H', 'Huiss.'], ['Mobilier', 'M', 'Mob.'], ['Portes intérieures / blocs-portes', 'A', 'Portes'], ['Divers atelier', 'A', 'Divers']].concat(typesEnPlus || []);
-  const l = [['RÉGLAGES ATELIER'], ['Environnement', env], ['Lien', ''], [], ['Préfixe', 'Libellé', 'Dernier numéro', '', 'Type', 'Préfixe', 'Abréviation']];
-  for (let i = 0; i < Math.max(prefixes.length, types.length); i++) {
-    const p = prefixes[i] || ['', ''], t = types[i] || ['', '', ''];
-    l.push([p[0], p[1], '', '', t[0], t[1], t[2]]);
-  }
+// L'onglet RÉGLAGES ATELIER du planning : B2 = environnement ; ligne 6 : A = la lettre de toutes les séries (« B »), B = son libellé,
+// C = le dernier numéro donné (0 au départ) ; à partir de la ligne 6 : les types (E) et leur abréviation (G). La colonne F reste vide.
+// typesEnPlus : [type, ce qui est écrit en colonne F (jamais lu), abréviation] ; prefixe : ce qui est écrit en A6 (défaut : « B »)
+function reglagesAtelier(env, typesEnPlus, prefixe) {
+  const types = [['Huisseries', '', 'Huiss.'], ['Mobilier', '', 'Mob.'], ['Portes intérieures / blocs-portes', '', 'Portes'], ['Divers atelier', '', 'Divers']].concat(typesEnPlus || []);
+  const l = [['RÉGLAGES ATELIER'], ['Environnement', env], ['Lien', ''], [], ['Préfixe', 'Libellé', 'Dernier numéro', '', 'Type', '', 'Abréviation']];
+  types.forEach((t, i) => l.push(i ? ['', '', '', '', t[0], t[1], t[2]] : [prefixe === undefined ? 'B' : prefixe, 'Séries d’atelier', 0, '', t[0], t[1], t[2]]));
   return l;
 }
 // o.planning : false = pas de planning ; 'TEST' / 'PRODUCTION' = ce qui est écrit dans B2 de RÉGLAGES ATELIER (défaut : l'environnement du serveur)
@@ -48,7 +46,7 @@ function environnement(o = {}) {
         ['CHANTIER TEST 2', 'LIEU 2', 'En cours', 'Franck ESSAI', '0502'], ['CHANTIER TEST 3', 'LIEU 3', 'En cours', '', '0503']],
     },
     classeurs: o.planning === false ? {} : { PLAN: Object.assign({ 'APPLI': [['Semaine']], '2026-S48': [['S48'], [''], ['Véhicule', 'Nom']] },
-      o.sansOngletSeries ? {} : { 'SÉRIES': [TITRES], 'RÉGLAGES ATELIER': reglagesAtelier(env, o.types) }) } });
+      o.sansOngletSeries ? {} : { 'SÉRIES': [TITRES], 'RÉGLAGES ATELIER': reglagesAtelier(env, o.types, o.prefixe) }) } });
   g.creerElement('dossier', 'Loué Menuiserie - Chantiers', null, { id: 'RACINE' });
   g.creerElement('dossier', 'Planning', null, { id: 'PLANNING' });
   g.ctx = chargerScript(g);
@@ -127,20 +125,20 @@ console.log('Lot 16 — la fiche d’un conducteur : numéro tout de suite');
 test('numéro donné par le serveur (celui du téléphone est ignoré), PDF et mail au conducteur du chantier et à celui qui valide, ligne « à planifier » dans le registre', () => {
   const g = environnement();
   const id = idFiche(), r = envoyer(g, 'franck', fiche({ serie: '9999' }), id);
-  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Série H-0001 : fiche enregistrée.', 'H-0001']);
-  egal(a(g, /Fiche fabrication — Série H-0001/), [FRANCK, SEB], 'conducteur du chantier + celui qui valide ; pas le chef d’atelier (réglage éteint)');
-  assert.ok(pdfs(g)[0].indexOf('H-0001') > -1 && pdfs(g)[0].indexOf('9999') < 0 && pdfs(g)[0].indexOf('Type : <b') > -1);
+  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Série B0001 : fiche enregistrée.', 'B0001']);
+  egal(a(g, /Fiche fabrication — Série B0001/), [FRANCK, SEB], 'conducteur du chantier + celui qui valide ; pas le chef d’atelier (réglage éteint)');
+  assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && pdfs(g)[0].indexOf('9999') < 0 && pdfs(g)[0].indexOf('Type : <b') > -1);
   assert.ok(/Huisseries/.test(g.mails[0].opts.htmlBody));
   const l = journal(g)[0];
   egal([l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[10], l[13], l[14], l[17]],
-    [id, 'H-0001', 'H', 1, 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'validée', 'franck', 'franck', 'écrit', 'fiche', 'partis']);
+    [id, 'B0001', 'B', 1, 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'validée', 'franck', 'franck', 'écrit', 'fiche', 'partis']);
   assert.ok(l[12], 'identifiant du PDF rangé');
   const reg = registre(g);
   egal(reg.length, 1);
-  egal([reg[0][0], reg[0][1], reg[0][2], reg[0][3], reg[0][4], reg[0][12], reg[0][13], reg[0][16]], ['H-0001', 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'à planifier', 'Franck ESSAI', 'Franck ESSAI', id]);
-  egal(reg[0][11], 'https://chantiersloue.github.io/chantier-pro/series.html?pdf=H-0001', 'le lien du PDF est une adresse de l’appli, pas un lien Drive');
-  egal(g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].lignes[5][2], 'H-0001', 'dernier numéro donné');
-  egal(g.feuilles['Fabrication'].lignes[1][0], 'H-0001');
+  egal([reg[0][0], reg[0][1], reg[0][2], reg[0][3], reg[0][4], reg[0][12], reg[0][13], reg[0][16]], ['B0001', 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'à planifier', 'Franck ESSAI', 'Franck ESSAI', id]);
+  egal(reg[0][11], 'https://chantiersloue.github.io/chantier-pro/series.html?pdf=B0001', 'le lien du PDF est une adresse de l’appli, pas un lien Drive');
+  egal(g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].lignes[5][2], 1, 'dernier numéro donné (case C6 : un compteur)');
+  egal(g.feuilles['Fabrication'].lignes[1][0], 'B0001');
   egal(ecrituresHorsSeries(g), 0, 'aucune écriture ailleurs que dans SÉRIES et RÉGLAGES ATELIER');
 });
 test('réglage « le chef d’atelier reçoit » allumé : il reçoit aussi la fiche validée', () => {
@@ -154,20 +152,25 @@ test('une fiche renvoyée ne prend jamais un second numéro ; une panne du PDF a
   const id = idFiche(), vrai = g.contexte.HtmlService.createHtmlOutput;
   g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Conversion en panne'); };
   egal(envoyer(g, 'seb', fiche(), id).code, 'ERREUR');
-  egal([journal(g).length, journal(g)[0][1], journal(g)[0][17], pdfs(g).length], [1, 'H-0001', 'à envoyer', 0]);
+  egal([journal(g).length, journal(g)[0][1], journal(g)[0][17], pdfs(g).length], [1, 'B0001', 'à envoyer', 0]);
   g.contexte.HtmlService.createHtmlOutput = vrai;
-  egal(envoyer(g, 'seb', fiche(), id).message, 'Série H-0001 : fiche enregistrée.');
+  egal(envoyer(g, 'seb', fiche(), id).message, 'Série B0001 : fiche enregistrée.');
   egal(envoyer(g, 'seb', fiche(), id).code, 'DEJA_RECU');
   egal([journal(g).length, journal(g)[0][17], a(g, /Fiche fabrication/).length, registre(g).length], [1, 'partis', 1, 1]);
 });
-test('un numéro par préfixe, dans l’ordre ; une ligne du journal effacée par erreur ne fait jamais redonner un numéro', () => {
+test('UN SEUL compteur pour tous les types, dans l’ordre (B0001, B0002…), sans tiret ; une ligne du journal effacée par erreur ne fait jamais redonner un numéro', () => {
   const g = environnement();
   const n = d => envoyer(g, 'seb', d).data.serie;
   egal([n(fiche()), n(fiche()), n(fiche({ typeSerie: 'Mobilier' })), n(fiche({ blocs: BLOC_PORTE })), n(fiche({ blocs: [], typeSerie: 'Type inventé' })), n(fiche())],
-    ['H-0001', 'H-0002', 'M-0001', 'A-0001', 'A-0002', 'H-0003']);
+    ['B0001', 'B0002', 'B0003', 'B0004', 'B0005', 'B0006']);
+  // le type reste une information à part ; la case C6 de RÉGLAGES ATELIER suit le dernier numéro donné
+  egal(g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].lignes[5].slice(0, 3), ['B', 'Séries d’atelier', 6]);
   egal(journal(g).map(l => l[5]), ['Huisseries', 'Huisseries', 'Mobilier', 'Portes intérieures / blocs-portes', 'Divers atelier', 'Huisseries']);
   g.feuilles['Séries (journal)'].lignes.length = 1;
-  egal(n(fiche()), 'H-0004');
+  egal(n(fiche()), 'B0007');
+  // au-delà de 9999 : cinq chiffres
+  g.proprietes.SERIES_DERNIERS = JSON.stringify({ B: 9999 });
+  egal([n(fiche()), n(fiche())], ['B10000', 'B10001']);
 });
 test('la semaine souhaitée vient du délai : « Semaine S19 » = la prochaine, « Pour le 30/11 » (un lundi) = la semaine d’avant, illisible = la semaine en cours', () => {
   const g = environnement();
@@ -208,7 +211,7 @@ test('partent « à valider » : un gars de l’atelier, un compte désactivé, 
   egal(poster(g, { action: 'fiche', id: idFiche(), donnees: fiche(), jeton: jt }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
   egal(journal(g).map(l => [l[7], l[8]]), [['à valider', 'atelier1'], ['à valider', 'chef'], ['à valider', 'sans compte'], ['à valider', 'seb'], ['à valider', 'marc'], ['à valider', 'thomas27']]);
   regler(g, R_CHEF_VALIDE, 'Chef');
-  egal(envoyer(g, 'chef').message, 'Série H-0001 : fiche enregistrée.', 'réglage rempli : il valide comme un conducteur');
+  egal(envoyer(g, 'chef').message, 'Série B0001 : fiche enregistrée.', 'réglage rempli : il valide comme un conducteur');
   egal(appel(g, 'chef', 'moi').data.series, { allume: true, valideur: true, aValider: 6 });
   egal(appel(g, 'atelier1', 'moi').data.series, { allume: true, valideur: false, aValider: 0 });
 });
@@ -239,31 +242,31 @@ test('le conducteur valide en corrigeant l’en-tête et en ajoutant une note : 
   egal(appel(g, 'kevin', 'serieValider', { ref: id }).code, 'INTERDIT');
   g.mails.length = 0;
   const r = appel(g, 'seb', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50', note: 'Chêne clair, pas hêtre.\nVoir plan B.' });
-  egal([r.code, r.data.numero, r.data.parti], ['OK', 'M-0001', true]);
-  egal(a(g, /Fiche fabrication — Série M-0001 — CHANTIER TEST 2/), [FRANCK, SEB], 'conducteur du chantier corrigé + celui qui valide');
+  egal([r.code, r.data.numero, r.data.parti], ['OK', 'B0001', true]);
+  egal(a(g, /Fiche fabrication — Série B0001 — CHANTIER TEST 2/), [FRANCK, SEB], 'conducteur du chantier corrigé + celui qui valide');
   const pdf = pdfs(g)[0];
-  assert.ok(pdf.indexOf('M-0001') > -1 && pdf.indexOf('Note du conducteur (Sébastien ESSAI)') > -1 && pdf.indexOf('Chêne clair, pas hêtre.') > -1 && pdf.indexOf('Validée par') > -1
+  assert.ok(pdf.indexOf('B0001') > -1 && pdf.indexOf('Note du conducteur (Sébastien ESSAI)') > -1 && pdf.indexOf('Chêne clair, pas hêtre.') > -1 && pdf.indexOf('Validée par') > -1
     && pdf.indexOf('Semaine S50') > -1 && pdf.indexOf('FICHE À VALIDER') < 0 && pdf.indexOf('CHANTIER TEST 2') > -1, 'PDF définitif');
   const reg = registre(g);
   egal(reg.length, 1, 'pas de seconde ligne');
   egal([reg[0][0], reg[0][1], reg[0][2], reg[0][3], reg[0][4], reg[0][12], reg[0][13], reg[0][15], reg[0][16]],
-    ['M-0001', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', 'Kévin ESSAI', 'Sébastien ESSAI', 'Note du conducteur : Chêne clair, pas hêtre.\nVoir plan B.', id]);
-  egal([journal(g)[0][1], journal(g)[0][7], journal(g)[0][13], journal(g)[0][17]], ['M-0001', 'validée', 'écrit', 'partis']);
+    ['B0001', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', 'Kévin ESSAI', 'Sébastien ESSAI', 'Note du conducteur : Chêne clair, pas hêtre.\nVoir plan B.', id]);
+  egal([journal(g)[0][1], journal(g)[0][7], journal(g)[0][13], journal(g)[0][17]], ['B0001', 'validée', 'écrit', 'partis']);
   assert.ok(fichiersDe(g, id).dossier.corbeille, 'le dossier d’attente part à la corbeille');
-  egal([g.feuilles['Fabrication'].lignes[1][0], g.feuilles['Fabrication'].lignes[1][1]], ['M-0001', 'CHANTIER TEST 2']);
+  egal([g.feuilles['Fabrication'].lignes[1][0], g.feuilles['Fabrication'].lignes[1][1]], ['B0001', 'CHANTIER TEST 2']);
   // Un second conducteur valide la même fiche (ou la réponse s'était perdue) : le même numéro, rien ne repart
   g.mails.length = 0;
-  egal(appel(g, 'marc', 'serieValider', { ref: id, type: 'Huisseries' }).data.numero, 'M-0001');
+  egal(appel(g, 'marc', 'serieValider', { ref: id, type: 'Huisseries' }).data.numero, 'B0001');
   egal([g.mails.length, journal(g).length, registre(g).length], [0, 1, 1]);
   egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'doublon' }).code, 'DEJA_VALIDEE');
-  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.numero, s.etat]), [['M-0001', 'validée']]);
+  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.numero, s.etat]), [['B0001', 'validée']]);
 });
 test('validation sans rien changer : le délai du poseur reste tel quel sur le PDF', () => {
   const g = environnement();
   const id = idFiche();
   envoyer(g, 'kevin', fiche({ delai: 'Pour le 03/12' }), id);
   g.mails.length = 0;
-  egal(appel(g, 'seb', 'serieValider', { ref: id }).data.numero, 'H-0001');
+  egal(appel(g, 'seb', 'serieValider', { ref: id }).data.numero, 'B0001');
   assert.ok(pdfs(g)[0].indexOf('Pour le 03/12') > -1 && pdfs(g)[0].indexOf('Note du conducteur') < 0);
 });
 test('le PDF échoue à la validation : le numéro est acquis, la fiche repart au passage suivant, une seule fois', () => {
@@ -274,13 +277,13 @@ test('le PDF échoue à la validation : le numéro est acquis, la fiche repart a
   const vrai = g.contexte.HtmlService.createHtmlOutput;
   g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Conversion en panne'); };
   const r = appel(g, 'seb', 'serieValider', { ref: id });
-  egal([r.code, r.data.numero, r.data.parti, g.mails.length, journal(g)[0][17]], ['OK', 'H-0001', false, 0, 'à envoyer']);
+  egal([r.code, r.data.numero, r.data.parti, g.mails.length, journal(g)[0][17]], ['OK', 'B0001', false, 0, 'à envoyer']);
   g.contexte.HtmlService.createHtmlOutput = vrai;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([a(g, /Fiche fabrication — Série H-0001/), journal(g)[0][17], registre(g)[0][4]], [[SEB], 'partis', 'à planifier']);
+  egal([a(g, /Fiche fabrication — Série B0001/), journal(g)[0][17], registre(g)[0][4]], [[SEB], 'partis', 'à planifier']);
   assert.ok(registre(g)[0][11], 'lien du PDF écrit');
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal(a(g, /Fiche fabrication — Série H-0001/).length, 1, 'rien ne repart au passage d’après');
+  egal(a(g, /Fiche fabrication — Série B0001/).length, 1, 'rien ne repart au passage d’après');
 });
 test('annuler demande un motif ; il est écrit dans le registre et montré au poseur ; une fiche annulée ne se valide plus', () => {
   const g = environnement();
@@ -304,16 +307,16 @@ test('chantier, type, semaine : le numéro tout de suite, aucun mail, une ligne 
   const g = environnement();
   const corps = { id: 'serie-0001-abcd', chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50' };
   const r = appel(g, 'franck', 'serieNouvelle', corps);
-  egal([r.code, r.data.numero, r.data.registre, r.data.deja], ['OK', 'M-0001', true, false]);
+  egal([r.code, r.data.numero, r.data.registre, r.data.deja], ['OK', 'B0001', true, false]);
   const r2 = appel(g, 'franck', 'serieNouvelle', corps);
-  egal([r2.data.numero, r2.data.deja, journal(g).length, registre(g).length, g.mails.length], ['M-0001', true, 1, 1, 0]);
-  egal(registre(g)[0].slice(0, 5).concat([registre(g)[0][11], registre(g)[0][12]]), ['M-0001', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', '', 'Franck ESSAI']);
+  egal([r2.data.numero, r2.data.deja, journal(g).length, registre(g).length, g.mails.length], ['B0001', true, 1, 1, 0]);
+  egal(registre(g)[0].slice(0, 5).concat([registre(g)[0][11], registre(g)[0][12]]), ['B0001', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', '', 'Franck ESSAI']);
   egal(appel(g, 'kevin', 'serieNouvelle', Object.assign({}, corps, { id: 'serie-0002-abcd' })).code, 'INTERDIT');
   egal(appel(g, 'seb', 'serieNouvelle', Object.assign({}, corps, { id: 'serie-0003-abcd', type: 'Inconnu' })).code, 'DONNEES_INVALIDES');
   egal(appel(g, 'seb', 'serieNouvelle', Object.assign({}, corps, { id: 'serie-0004-abcd', semaine: '2026-S60' })).code, 'DONNEES_INVALIDES');
   egal(appel(g, 'seb', 'serieNouvelle', Object.assign({}, corps, { id: 'serie-0005-abcd', chantier: ' ' })).code, 'DONNEES_INVALIDES');
   egal(appel(g, 'seb', 'serieNouvelle', Object.assign({}, corps, { id: 'x' })).code, 'DONNEES_INVALIDES');
-  egal(appel(g, 'seb', 'series').data.recentes.map(s => s.numero), ['M-0001']);
+  egal(appel(g, 'seb', 'series').data.recentes.map(s => s.numero), ['B0001']);
 });
 
 console.log('Lot 16 — le registre : pannes, garde-fou, respect de ce que le bureau a écrit');
@@ -321,18 +324,18 @@ test('planning en panne : la fiche part quand même avec son numéro ; la ligne 
   const g = environnement();
   g.classeurs.PLAN.enPanne = true;
   const r = envoyer(g, 'seb');
-  egal([r.message, a(g, /Fiche fabrication/).length, journal(g)[0][13], registre(g).length], ['Série H-0001 : fiche enregistrée.', 1, 'à écrire', 0]);
+  egal([r.message, a(g, /Fiche fabrication/).length, journal(g)[0][13], registre(g).length], ['Série B0001 : fiche enregistrée.', 1, 'à écrire', 0]);
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   assert.ok(/MAIS le registre n’est pas joignable/.test(etatReglage(g)), etatReglage(g));
   egal(journal(g)[0][13], 'à écrire');
   g.classeurs.PLAN.enPanne = false;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([journal(g)[0][13], registre(g).length, registre(g)[0][0], registre(g)[0][4]], ['écrit', 1, 'H-0001', 'à planifier']);
+  egal([journal(g)[0][13], registre(g).length, registre(g)[0][0], registre(g)[0][4]], ['écrit', 1, 'B0001', 'à planifier']);
   assert.ok(/^Allumé : le registre du planning est joignable/.test(etatReglage(g)), etatReglage(g));
 });
 test('garde-fou : un planning marqué TEST n’est jamais écrit par le serveur de production (ni l’inverse), les numéros sont donnés quand même', () => {
   const g = environnement({ planning: 'TEST' });
-  egal(envoyer(g, 'seb').message, 'Série H-0001 : fiche enregistrée.');
+  egal(envoyer(g, 'seb').message, 'Série B0001 : fiche enregistrée.');
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   egal([registre(g).length, journal(g)[0][13], g.classeurs.PLAN.feuilles['SÉRIES'].ecritures || 0, g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].ecritures || 0], [0, 'à écrire', 0, 0]);
   assert.ok(/garde-fou/.test(etatReglage(g)), etatReglage(g));
@@ -341,11 +344,11 @@ test('garde-fou : un planning marqué TEST n’est jamais écrit par le serveur 
   egal([registre(t).length, t.classeurs.PLAN.feuilles['SÉRIES'].ecritures || 0], [0, 0]);
   const ok = environnement({ test: true });
   envoyer(ok, 'seb');
-  egal([registre(ok).length, registre(ok)[0][11]], [1, 'https://loue-essai.github.io/chantier-pro/series.html?pdf=H-0001']);
+  egal([registre(ok).length, registre(ok)[0][11]], [1, 'https://loue-essai.github.io/chantier-pro/series.html?pdf=B0001']);
 });
 test('planning sans onglet SÉRIES (lot pas installé côté planning) : rien n’est écrit, les numéros sont donnés ; au bout d’une heure l’administrateur est prévenu', () => {
   const g = environnement({ sansOngletSeries: true });
-  egal(envoyer(g, 'seb').message, 'Série H-0001 : fiche enregistrée.');
+  egal(envoyer(g, 'seb').message, 'Série B0001 : fiche enregistrée.');
   egal([journal(g)[0][13], ecrituresHorsSeries(g)], ['à écrire', 0]);
   g.mails.length = 0;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
@@ -371,7 +374,7 @@ test('l’appli retrouve sa ligne par la référence (registre trié entre-temps
   f.lignes[1][4] = 'planifiée'; f.lignes[1][5] = 'Paul M. : lun. 23/11';
   appel(g, 'seb', 'serieValider', { ref: id });
   const reg = registre(g);
-  egal(reg.map(l => [l[0], l[4], l[16] === id]), [['H-0001', 'planifiée', false], ['H-0002', 'à planifier', true]]);
+  egal(reg.map(l => [l[0], l[4], l[16] === id]), [['B0001', 'planifiée', false], ['B0002', 'à planifier', true]]);
   egal(reg[0][5], 'Paul M. : lun. 23/11', 'la colonne « Prévu » n’est jamais écrite par l’appli');
   // une ligne déjà « planifiée » par le bureau avant que l'appli ne la mette à jour : l'état est respecté
   f.lignes[2][4] = 'en cours';
@@ -397,14 +400,30 @@ test('SENS UNIQUE, nouvelle règle : l’appli n’écrit dans le planning que d
   const tout = fs.readdirSync(path.join(__dirname, '..', 'apps-script')).filter(x => x.endsWith('.gs')).map(lire).join('\n');
   egal((tout.match(/openById\(/g) || []).length, 2, 'dans tout le serveur : la lecture (Planifies.gs) et le registre (Series.gs), rien d’autre');
 });
-test('les types et les préfixes viennent de RÉGLAGES ATELIER, relus une fois par jour ; les fiches et les listes suivent', () => {
-  const g = environnement({ types: [['Placards sur mesure', 'M', 'Plac.'], ['Type sans préfixe', 'ZZ', '']] });
-  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Placards sur mesure' })).data.serie, 'H-0001', 'avant la première lecture : type inconnu, déduit du contenu');
+test('les types viennent de la colonne E de RÉGLAGES ATELIER, relus une fois par jour ; la colonne F (l’ancien préfixe par type) n’est jamais lue', () => {
+  const g = environnement({ types: [['Placards sur mesure', 'M', 'Plac.'], ['Autre type', 'ZZ', '']] });
+  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Placards sur mesure' })).data.serie, 'B0001', 'avant la première lecture : type inconnu, déduit du contenu');
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Placards sur mesure' })).data.serie, 'M-0001');
-  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Type sans préfixe' })).data.serie, 'A-0001', 'préfixe inconnu : « A »');
+  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Placards sur mesure' })).data.serie, 'B0002', 'ce qui est écrit en colonne F (« M ») ne change pas le numéro');
+  egal(envoyer(g, 'seb', fiche({ typeSerie: 'Autre type' })).data.serie, 'B0003');
+  egal(journal(g).map(l => [l[1], l[2], l[3], l[5]]), [['B0001', 'B', 1, 'Huisseries'], ['B0002', 'B', 2, 'Placards sur mesure'], ['B0003', 'B', 3, 'Autre type']]);
   const types = appel(g, 'kevin', 'listes').data.typesSerie;
   assert.ok(types.indexOf('Placards sur mesure') > -1 && types.length === 6, j(types));
+  assert.ok(!/colTypePrefixe|serPrefixeDe_/.test(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Series.gs'), 'utf8')), 'plus de préfixe par type dans le serveur');
+});
+test('la lettre des séries : la case A6 de RÉGLAGES ATELIER ; vide ou illisible : « B » ; une autre lettre a son propre compteur', () => {
+  [['', 'B0001'], ['b', 'B0001'], ['HM', 'B0001'], ['7', 'B0001'], ['B-', 'B0001'], ['C', 'C0001']].forEach(c => {
+    const g = environnement({ prefixe: c[0] });
+    g.now += 11 * MINUTE; g.ctx.traiterComptes();
+    egal(envoyer(g, 'seb', fiche()).data.serie, c[1], 'A6 = ' + j(c[0]));
+  });
+});
+test('saisie courte d’un numéro : « b1 », « B1 », « B0001 » désignent la série B0001 (le PDF d’une série demandé par son numéro)', () => {
+  const g = environnement();
+  envoyer(g, 'seb', fiche());
+  ['b1', 'B1', 'B0001', ' b 1 ', 'B-1', 'b0001', 'B00001'].forEach(n => egal(appel(g, 'seb', 'seriePdf', { numero: n }).data.numero, 'B0001', j(n)));
+  ['1', 'BB1', 'B', 'B0', 'B1x', 'B 1 2'].forEach(n => egal(appel(g, 'seb', 'seriePdf', { numero: n }).code, 'DONNEES_INVALIDES', j(n)));
+  egal(appel(g, 'seb', 'seriePdf', { numero: 'b2' }).code, 'INTROUVABLE');
 });
 
 console.log('Lot 16 — le PDF d’une série, servi au compte');
@@ -417,11 +436,11 @@ test('PDF définitif : un conducteur, l’auteur, l’atelier ; pas un poseur é
   assert.ok(Buffer.from(prov.data.b64, 'base64').toString('utf8').indexOf('FICHE À VALIDER') > -1);
   egal([appel(g, 'seb', 'seriePdf', { ref: id }).code, appel(g, 'thomas27', 'seriePdf', { ref: id }).code, appel(g, 'atelier1', 'seriePdf', { ref: id }).code], ['OK', 'INTERDIT', 'INTERDIT']);
   appel(g, 'seb', 'serieValider', { ref: id });
-  const def = appel(g, 'atelier1', 'seriePdf', { numero: 'h-0001' });
-  egal([def.code, def.data.attente, def.data.numero], ['OK', false, 'H-0001']);
-  assert.ok(Buffer.from(def.data.b64, 'base64').toString('utf8').indexOf('H-0001') > -1);
-  egal([appel(g, 'kevin', 'seriePdf', { numero: 'H-0001' }).code, appel(g, 'thomas27', 'seriePdf', { numero: 'H-0001' }).code, appel(g, 'seb', 'seriePdf', { numero: 'H-0099' }).code,
-    appel(g, 'seb', 'seriePdf', { numero: '=1+1' }).code, appel(g, null, 'seriePdf', { numero: 'H-0001' }).code], ['OK', 'INTERDIT', 'INTROUVABLE', 'DONNEES_INVALIDES', 'CONNEXION_REQUISE']);
+  const def = appel(g, 'atelier1', 'seriePdf', { numero: 'b1' });
+  egal([def.code, def.data.attente, def.data.numero], ['OK', false, 'B0001']);
+  assert.ok(Buffer.from(def.data.b64, 'base64').toString('utf8').indexOf('B0001') > -1);
+  egal([appel(g, 'kevin', 'seriePdf', { numero: 'B0001' }).code, appel(g, 'thomas27', 'seriePdf', { numero: 'B0001' }).code, appel(g, 'seb', 'seriePdf', { numero: 'B0099' }).code,
+    appel(g, 'seb', 'seriePdf', { numero: '=1+1' }).code, appel(g, null, 'seriePdf', { numero: 'B0001' }).code], ['OK', 'INTERDIT', 'INTROUVABLE', 'DONNEES_INVALIDES', 'CONNEXION_REQUISE']);
 });
 
 console.log('Lot 16 — le passage : rappel, envoi coupé');
@@ -458,7 +477,7 @@ test('un envoi coupé par Google APRÈS la fabrication du PDF : rien n’est ref
   g.mails.length = 0;
   g.now += JOUR; g.ctx.traiterComptes();       // vendredi
   egal(a(g, /Fiches de fabrication : à valider ou à vérifier/), [FRANCK]);
-  assert.ok(/1 fiche\(s\) dont l’envoi est « à vérifier »/.test(g.mails[0].texte) && /H-0001/.test(g.mails[0].texte), g.mails[0].texte);
+  assert.ok(/1 fiche\(s\) dont l’envoi est « à vérifier »/.test(g.mails[0].texte) && /B0001/.test(g.mails[0].texte), g.mails[0].texte);
 });
 
 console.log('Lot 16 — corrections après relecture : rien ne se perd, rien ne se double');
@@ -473,11 +492,11 @@ test('fiche d’un poseur dont le PDF provisoire échoue : ses données sont DÉ
   reparer();
   g.mails.length = 0;
   const r = appel(g, 'seb', 'serieValider', { ref: id, note: 'Vu' });
-  egal([r.code, r.data.numero, r.data.parti], ['OK', 'H-0001', true]);
-  assert.ok(pdfs(g)[0].indexOf('H-0001') > -1 && pdfs(g)[0].indexOf('Attention au sens d') > -1, 'le PDF définitif contient bien la fiche');
+  egal([r.code, r.data.numero, r.data.parti], ['OK', 'B0001', true]);
+  assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && pdfs(g)[0].indexOf('Attention au sens d') > -1, 'le PDF définitif contient bien la fiche');
   g.mails.length = 0;
   const r2 = envoyer(g, 'kevin', fiche(), id);
-  egal([r2.code, r2.message, r2.data.serie, g.mails.length], ['ENREGISTRE', 'Cette fiche a déjà été validée : série H-0001.', 'H-0001', 0]);
+  egal([r2.code, r2.message, r2.data.serie, g.mails.length], ['ENREGISTRE', 'Cette fiche a déjà été validée : série B0001.', 'B0001', 0]);
 });
 test('pas de numéro pour une fiche dont les données ne sont pas (ou plus) dans Drive', () => {
   const g = environnement();
@@ -507,7 +526,7 @@ test('fiche d’un conducteur coupée pendant la fabrication du PDF : le télép
   egal(envoyer(g, 'seb', fiche(), id).code, 'ERREUR');
   reparer();
   const ligne = g.feuilles['Séries (journal)'].lignes[1];
-  egal([ligne[1], !!ligne[18], fichiersDe(g, id).noms], ['H-0001', true, ['fiche.json']]);
+  egal([ligne[1], !!ligne[18], fichiersDe(g, id).noms], ['B0001', true, ['fiche.json']]);
   // comme si Google avait coupé le traitement (aucun rattrapage n'a tourné)
   ligne[17] = 'envoi en cours ' + g.now; ligne[22] = '';
   g.mails.length = 0;
@@ -515,10 +534,10 @@ test('fiche d’un conducteur coupée pendant la fabrication du PDF : le télép
   const r = envoyer(g, 'seb', fiche(), id);
   egal([r.code, /envoi en cours/.test(r.message), g.mails.length], ['SERVEUR_OCCUPE', true, 0]);
   g.now += 8 * MINUTE; g.ctx.traiterComptes();
-  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série H-0001/), registre(g).map(l => l[4]), journal(g)[0][22]], ['partis', [SEB], ['à planifier'], 1]);
-  assert.ok(pdfs(g)[0].indexOf('H-0001') > -1 && fichiersDe(g, id).dossier.corbeille, 'PDF parti, données jetées');
+  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/), registre(g).map(l => l[4]), journal(g)[0][22]], ['partis', [SEB], ['à planifier'], 1]);
+  assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && fichiersDe(g, id).dossier.corbeille, 'PDF parti, données jetées');
   const r2 = envoyer(g, 'seb', fiche(), id);
-  egal([r2.message, a(g, /Fiche fabrication — Série H-0001/).length, registre(g).length], ['Série H-0001 : fiche enregistrée.', 1, 1]);
+  egal([r2.message, a(g, /Fiche fabrication — Série B0001/).length, registre(g).length], ['Série B0001 : fiche enregistrée.', 1, 1]);
 });
 test('fiche d’un conducteur coupée pendant le rangement ou les mails : jamais renvoyée ; le téléphone apprend que le bureau vérifie', () => {
   const g = environnement();
@@ -529,7 +548,7 @@ test('fiche d’un conducteur coupée pendant le rangement ou les mails : jamais
   g.mails.length = 0;
   g.now += 16 * MINUTE;
   const r = envoyer(g, 'seb', fiche(), id);
-  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Série H-0001 : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).', 'H-0001']);
+  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Série B0001 : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).', 'B0001']);
   egal([journal(g)[0][17], a(g, /envoi à vérifier/), a(g, /Fiche fabrication/)], ['à vérifier', [FRANCK], []]);
 });
 test('un PDF qui échoue toujours : 3 essais, puis « à vérifier » et une alerte ; remis « à envoyer » par le bureau, il repart', () => {
@@ -541,7 +560,7 @@ test('un PDF qui échoue toujours : 3 essais, puis « à vérifier » et une ale
   egal(envoyer(g, 'seb', fiche(), id).code, 'ERREUR');
   egal([journal(g)[0][17], journal(g)[0][22], a(g, /envoi à vérifier/)], ['à vérifier', 3, [FRANCK]]);
   assert.ok(/après 3 essais/.test(g.mails[0].texte) && /Essais d’envoi/.test(g.mails[0].texte), g.mails[0].texte);
-  egal(envoyer(g, 'seb', fiche(), id).message, 'Série H-0001 : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).', 'le téléphone ne réessaie plus');
+  egal(envoyer(g, 'seb', fiche(), id).message, 'Série B0001 : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).', 'le téléphone ne réessaie plus');
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   egal(journal(g)[0][17], 'à vérifier', 'le passage ne retente pas non plus');
   reparer();
@@ -549,17 +568,17 @@ test('un PDF qui échoue toujours : 3 essais, puis « à vérifier » et une ale
   ligne[17] = 'à envoyer'; ligne[22] = '';
   g.mails.length = 0;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série H-0001/)], ['partis', [SEB]]);
+  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/)], ['partis', [SEB]]);
 });
 test('validée par un conducteur, puis par un second : le même numéro, et le second apprend que ses corrections ne sont pas prises', () => {
   const g = environnement();
   const id = idFiche();
   envoyer(g, 'kevin', fiche(), id);
-  egal(appel(g, 'seb', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 1' }).data.numero, 'H-0001');
+  egal(appel(g, 'seb', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 1' }).data.numero, 'B0001');
   g.mails.length = 0;
   const r = appel(g, 'marc', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 2', note: 'Autre avis' });
   egal([r.code, r.message, r.data.deja, g.mails.length, registre(g)[0][1]],
-    ['OK', 'Série H-0001 : déjà validée par Sébastien ESSAI. Vos corrections ne sont pas prises en compte.', true, 0, 'CHANTIER TEST 1']);
+    ['OK', 'Série B0001 : déjà validée par Sébastien ESSAI. Vos corrections ne sont pas prises en compte.', true, 0, 'CHANTIER TEST 1']);
 });
 test('ce que seul le serveur écrit (validée par, note du conducteur, bandeau « à valider ») n’est jamais pris d’un téléphone ; éteint, pas de ligne « Type »', () => {
   const g = environnement();
@@ -584,9 +603,9 @@ test('éteindre le réglage n’abandonne aucune fiche : celles qui attendent se
   assert.ok(/^Éteint/.test(etatReglage(g)) && /ATTENTION : il reste 1 fiche\(s\) à valider/.test(etatReglage(g)), etatReglage(g));
   g.mails.length = 0;
   const r = appel(g, 'seb', 'serieValider', { ref: id });
-  egal([r.code, r.data.numero, r.data.parti, a(g, /Fiche fabrication — Série H-0001/), registre(g).map(l => l[4])], ['OK', 'H-0001', true, [SEB], ['à planifier']]);
+  egal([r.code, r.data.numero, r.data.parti, a(g, /Fiche fabrication — Série B0001/), registre(g).map(l => l[4])], ['OK', 'B0001', true, [SEB], ['à planifier']]);
   egal([appel(g, 'seb', 'series').data, appel(g, 'seb', 'moi').data.series], [{ allume: false }, { allume: false }], 'plus rien en attente : la page et la tuile disparaissent');
-  egal(appel(g, 'seb', 'seriePdf', { numero: 'H-0001' }).code, 'OK', 'le PDF d’une série déjà donnée reste ouvrable');
+  egal(appel(g, 'seb', 'seriePdf', { numero: 'B0001' }).code, 'OK', 'le PDF d’une série déjà donnée reste ouvrable');
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   assert.ok(/^Éteint/.test(etatReglage(g)) && !/ATTENTION/.test(etatReglage(g)), etatReglage(g));
 });
@@ -599,8 +618,8 @@ test('fiche validée pendant les quelques secondes où son annonce « à valider
   g.ctx.distribuer_ = o => {
     if (!numero && /À VALIDER/.test(o.sujet)) {
       const sh = g.ctx.serJournal_(), s = g.ctx.serTrouver_(sh, id);
-      g.ctx.serEcrire_(sh, s.ligne, { numero: 'H-0001', prefixe: 'H', rang: 1, etat: 'validée', valideePar: 'seb', valideeLe: new Date(g.now), mails: 'à envoyer' });
-      numero = 'H-0001';
+      g.ctx.serEcrire_(sh, s.ligne, { numero: 'B0001', prefixe: 'B', rang: 1, etat: 'validée', valideePar: 'seb', valideeLe: new Date(g.now), mails: 'à envoyer' });
+      numero = 'B0001';
     }
     return vrai(o);
   };
@@ -609,7 +628,7 @@ test('fiche validée pendant les quelques secondes où son annonce « à valider
   egal([journal(g)[0][7], journal(g)[0][17]], ['validée', 'à envoyer'], 'la fin de l’annonce n’a pas écrasé « à envoyer »');
   g.mails.length = 0;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série H-0001/)], ['partis', [SEB]]);
+  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/)], ['partis', [SEB]]);
 });
 test('le journal a sa colonne « Essais d’envoi »', () => {
   const g = environnement();

@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 01dfda336a (pages 6fbed43941)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 90a679260a (pages 61bcd7969b)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '01dfda336a';
+const EMPREINTE_SERVEUR = '90a679260a';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -1517,7 +1517,7 @@ function routerV5_(corps) {
     if (corps.action === 'absenceDecider') return absDecider_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
       'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes',
-      'series', 'serieNouvelle', 'serieValider', 'serieAnnuler', 'seriePdf'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'series', 'serieNouvelle', 'serieValider', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
@@ -1565,6 +1565,8 @@ function routerV5_(corps) {
     if (corps.action === 'serieValider')  return serValider_(qui.compte, corps);
     if (corps.action === 'serieAnnuler')  return serAnnuler_(qui.compte, corps);
     if (corps.action === 'seriePdf')      return serPdf_(qui.compte, corps);
+    // Lot 17 : la vue « Atelier » d'un chantier, en lecture seule (droits vérifiés dans Series.gs, comme le carnet)
+    if (corps.action === 'atelier')       return serAtelier_(qui.compte, corps);
   } catch (err) {
     console.error('routerV5_:', err.message);
     return { ok: false, code: 'ERREUR', message: 'Erreur du serveur : ' + err.message };
@@ -2099,6 +2101,7 @@ function traiterFicheFabrication(data, brut, contexte) {
   ['validePar', 'noteConducteur', 'aValider'].forEach(k => { delete brut[k]; delete data[k]; });
   if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
   delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
+  delete brut.tempsPrevu; delete data.tempsPrevu; // … ni de « Temps prévu » (lot 17)
   fabEnregistrerEtEnvoyer_(data, brut);
 }
 // La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
@@ -2161,6 +2164,7 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
       ${ligne('Chantier', '<strong>' + chantier + '</strong>')}
       ${data.serie ? ligne('N° Série', '<strong>' + data.serie + '</strong>') : ''}
       ${data.typeSerie ? ligne('Type', data.typeSerie) : ''}
+      ${data.tempsPrevu ? ligne('Temps prévu', data.tempsPrevu + ' h') : ''}
       ${ligne('Rédigé par', data.auteur||'—')}
       ${data.validePar ? ligne('Validée par', data.validePar) : ''}
       ${ligne('Date', data.date||'—')}
@@ -4909,9 +4913,11 @@ function planifMarquer_(compte, chantiers) {
 const SHEET_SERIES_JOURNAL = 'Séries (journal)';
 const SER_J_ENTETES = ['Référence', 'N°', 'Préfixe', 'Rang', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Demandée par (compte)', 'Demandée le',
   'Validée par (compte)', 'Validée le', 'PDF (identifiant Drive)', 'Registre', 'Origine', 'Note du conducteur', 'Motif d’annulation', 'Mails',
-  'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi'];
+  'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi',
+  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)'];   // lot 17 : les deux dernières
 const COL_SJ = { ref: 1, numero: 2, prefixe: 3, rang: 4, chantier: 5, type: 6, semaine: 7, etat: 8, demandeePar: 9, demandeeLe: 10, valideePar: 11,
-  valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23, nb: 23 };
+  valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23,
+  heuresFiche: 24, quantites: 25, nb: 25 };
 const SER_ETAT = { aValider: 'à valider', validee: 'validée', annulee: 'annulée' };
 const SER_REG = { ecrit: 'écrit', aEcrire: 'à écrire' };
 // La colonne « Mails » du journal : « à envoyer » → « envoi en cours <heure> » (le PDF se fabrique : RIEN n'est encore parti, tout peut
@@ -4922,8 +4928,15 @@ const SER_ORIGINE = { fiche: 'fiche', demande: 'fiche à valider', bureau: 'bure
 const SER_ONGLET_SERIES = 'SÉRIES';
 const SER_ONGLET_REGLAGES = 'RÉGLAGES ATELIER';
 const SER_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11, pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
-const SER_R = { ligEnv: 2, colValeur: 2, lig1: 6, max: 60, colPrefixe: 1, colDernier: 3, colType: 5, colTypePrefixe: 6, nbCol: 7 };
+const SER_R = { ligEnv: 2, colValeur: 2, lig1: 6, max: 60, colPrefixe: 1, colDernier: 3, colType: 5 };   // A6 = la lettre, C6 = le dernier numéro donné ; E = les types (F n'est jamais lue)
 const SER_ETAT_REGISTRE = { aValider: 'à valider', aPlanifier: 'à planifier', annulee: 'annulée' };
+// Lot 17 — les deux colonnes de la prévision de charge que l'appli écrit dans SÉRIES, à droite des 18 du lot 16 (les mêmes
+// numéros que SR_P du planning) : 19 = un NOMBRE d'heures (7,5), 20 = un TEXTE (« 8x75 + 4x98 »). Écrites à la création de la
+// ligne ; ensuite seulement dans une case vide (jamais par-dessus ce que le bureau a écrit) ; et seulement si l'onglet a bien
+// ces deux colonnes avec leurs titres (SER_P_TITRES : le début attendu, sans accent ni majuscule). Les colonnes 21 à 24 : jamais.
+const SER_P = { heuresFiche: 19, quantites: 20 };
+const SER_P_TITRES = { heuresFiche: 'heures prevues', quantites: 'quantites' };
+const SER_HEURES_MAX = 9999;                 // un temps prévu au-delà n'est pas pris (faute de frappe)
 // Les trois lignes de l'onglet « Réglages »
 const SER_REGLAGE_LOT = 'Séries d’atelier (numéro automatique, registre)';
 const SER_REGLAGE_CHEF_RECOIT = 'Le chef d’atelier reçoit les fiches de fabrication validées';
@@ -4937,14 +4950,15 @@ const SER_ALERTE_JOURS = 60;                 // … depuis 60 jours : alerte (ri
 const SER_PDF_MAX_OCTETS = 10 * 1024 * 1024;
 const SER_COUPE_MS = 15 * 60 * 1000;         // un envoi « en cours » depuis plus de 15 minutes a été coupé par Google
 const SER_ESSAIS_MAX = 3;                    // un envoi qui échoue 3 fois n'est plus retenté : « à vérifier », Franck est prévenu
-const SER_PROP_TYPES = 'SERIES_TYPES';       // { jour, prefixes: ['H'…], types: [[type, préfixe]…] } : la copie de RÉGLAGES ATELIER
-const SER_PROP_DERNIERS = 'SERIES_DERNIERS'; // { H: 12, … } : le plus grand rang donné par préfixe (le journal fait foi ; ceci le double)
+const SER_PROP_TYPES = 'SERIES_TYPES';       // { jour, prefixe: 'B', types: ['Huisseries'…] } : la copie de RÉGLAGES ATELIER
+const SER_PROP_DERNIERS = 'SERIES_DERNIERS'; // { B: 12 } : le plus grand rang donné (le journal fait foi ; ceci le double)
 const SER_PROP_JOUR = 'SERIES_JOUR';         // le jour du dernier passage quotidien (types, rappel)
-const SER_PREFIXE_DEFAUT = 'A';
-const SER_PREFIXES_DEFAUT = ['H', 'M', 'A'];
-const SER_TYPES_DEFAUT = [['Huisseries', 'H'], ['Mobilier', 'M'], ['Portes intérieures / blocs-portes', 'A'], ['Portes vitrées', 'A'], ['Châssis vitrés', 'A'],
-  ['Gaines techniques', 'A'], ['Ébrasements', 'A'], ['Plinthes', 'A'], ['Étagères', 'A'], ['Aménagement de placard', 'A'], ['Socles', 'A'],
-  ['Habillages / tablettes', 'A'], ['Trappes', 'A'], ['Menuiseries extérieures', 'A'], ['Divers atelier', 'A']];
+// LA NUMÉROTATION (décision du 09/12/2026) : UNE seule lettre pour toutes les séries, « B », puis 4 chiffres, SANS tiret :
+// B0001, B0002… (au-delà de 9999 : B10000). Le type de la série (Huisseries, Mobilier…) est une information à part : il ne
+// change pas le numéro. La lettre est lue dans la case A6 de RÉGLAGES ATELIER (« B » si elle est vide).
+const SER_PREFIXE_DEFAUT = 'B';
+const SER_TYPES_DEFAUT = ['Huisseries', 'Mobilier', 'Portes intérieures / blocs-portes', 'Portes vitrées', 'Châssis vitrés', 'Gaines techniques', 'Ébrasements',
+  'Plinthes', 'Étagères', 'Aménagement de placard', 'Socles', 'Habillages / tablettes', 'Trappes', 'Menuiseries extérieures', 'Divers atelier'];
 const SER_TYPE_SECOURS = 'Divers atelier';
 
 let SERIES_LU_ = null;   // le réglage, lu une fois par requête (remis à zéro par routerV5_ et par le passage de 10 minutes)
@@ -4952,6 +4966,18 @@ let SERIES_LU_ = null;   // le réglage, lu une fois par requête (remis à zér
 // ── Les réglages (onglet « Réglages ») ──
 function serNet_(t) { return String(t === null || t === undefined ? '' : t).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase(); }
 // Les trois lignes : { lot: { ligne, valeur }, chefRecoit, chefValide, sh } ; une ligne absente ou écrite deux fois : { ligne: 0, valeur: '' }
+// Lot 17 — un nombre positif (« 12 », « 7,5 », 7.5) arrondi au centième, ou '' : jamais un texte, jamais zéro
+function serNombre_(v, max) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  const x = String(v).trim().replace(',', '.');
+  if (!/^\d{1,6}(\.\d{1,6})?$/.test(x)) return '';
+  const n = Math.round(Number(x) * 100) / 100;
+  return n > 0 && n <= (max || 99999) ? n : '';
+}
+// Lot 17 — un texte comparable d'un endroit à l'autre : sans accent, sans majuscule, la ponctuation et les espaces réduits à un espace
+function serCle_(x) {
+  return String(x === null || x === undefined ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 function serReglages_() {
   if (SERIES_LU_) return SERIES_LU_;
   const r = { sh: null, lot: { ligne: 0, valeur: '' }, chefRecoit: { ligne: 0, valeur: '' }, chefValide: { ligne: 0, valeur: '' }, planning: false, reste: null };
@@ -5008,22 +5034,25 @@ function serDestinataires_(brut, nomValideur) {
   return liste.length ? liste : [emailAdmin_()];
 }
 
-// ── Les types et les préfixes (copie de RÉGLAGES ATELIER, refaite une fois par jour : les téléphones ne dépendent pas du planning) ──
+// ── Les types et le préfixe (copie de RÉGLAGES ATELIER, refaite une fois par jour : les téléphones ne dépendent pas du planning) ──
+// Rend { prefixe: 'B', types: [{ type }] }. Une copie gardée sous l'ancienne forme ([type, préfixe]) est relue sans son préfixe.
 function serTypes_() {
   let lu = null;
   try { lu = JSON.parse(propriete_(SER_PROP_TYPES) || 'null'); } catch (e) { lu = null; }
-  const prefixes = lu && Array.isArray(lu.prefixes) && lu.prefixes.length ? lu.prefixes : SER_PREFIXES_DEFAUT;
-  const types = lu && Array.isArray(lu.types) && lu.types.length ? lu.types : SER_TYPES_DEFAUT;
-  return { prefixes: prefixes, types: types.map(t => ({ type: String(t[0]), prefixe: prefixes.indexOf(t[1]) > -1 ? t[1] : SER_PREFIXE_DEFAUT })) };
+  const types = (lu && Array.isArray(lu.types) ? lu.types : []).map(x => String(Array.isArray(x) ? x[0] : x).trim()).filter(Boolean);
+  return { prefixe: lu && /^[A-Z]$/.test(String(lu.prefixe)) ? String(lu.prefixe) : SER_PREFIXE_DEFAUT, types: (types.length ? types : SER_TYPES_DEFAUT).map(x => ({ type: x })) };
 }
 // Le type tel qu'il est écrit dans la liste, ou '' s'il n'y est pas
 function serTypeConnu_(texte) {
   const t = serTypes_().types.filter(x => serNet_(x.type) === serNet_(texte))[0];
   return t ? t.type : '';
 }
-function serPrefixeDe_(type) {
-  const t = serTypes_().types.filter(x => serNet_(x.type) === serNet_(type))[0];
-  return t ? t.prefixe : SER_PREFIXE_DEFAUT;
+// La lettre de toutes les séries
+function serPrefixe_() { return serTypes_().prefixe; }
+// Un numéro tapé : « b12 », « B12 », « B0012 » (ou « B-12 », par habitude) → « B0012 » ; autre chose : ''
+function serNumeroLu_(texte) {
+  const m = /^([A-Za-z])\s*-?\s*(\d{1,6})$/.exec(String(texte === null || texte === undefined ? '' : texte).trim());
+  return m && Number(m[2]) > 0 ? serNumero_(m[1].toUpperCase(), Number(m[2])) : '';
 }
 // Une ancienne page n'envoie pas de type : déduit du contenu (que des huisseries → « Huisseries » ; des blocs-portes → « Portes… »)
 function serDeduireType_(brut) {
@@ -5033,21 +5062,55 @@ function serDeduireType_(brut) {
   else if (blocs.length) type = serTypeConnu_('Portes intérieures / blocs-portes');
   return type || serTypeConnu_(SER_TYPE_SECOURS) || SER_TYPE_SECOURS;
 }
-// Relit RÉGLAGES ATELIER dans le planning et garde la liste. Tout ce qui est lu est contrôlé (préfixe de 1 à 3 lettres, unique).
+// Lot 17 — les quantités écrites dans le registre (colonne « Quantités »), pour la prévision de charge : un texte de la forme
+// « 8x75 + 4x98 » = pour chaque épaisseur de support (en mm), la somme des quantités des lignes d'huisserie de cette épaisseur
+// (quel que soit le sens, GP ou DP), par épaisseur croissante. Les lignes comptées : celles des blocs « Huisserie seule » et
+// « Bloc porte complet » (les seules à porter une épaisseur de support). Une ligne sans épaisseur lisible : « 3x? » ; une ligne
+// sans quantité lisible : « ?x75 » (le planning le signale : rien n'est deviné). Aucune ligne d'huisserie : rien.
+// Les châssis ne sont PAS comptés : rien, dans une fiche, ne dit sans ambiguïté qu'une ligne est un châssis.
+// Aucun temps ici : les heures par huisserie sont un réglage du planning.
+const SER_Q_GENRES = ['huisserie', 'complet'];
+function serQuantitesFiche_(brut) {
+  const texte = v => String(v === null || v === undefined ? '' : v).trim();
+  const nombre = k => Number(k.replace(',', '.'));
+  const par = {}, ordre = [];   // par['75'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les épaisseurs, croissantes
+  (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
+    if (!b || b.type !== 'porte' || SER_Q_GENRES.indexOf(b.porteType) < 0) return;
+    (Array.isArray(b.rows) ? b.rows : []).forEach(r => {
+      // une ligne laissée vide (la page y pose d'office la hauteur du vantail et le talon) n'est pas une ligne
+      if (!r || typeof r !== 'object' || !Object.keys(r).some(k => k !== 'id' && k !== 'hautVantail' && k !== 'talon' && texte(r[k]) !== '')) return;
+      const e = texte(r.epSupport).replace(/\s*mm$/i, '').replace(',', '.'), q = texte(r.qt) || texte(r.qte);
+      const epaisseur = /^\d{1,3}(\.\d{1,2})?$/.test(e) && Number(e) > 0 ? String(Number(e)).replace('.', ',') : '?';
+      if (!par[epaisseur]) {
+        par[epaisseur] = { n: 0, inconnue: false };
+        if (epaisseur !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(epaisseur)) i++; ordre.splice(i, 0, epaisseur); }
+      }
+      if (/^\d{1,4}$/.test(q) && Number(q) > 0) par[epaisseur].n += Number(q); else par[epaisseur].inconnue = true;
+    });
+  });
+  return ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k).join(' + ').slice(0, 200);
+}
+// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch »), ou ''
+function serQuantitesTexte_(v) {
+  const x = String(v === null || v === undefined ? '' : v).trim();
+  return /^[0-9x?+, ch]{1,200}$/.test(x) ? x : '';
+}
+// Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe : la case A6 (UNE lettre ; vide ou autre chose : « B »).
+// Les types : la colonne E. La colonne F (l'ancien « préfixe par type ») n'est JAMAIS lue.
 function serRafraichirTypes_() {
-  const v = serRegistreOuvrir_().regl.getRange(SER_R.lig1, 1, SER_R.max, SER_R.nbCol).getValues();
-  const prefixes = [], types = [], vus = {};
-  v.forEach(r => { const p = String(r[SER_R.colPrefixe - 1] || '').trim().toUpperCase(); if (/^[A-Z]{1,3}$/.test(p) && prefixes.indexOf(p) < 0) prefixes.push(p); });
-  if (prefixes.indexOf(SER_PREFIXE_DEFAUT) < 0) prefixes.push(SER_PREFIXE_DEFAUT);
-  v.forEach(r => {
-    const type = String(r[SER_R.colType - 1] || '').replace(/\s+/g, ' ').trim().slice(0, 60), p = String(r[SER_R.colTypePrefixe - 1] || '').trim().toUpperCase();
+  const regl = serRegistreOuvrir_().regl;
+  const lu = String(regl.getRange(SER_R.lig1, SER_R.colPrefixe).getValue() || '').trim().toUpperCase();
+  const prefixe = /^[A-Z]$/.test(lu) ? lu : SER_PREFIXE_DEFAUT;
+  const types = [], vus = {};
+  regl.getRange(SER_R.lig1, SER_R.colType, SER_R.max, 1).getValues().forEach(r => {
+    const type = String(r[0] || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!type || vus[serNet_(type)]) return;
     vus[serNet_(type)] = true;
-    types.push([type, prefixes.indexOf(p) > -1 ? p : SER_PREFIXE_DEFAUT]);
+    types.push(type);
   });
   if (!types.length) throw new Error('aucun type lisible dans ' + SER_ONGLET_REGLAGES);
-  PropertiesService.getScriptProperties().setProperty(SER_PROP_TYPES, JSON.stringify({ jour: serAujourdhui_(), prefixes: prefixes, types: types }));
-  return types.length + ' type(s), ' + prefixes.length + ' préfixe(s)';
+  PropertiesService.getScriptProperties().setProperty(SER_PROP_TYPES, JSON.stringify({ jour: serAujourdhui_(), prefixe: prefixe, types: types }));
+  return types.length + ' type(s), préfixe ' + prefixe;
 }
 
 // ── Les semaines (norme ISO, comme le planning) : un jour s'écrit « AAAA-MM-JJ », une semaine « 2026-S48 » ──
@@ -5111,6 +5174,7 @@ function serObjet_(r, ligne) {
   ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche']
     .forEach(k => { o[k] = String(o[k] === null || o[k] === undefined ? '' : o[k]); });
   o.essais = Number(o.essais) || 0;
+  o.heuresFiche = serNombre_(o.heuresFiche, SER_HEURES_MAX); o.quantites = serQuantitesTexte_(o.quantites);   // lot 17
   return o;
 }
 // La série d'une référence (ou d'un numéro), ou null
@@ -5123,7 +5187,7 @@ function serEcrire_(sh, ligne, valeurs) {
   Object.keys(valeurs).forEach(k => { sh.getRange(ligne, COL_SJ[k]).setValue(cellule_(valeurs[k])); });
 }
 function serMs_(v) { return v instanceof Date || (v && typeof v.getTime === 'function') ? v.getTime() : 0; }
-// Le prochain rang d'un préfixe : après le plus grand du journal ET après le plus grand jamais donné (gardé à part : une
+// Le prochain rang (un seul compteur : celui de la lettre) : après le plus grand du journal ET après le plus grand jamais donné (gardé à part : une
 // ligne du journal effacée par erreur ne fait jamais redonner un numéro)
 function serProchainRang_(lignes, prefixe) {
   let max = 0;
@@ -5135,7 +5199,7 @@ function serProchainRang_(lignes, prefixe) {
   PropertiesService.getScriptProperties().setProperty(SER_PROP_DERNIERS, JSON.stringify(gardes));
   return rang;
 }
-function serNumero_(prefixe, rang) { const n = String(rang); return prefixe + '-' + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
+function serNumero_(prefixe, rang) { const n = String(rang); return prefixe + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
 function serVerrou_() {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) { const e = new Error('Serveur occupé, nouvel essai automatique'); e.occupe = true; throw e; }
@@ -5144,11 +5208,19 @@ function serVerrou_() {
 // Inscrire une série dans le journal, SOUS VERROU. Une référence déjà connue rend sa ligne telle quelle (jamais un second numéro).
 //   mode : 'fiche' (fiche d'un valideur : numéro tout de suite), 'bureau' (« Nouvelle série »), 'demande' (à valider : pas de numéro)
 // Rend { serie, nouveau }.
+// Lot 17 : un journal créé avant ce lot reçoit les titres de ses deux nouvelles colonnes (rien d'autre n'est touché)
+function serJournalCompleter_(sh) {
+  try {
+    const p = sh.getRange(1, COL_SJ.heuresFiche, 1, 2), lus = p.getValues()[0];
+    if (!String(lus[0]).trim() && !String(lus[1]).trim()) p.setValues([SER_J_ENTETES.slice(COL_SJ.heuresFiche - 1, COL_SJ.quantites)]);
+  } catch (err) { console.error('journal des séries (titres du lot 17) :', err.message); }
+}
 function serInscrire_(ref, infos, mode) {
   const verrou = serVerrou_();
   try {
     const sh = serJournal_(), deja = serTrouver_(sh, ref);
     if (deja) return { serie: deja, nouveau: false };
+    serJournalCompleter_(sh);
     const lignes = serLignes_(sh), maintenant = new Date(maintenant_());
     if (mode === 'demande') {
       const jour = serAujourdhui_(), n = lignes.filter(r => String(r[COL_SJ.demandeePar - 1]) === infos.demandeePar && String(r[COL_SJ.origine - 1]) === SER_ORIGINE.demande
@@ -5160,9 +5232,11 @@ function serInscrire_(ref, infos, mode) {
     poser('ref', ref); poser('chantier', infos.chantier); poser('type', infos.type); poser('semaine', infos.semaine); poser('semaineFiche', infos.semaine);
     poser('demandeePar', infos.demandeePar); poser('demandeeLe', maintenant); poser('auteur', infos.auteur); poser('resume', infos.resume || '');
     poser('registre', SER_REG.aEcrire);
+    // lot 17 : ce que la fiche dit pour la prévision de charge (facultatif) ; recopié dans le registre à la création de sa ligne
+    poser('heuresFiche', serNombre_(infos.heuresFiche, SER_HEURES_MAX)); poser('quantites', serQuantitesTexte_(infos.quantites));
     if (mode === 'demande') { poser('etat', SER_ETAT.aValider); poser('origine', SER_ORIGINE.demande); poser('mails', SER_MAILS.aEnvoyer); }
     else {
-      const prefixe = serPrefixeDe_(infos.type), rang = serProchainRang_(lignes, prefixe);
+      const prefixe = serPrefixe_(), rang = serProchainRang_(lignes, prefixe);
       poser('prefixe', prefixe); poser('rang', rang); poser('numero', serNumero_(prefixe, rang));
       poser('etat', SER_ETAT.validee); poser('valideePar', infos.demandeePar); poser('valideeLe', maintenant);
       poser('origine', mode === 'bureau' ? SER_ORIGINE.bureau : SER_ORIGINE.fiche);
@@ -5236,6 +5310,11 @@ function serTraiterFiche_(data, brut, contexte) {
     resume: ('Délai : ' + String(brut.delai || '—') + (brut.delaiPrecision ? ' (' + String(brut.delaiPrecision) + ')' : '') + ' — ' + nbBlocs + ' bloc(s), ' + nbPhotos + ' photo(s)'
       + (brut.zone ? ' — Zone : ' + String(brut.zone) : '')).slice(0, 300) };
   brut.typeSerie = type; data.typeSerie = esc_(type);
+  // Lot 17 : le temps prévu (facultatif) — un nombre d'heures, ou rien ; et les quantités d'huisseries par épaisseur (« 8x75 + 4x98 »)
+  const heures = serNombre_(brut.tempsPrevu, SER_HEURES_MAX);
+  if (heures === '') { delete brut.tempsPrevu; delete data.tempsPrevu; }
+  else { brut.tempsPrevu = String(heures).replace('.', ','); data.tempsPrevu = brut.tempsPrevu; }
+  infos.heuresFiche = heures; infos.quantites = serQuantitesFiche_(brut);
   // Validée tout de suite : le compte qui envoie peut valider, et c'est bien lui qui a rangé la fiche (téléphone prêté, ou
   // téléphone qui ne dit pas qui a rangé : à valider)
   const direct = serPeutValider_(compte) && contexte.saisiPar === compte.id;
@@ -5381,7 +5460,7 @@ function serValider_(compte, corps) {
       const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120) || s.chantier;
       const type = serTypeConnu_(corps.type) || serTypeConnu_(s.type) || SER_TYPE_SECOURS;
       const semaine = serLundiDeCode_(corps.semaine) ? String(corps.semaine).trim() : s.semaine;
-      const prefixe = serPrefixeDe_(type), rang = serProchainRang_(serLignes_(sh), prefixe);
+      const prefixe = serPrefixe_(), rang = serProchainRang_(serLignes_(sh), prefixe);
       numero = serNumero_(prefixe, rang);
       serEcrire_(sh, s.ligne, { numero: numero, prefixe: prefixe, rang: rang, chantier: chantier, type: type, semaine: semaine, etat: SER_ETAT.validee,
         valideePar: compte.id, valideeLe: new Date(maintenant_()), note: String(corps.note || '').replace(/\r/g, '').trim().slice(0, 500),
@@ -5512,8 +5591,8 @@ function serPdf_(compte, corps) {
   const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
   if (!seriesAllume_() && !(sh && sh.getLastRow() > 1)) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');   // éteint : les PDF des séries déjà données restent ouvrables
-  const numero = String(corps.numero || '').trim().toUpperCase(), ref = String(corps.ref || '');
-  if (!/^[A-Z]{1,3}-\d{4,6}$/.test(numero) && !idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Série inconnue');
+  const numero = serNumeroLu_(corps.numero), ref = String(corps.ref || '');   // « b12 » → « B0012 »
+  if (!numero && !idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Série inconnue');
   const s = sh ? (numero ? serTrouver_(sh, numero, true) : serTrouver_(sh, ref)) : null;
   if (!s || s.etat === SER_ETAT.annulee) return refus('INTROUVABLE', 'Cette série n’a pas (ou plus) de PDF.');
   const valideur = serPeutValider_(compte), auteur = s.demandeePar === compte.id;
@@ -5545,6 +5624,14 @@ function serRegistreOuvrir_() {
   if ((ici !== 'TEST' && ici !== 'PRODUCTION') || env !== ici) throw new Error('garde-fou : ce planning est marqué « ' + (env || 'rien') + ' » et ce serveur est « ' + ici + ' » : rien n’est écrit');
   return { sh: sh, regl: regl };
 }
+// Lot 17 : l'onglet SÉRIES a-t-il les deux colonnes de la prévision (19 et 20), avec leurs titres ? Dans le doute : non.
+function serRegistreAPrevision_(sh) {
+  try {
+    if (sh.getMaxColumns() < SER_P.quantites) return false;
+    const titres = sh.getRange(1, SER_P.heuresFiche, 1, 2).getValues()[0];
+    return serCle_(titres[0]).indexOf(SER_P_TITRES.heuresFiche) === 0 && serCle_(titres[1]).indexOf(SER_P_TITRES.quantites) === 0;
+  } catch (err) { console.error('colonnes de la prévision :', err.message); return false; }
+}
 // Écrire (ou mettre à jour) la ligne d'une série dans le registre. La ligne est retrouvée par sa référence, puis relue.
 // Jamais déplacée, jamais supprimée. L'appli n'écrit l'état que pour une ligne neuve, ou une ligne encore « à valider ».
 function serRegistreEcrire_(s, o) {
@@ -5570,6 +5657,10 @@ function serRegistreEcrire_(s, o) {
     const l = new Array(SER_C.nb).fill('');
     Object.keys(voulu).forEach(c => { l[Number(c) - 1] = voulu[c]; });
     l[SER_C.etat - 1] = etat; l[SER_C.remarque - 1] = remarque; l[SER_C.ref - 1] = s.ref;
+    // Lot 17 : les heures de la fiche et les quantités, si l'onglet a ces deux colonnes (un planning d'avant le lot 17 : ligne de 18 cases)
+    if ((s.heuresFiche !== '' && s.heuresFiche !== undefined) || (s.quantites !== '' && s.quantites !== undefined)) {
+      if (serRegistreAPrevision_(sh)) { l.push(s.heuresFiche === undefined ? '' : s.heuresFiche); l.push(s.quantites === undefined ? '' : s.quantites); }
+    }
     sh.appendRow(l.map(cellule_));
     ligne = chercher();
     if (!ligne) throw new Error('la ligne de la série n’a pas pu être écrite dans le registre');
@@ -5585,6 +5676,16 @@ function serRegistreEcrire_(s, o) {
     const etatLu = serNet_(r[SER_C.etat - 1]);
     if (!etatLu || etatLu === SER_ETAT_REGISTRE.aValider) ecrire(SER_C.etat, etat);
     if (remarque && !String(r[SER_C.remarque - 1]).trim()) ecrire(SER_C.remarque, remarque);
+    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités ne sont posées que dans une case VIDE
+    // (une ligne créée avant que le planning ait ces colonnes) : ce que le bureau a écrit ou corrigé n'est JAMAIS remplacé
+    if ((s.heuresFiche !== '' && s.heuresFiche !== undefined) || (s.quantites !== '' && s.quantites !== undefined)) {
+      if (serRegistreAPrevision_(sh)) {
+        const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0];
+        [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
+          if (x[1] !== '' && x[1] !== undefined && String(lues[i]).trim() === '') sh.getRange(ligne, x[0]).setValue(cellule_(x[1]));
+        });
+      }
+    }
     // Relu : quelqu'un a pu trier le registre pendant l'écriture
     if (String(sh.getRange(ligne, SER_C.ref).getValue()).trim() !== s.ref) {
       alerte_('Le registre des séries (onglet ' + SER_ONGLET_SERIES + ' du planning) a bougé pendant que l’appli y écrivait la série ' + (s.numero || s.ref)
@@ -5593,14 +5694,11 @@ function serRegistreEcrire_(s, o) {
       throw new Error('le registre a bougé pendant l’écriture');
     }
   }
-  // Le « dernier numéro donné » de RÉGLAGES ATELIER : un affichage (le journal fait foi)
-  if (s.numero) try {
-    const v = o.regl.getRange(SER_R.lig1, SER_R.colPrefixe, SER_R.max, SER_R.colDernier).getValues();
-    for (let i = 0; i < v.length; i++) if (String(v[i][0]).trim().toUpperCase() === s.prefixe) {
-      const actuel = String(v[i][SER_R.colDernier - 1]).trim();
-      if (!actuel || actuel < s.numero || actuel.length < s.numero.length) o.regl.getRange(SER_R.lig1 + i, SER_R.colDernier).setValue(s.numero);
-      break;
-    }
+  // Le « dernier numéro donné » de RÉGLAGES ATELIER (case C6, face à la lettre en A6) : un compteur AFFICHÉ, que l'appli fait
+  // monter (0 au départ, puis 1, 2…). Le journal de l'appli fait foi : une case C6 changée à la main ne change pas la suite.
+  if (s.numero && Number(s.rang) > 0) try {
+    const c = o.regl.getRange(SER_R.lig1, SER_R.colDernier);
+    if (Number(s.rang) > (Number(c.getValue()) || 0)) c.setValue(Number(s.rang));
   } catch (err) { console.error('dernier numéro :', err.message); }
 }
 // Mettre le registre à jour pour UNE série, d'après le journal ; la marque « écrit » n'est posée que si tout a réussi.
@@ -5718,7 +5816,7 @@ function serJoursOuvres_(debutMs, finMs) {
   for (let j = serDecaler_(jour(debutMs), 1), fin = jour(finMs), k = 0; j <= fin && k < 400; j = serDecaler_(j, 1), k++) if ((serDate_(j).getUTCDay() + 6) % 7 < 5) n++;
   return n;
 }
-// Commande à lancer dans l'éditeur : relire tout de suite les types et les préfixes de RÉGLAGES ATELIER (sinon : une fois par jour)
+// Commande à lancer dans l'éditeur : relire tout de suite les types et la lettre des séries dans RÉGLAGES ATELIER (sinon : une fois par jour)
 function mettreAJourTypesDeSeries() { const r = serRafraichirTypes_(); Logger.log(r); return r; }
 
 // ══════════════════════════════════════════════════════════
@@ -5756,6 +5854,91 @@ function etapesLot16_() {
 function installerLot16_(attendu) { return installer_('Lot 16', attendu, etapesLot16_()).texte; }
 function installerLot16Test() { return installerLot16_('TEST'); }
 function installerLot16Production() { return installerLot16_('PRODUCTION'); }
+
+// ████ Atelier.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 17 — LA VUE « ATELIER » D'UN CHANTIER (action « atelier ») : LECTURE SEULE, pour les poseurs
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// Les séries d'atelier du chantier, lues dans le registre (onglet SÉRIES du planning, ouvert par serRegistreOuvrir_ de
+// Series.gs : la seule fonction qui ouvre le planning). RIEN n'est écrit, nulle part.
+// Ne rend QUE : numéro, type, état, semaines prévues, date « faite le ». JAMAIS l'opérateur, le temps, un montant, le demandeur.
+// Même contrôle d'accès que le carnet du chantier. Réglage des séries éteint : refusé.
+// Plan : docs/lot17-plan.md. Aucun nom réel ni identifiant ici : le dépôt est public.
+const SER_ATELIER_JOURS = 30;                // une série faite reste visible 30 jours après « Faite le »
+const SER_ATELIER_MAX = 200;
+const SER_ATELIER_SEMAINES = 4;              // semaines prévues rendues par série (les prochaines)
+const SER_ATELIER_ETATS = { aFaire: 'à faire', planifiee: 'planifiée', enCours: 'en cours', prete: 'prête à charger' };
+
+// Les clés sous lesquelles un chantier peut être écrit dans le registre (tapé à la main, collé…) : son nom, « numéro nom »,
+// « nom numéro », et son numéro seul quand aucun autre chantier ne porte ce numéro.
+function serClesChantier_(chantier) {
+  const nom = serCle_(chantier), cles = {};
+  if (!nom) return cles;
+  cles[nom] = true;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_CHANTIERS);
+  const lignes = sh ? sh.getDataRange().getValues().slice(1) : [];
+  const moi = lignes.filter(r => serCle_(r[0]) === nom)[0];
+  const numero = moi ? serCle_(moi[4]) : '';
+  if (numero) {
+    cles[numero + ' ' + nom] = true; cles[nom + ' ' + numero] = true;
+    if (lignes.filter(r => serCle_(r[4]) === numero).length === 1 && !lignes.some(r => serCle_(r[0]) === numero)) cles[numero] = true;
+  }
+  return cles;
+}
+// Une date du registre (une vraie date, « 03/12/2026 » ou « 2026-12-03 ») → « AAAA-MM-JJ », ou ''
+function serDateRegistre_(v) {
+  if (serMs_(v)) return Utilities.formatDate(new Date(serMs_(v)), 'Europe/Paris', 'yyyy-MM-dd');
+  const x = String(v === null || v === undefined ? '' : v).trim();
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(x);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(x);
+  return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+}
+// lignes : les lignes de SÉRIES (sans les titres) ; cles : serClesChantier_ ; aujourdhui : « AAAA-MM-JJ ». Fonction pure.
+function serAtelierSeries_(lignes, cles, aujourdhui) {
+  const E = SER_ATELIER_ETATS, ordre = [E.prete, E.enCours, E.planifiee, E.aFaire];
+  const semaineIci = serCodeSemaine_(aujourdhui), limite = serDecaler_(aujourdhui, -SER_ATELIER_JOURS);
+  const cel = (r, c) => (r[c - 1] === null || r[c - 1] === undefined ? '' : r[c - 1]);
+  const series = [];
+  (lignes || []).forEach(r => {
+    const numero = String(cel(r, SER_C.numero)).trim();
+    if (!numero || !cles[serCle_(cel(r, SER_C.chantier))]) return;
+    const lu = serCle_(cel(r, SER_C.etat));
+    const etat = lu === 'a planifier' ? E.aFaire : lu === 'planifiee' ? E.planifiee : lu === 'en cours' ? E.enCours : lu === 'faite' ? E.prete : '';
+    if (!etat) return;   // « à valider », « annulée », un état inconnu : pas montré
+    let faiteLe = '', semaines = [];
+    if (etat === E.prete) {
+      faiteLe = serDateRegistre_(cel(r, SER_C.faiteLe));
+      if (faiteLe && faiteLe < limite) return;   // faite depuis plus de 30 jours
+    } else if (etat !== E.aFaire) {
+      semaines = String(cel(r, SER_C.semaines)).split('|').map(x => x.trim()).filter(x => /^\d{4}-S\d{2}$/.test(x) && x >= semaineIci).sort().slice(0, SER_ATELIER_SEMAINES);
+    }
+    series.push({ numero: numero.slice(0, 20), type: String(cel(r, SER_C.type)).trim().slice(0, 80), etat: etat, semaines: semaines,
+      faiteLe: faiteLe ? faiteLe.slice(8, 10) + '/' + faiteLe.slice(5, 7) + '/' + faiteLe.slice(0, 4) : '' });
+  });
+  const rang = s => ordre.indexOf(s.etat);
+  series.sort((a, b) => rang(a) - rang(b) || ((a.semaines[0] || '9') < (b.semaines[0] || '9') ? -1 : (a.semaines[0] || '9') > (b.semaines[0] || '9') ? 1 : 0)
+    || (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0));
+  return series.slice(0, SER_ATELIER_MAX);
+}
+function serAtelier_(compte, corps) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  const demande = typeof corps.chantier === 'string' ? corps.chantier.trim().slice(0, NOTE_MAX_CHANTIER) : '';
+  const chantier = demande ? noteChantierConnu_(demande) : '';
+  if (!chantier || !notePeutLire_(compte, chantier)) return refus('INTERDIT', CARNET_REFUS);
+  let lignes;
+  try {
+    const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1, large = Math.min(SER_C.nb, sh.getMaxColumns());
+    lignes = n > 0 ? sh.getRange(2, 1, n, large).getValues() : [];
+  } catch (err) {
+    console.error('serAtelier_ :', err.message);
+    return refus('PLANNING', 'Le planning de l’atelier ne répond pas pour le moment. Réessayez plus tard.');
+  }
+  const aujourdhui = serAujourdhui_();
+  return avecJeton_({ ok: true, code: 'OK', message: 'Atelier', data: { chantier: chantier, series: serAtelierSeries_(lignes, serClesChantier_(chantier), aujourdhui),
+    semaine: serCodeSemaine_(aujourdhui), heure: maintenant_() } }, compte);
+}
 
 // ████ Carnet.gs ████
 // ═══════════════════════════════════════════════════════════════════════════
@@ -8703,6 +8886,7 @@ function modele_fabrication(d, esc) {
     + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div>'
     // Lot 16 : le type de série et la personne qui a validé (lignes absentes si la fiche n'en a pas)
     + (d.typeSerie ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Type : <b style="color:#141210">' + esc(d.typeSerie) + '</b></div>' : '')
+    + (d.tempsPrevu ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Temps prévu : <b style="color:#141210">' + esc(d.tempsPrevu) + ' h</b></div>' : '')
     + (d.validePar ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Validée par : <b style="color:#141210">' + esc(d.validePar) + '</b></div>' : '')
     + '</td>'
     + '<td style="width:185px;vertical-align:top"><div style="font-size:8px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:3px">Opérateurs / Temps</div>'

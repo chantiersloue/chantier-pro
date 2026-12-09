@@ -375,7 +375,7 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 |Col.|Titre|Contenu|
 |---|---|---|
 |A|Référence|le numéro de la fiche dans le téléphone (une fiche renvoyée retrouve sa ligne) ; pour une « Nouvelle série », le numéro de la demande faite par la page|
-|B à D|N°, Préfixe, Rang|« H-0012 », « H », 12 ; vides tant que la fiche est « à valider »|
+|B à D|N°, Préfixe, Rang|« B0012 », « B », 12 ; vides tant que la fiche est « à valider ». Une seule lettre pour toutes les séries (case A6 de RÉGLAGES ATELIER, « B » si elle est vide), puis 4 chiffres, sans tiret ; au-delà de 9999 : « B10000 »|
 |E à G|Chantier, Type, Semaine souhaitée|ce qui est écrit dans le registre (« 2026-S51 »)|
 |H|État|« à valider », « validée », « annulée »|
 |I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates|
@@ -388,10 +388,14 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 |T, U|Auteur, Résumé|ce que la page « Séries d'atelier » affiche|
 |V|Semaine de la fiche|la semaine demandée à l'origine (le délai imprimé ne change que si le conducteur la corrige)|
 |W|Essais d'envoi|nombre d'envois en échec ; à 3, plus rien n'est retenté (« à vérifier », alerte). À vider pour relancer|
+|X|Heures prévues (fiche de fab)|lot 17 : le « Temps prévu (heures) » de la fiche, un nombre (7,5) ; vide si la case n'est pas remplie|
+|Y|Quantités (fiche de fab)|lot 17 : les huisseries de la fiche par épaisseur de support, un texte : « 8x75 + 4x98 » (8 huisseries en 75 mm, 4 en 98 mm) ; « 3x? » = épaisseur illisible ; « ?x75 » = quantité illisible|
+
+Ces deux valeurs sont recopiées dans le registre du planning (onglet SÉRIES, colonnes 19 et 20) à la création de la ligne ; ensuite, seulement dans une case vide (ce que le bureau a écrit n'est jamais remplacé). L'appli n'écrit jamais les colonnes 21 à 24 du registre.
 
 **Onglet « Réglages », trois lignes du lot 16** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication validées » (case), « Compte du chef d'atelier qui valide lui-même (son identifiant) » (texte).
 
-Propriétés du script écrites par l'appli : `SERIES_DERNIERS` (le dernier rang donné par préfixe : jamais redonné), `SERIES_TYPES` (les types relus une fois par jour dans le planning), `SERIES_JOUR`. Le registre lui-même est dans le Sheet « Planning Loué » (propriété `PLANNING_SHEET_ID`, déjà posée pour le lot 12) : onglets SÉRIES et RÉGLAGES ATELIER, décrits dans `docs/guide-planning.md`.
+Propriétés du script écrites par l'appli : `SERIES_DERNIERS` (le dernier rang donné : jamais redonné), `SERIES_TYPES` (la lettre des séries — case A6 de RÉGLAGES ATELIER — et les types — colonne E —, relus une fois par jour dans le planning ; la colonne F n'est jamais lue ; la case C6 reçoit le dernier rang donné, pour affichage), `SERIES_JOUR`. Le registre lui-même est dans le Sheet « Planning Loué » (propriété `PLANNING_SHEET_ID`, déjà posée pour le lot 12) : onglets SÉRIES et RÉGLAGES ATELIER, décrits dans `docs/guide-planning.md`.
 
 ## Autres onglets
 
