@@ -210,6 +210,7 @@ function traiterFicheFabrication(data, brut, contexte) {
   ['validePar', 'noteConducteur', 'aValider'].forEach(k => { delete brut[k]; delete data[k]; });
   if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
   delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
+  delete brut.tempsPrevu; delete data.tempsPrevu; // … ni de « Temps prévu » (lot 17)
   fabEnregistrerEtEnvoyer_(data, brut);
 }
 // La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
@@ -272,6 +273,7 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
       ${ligne('Chantier', '<strong>' + chantier + '</strong>')}
       ${data.serie ? ligne('N° Série', '<strong>' + data.serie + '</strong>') : ''}
       ${data.typeSerie ? ligne('Type', data.typeSerie) : ''}
+      ${data.tempsPrevu ? ligne('Temps prévu', data.tempsPrevu + ' h') : ''}
       ${ligne('Rédigé par', data.auteur||'—')}
       ${data.validePar ? ligne('Validée par', data.validePar) : ''}
       ${ligne('Date', data.date||'—')}

@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChantierPro Fab">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=6fbed43941">
+<link rel="stylesheet" href="commun/style.css?v=61bcd7969b">
 <style>
 :root{--orange:#D95818;--orange-l:#F8ECE4;--orange-d:#AA4110;--bg:#F2F0EC;--card:#FFF;--text:#141210;--muted:#6A6460;--border:#D8D4CE;--border2:#B8B4AE;--blue:#1454A0;--blue-l:#DCE8F8;--blue-d:#0D3D7A;--green:#196B3B;--green-l:#E1F2E9;--amber:#9A5600;--amber-l:#FDF0D8;--red:#B32E2E;--red-l:#FAE8E8;--purple:#6B3FA0;--purple-l:#EDE8F8;--header-bg:#1A2B4A;--r:8px;--rl:12px;}
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -307,6 +307,12 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
         <select class="info-input" id="type-serie"><option value="">Automatique (d’après les blocs)</option></select>
         <div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4">Le numéro de série est donné par le bureau : rien à taper.</div>
       </div>
+      <!-- Lot 17 : temps prévu, facultatif (affiché avec le type de série ; sert à la prévision de charge de l'atelier) -->
+      <div class="info-field" id="zone-temps-prevu" style="display:none">
+        <label class="info-label" for="temps-prevu">Temps prévu (heures) — facultatif</label>
+        <input class="info-input" id="temps-prevu" type="number" inputmode="decimal" min="0" max="9999" step="0.5" placeholder="Ex : 12">
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4">Si vous le savez : le nombre d’heures d’atelier. Sinon, laissez vide.</div>
+      </div>
     </div>
   </div>
 
@@ -497,14 +503,14 @@ input,select,textarea,[contenteditable="true"]{font-size:16px!important;}
   </div>
 </div>
 
-<script src="commun/config.js?v=6fbed43941"></script>
-<script src="commun/api.js?v=6fbed43941"></script>
-<script src="commun/ui.js?v=6fbed43941"></script>
-<script src="commun/photos.js?v=6fbed43941"></script>
-<script src="commun/brouillon.js?v=6fbed43941"></script>
-<script src="commun/hors-ligne.js?v=6fbed43941"></script>
-<script src="modeles/mise-en-page.js?v=6fbed43941"></script>
-<script src="modeles/fabrication.js?v=6fbed43941"></script>
+<script src="commun/config.js?v=61bcd7969b"></script>
+<script src="commun/api.js?v=61bcd7969b"></script>
+<script src="commun/ui.js?v=61bcd7969b"></script>
+<script src="commun/photos.js?v=61bcd7969b"></script>
+<script src="commun/brouillon.js?v=61bcd7969b"></script>
+<script src="commun/hors-ligne.js?v=61bcd7969b"></script>
+<script src="modeles/mise-en-page.js?v=61bcd7969b"></script>
+<script src="modeles/fabrication.js?v=61bcd7969b"></script>
 <script>
 'use strict';
 // Listes locales par défaut — enrichies depuis Google Sheets
@@ -540,6 +546,7 @@ function remplirTypesSerie(types) {
   liste.forEach(t => ajouter(t, t));
   sel.value = liste.indexOf(choisi) > -1 ? choisi : '';
   document.getElementById('zone-type-serie').style.display = liste.length ? '' : 'none';
+  document.getElementById('zone-temps-prevu').style.display = liste.length ? '' : 'none';   // lot 17
   SERIES_EN_SERVICE = liste.length > 0;
   // Séries en service : c'est un conducteur qui valide ; l'atelier ne reçoit la fiche qu'après (on ne promet plus « ✓ auto »)
   document.getElementById('send-sub').textContent = SERIES_EN_SERVICE
@@ -1113,6 +1120,12 @@ function toutesLesPhotos() {
   blocs.filter(b => b.type === 'photo').forEach(b => b.photos.forEach(p => l.push(p)));
   return l;
 }
+// Lot 17 : le temps prévu (facultatif), écrit comme sur le PDF (« 12 », « 7,5 ») ; vide, zéro ou illisible : rien
+function tempsPrevuSaisi() {
+  if (!SERIES_EN_SERVICE) return '';
+  const n = Math.round(Number(String(document.getElementById('temps-prevu').value).trim().replace(',', '.')) * 100) / 100;
+  return n > 0 && n <= 9999 ? String(n).replace('.', ',') : '';
+}
 function donneesFiche(pourApercu) {
   const v = id => document.getElementById(id).value.trim();
   return {
@@ -1121,6 +1134,7 @@ function donneesFiche(pourApercu) {
     date: v('meta-date'), refChantier: v('meta-ref-chantier'), zone: v('meta-zone'),
     delai: getDelaiLabel(), delaiPrecision: v('delai-precision'),
     typeSerie: v('type-serie'),   // lot 16 : vide = le serveur le déduit des blocs
+    tempsPrevu: tempsPrevuSaisi(),   // lot 17 : facultatif
     commentaires: getCommentaireHTML(),
     blocs: blocs.map(b => ({ id: b.id, type: b.type, porteType: b.porteType, rows: b.rows.map(r => Object.assign({}, r)), nbPhotos: b.photos.length })),
     // Aperçu : photos lues sur place ; envoi : références aux photos envoyées une par une
@@ -1174,7 +1188,7 @@ function viderFiche() {
   blocs.forEach(b => b.photos.forEach(p => URL.revokeObjectURL(p.url)));
   blocs = []; blocCounter = 0; rowCounter = 0; renderBlocs();
   cmtEditor.innerHTML = '';
-  ['delai-date', 'delai-sem-val', 'delai-precision', 'type-serie'].forEach(id => { document.getElementById(id).value = ''; });
+  ['delai-date', 'delai-sem-val', 'delai-precision', 'type-serie', 'temps-prevu'].forEach(id => { document.getElementById(id).value = ''; });
   setDelaiType('pour');
   window.scrollTo(0, 0);
 }

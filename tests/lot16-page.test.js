@@ -125,7 +125,7 @@ function scenario() {
   r.apresValidation = await vue();
   e = await etat();
   r.mails2 = e.mails.filter(m => /Fiche fabrication — Série/.test(m.sujet)).map(m => [m.to, m.sujet]); r.series2 = e.series; r.registre2 = e.registre;
-  r.pdf2 = (e.pdfs.filter(p => /Série H-0001/.test(p.sujet)).pop() || { texte: '' }).texte;
+  r.pdf2 = (e.pdfs.filter(p => /Série B0001/.test(p.sujet)).pop() || { texte: '' }).texte;
 
   // 4. « Nouvelle série » depuis le bureau : formulaire incomplet, puis le numéro en gros
   await toucher('Donner un numéro'); await page.waitForTimeout(400);
@@ -175,17 +175,17 @@ function scenario() {
   await ctx.setOffline(false); await page.waitForTimeout(1500);
   e = await etat(); r.seriesApresHorsReseau = e.series.length;
 
-  // 7. Le lien du registre : series.html?pdf=H-0001 (et un numéro inconnu)
-  await page.goto(BASE + 'series.html?pdf=h-0001&' + q); await page.waitForTimeout(2500);
+  // 7. Le lien du registre : series.html?pdf=B0001 — ici en saisie courte, « b1 » (et un numéro inconnu)
+  await page.goto(BASE + 'series.html?pdf=b1&' + q); await page.waitForTimeout(2500);
   r.pdfLien = await page.evaluate(() => ({ visible: !document.getElementById('bloc-pdf').hidden, titre: document.getElementById('pdf-titre').textContent,
     haut: Math.round(document.getElementById('pdf-bouton').getBoundingClientRect().height) }));
   await page.evaluate(() => document.getElementById('pdf-bouton').click()); await page.waitForTimeout(2500);
   r.pdfPret = await page.evaluate(() => { const a = document.querySelector('#pdf-actions a'); return a ? [a.textContent, a.href.slice(0, 5)] : null; });
-  await page.goto(BASE + 'series.html?pdf=H-0999&' + q); await page.waitForTimeout(2500);
+  await page.goto(BASE + 'series.html?pdf=B0999&' + q); await page.waitForTimeout(2500);
   await page.evaluate(() => document.getElementById('pdf-bouton').click()); await page.waitForTimeout(2000);
   r.pdfInconnu = await page.evaluate(() => document.getElementById('pdf-msg').textContent);
   await connecter('poseur2');
-  await page.goto(BASE + 'series.html?pdf=M-0001&' + q); await page.waitForTimeout(2500);
+  await page.goto(BASE + 'series.html?pdf=B0002&' + q); await page.waitForTimeout(2500);
   await page.evaluate(() => document.getElementById('pdf-bouton').click()); await page.waitForTimeout(2000);
   r.pdfInterdit = await page.evaluate(() => document.getElementById('pdf-msg').textContent);
 
@@ -268,20 +268,20 @@ setTimeout(() => {
       && j(r.saisieGardee) === j(['Chêne clair, pas hêtre.', 'Huisseries']), j([r.editeur, r.saisieGardee]));
     verifier('plus de réseau pendant la saisie : l’actualisation échoue, la note tapée reste, la carte n’est pas redessinée, la page dit que la liste vient du téléphone',
       r.saisieSansReseau[0] === 'Chêne clair, pas hêtre. Voir plan 3.' && r.saisieSansReseau[1] === true && /gardée dans le téléphone/.test(r.saisieSansReseau[2]), j(r.saisieSansReseau));
-    verifier('validée : la fiche quitte « à valider », la série H-0001 apparaît dans « Dernières séries », le message le dit',
+    verifier('validée : la fiche quitte « à valider », la série B0001 apparaît dans « Dernières séries », le message le dit',
       r.apresValidation.nb === '' && /Aucune fiche à valider/.test(j(r.apresValidation)) === false && r.apresValidation.cartesAValider.length === 0
-      && r.apresValidation.cartesRecentes.length === 1 && /H-0001/.test(r.apresValidation.cartesRecentes[0]) && /Série H-0001 : validée/.test(r.apresValidation.message), j(r.apresValidation));
+      && r.apresValidation.cartesRecentes.length === 1 && /B0001/.test(r.apresValidation.cartesRecentes[0]) && /Série B0001 : validée/.test(r.apresValidation.message), j(r.apresValidation));
     verifier('le serveur : le PDF définitif part au conducteur du chantier, avec le numéro, le type corrigé et la note en tête ; le registre passe « à planifier » sur la même ligne',
-      r.mails2.length >= 1 && r.mails2.every(m => /Série H-0001 — CHANTIER TEST 1/.test(m[1])) && r.mails2.some(m => m[0] === 'seb@loue.test')
-      && /H-0001/.test(r.pdf2) && /Note du conducteur \(Sébastien TEST\)/.test(r.pdf2) && /Chêne clair, pas hêtre\./.test(r.pdf2) && /Type : Huisseries/.test(r.pdf2) && !/FICHE À VALIDER/.test(r.pdf2)
-      && j(r.registre2.map(l => [l[0], l[1], l[2], l[4]])) === j([['H-0001', 'CHANTIER TEST 1', 'Huisseries', 'à planifier']]) && r.series2[0][4] === 'validée' && r.series2[0][6] === 'partis', j([r.mails2, r.pdf2.slice(0, 600), r.registre2, r.series2]));
+      r.mails2.length >= 1 && r.mails2.every(m => /Série B0001 — CHANTIER TEST 1/.test(m[1])) && r.mails2.some(m => m[0] === 'seb@loue.test')
+      && /B0001/.test(r.pdf2) && /Note du conducteur \(Sébastien TEST\)/.test(r.pdf2) && /Chêne clair, pas hêtre\./.test(r.pdf2) && /Type : Huisseries/.test(r.pdf2) && !/FICHE À VALIDER/.test(r.pdf2)
+      && j(r.registre2.map(l => [l[0], l[1], l[2], l[4]])) === j([['B0001', 'CHANTIER TEST 1', 'Huisseries', 'à planifier']]) && r.series2[0][4] === 'validée' && r.series2[0][6] === 'partis', j([r.mails2, r.pdf2.slice(0, 600), r.registre2, r.series2]));
     verifier('« Nouvelle série » avec un chantier hors liste : la page demande avant ; « Annuler » ne crée aucune série ; après le numéro, la demande gardée est effacée',
       /« CHANTIER TSET 2 » n’est pas dans la liste des chantiers/.test(r.question) && r.apresQuestion[0] === 1 && r.apresQuestion[1] === true && r.idGardee === 0, j([r.question, r.apresQuestion, r.idGardee]));
-    verifier('« Nouvelle série » : formulaire incomplet refusé ; rempli : le numéro M-0001 s’affiche en gros, la série est dans le registre, aucun mail',
-      /Choisissez le chantier, le type et la semaine/.test(r.incomplet) && r.nouvelle.visible && r.nouvelle.numero === 'M-0001' && r.nouvelle.taille >= 40 && r.nouvelle.largeur
+    verifier('« Nouvelle série » : formulaire incomplet refusé ; rempli : le numéro B0002 s’affiche en gros, la série est dans le registre, aucun mail',
+      /Choisissez le chantier, le type et la semaine/.test(r.incomplet) && r.nouvelle.visible && r.nouvelle.numero === 'B0002' && r.nouvelle.taille >= 40 && r.nouvelle.largeur
       && /CHANTIER TEST 2 — Mobilier/.test(r.nouvelle.detail) && /dans le registre du planning/.test(r.nouvelle.detail)
-      && j(r.registre3.map(l => [l[0], l[1], l[4]])) === j([['H-0001', 'CHANTIER TEST 1', 'à planifier'], ['M-0001', 'CHANTIER TEST 2', 'à planifier']])
-      && r.recentes.length === 2 && /M-0001/.test(r.recentes[0]), j([r.incomplet, r.nouvelle, r.registre3, r.recentes]));
+      && j(r.registre3.map(l => [l[0], l[1], l[4]])) === j([['B0001', 'CHANTIER TEST 1', 'à planifier'], ['B0002', 'CHANTIER TEST 2', 'à planifier']])
+      && r.recentes.length === 2 && /B0002/.test(r.recentes[0]), j([r.incomplet, r.nouvelle, r.registre3, r.recentes]));
     verifier('annuler : sans motif, refusé sur place ; avec un motif : la demande quitte la liste, le registre dit « annulée » avec le motif',
       r.avantAnnulation.length === 1 && /Écrivez le motif/.test(r.sansMotif) && r.apresAnnulation.cartesAValider.length === 0 && /Demande annulée/.test(r.apresAnnulation.message)
       && r.series4.some(l => l[4] === 'annulée') && r.registre4.some(l => l[4] === 'annulée' && /Annulée : Doublon de la fiche de lundi/.test(l[5])), j([r.avantAnnulation, r.sansMotif, r.apresAnnulation, r.series4, r.registre4]));
@@ -294,8 +294,8 @@ setTimeout(() => {
     verifier('réseau lent : la liste gardée est là tout de suite (« Mise à jour… »), puis elle est à jour',
       /Mise à jour/.test(r.lentPendant.info) && r.lentPendant.cartesRecentes.length === 2 && r.lentApres.info === '' && r.lentApres.cartesRecentes.length === 2, j([r.lentPendant.info, r.lentApres.info, r.lentApres.cartesRecentes]));
     console.log(' Le lien du registre, le PC');
-    verifier('series.html?pdf=H-0001 : un bouton « Télécharger le PDF » (52 px), puis un lien « Prêt » ; numéro inconnu ou chantier d’un autre : refus clair',
-      r.pdfLien.visible && r.pdfLien.titre === 'PDF de la série H-0001' && r.pdfLien.haut >= 52 && r.pdfPret && /Prêt/.test(r.pdfPret[0]) && r.pdfPret[1] === 'blob:'
+    verifier('series.html?pdf=b1 (saisie courte de B0001) : un bouton « Télécharger le PDF » (52 px), puis un lien « Prêt » ; numéro inconnu ou chantier d’un autre : refus clair',
+      r.pdfLien.visible && r.pdfLien.titre === 'PDF de la série B0001' && r.pdfLien.haut >= 52 && r.pdfPret && /Prêt/.test(r.pdfPret[0]) && r.pdfPret[1] === 'blob:'
       && /n’a pas \(ou plus\) de PDF/.test(r.pdfInconnu) && /pas \(ou plus\) de PDF|ne fait pas partie de vos chantiers/.test(r.pdfInterdit), j([r.pdfLien, r.pdfPret, r.pdfInconnu, r.pdfInterdit]));
     verifier('largeur PC (1280 px) : la page et l’accueil s’affichent sans défilement horizontal',
       r.pc.largeur && r.pc.nouvelle && r.pc.cartesRecentes.length === 2 && r.pcAccueil.largeur && r.pcAccueil.tuile, j([r.pc, r.pcAccueil]));

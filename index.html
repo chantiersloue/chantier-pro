@@ -6,7 +6,7 @@
 <title>Loué App</title>
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun/style.css?v=6fbed43941">
+<link rel="stylesheet" href="commun/style.css?v=61bcd7969b">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -378,6 +378,15 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
       </div>
       <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
     </button>
+    <!-- Lot 17 : les séries d'atelier du chantier, en lecture seule (cachée tant que les séries d'atelier sont éteintes) -->
+    <button type="button" class="home-tile tuile-chantier" id="tuile-atelier" style="border-color:#C9D6C0" onclick="ouvrirAtelier()" hidden>
+      <div class="tile-icon" style="background:#E9F1E3"><svg viewBox="0 0 24 24" fill="none" stroke="#2F5D1E" stroke-width="1.8"><path d="M3 21V9l6 4V9l6 4V4h6v17z"/><line x1="7" y1="17" x2="9" y2="17"/><line x1="13" y1="17" x2="15" y2="17"/></svg></div>
+      <div class="tile-body">
+        <div class="tile-title">Atelier</div>
+        <div class="tile-sub">Les séries du chantier : à faire, planifiée, prête à charger</div>
+      </div>
+      <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
+    </button>
     <button type="button" class="home-tile tuile-chantier" id="tuile-signalements" style="border-color:#F0C8C8" onclick="ouvrirSignalements()">
       <div class="tile-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
       <div class="tile-body">
@@ -535,12 +544,12 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
 </div>
 
 
-<script src="commun/config.js?v=6fbed43941"></script>
-<script src="commun/api.js?v=6fbed43941"></script>
-<script src="commun/ui.js?v=6fbed43941"></script>
-<script src="commun/favoris.js?v=6fbed43941"></script>
-<script src="commun/notes.js?v=6fbed43941"></script>
-<script src="commun/hors-ligne.js?v=6fbed43941"></script>
+<script src="commun/config.js?v=61bcd7969b"></script>
+<script src="commun/api.js?v=61bcd7969b"></script>
+<script src="commun/ui.js?v=61bcd7969b"></script>
+<script src="commun/favoris.js?v=61bcd7969b"></script>
+<script src="commun/notes.js?v=61bcd7969b"></script>
+<script src="commun/hors-ligne.js?v=61bcd7969b"></script>
 <script>
 // ── Accueil (lot 2) : connexion, « Mes chantiers », fiches du chantier avec le chantier pré-rempli ──
 // Rien ici n'empêche de remplir une fiche : « Remplir une fiche sans être connecté » est toujours proposé,
@@ -882,6 +891,7 @@ function ouvrirFiches(ch) {
   $('tuile-notes').hidden = !ch || MODE !== 'compte';           // lot 3 : les notes demandent un compte
   $('tuile-carnet').hidden = !ch || MODE !== 'compte';          // lot 4 : le carnet demande un compte
   $('tuile-recap').hidden = !ch || MODE !== 'compte';           // lot 8d : le récapitulatif des notes de réunion aussi
+  $('tuile-atelier').hidden = !ch || MODE !== 'compte' || !seriesEnService();   // lot 17 : un compte, et les séries d'atelier allumées
   majBadgesNotes();
   document.querySelectorAll('#page-chantier-fiches a.fiche-card[data-base]').forEach(a => {
     const base = a.getAttribute('data-base');
@@ -893,6 +903,9 @@ function ouvrirFiches(ch) {
 // ── Notes (lot 3) : celles du chantier ouvert ; lot 13 : « Mes notes » depuis l'accueil ──
 function ouvrirCarnet() {
   if (currentChantier) location.href = 'carnet.html?chantier=' + encodeURIComponent(currentChantier.nom);
+}
+function ouvrirAtelier() {
+  if (currentChantier) location.href = 'atelier.html?chantier=' + encodeURIComponent(currentChantier.nom);
 }
 function ouvrirRecap() {
   if (currentChantier) location.href = 'recap-notes.html?chantier=' + encodeURIComponent(currentChantier.nom);
@@ -907,6 +920,12 @@ function garderSeries(series) {
   const c = LOUE.compte();
   try { if (c) localStorage.setItem(CLE_SERIES, JSON.stringify({ id: c.profil.id, series: series && series.allume ? series : { allume: false } })); } catch (e) {}
 }
+// Lot 17 : les séries d'atelier sont-elles en service pour le compte connecté ? (d'après la dernière réponse du serveur, gardée ci-dessus)
+function seriesEnService() {
+  const c = LOUE.compte();
+  try { const g = JSON.parse(localStorage.getItem('loue_series_accueil_' + (LOUE.env || 'prod')) || 'null'); return !!(g && c && g.id === c.profil.id && g.series && g.series.allume === true); }
+  catch (e) { return false; }
+}
 function majTuileSeries(compte) {
   let s = null;
   const c = LOUE.compte();
@@ -917,6 +936,7 @@ function majTuileSeries(compte) {
   const b = $('badge-series-accueil');
   b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || '');
   $('sous-titre-series').textContent = montre && s.valideur ? 'Fiches à valider, nouvelle série' : 'Mes demandes de fabrication';
+  $('tuile-atelier').hidden = !currentChantier || MODE !== 'compte' || !montre;   // lot 17
 }
 // Lot 13 : la tuile « Notes » de l'accueil ouvre « Mes notes » (ce que la personne a écrit, tous chantiers confondus)
 function ouvrirMesNotes() { location.href = 'mes-notes.html'; }

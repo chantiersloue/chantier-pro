@@ -62,16 +62,18 @@ Sans réseau : pareil. Le relevé attend dans le téléphone et part tout seul.
 
 ## Les séries d'atelier (fiche de fabrication)
 
-Une **série** est un numéro de fabrication : **H-0012** (huisseries), **M-0003** (mobilier), **A-0145** (le reste). L'appli le donne toute seule.
+Une **série** est un numéro de fabrication : la lettre **B** puis quatre chiffres, sans tiret : **B0012**. Le même compteur sert pour tout (huisseries, mobilier, le reste) : le type de la série est écrit à part. L'appli donne le numéro toute seule. Pour taper un numéro, **« b12 »** suffit : l'appli comprend B0012.
+
+Sur la fiche de fabrication, la case **« Temps prévu (heures) »** est **facultative** : si tu connais le temps de fabrication, écris-le (exemple : 12, ou 7,5) ; sinon laisse-la vide. Il s'imprime sur la fiche et sert au planning de l'atelier.
 
 **Tu es poseur ou à l'atelier**
 1. Remplis la fiche de fabrication comme d'habitude. « Type de série » : laisse **Automatique**, ou choisis le type.
 2. Touche **Envoyer**. Tu lis : « Envoyée à votre conducteur pour validation (pas encore de numéro de série) ».
 3. Tuile **Séries d'atelier** → **Mes demandes** : *À valider*, puis le numéro, ou *Annulée* avec le motif.
-4. Si ton téléphone renvoie la fiche plus tard (réseau coupé au mauvais moment), il te dit où elle en est : « déjà validée : série H-0012 », ou « annulée » avec le motif. Rien ne part en double.
+4. Si ton téléphone renvoie la fiche plus tard (réseau coupé au mauvais moment), il te dit où elle en est : « déjà validée : série B0012 », ou « annulée » avec le motif. Rien ne part en double.
 
 **Tu es conducteur de travaux**
-- Ta propre fiche de fabrication reçoit son numéro tout de suite : « Série H-0012 : fiche enregistrée. »
+- Ta propre fiche de fabrication reçoit son numéro tout de suite : « Série B0012 : fiche enregistrée. »
 - La tuile **Séries d'atelier** porte un chiffre rouge : le nombre de fiches qui t'attendent. Tu reçois aussi un mail « Fiche de fab À VALIDER ».
 - **Voir le PDF** : la fiche telle qu'elle a été envoyée (bandeau « ne pas fabriquer »).
 - **Valider…** : corrige si besoin le chantier, le type, la semaine ; écris une note (elle s'imprime en tête de la fiche) ; touche **Valider et donner le numéro**. Le PDF définitif t'arrive par mail : c'est toi qui l'imprimes.
@@ -80,6 +82,20 @@ Une **série** est un numéro de fabrication : **H-0012** (huisseries), **M-0003
 - Il faut du réseau pour valider, annuler ou demander un numéro. Sans réseau, la page montre la dernière liste connue ; ce que tu étais en train d'écrire reste à l'écran.
 - **« Fiche encore en cours de réception »** sur une fiche : attends quelques minutes et touche **Actualiser** ; elle se valide ensuite normalement.
 - **Chantier pas dans la liste** : la page te demande de confirmer (souvent une faute de frappe).
+
+## L'atelier : où en sont les séries de ton chantier
+
+Accueil → touche ton chantier → tuile **« Atelier »**. Tu vois les séries de ce chantier, avec leur numéro (B0012), leur type et où elles en sont :
+- **À faire** : la série est demandée, pas encore placée dans le planning de l'atelier.
+- **Planifiée semaine 49** : l'atelier a prévu de la fabriquer cette semaine-là.
+- **En cours** : l'atelier est dessus.
+- **Prête à charger** : elle est fabriquée (« Faite le … »). Elle reste affichée 30 jours.
+
+À savoir :
+- La page se **lit seulement** : rien à remplir, rien à valider.
+- **Sans réseau**, tu revois la dernière liste que ton téléphone a reçue, avec la mention « liste vue le … ». Touche **Actualiser** quand le réseau revient.
+- Il faut être **connecté** avec ton compte, et le chantier doit être dans ta liste (comme pour le Carnet).
+- Pas de tuile « Atelier » ? Le bureau n'a pas encore mis les séries d'atelier en service.
 - **« déjà validée par … »** : un autre conducteur a validé avant toi ; c'est sa version qui est partie.
 - **« Son envoi est à vérifier par le bureau »** : le numéro est donné, mais le mail n'est peut-être pas parti. Franck reçoit une alerte et s'en occupe ; ne refais pas la fiche.
 

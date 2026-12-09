@@ -74,6 +74,7 @@ function modele_fabrication(d, esc) {
     + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div>'
     // Lot 16 : le type de série et la personne qui a validé (lignes absentes si la fiche n'en a pas)
     + (d.typeSerie ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Type : <b style="color:#141210">' + esc(d.typeSerie) + '</b></div>' : '')
+    + (d.tempsPrevu ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Temps prévu : <b style="color:#141210">' + esc(d.tempsPrevu) + ' h</b></div>' : '')
     + (d.validePar ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Validée par : <b style="color:#141210">' + esc(d.validePar) + '</b></div>' : '')
     + '</td>'
     + '<td style="width:185px;vertical-align:top"><div style="font-size:8px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:3px">Opérateurs / Temps</div>'
