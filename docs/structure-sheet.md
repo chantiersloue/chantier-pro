@@ -177,6 +177,63 @@ Une ligne par note de réunion reçue, écrite **en une fois** par l'appli. Un c
 - Sur la copie TEST seulement, les colonnes K à N portaient encore les titres des points (lot 8c, retiré le 19/11/2026 avant toute mise en production). Elles sont vidées par la porte de service (`viderColonnesPoints`) avant l'installation du lot 8d, qui a besoin de la colonne K.
 - **Deux chantiers de même N°** : le récapitulatif (lot 8d) ne les mélange jamais ; il suit alors chaque chantier par son nom exact.
 
+## Onglet « Demandes » (lot 10a-1 — créé par `installerLot10Test` / `installerLot10Production`, ou à la première demande)
+
+Une ligne par demande « À commander » ou « Outil en panne » d'un poseur (petit matériel : visserie, consommables, outillage). Aucun chantier.
+
+|Colonne|Titre|Contenu|Exemple fictif|
+|-|-|-|-|
+|A|Date|Heure d'arrivée au serveur. **C'est elle qui décide du récapitulatif**, pas l'heure du téléphone|17/11/2026 10:02|
+|B|Poseur|Le nom du **compte** qui a envoyé (jamais saisi)|Poseur A|
+|C|Type|« À commander » ou « Outil en panne »|À commander|
+|D|Quoi|80 caractères au plus|Vis 4×40|
+|E|Quantité|30 caractères au plus ; pour un outil en panne : la précision (facultative)|2 boîtes|
+|F|Commandé|**Case à cocher, posée par l'appli sur chaque nouvelle ligne. C'est la seule colonne que Franck remplit.** Cochée : le poseur voit « ✓ Commandé »|☐|
+|G|Récapitulatif du|Vide = pas encore partie dans un mail. Sinon la date du mail (jj/mm/aaaa), écrite par l'appli|17/11/2026|
+|H|Compte|Identifiant du compte (technique)|poseura|
+|I|N° de fiche|Créé par le téléphone ; sert à ne jamais noter deux fois la même demande (technique)||
+
+- **Le mail** : du lundi au vendredi, au premier passage du réveil des 10 minutes après 15 h 45 (heure de Paris), toutes les lignes dont la colonne G est vide partent dans un mail à Franck, puis la date est écrite en G. Réglages : `DEMANDES_HEURE_LIMITE` et `DEMANDES_FIN_ESSAIS` dans `apps-script/Config.gs`.
+- Case cochée **avant** le mail : la ligne y figure quand même, avec « (déjà commandé) ».
+- Une cellule F **sans case** (colonne refaite à la main) est tolérée : « oui », « x », « ok » comptent comme cochée.
+- **Ne change pas la ligne de titres et ne déplace pas les colonnes.** Sinon l'appli ne lit et n'écrit plus rien ici : les demandes attendent dans les téléphones, le mail ne part pas, et Franck reçoit un mail d'alerte (un par jour au plus). Remets les titres : tout repart, rien n'est perdu.
+- **Ne vide pas la colonne G à la main** : la ligne repartirait dans le prochain mail.
+- Tu peux **trier** l'onglet et **supprimer** une ligne (demande faite par erreur) : l'appli retrouve une demande par son N° de fiche, jamais par sa place.
+- Colonnes de texte en « texte brut » ; une formule tapée dans « Quoi » reste du texte.
+- 30 demandes par compte et par jour au plus.
+- Deux réglages techniques sont gardés dans les Propriétés du script (pas dans le Sheet) : `DEMANDES_PASSAGE` (le dernier jour dont le récapitulatif est fait) et `DEMANDES_REPORT` (un récapitulatif qui n'a pas pu partir avant 17 h 30).
+
+## Onglet « Articles » (lot 10a-2 — facultatif ; créé vide par `installerLot10Test` / `installerLot10Production`)
+
+La liste des articles que Franck propose à **tous** les poseurs pendant la frappe, sur la page « À commander ». **Une seule colonne, un article par ligne.**
+
+|Colonne|Titre|Contenu|Exemple fictif|
+|-|-|-|-|
+|A|Article|Le nom de l'article, comme tu veux le voir écrit dans les demandes. 80 caractères au plus (le reste est coupé)|Vis 4×40|
+
+- **Facultatif** : vide ou absent, tout marche (les poseurs ont quand même les propositions tirées de leurs propres demandes).
+- **500 articles au plus** : les 500 premiers sont proposés (lus dans les 2 000 premières lignes). `verifierConfig` le dit si la liste est trop longue.
+- **L'ordre compte** : quand plusieurs articles conviennent, ceux du haut sont proposés d'abord (3 propositions au plus).
+- **Doublons retirés tout seuls** : « Vis 4×40 », « vis 4x40 » et « VIS 4 X 40 » ne font qu'un (le premier écrit est gardé).
+- La première ligne « Article » est un titre : elle n'est pas proposée. Tu peux la retirer.
+- Lignes vides et formules en erreur : ignorées. Une formule tapée ici n'est jamais exécutée dans les téléphones : c'est du texte.
+- La liste n'est donnée qu'aux **comptes connectés**. Un téléphone la reçoit à l'ouverture de « À commander » (avec du réseau), seulement si elle a changé, et la garde pour le hors réseau.
+- Tu peux trier, vider ou supprimer l'onglet : rien ne casse.
+
+## Le point du vendredi (lot 10b) : ce qu'il lit, sans rien écrire
+
+Le mail du vendredi ne crée et ne modifie aucun onglet. Il **lit** :
+
+|Onglet|Ce qui est lu|Si l'onglet manque|
+|-|-|-|
+|*Signalements*|« Reçu le », Chantier, Auteur, Type, Urgence, Statut. **La ligne de titres doit rester celle de l'appli**|la partie dit « indisponible »|
+|*Mails en attente*|les lignes au statut « en attente » et leur date|« rien à signaler »|
+|*Stockage*|les cellules « Place utilisée » et « Mesurée le » (lignes 2 et 3)|« pas encore mesurée »|
+|*Envois*|les fiches au statut « erreur » ou « en attente de photos », reçues depuis 30 jours|« rien à signaler »|
+
+- Sa mémoire est dans les Propriétés du script (pas dans le Sheet) : `VENDREDI_POINT` (en service ou non, dernier vendredi réglé, date du dernier mail parti).
+- Un mail abandonné (pas parti avant 18 h) laisse une ligne dans l'onglet *Journal* : fiche « point du vendredi », statut « abandonné ».
+
 ## Onglet « Installation » (outillage)
 
 Bilan des fonctions d'installation (`installerLot7…`, `controlerInstallationLot2`) : date, lot, environnement, mode, ligne du bilan. Les 50 dernières lignes sont gardées. Peut être supprimé sans risque.

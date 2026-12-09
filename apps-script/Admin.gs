@@ -78,7 +78,9 @@ function renvoyerMailsEnAttente() {
 // À lancer après le déploiement (le relancer ne crée pas de doublon : chaque déclencheur est supprimé puis recréé)
 //  - renvoyerMailsEnAttente toutes les 2 h (lot 0)
 //  - traiterComptes toutes les 10 min, et surModificationSheet à chaque modification du Sheet (lot 2 : cases
-//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers »)
+//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers ») ; lot 10 : traiterComptes lance aussi, après les
+//    comptes, le récapitulatif « À commander » (du lundi au vendredi, au premier passage après 15 h 45) ; lot 10b : puis le
+//    point du vendredi (le vendredi, au premier passage après 14 h, une fois mis en service par demarrerPointDuVendredi)
 //  - mesurerStockage chaque nuit vers 2 h, poursuivreMesureStockage une heure plus tard (ne fait quelque chose que si le
 //    tour de mesure n'est pas fini), traiterPurges toutes les 30 min (sort tout de suite s'il n'y a rien à faire) (lot 5)
 const DECLENCHEURS = ['renvoyerMailsEnAttente', 'traiterComptes', 'surModificationSheet', 'mesurerStockage', 'poursuivreMesureStockage', 'traiterPurges'];
@@ -137,6 +139,8 @@ function verifierConfig() {
   });
   lignes.push(verifierComptes_());    // lot 2 : comptes, clé, partage du Sheet, transition
   lignes.push(verifierStockage_());   // lot 5 : onglets Stockage et Purges, place du compte
+  lignes.push(verifierDemandes_());   // lot 10 : onglet Demandes, récapitulatif « À commander »
+  lignes.push(verifierVendredi_());   // lot 10b : le point du vendredi
   // Outillage : les outils d'essai (porte de service et sa clé) ne doivent exister que sur la copie TEST
   const ou = environnementReel_(), porte = typeof outilTest_ === 'function', cleOutils = !!propriete_('CLE_OUTILS_TEST');
   if (ou.env === 'INCOHERENT') ok(false, 'Environnement incohérent : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose');
@@ -146,15 +150,68 @@ function verifierConfig() {
   const restes = presents.filter(d => /^outilTest/.test(d));
   if (restes.length) ok(false, 'Déclencheur d’essai resté en place (' + restes.join(', ') + ') : le supprimer (éditeur → icône réveil « Déclencheurs » → ⋮ → Supprimer)');
   if (ou.env === 'TEST' && (porte || cleOutils)) lignes.push('Outils d’essai (copie TEST) : porte ' + (porte ? 'présente' : 'absente') + ', clé ' + (cleOutils ? 'présente' : 'absente'));
+  // Lot 5b : le réglage du mail unique (propriété MAIL_UNIQUE), lu à chaque fiche — aucun déploiement à refaire pour le changer
+  const mailUnique = modeMailUnique_(), mailUniqueTape = String(propriete_('MAIL_UNIQUE')).trim();
+  if (mailUnique === 'non' && mailUniqueTape && mailUniqueTape.toLowerCase() !== 'non') {
+    ok(false, 'Mail unique (propriété MAIL_UNIQUE) : valeur « ' + mailUniqueTape + ' » inconnue, lue comme « non » (valeurs possibles : non, cache, conducteur)');
+  } else {
+    ok(true, 'Mail unique (propriété MAIL_UNIQUE) : ' + {
+      non: 'non — un mail par adresse connue, comme avant le lot 5b',
+      cache: 'cache — un seul mail par fiche pour les adresses connues, « À » vide, tout le monde en copie cachée',
+      conducteur: 'conducteur — un seul mail par fiche pour les adresses connues, « À » = le conducteur du chantier s’il est destinataire, les autres en copie cachée',
+    }[mailUnique]);
+  }
   // Lot 14 : les demandes d'absence (ligne « Adresses de la direction » de l'onglet Réglages). Les adresses ne sont pas affichées.
   const absR = absReglage_();
   if (!absR.installe) lignes.push('• Absences (lot 14) : pas installé — les demandes partent comme avant');
   else if (!absR.adresses.length) ok(false, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : éteint, ' + absR.probleme + ' — les demandes partent comme avant, avec une alerte à Franck');
   else ok(true, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : allumé — ' + absR.adresses.length + ' adresse(s) de la direction'
     + (absR.ignorees ? ', ' + absR.ignorees + ' texte(s) ignoré(s)' : '') + ' ; boutons du mail vers ' + absAdresseAppli_());
-  lignes.push("Mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
+  lignes.push("Destinataires de mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
   Logger.log(lignes.join('\n'));
   return lignes.join('\n');
+}
+
+
+// ══════════════════════════════════════════════════════════
+// ESSAI DU MAIL UNIQUE (lot 5b : essais E1, E4 et E5 de docs/lot5b-procedure.md) — copie TEST SEULEMENT
+// Envoie UN mail sans « À », avec en copie cachée les adresses de la propriété du script ESSAI_MAIL_UNIQUE (2 à 5 adresses
+// de Franck, séparées par une virgule), par la commande même du serveur (GmailApp.sendEmail), et lit le quota avant et après.
+// Aucune adresse n'est écrite dans le code. Hors de la copie TEST, la fonction ne fait rien.
+// ══════════════════════════════════════════════════════════
+function essaiMailUnique() {
+  const fin = lignes => { const t = lignes.join('\n'); Logger.log(t); return t; };
+  const ou = environnementReel_();
+  if (ou.env !== 'TEST') return fin(['Essai refusé : cette fonction tourne seulement sur la copie TEST (ici : ' + ou.env + ', Sheet « ' + ou.sheet + ' »). Aucun mail envoyé.']);
+  const adresses = decouperAdresses_(propriete_('ESSAI_MAIL_UNIQUE'));
+  if (adresses.length < 2 || adresses.length > 5) {
+    return fin(['Essai non lancé : la propriété du script ESSAI_MAIL_UNIQUE doit contenir 2 à 5 adresses à toi, séparées par une virgule ('
+      + adresses.length + ' adresse(s) lue(s)). Aucun mail envoyé.']);
+  }
+  const lignes = ['Essai du mail unique (' + VERSION_API + ') — un mail sans « À », en copie cachée à : ' + adresses.join(', ')];
+  let avant = -1, apres = -1;
+  try { avant = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  // Quota du jour trop bas : l'essai ne dirait rien (Google refuserait pour une autre raison que le « À » vide)
+  if (avant >= 0 && avant < adresses.length + RESERVE_ADMIN) {
+    return fin(['Essai non lancé : il ne reste que ' + avant + ' destinataire(s) de mail possible(s) aujourd’hui (il en faut au moins '
+      + (adresses.length + RESERVE_ADMIN) + '). Ce n’est pas un refus de Google : refais l’essai demain. Aucun mail envoyé.']);
+  }
+  try {
+    const pdf = HtmlService.createHtmlOutput('<p>Essai du mail unique — Loué App</p>').getAs('application/pdf').setName('essai-mail-unique.pdf');
+    GmailApp.sendEmail('', '[Loué App] Essai du mail unique',
+      'Bonjour,\n\nCeci est un essai de Loué App : un mail sans destinataire visible, envoyé en copie cachée.\n'
+      + 'Merci de noter s’il est arrivé dans la boîte de réception ou dans les indésirables.\n\nLoué App',
+      { bcc: adresses.join(', '), attachments: [pdf], name: NOM_ENTREPRISE });
+  } catch (err) {
+    lignes.push('E1 : ❌ Google a refusé le mail (« ' + err.message + ' ») : laisser MAIL_UNIQUE à « non » et envoyer cette ligne à Claude.');
+    return fin(lignes);
+  }
+  lignes.push('E1 : ✅ Google a accepté un mail sans « À ». Regarder maintenant les boîtes (E2) : boîte de réception ou indésirables ?');
+  try { apres = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  const compte = avant - apres;
+  lignes.push('E4 : ' + (compte === adresses.length ? '✅' : '⚠') + ' quota : ' + avant + ' avant, ' + apres + ' après → Google a compté '
+    + compte + ' destinataire(s) (attendu : ' + adresses.length + ').');
+  return fin(lignes);
 }
 
 

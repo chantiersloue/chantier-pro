@@ -53,7 +53,6 @@ Remplis la fiche, signe, touche **Envoyer**.
 4. La **hauteur** (du trait de niveau au dessous de la traverse) : pareil, **Conforme** ou **Non conforme** + la cote. Elle est facultative.
 5. Si besoin : l'aplomb (**Bon** / **Pas bon** + les millimètres), un commentaire, **3 photos au plus** (le plan, l'écran du télémètre, le niveau).
 6. Huisserie suivante : **+ Ajouter une huisserie**. Le repère d'après est proposé (B101 → B102) : corrige-le s'il n'est pas bon. La précédente se replie ; un appui dessus la rouvre. **25 huisseries au plus par relevé.**
-   - Tu veux noter toutes les cotes ? Touche **Saisir les 3 cotes** : l'appli compare elle-même aux cotes admises et donne l'avis.
 7. **Autres remarques** : ce qui ne va pas ailleurs (pied de feuillure non rebouché…), avec des photos.
 8. **Aperçu** pour relire, signe, **Envoyer**. Le PDF part au conducteur : le tableau d'abord, les photos ensuite.
 9. Après l'envoi, le type de porte reste : tu peux enchaîner sur le niveau suivant.
@@ -104,10 +103,10 @@ Accueil → touche ton chantier → tuile **« Atelier »**. Tu vois les séries
 Tuile **Note de réunion**. Tu remplis, tu touches **Envoyer la note** : le bureau reçoit un PDF.
 
 - **Chantier et « Rédigé par »** : obligatoires. Le reste est facultatif.
-- **Destinataires** : le conducteur du chantier reçoit toujours une copie. Ajoute les autres si besoin. Sous la liste, l'appli te dit combien de mails vont partir. Pas plus de 10 adresses de la liste par note.
+- **Destinataires** : le conducteur du chantier reçoit toujours une copie. Ajoute les autres si besoin. Sous la liste, l'appli te dit combien de personnes vont recevoir la note (« 3 destinataires »). Pas plus de 10 adresses de la liste par note.
 - **Notes et commentaires** : écris ce qui s'est dit, à la suite, ou **dicte-le** avec le micro du clavier.
 - **Sans réseau** : écris ta note, envoie : elle attend dans le téléphone et part toute seule. Ne refais jamais une note.
-- **Le message de fin** : « ✓ Compte rendu du 06/11/2026 envoyé — 3 mails envoyés ».
+- **Le message de fin** : « ✓ Compte rendu du 06/11/2026 envoyé — 3 destinataires » (le nombre de personnes qui la reçoivent).
 - **Relire les notes d'un chantier** : ouvre le chantier, touche **Récapitulatif des notes**. Toutes les notes de réunion du chantier sont là, à la suite, la plus récente en haut : la date, l'objet, le texte. Pas les photos. Ça marche **sans réseau** : tu vois la dernière liste reçue, avec sa date.
 - **Photos** : « 📷 Photo » ou « 🖼 Galerie ». Tu peux écrire une légende sous chaque photo.
 - **Dessiner sur une photo** : touche la photo (ou « ✏️ Annoter »).
@@ -137,6 +136,36 @@ Dans un chantier, touche **Signaler**.
 - Comme une fiche, le signalement est d'abord rangé dans le téléphone, puis il part. Sans réseau, il part tout seul au retour du réseau.
 - **Bloquant et pas de réseau ? Téléphone au bureau** : le mail ne partira qu'au retour du réseau.
 - Après l'envoi, le chantier reste rempli : tu peux signaler autre chose tout de suite.
+
+- **Ce n'est pas une menuiserie ?** Pour des vis, des consommables ou un outil en panne, utilise **À commander** (sur l'accueil).
+
+## À commander : vis, consommables, outil en panne
+
+Sur l'accueil, sous « Hors chantier », touche **À commander**. Il n'y a pas de chantier à choisir. Il faut être connecté : ton nom est celui de ton compte.
+
+1. **À commander** est déjà choisi. Pour un outil cassé, touche **Outil en panne**.
+2. **Quoi ?** : l'article (« Vis 4×40 »). **Quantité** : « 2 boîtes », « 6 »… Pour un outil en panne, le second champ sert à préciser (« ne charge plus ») ; il n'est pas obligatoire.
+3. Touche **Demander**. **Un article à la fois** : la page se vide, tu peux demander le suivant.
+
+**Plus vite**
+- **Tes articles habituels** : dès que tu as fait des demandes, les articles que tu demandes le plus sont en haut de la page, en gros boutons verts (5 au plus), avec la dernière quantité. **Touche le bouton** : « Quoi ? » et la quantité sont remplis. Change la quantité si besoin, puis **Demander**.
+- **Pendant que tu écris** dans « Quoi ? » : dès 2 lettres, la page te propose jusqu'à 3 articles sous le champ. Touche celui que tu veux, ou continue d'écrire : tu peux toujours demander autre chose. Pas besoin des accents ni des majuscules ; « 4x40 » trouve « 4×40 ».
+- Ça marche aussi sans réseau.
+
+- La page te répond tout de suite :
+  - « ✓ Elle part dans le récapitulatif d'aujourd'hui (vers 15 h 45). » : le bureau la reçoit aujourd'hui ;
+  - « ✓ Le récapitulatif d'aujourd'hui est déjà parti : elle sera dans celui de lundi 23/11. » : tu l'as faite après 15 h 45 ;
+  - « ⏳ En attente : elle partira au retour du réseau… » : pas de réseau, elle est gardée dans le téléphone.
+- **C'est urgent et il est plus de 15 h 45 ? Téléphone au bureau.**
+- **Mes demandes** (en bas de la page) : tes demandes des 90 derniers jours, et où elles en sont : « ⏳ en attente d'envoi », « partira dans le prochain récapitulatif », « récapitulatif du 17/11 » (le bureau l'a reçue ce jour-là), « ✓ Commandé ». Sans réseau, la dernière liste reçue s'affiche, avec sa date.
+- Pas connecté ? La demande est gardée dans le téléphone et part après la connexion.
+- 30 demandes par jour au plus.
+- **Une menuiserie cassée ou manquante ne se demande pas ici** : utilise **Signaler**, dans le chantier.
+
+**Au bureau (Franck)** : un mail par jour, du lundi au vendredi, vers 15 h 45, avec toutes les demandes depuis le mail précédent ; aucun mail s'il n'y en a pas. Dans le Sheet, onglet *Demandes* : coche **Commandé** quand c'est fait, le poseur le voit dans son téléphone.
+**Le vendredi vers 14 h (Franck)** : un mail « Point du vendredi » avec les signalements de la semaine et leur état, le rappel des « Bloquant » restés « À traiter » depuis une semaine, et le point de santé de l'appli (mails en attente, place du compte, fiches bloquées). Il part toujours, même s'il n'y a rien à signaler : s'il n'arrive pas, préviens-moi.
+
+Onglet *Articles* (facultatif) : écris-y les articles que tu veux proposer à tous pendant la frappe, **un par ligne, dans la colonne A** (500 au plus). Vide, tout marche quand même. Un changement arrive dans les téléphones à l'ouverture suivante de « À commander ».
 
 ## Suivre les signalements
 

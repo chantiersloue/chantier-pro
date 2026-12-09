@@ -436,6 +436,8 @@ test('installerDeclencheurs + verifierConfig', () => {
   assert.ok(/installation terminée/.test(g.ctx.installerLot7Production()), 'lot 7 installé');
   assert.ok(g.ctx.verifierConfig().indexOf('❌ Onglet « Stockage »') > -1, 'lot 5 pas installé : signalé');
   assert.ok(/installation terminée/.test(g.ctx.installerLot5Production()), 'lot 5 installé');
+  assert.ok(g.ctx.verifierConfig().indexOf('❌ Onglet « Demandes »') > -1, 'lot 10 pas installé : signalé');
+  assert.ok(/installation terminée/.test(g.ctx.installerLot10Production()), 'lot 10 installé');
   const rapport = g.ctx.verifierConfig();
   assert.ok(rapport.indexOf('❌') < 0, rapport);
 });

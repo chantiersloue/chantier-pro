@@ -75,6 +75,110 @@ Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaill
 **Pas vérifié** (seul Google peut le dire) : les formules des listes (« ; »), les couleurs et le masquage dans le Sheet, le verrou avec deux envois au même instant, l'absence de nouvelle autorisation, un vrai téléphone.
 
 **Comment déployer** : `docs/lot16-procedure.md` — après le groupe A ; envoi sur TEST par Franck, installation, case à cocher. **Retour arrière** : décocher la case « Séries d'atelier ».
+## Lot 5b — Un seul mail par fiche (adresses connues, en copie cachée) — serveur **v11.2**, appli **10.3** — **construit, testé contre le faux serveur seulement ; livré ÉTEINT** (rien n'a tourné chez Google)
+
+**Quoi**
+- **Nouveau réglage `MAIL_UNIQUE`** dans les « Propriétés du script » (la liste de réglages du serveur, hors du code) : `non` (défaut), `cache` ou `conducteur`. Lu à chaque fiche : il se change **sans recoller le serveur ni refaire de déploiement**. Absent ou mal tapé = `non`. `verifierConfig` affiche la valeur lue.
+- **`non`** : le serveur envoie les mails **exactement comme avant** (un mail par adresse connue).
+- **`cache`** : les adresses **connues du Sheet** d'une fiche reçoivent **un seul mail**, « À » vide, toutes en copie cachée (personne ne voit l'adresse des autres). Une seule copie du PDF dans « Messages envoyés » de Gmail au lieu d'une par destinataire.
+- **`conducteur`** : pareil, avec le conducteur du chantier en « À » s'il est déjà destinataire de la fiche (son adresse devient visible des autres : solution de secours si `cache` échoue aux essais, validée le 18/11).
+- **Les demandes d'absence ne sont jamais groupées** (un mail par personne, comme avant).
+- **Retour automatique au chemin d'avant (un mail par adresse) pour la fiche en cours** : une seule adresse connue ; plus de 40 ; quota du jour insuffisant pour tout le groupe ou qui entamerait ta réserve de 20 ; refus de Google (une ligne « repli » dans l'onglet *Journal*). Il n'y a donc **jamais de mail groupé dans l'onglet *Mails en attente*** : cet onglet et le renvoi automatique ne changent pas.
+- **Rien ne change pour les adresses tapées à la main** : mail séparé, texte imposé, 2 par fiche, 10 par jour, copie cachée au conducteur. `envoyer_`, `differer_`, la boucle des adresses libres et `renvoyerMailsEnAttente` ne sont pas modifiées ; les deux tests « photographie » du lot 0 passent **sans avoir été touchés**.
+- **Textes** (vrais avec ou sans le mail unique) : la note de réunion annonce « 3 destinataires (2 choisis + le conducteur du chantier). » au lieu de « 3 mails partiront » ; fin d'envoi « ✓ Compte rendu du 06/11/2026 envoyé — 3 destinataires » ; réponse du serveur et onglet *Envois* : « envoyé à 3 destinataire(s) » ; `verifierConfig` : « Destinataires de mails encore possibles aujourd'hui ».
+- **Fonction d'essai `essaiMailUnique`** (copie TEST seulement) : un mail sans « À » à tes adresses, pour vérifier que Google l'accepte et compte bien les copies cachées ; elle refuse de partir si le quota du jour est trop bas (au lieu d'annoncer à tort un refus de Google).
+- **Geste d'essai `lireMailsEssai`** (porte de la copie TEST seulement, lecture seule) : relit les derniers mails du chantier d'essai comme la purge les lira, pour vérifier avant d'allumer que Gmail rend bien les copies cachées.
+- **Relecture indépendante du 19/11/2026** (un tour, rien de bloquant) : absences sorties du mail groupé, réglage lu hors du bloc d'envoi (plus de ligne « repli » trompeuse), procédure complétée (contrôle de la purge, essai E3 bis du mode `conducteur`).
+- **Purge des mails de plus de 3 mois** : `Purges.gs` n'est pas modifié ; un mail groupé est reconnu comme les autres (test ajouté).
+
+**Pourquoi** : Gmail partage les 15 Go du compte avec Drive, et chaque destinataire d'une fiche gardait sa copie du PDF dans « Messages envoyés ». **Le gain n'est pas chiffré** : regarde la ligne Gmail de l'onglet *Stockage* avant d'allumer ; la purge des mails de plus de 3 mois borne déjà cette place. **Le quota ne change pas** : Google compte les destinataires, pas les mails. Plan : `docs/lot5-mail-unique.md` (version 2, après critique indépendante).
+
+**Le faux Google des tests a été corrigé d'abord** (`tests/gas-harness.js`) : il compte chaque adresse de « À », « Copie » et « Copie cachée », et refuse un mail à plus de 50 destinataires, comme le vrai. Toutes les séries passaient encore après ce seul changement.
+
+**Tests** : nouvelle série `tests/lot5b-mail-unique.test.js` (39 tests) ; un test de plus dans `tests/lot5-mails.test.js`. **Tests existants mis à jour** (textes et numéro de version seulement, jamais un nombre de mails attendu) : `tests/lot0.test.js` (version), `tests/lot1-api.test.js` (« Envoyé à 2 destinataire(s) »), `tests/lot3-notes.test.js`, `tests/lot5-stockage.test.js`, `tests/lot8-note.test.js` (version), `tests/lot8-page.test.js` (textes, version).
+
+**Pas vérifié** (le faux Google ne peut pas le dire) : Google accepte-t-il un mail sans « À » (E1) ; le mail arrive-t-il en boîte de réception sur Outlook et Gmail (E2) ; les copies cachées sont-elles lisibles dans « Messages envoyés », ce dont la purge a besoin (E3) ; le quota compté par Google (E4) ; une adresse fausse dans le groupe (E5). **Ne pas passer `MAIL_UNIQUE` à `cache` avant ces cinq essais.**
+
+**Comment déployer** : `docs/lot5b-procedure.md`. Mise en service **une semaine après le lot 8** (la branche `lot-5b` contient le lot 8). Coller le serveur ne change rien à l'envoi tant que le réglage reste à `non`. **Retour arrière** : remettre `MAIL_UNIQUE` à `non` (30 secondes, effet immédiat).
+## Groupe B — les lots 10a-1, 10a-2 et 10b, livrés ensemble par-dessus le groupe A — serveur **v11.5**, appli **10.6** — **testé contre le faux serveur et dans Chrome ; rien n'a tourné chez Google**
+
+**Quoi** : les trois lots décrits ci-dessous (« À commander », les articles habituels, le point du vendredi), remis par-dessus le groupe A (lots 8d, 12, 13 et 14) en une seule livraison. Les numéros v11.2 à v11.4 et 10.3 / 10.4 écrits dans leurs entrées sont ceux d'avant le regroupement : **la livraison est la v11.5 / 10.6**.
+
+**Pourquoi** : décision de Franck du 20/11/2026 — groupe A, puis groupe B, puis mail unique ; moins d'envois sur TEST et de mises en production.
+
+**Tests** : toutes les séries du serveur et des pages passent sur la branche fusionnée ; les tests lisent désormais la version du serveur dans `apps-script/Config.gs`.
+
+**Comment déployer** : `docs/essais-groupe-b.md` (un envoi sur TEST, une séance, une mise en production : `installerLot10Production`, `demarrerPointDuVendredi`).
+
+**Retouche du 08/12/2026 — relevé des huisseries (lot 15), dans le groupe B seulement** : le bouton **« Saisir les 3 cotes »** est retiré, à la demande de Franck après l'essai du groupe A (dont l'empreinte ne change pas). Il reste **Conforme / Non conforme**. Rien n'est perdu : sous « Non conforme », les trois cases se remplissent toujours ; une cote hors de la plage admise est dite par l'appli ; un brouillon commencé avec l'ancien bouton revient avec ses cotes, et l'avis est calculé comme avant. Page seule (`reception-huisseries.html`) : **le serveur ne change pas** (v11.5, même empreinte), l'appli reste **10.6** ; les pages sont lues « réseau d'abord », les téléphones prennent donc la nouvelle page sans changer de numéro. Tests : `lot15-releve` 35, `lot15-page` 40.
+
+## Lot 10b — le point du vendredi (un mail par semaine à Franck) — serveur **v11.4**, appli inchangée (**10.4**) — **construit, testé contre le faux serveur seulement** (rien n'a tourné chez Google, aucun mail n'est parti)
+
+**Quoi**
+- **Un mail à Franck seul, le vendredi, au premier passage du réveil des 10 minutes après 14 h** (heure de Paris), sans pièce jointe, pris sur la réserve du bureau. **Il part toujours**, même vide (« rien à signaler »).
+- Trois parties : **signalements de la semaine** (depuis le mail précédent : chantier, type, urgence, auteur, état) ; **rappel** des « Bloquant » restés « À traiter » depuis 7 jours ou plus ; **point de santé** (mails reportés encore en attente ; place du compte d'après l'onglet *Stockage* ; fiches en erreur ou en attente de leurs photos d'après l'onglet *Envois*).
+- Un onglet absent ou illisible ne fait pas échouer le mail : sa partie dit « indisponible ».
+- Mail en échec : nouvel essai à chaque passage jusqu'à 18 h, puis abandon pour la semaine (ligne au Journal) ; jamais le samedi, jamais deux la même semaine.
+- **Mise en service** : `demarrerPointDuVendredi()` ; arrêt : `arreterPointDuVendredi()` ; essai à la demande : `essaiPointDuVendredi()` ; `verifierConfig` complété.
+- **Lecture seule** : aucun onglet n'est modifié. **Aucune page ne change.**
+- Fichiers : `apps-script/PointVendredi.gs` (nouveau), `Comptes.gs` (appel à la fin de `traiterComptes`, après le récapitulatif « À commander »), `Config.gs` (`VENDREDI_HEURE`, `VENDREDI_FIN_ESSAIS`, `VENDREDI_RAPPEL_JOURS`), `Admin.gs` (`verifierConfig`), `outils/construire.js` ; tests `tests/lot10-vendredi.test.js`.
+
+**Pourquoi** : voir chaque semaine, sans ouvrir le Sheet, ce qui a été signalé et ce qui traîne ; et savoir que l'appli tourne (`docs/lot10-plan.md`, chapitre 6).
+
+**Pas dans ce lot** : comptes bloqués, fiches restées dans un téléphone, dernière connexion (lot 10b-2, plus tard) ; points ouverts des notes de réunion (idée 7, abandonnée pour l'instant).
+
+**Pas vérifié** : rien n'a tourné chez Google ; l'affichage du mail dans Outlook et sur téléphone ; l'heure réelle d'arrivée.
+
+**Comment déployer** : `docs/lot10-procedure.md`, partie « Lot 10b » (serveur seul : coller, `demarrerPointDuVendredi`, `verifierConfig`, nouveau déploiement).
+
+## Lot 10a-2 — « À commander » : articles habituels, propositions, onglet *Articles* — serveur **v11.3**, appli **10.4** — **construit, testé contre le faux serveur seulement** (rien n'a tourné chez Google)
+
+**Quoi**
+- **Les gros boutons des articles habituels** : en haut de `commander.html`, les 5 articles que **ce compte** demande le plus, avec la dernière quantité. Un toucher remplit « Quoi ? » et la quantité (modifiable) ; il reste « Demander ». Rien tant qu'il n'a rien demandé. Recomptés à chaque affichage à partir de « Mes demandes » (90 jours) et des demandes en attente d'envoi : hors réseau aussi, et refaits tout seuls après une réinstallation.
+- **Les propositions pendant la frappe** : dès 2 lettres, 3 gros boutons au plus sous « Quoi ? » (48 px au moins) ; ses demandes passées d'abord, puis la liste du Sheet. Sans majuscules ni accents, au début de chaque mot, « x » comme « × ». **Aucune liste à dérouler** (ni `select`, ni `datalist`) ; texte libre toujours possible.
+- **L'onglet *Articles*** (facultatif, créé vide par `installerLot10Test` / `installerLot10Production`) : une colonne, un article par ligne. Donné avec « Mes demandes », aux comptes connectés seulement, et seulement s'il a changé ; gardé dans le téléphone. 500 articles et 80 caractères au plus, doublons retirés. Vide, absent, très long, illisible : tout marche.
+- **Clavier ouvert** : la barre du haut ne reste plus collée quand il reste peu de hauteur ; le champ, les 3 propositions, « Quantité » et « Demander » tiennent dans 280 px (mesuré dans Chrome, écran réduit).
+- Seulement pour « À commander » (pas « Outil en panne »).
+- Fichiers : `apps-script/Demandes.gs` (`demArticles_`, étape d'installation, `verifierConfig`), `Api.gs`, `Config.gs` ; `commander.html`, `commun/commander.js`, `commun/config.js` ; tests `tests/lot10-demandes.test.js` (46, dont les 2 des corrections du 10a-1) et `tests/lot10a2-page.test.js` (31, vrai Chrome) ; `tests/faux-serveur.js` (réglage `articles`).
+
+**Pourquoi** : redemander les mêmes vis chaque semaine doit prendre un toucher, pas une saisie avec des gants (`docs/lot10-plan.md`, chapitres 3.4 et 4).
+
+**Le brouillon automatique n'est pas touché** : un bouton touché compte comme une saisie (l'article et la quantité sont gardés et restaurés). `commun/brouillon.js` et `commun/api.js` ne sont pas modifiés.
+
+**Tests existants mis à jour** : la version du serveur citée par les séries (`v11.3`) ; les numéros d'étapes de l'installation du lot 10 (3 étapes) ; `tests/lot10-page.test.js` attend que le message ait changé avant de lire une réponse (il échouait sur un PC chargé, sans rapport avec ce lot : `DECISIONS.md`, D10-41).
+
+**Pas vérifié** : rien n'a tourné chez Google (création et lecture de l'onglet *Articles*) ; **le vrai clavier, avec des gants**, sur Android et sur iPhone ; plein soleil.
+
+**Comment déployer** : `docs/lot10-procedure.md`, partie « Lot 10a-2 » (après le lot 10a-1 : coller le serveur v11.3, relancer `installerLot10Production`, `verifierConfig`, nouveau déploiement, fusion).
+
+## Lot 10a-1 — « À commander » : le petit matériel des poseurs — serveur **v11.2**, appli **10.3** — **construit, testé contre le faux serveur seulement** (rien n'a tourné chez Google, aucun mail n'est parti)
+
+**Quoi**
+- **Une tuile « À commander » sur l'accueil**, sous « Hors chantier » : aucun chantier à choisir. Page `commander.html` : deux gros boutons **À commander** (choisi d'avance) / **Outil en panne**, deux champs **Quoi ?** (80 caractères) et **Quantité** (30 ; « Précision (facultative) » pour un outil en panne), bouton **Demander**. Aucune liste à dérouler.
+- **Une demande = un article**, envoyé tout de suite ; la page est prête pour le suivant. Le nom du poseur est celui de son **compte**, jamais saisi.
+- **Chemin** : la file d'attente commune, nouveau type de fiche « demande », traité comme une note de chantier : compte obligatoire (sans compte, la demande attend dans le téléphone), contrôle du téléphone partagé, ni PDF, ni mail à l'envoi, renvoi sans doublon.
+- **Un mail par jour à Franck, du lundi au vendredi, vers 15 h 45** : « À commander — mardi 17/11 (3 demandes) », « À COMMANDER » puis « OUTIL EN PANNE », une ligne par demande (poseur, quoi, quantité). Aucun mail s'il n'y a rien. Il est lancé par le « réveil » des 10 minutes qui existe déjà (aucun réveil en plus), à l'heure de Paris été comme hiver.
+- **Si le mail ne peut pas partir** : nouvel essai toutes les 10 minutes jusqu'à 17 h 30, puis report en tête du mail suivant (« DEMANDES NON ENVOYÉES HIER »).
+- **Le téléphone dit quand la demande part** : « ✓ Elle part dans le récapitulatif d'aujourd'hui (vers 15 h 45). » ou « ✓ Le récapitulatif d'aujourd'hui est déjà parti : elle sera dans celui de lundi 23/11. » ou, sans réseau, « ⏳ En attente… ».
+- **« Mes demandes »** (les siennes, 90 jours), gardées dans le téléphone par compte : « ⏳ en attente d'envoi », « partira dans le prochain récapitulatif », « récapitulatif du 17/11 », « ✓ Commandé ».
+- **Onglet *Demandes*** : Date, Poseur, Type, Quoi, Quantité, **Commandé** (case posée par le serveur sur chaque nouvelle ligne), Récapitulatif du, Compte, N° de fiche. Titres changés : rien n'est lu ni écrit, les demandes attendent dans les téléphones, Franck reçoit un mail (un par jour au plus).
+- Limites : 30 demandes par compte et par jour ; un texte qui commence par « = » ne devient pas une formule.
+- **Deux phrases de renvoi** : sur « À commander », « Menuiserie cassée ou manquante ? Utilise Signaler. » ; sur « Signaler », « Vis, consommables, outil en panne ? Utilise À commander (sur l'accueil). » « Signaler » ne change pas autrement.
+- Fichiers : `apps-script/Demandes.gs` (nouveau), `Api.gs`, `Comptes.gs` (appel du récapitulatif à la fin de `traiterComptes`), `Securite.gs` (`mailBureau_`), `Config.gs`, `Admin.gs` (`verifierConfig`), `apps-script-test/OutilsTest.gs` ; `commander.html` (nouvelle), `commun/commander.js` (nouveau), `commun/ui.js`, `commun/config.js`, `index.html`, `signaler.html`, `sw.js`, `outils/construire.js` ; tests `tests/lot10-demandes.test.js` (36) et `tests/lot10-page.test.js` (27, vrai Chrome). `commun/api.js` et `commun/brouillon.js` ne sont pas modifiés.
+
+**Pourquoi** : les poseurs demandaient le petit matériel par téléphone ou par message, au fil de la journée. Une seule liste, un seul mail à une heure où Franck peut encore commander (`docs/lot10-plan.md`, version 3).
+
+**Pas dans ce lot** : les gros boutons des articles habituels, les propositions pendant la frappe et l'onglet *Articles* (lot 10a-2) ; le mail du vendredi (lot 10b).
+
+**Trois écarts avec le plan, pour la sécurité des données** (`DECISIONS.md`, D10-2, D10-7, D10-8) : titres de l'onglet changés → les demandes attendent dans les téléphones au lieu d'être « notées quand même » ; un premier passage après 17 h 30 n'envoie plus le mail ce jour-là ; après 17 h 30 sans passage, le téléphone nomme le jour suivant.
+
+**Tests existants mis à jour** (ce que le lot change, rien d'autre) : la version du serveur citée par `tests/lot0.test.js`, `lot3-notes`, `lot5-stockage`, `lot8-note`, `lot8-points`, `lot8-page`, `lot8c-page` ; `tests/lot0.test.js` installe le lot 10 avant `verifierConfig`. Le faux Google (`tests/gas-harness.js`) sait calculer l'heure dans un fuseau donné (option éteinte par défaut).
+
+**Pas vérifié** : tout ce qui se passe chez Google (la case à cocher posée par le serveur, l'heure de Paris, l'envoi et l'heure réelle du mail, son affichage dans Outlook) ; le clavier ouvert avec des gants ; plein soleil ; une barre de réseau. Ce sont les étapes B et C de la procédure.
+
+**Comment déployer** : `docs/lot10-procedure.md` (après le lot 8 ; le serveur d'abord, puis `installerLot10Production`, `verifierConfig`, nouveau déploiement, fusion).
+
+**Relecture indépendante (17/11/2026, un tour) : rien de bloquant.** Corrigé : deux demandes envoyées à la même seconde par deux téléphones ne peuvent plus s'écrire l'une sur l'autre ; une panne du Sheet juste après l'envoi du récapitulatif ne fait plus repartir le mail ; boutons du panneau de la file à 48 px.
 
 ## Lot 15 — Réception support : le relevé des huisseries banche — dans le groupe A (serveur **v11.4**, appli **10.5**, numéros inchangés) — **construit, testé contre le faux serveur et dans Chrome, relu par un agent indépendant et corrigé ; rien n'a tourné chez Google**
 

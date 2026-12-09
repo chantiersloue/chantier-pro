@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 90a679260a (pages 61bcd7969b)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur bcd67073f6 (pages 411ba91d5d)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '90a679260a';
+const EMPREINTE_SERVEUR = 'bcd67073f6';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@ const EMPREINTE_SERVEUR = '90a679260a';
 // Loué Menuiserie
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION_API = 'v11.5';   // 11.5 : lot 16 (séries d'atelier : numéro automatique, fiche de fabrication « à valider », registre dans le planning ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
+const VERSION_API = 'v11.7';   // 11.7 : lots 16 et 17, par-dessus le mail unique — séries d'atelier (numéro automatique « B0001 », fiche de fabrication « à valider », registre dans le planning, heures et quantités par épaisseur pour la prévision de charge) et vue « Atelier » d'un chantier ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée ; 11.6 : mail unique (lot 5b : un seul mail par fiche pour les adresses connues, ÉTEINT par défaut : propriété MAIL_UNIQUE), par-dessus le groupe B ; 11.5 : groupe B, par-dessus le groupe A — lots 10a-1 (« À commander » : onglet « Demandes », un mail par jour), 10a-2 (onglet « Articles », propositions pendant la frappe) et 10b (le point du vendredi : un mail par semaine à Franck) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
 
 // ── CONFIGURATION ──
 const SHEET_CONTACTS      = 'Contacts';
@@ -38,6 +38,19 @@ const RESERVE_ADMIN         = 20;  // destinataires gardés pour Franck : en des
 const MAX_LIBRES_PAR_FICHE  = 2;   // adresses tapées à la main acceptées par fiche
 const MAX_LIBRES_PAR_JOUR   = 10;  // adresses tapées à la main acceptées par jour, toute l'appli
 const MAX_ESSAIS_ATTENTE    = 12;  // un mail reporté est retenté toutes les 2 h, 12 fois au plus
+const MAX_GROUPE_MAIL = 40;        // lot 5b : adresses connues au plus dans un mail groupé (Google refuse plus de 50 destinataires par mail)
+
+// ── LOT 10 — « À COMMANDER » (petit matériel des poseurs) : les réglages. Les heures sont à l'heure de Paris, été comme hiver ──
+const DEMANDES_HEURE_LIMITE  = '15:45';  // du lundi au vendredi : le récapitulatif part au premier passage du réveil des 10 minutes après cette heure
+const DEMANDES_FIN_ESSAIS    = '17:30';  // si le mail n'a pas pu partir : nouvel essai toutes les 10 minutes jusqu'à cette heure, puis report au récapitulatif suivant
+const DEMANDES_MAX_PAR_JOUR  = 30;       // demandes acceptées par compte et par jour
+const DEMANDES_JOURS_LISTE   = 90;       // « Mes demandes » : les 90 derniers jours
+
+// ── LOT 10b — LE POINT DU VENDREDI (un mail par semaine à Franck). Heures de Paris, été comme hiver ──
+// Mis en service par demarrerPointDuVendredi(), arrêté par arreterPointDuVendredi() (éditeur Apps Script).
+const VENDREDI_HEURE      = '14:00';  // le vendredi : le mail part au premier passage du réveil des 10 minutes après cette heure
+const VENDREDI_FIN_ESSAIS = '18:00';  // si le mail n'a pas pu partir : nouvel essai toutes les 10 minutes jusqu'à cette heure, puis abandon pour la semaine
+const VENDREDI_RAPPEL_JOURS = 7;      // rappel des signalements « Bloquant » restés « À traiter » depuis ce nombre de jours ou plus
 
 // Sous-dossiers que listerPartages() (lot 0) marque « garder » : leurs partages par lien ne sont pas retirés par retirerPartages().
 // Tout le reste est en « accès limité » depuis le lot 0.
@@ -51,6 +64,9 @@ const SOUS_DOSSIERS_PARTAGES = ['Plans'];
 //   DRIVE_ROOT_ID     : dossier racine "Loué Menuiserie - Chantiers"
 //   DRIVE_PLANNING_ID : dossier Planning
 //   EMAIL_ADMIN       : (facultatif) adresse de Franck ; sinon celle du compte qui a déployé
+//   MAIL_UNIQUE       : (facultatif, lot 5b) non | cache | conducteur — un seul mail par fiche pour les adresses connues
+//                       du Sheet. Absente ou inconnue = non (un mail par adresse). Lue à chaque fiche : le changement est
+//                       immédiat, sans nouveau déploiement. Voir modeMailUnique_() et envoyerGroupe_() dans Securite.gs.
 //   ADRESSE_APPLI     : (facultatif, lot 14) adresse des pages de l'appli pour les liens du mail d'absence ; sans elle :
 //                       l'appli de production, ou la copie d'essai sur la copie TEST. Les adresses de la direction, elles,
 //                       sont dans l'onglet « Réglages » du Sheet (voir Absences.gs).
@@ -99,6 +115,8 @@ const SOUS_DOSSIERS = {
 //    (ou Franck) en copie cachée ; chaque envoi est noté dans l'onglet Journal ;
 //  - sous RESERVE_ADMIN mails restants dans la journée, seuls les mails vers Franck partent :
 //    les autres sont reportés dans l'onglet « Mails en attente » et renvoyés toutes les 2 h.
+//  - lot 5b : selon la propriété du script MAIL_UNIQUE (non par défaut | cache | conducteur), les adresses CONNUES d'une
+//    fiche reçoivent un seul mail, en copie cachée (envoyerGroupe_). Les adresses tapées à la main ne sont pas concernées.
 
 const LIBELLES_FICHES = {
   'note'               : 'Note de réunion',
@@ -287,7 +305,10 @@ function distribuer_(o) {
   const libelle    = LIBELLES_FICHES[o.fiche] || 'Document';
   const chantierOk = ligneChantier_(o.chantier) ? String(o.chantier).trim() : '';  // jamais de texte libre dans le mail
 
-  servies.forEach(email => envoyer_(o, email, { sujet: o.sujet, texte: o.texte, html: o.html || '', bcc: '' }, 'connue'));
+  // Lot 5b : selon la propriété MAIL_UNIQUE, les adresses connues reçoivent UN mail groupé (copie cachée). Quand il n'est pas
+  // parti (réglage « non », une seule adresse, plus de MAX_GROUPE_MAIL, quota trop bas, erreur), la ligne d'avant sert telle quelle.
+  if (!envoyerGroupe_(o, servies, { sujet: o.sujet, texte: o.texte, html: o.html || '' }))
+    servies.forEach(email => envoyer_(o, email, { sujet: o.sujet, texte: o.texte, html: o.html || '', bcc: '' }, 'connue'));
   libres.forEach((email, i) => {
     if (i >= MAX_LIBRES_PAR_FICHE) {
       journal_(o, email, 'refusé', 'plus de ' + MAX_LIBRES_PAR_FICHE + ' adresses libres sur la même fiche');
@@ -312,6 +333,64 @@ function distribuer_(o) {
       nomPJ: 'Loue Menuiserie - ' + libelle + ' - ' + jour_() + '.pdf',
     }, 'libre');
   });
+}
+
+// ══════════════════════════════════════════════════════════
+// UN SEUL MAIL PAR FICHE (lot 5b) — adresses CONNUES du Sheet seulement
+// ══════════════════════════════════════════════════════════
+// Les adresses tapées à la main ne passent JAMAIS ici (règle de Franck du 16/11/2026) : elles gardent leur mail séparé.
+// envoyer_ et differer_ ne sont pas modifiées : dès que le mail groupé n'est pas possible, distribuer_ reprend le chemin
+// d'avant (un mail par adresse). Il n'y a donc jamais de mail groupé dans l'onglet « Mails en attente ».
+
+// Le réglage, lu à chaque fiche dans les Propriétés du script : 'non' (défaut), 'cache' ou 'conducteur'.
+// Absent, vide ou inconnu = 'non'. Majuscules, espaces et accent (« Caché ») sont acceptés.
+function modeMailUnique_() {
+  const v = String(propriete_('MAIL_UNIQUE')).trim().toLowerCase().replace(/é/g, 'e');
+  return v === 'cache' || v === 'conducteur' ? v : 'non';
+}
+
+// Envoie UN mail à toutes les adresses connues d'une fiche, en copie cachée. Rend true si le mail est parti.
+// Rend false sans rien envoyer — l'appelant fait alors comme avant, un mail par adresse — quand :
+//  - le réglage est « non » ;
+//  - la fiche est une demande d'absence (jamais groupée : fiche de données personnelles, et son envoi est refait au lot 14) ;
+//  - il n'y a qu'une adresse (rien à grouper), ou plus de MAX_GROUPE_MAIL ;
+//  - le quota du jour ne suffit pas pour tout le groupe, ou l'envoi entamerait la réserve de Franck (RESERVE_ADMIN) :
+//    par le chemin d'avant, les premiers partent, les autres sont reportés, et le mail à Franck part toujours ;
+//  - la préparation ou l'envoi lève une erreur (une ligne « repli » dans le Journal).
+// « À » : vide en mode « cache » ; en mode « conducteur », le conducteur du chantier S'IL EST DÉJÀ destinataire de la
+// fiche (personne n'est jamais ajouté), sinon vide.
+// m = { sujet, texte, html } : ceux du mail d'avant.
+function envoyerGroupe_(o, adresses, m) {
+  const n = adresses.length;
+  // Le réglage est lu HORS du bloc ci-dessous : si sa lecture échoue, rien n'était allumé — on fait comme avant, sans
+  // écrire au Journal une ligne « repli » qui ferait croire à un mail groupé manqué
+  let mode = 'non';
+  try { mode = modeMailUnique_(); } catch (err) { console.error('Réglage MAIL_UNIQUE illisible :', err.message); }
+  if (mode === 'non' || o.fiche === 'absence' || n < 2 || n > MAX_GROUPE_MAIL) return false;
+  try {
+    let reste = 0;
+    try { reste = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    if (reste < n || reste - n < RESERVE_ADMIN) return false;
+    let a = '', cachees = adresses;
+    if (mode === 'conducteur') {
+      const conducteurs = decouperAdresses_(emailConducteurChantier_(o.chantier)).map(x => x.toLowerCase());
+      const i = adresses.findIndex(x => conducteurs.indexOf(x.toLowerCase()) > -1);
+      if (i > -1) { a = adresses[i]; cachees = adresses.filter((x, j) => j !== i); }
+    }
+    // Le PDF n'est fabriqué qu'une fois pour tous les mails de la fiche (comme dans envoyer_)
+    if (!o._blob) o._blob = o.faireBlob();
+    const blob = o._blob.copyBlob().setName(o._blob.getName());
+    const opts = { attachments: [blob], name: NOM_ENTREPRISE, bcc: cachees.join(', ') };
+    if (m.html) opts.htmlBody = m.html;
+    GmailApp.sendEmail(a, m.sujet, m.texte, opts);   // dernière instruction du bloc : une erreur ici = rien n'est parti
+  } catch (err) {
+    console.error('Envoi groupé échoué :', err.message);
+    journal_(o, n + ' adresses connues', 'repli', 'mail groupé impossible (' + err.message + ') : un mail par adresse');
+    return false;
+  }
+  // Comme après un envoi réussi à une adresse connue : compté dans la réponse au téléphone, rien au Journal
+  adresses.forEach(email => noter_('envoyé', email));
+  return true;
 }
 
 // Envoie un mail, ou le reporte si le quota du jour est trop bas
@@ -407,6 +486,7 @@ function alerte_(texte, sorte) {
       erreur : "[Loué App] Fiche non traitée — voir l'onglet Envois",
       notes  : '[Loué App] Listes « Notes » bloquées — titres d’un onglet changés',
       comptesrendus: '[Loué App] Notes de réunion non notées — titres de l’onglet « Comptes rendus » changés',
+      demandes: '[Loué App] « À commander » bloqué — titres de l’onglet « Demandes » changés',
       photos : "[Loué App] Trop de photos aujourd'hui",
       dossiers : '[Loué App] dossiers.json illisible',
       rangement: '[Loué App] Document non rangé dans Drive',
@@ -430,6 +510,23 @@ function alerte_(texte, sorte) {
       texte + "\n\nLes cas suivants de la journée sont notés dans l'onglet « Journal » du Sheet, sans autre mail.\n\nLoué App",
       { name: NOM_ENTREPRISE });
   } catch (err) { console.error('alerte_ :', err.message); }
+}
+
+// Lot 10 — un mail au bureau (Franck), SANS pièce jointe : le récapitulatif « À commander ».
+// Même chemin que les alertes : il part tant qu'il reste UN mail dans le quota du jour (il est pris sur la réserve du bureau,
+// RESERVE_ADMIN), sans passer par l'onglet « Mails en attente » (c'est l'appelant qui décide de réessayer).
+// Rend '' si le mail est parti, sinon la raison (texte court).
+function mailBureau_(sujet, texte, html) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return 'quota de mails du jour épuisé';
+    const opts = { name: NOM_ENTREPRISE };
+    if (html) opts.htmlBody = html;
+    GmailApp.sendEmail(emailAdmin_(), sujet, texte, opts);
+    return '';
+  } catch (err) {
+    console.error('mailBureau_ :', err.message);
+    return 'erreur : ' + String(err && err.message ? err.message : err).slice(0, 200);
+  }
 }
 
 // Réserve une place dans le plafond quotidien des adresses libres
@@ -1057,6 +1154,13 @@ function traiterComptes() {
     return 'erreur : ' + err.message;
   } finally {
     UTILISATEURS_ = null;
+    // Lot 10 : le récapitulatif « À commander » (Demandes.gs), après les comptes, SOUS LE MÊME VERROU (il n'est ni repris ni
+    // rendu là-bas) et dans son propre try/catch : s'il plante, les comptes ont déjà été traités et le verrou est rendu ;
+    // si le traitement des comptes a planté plus haut, le récapitulatif est lancé quand même.
+    try { demRecapituler_(); } catch (err) { console.error('récapitulatif « À commander » :', err && err.message ? err.message : err); }
+    // Lot 10b : le point du vendredi (PointVendredi.gs), même règle : sous le même verrou, dans son propre try/catch, après le
+    // récapitulatif (l'un qui plante n'empêche ni l'autre, ni les comptes). Hors du vendredi après 14 h, il ne lit rien.
+    try { venPasser_(); } catch (err) { console.error('point du vendredi :', err && err.message ? err.message : err); }
     verrou.releaseLock();
     // Lot 8d : les récapitulatifs des notes à refaire, APRÈS avoir rendu le verrou (une note peut partir pendant ce temps)
     recapPassage_();
@@ -1458,7 +1562,11 @@ const TRAITEMENTS = {
   'signalement'        : 'traiterSignalement',   // lot 7 (Signalements.gs)
   'note-chantier'      : 'traiterNoteChantier',  // lot 3 (Notes.gs) : un nouvel élément de la liste du chantier
   'note-action'        : 'traiterNoteAction',    // lot 3 : un geste sur un élément (modifier, cocher, décocher)
+  'demande'            : 'traiterDemande',       // lot 10 (Demandes.gs) : « À commander » ou « Outil en panne », sans chantier
 };
+// Fiches qui suivent le chemin des notes de chantier : compte obligatoire (elles attendent dans le téléphone sinon), ni PDF,
+// ni mail à l'envoi, ni photo. Lot 3 : « note-chantier », « note-action » ; lot 10 : « demande ».
+function ficheSansMail_(type) { return /^note-/.test(String(type || '')) || type === 'demande'; }
 
 function doPost(e) {
   let corps;
@@ -1490,7 +1598,8 @@ function repondre_(objet) {
 function traiterFiche_(brut, contexte) {
   const nom = brut && Object.prototype.hasOwnProperty.call(TRAITEMENTS, brut.type) ? TRAITEMENTS[brut.type] : '';
   if (!nom) throw new Error('Type de fiche inconnu');
-  globalThis[nom](preparerDonnees_(brut), brut, contexte);
+  // Lot 10 : ce que rend le traitement (pour une demande : le récapitulatif où elle part) repart dans la réponse
+  return globalThis[nom](preparerDonnees_(brut), brut, contexte);
 }
 
 // Lot 2 : chaque action (sauf ping, connexion, motDePasse) passe par identifier_ : jeton valable, ou transition ouverte
@@ -1516,13 +1625,14 @@ function routerV5_(corps) {
     if (corps.action === 'absenceVoir')    return absVoir_(corps);
     if (corps.action === 'absenceDecider') return absDecider_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes',
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
       'series', 'serieNouvelle', 'serieValider', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
     // ni « sans compte ». Elle attend dans le téléphone (jamais de note sans auteur, rien dans l'onglet « Sans compte »).
-    const estNote = corps.action === 'fiche' && /^note-/.test(String((corps.donnees || {}).type || ''));
+    // Lot 10 : une demande « À commander » aussi (le nom du poseur vient du compte, jamais d'une saisie).
+    const estNote = corps.action === 'fiche' && ficheSansMail_((corps.donnees || {}).type);
     // Fiche ou photo d'un compte désactivé : acceptée, notée « (compte désactivé) »
     if (qui.refus && qui.desactive && envoi && !estNote) qui = { compte: { id: qui.desactive, etiquette: qui.desactive + ' (compte désactivé)' } };
     // Comptes illisibles (panne) pendant la transition : la fiche passe « sans compte »
@@ -1559,6 +1669,8 @@ function routerV5_(corps) {
     // Lot 14 : l'état des demandes d'absence du compte (aucun motif)
     if (corps.action === 'absencesMiennes') return absMiennes_(qui.compte);
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
+    // Lot 10 : « Mes demandes » (seulement celles du compte ; Demandes.gs) ; lot 10a-2 : avec la liste « Articles »
+    if (corps.action === 'demandes')     return listerDemandes_(qui.compte, corps);
     // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
     if (corps.action === 'series')        return serLister_(qui.compte);
     if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
@@ -1726,19 +1838,26 @@ function recevoirFiche_(corps, compte) {
   // Auteur : le compte qui envoie (et celui qui était connecté quand la fiche a été rangée, s'il est différent)
   const saisiPar = normaliserId_(corps.saisiPar);
   // Lot 3 : notes de chantier. Tout est contrôlé ICI, avant de réserver un numéro : aucun nouvel essai inutile, aucune alerte.
-  const estNote = /^note-/.test(String(donnees.type));
+  // Lot 10 : une demande « À commander » suit le même chemin (contrôlée par refusDemande_, Demandes.gs)
+  const estNote = ficheSansMail_(donnees.type), estDemande = donnees.type === 'demande';
   if (estNote) {
     // Renvoi après une réponse perdue : déjà enregistrée → on le dit, sans recontrôler des droits qui ont pu changer
     // (ni qui tient le téléphone : la note est arrivée, elle doit quitter la file)
     const shEnvois = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ENVOIS);
     const deja = shEnvois ? chercherEnvoi_(shEnvois, corps.id) : 0;
-    if (deja && String(shEnvois.getRange(deja, 5).getValue()).indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Déjà enregistré', data: { id: corps.id } };
+    if (deja && String(shEnvois.getRange(deja, 5).getValue()).indexOf('traité') === 0) {
+      const dejaRecu = { ok: true, code: 'DEJA_RECU', message: 'Déjà enregistré', data: { id: corps.id } };
+      // lot 10 : le téléphone redit dans quel récapitulatif la demande part (ou est partie)
+      const recapDeja = estDemande ? demEtatFiche_(corps.id) : null;
+      if (recapDeja) dejaRecu.data.recap = recapDeja;
+      return dejaRecu;
+    }
     // Téléphone partagé : ce qu'a écrit X ne part jamais sous le nom de Y (cela attend que X se reconnecte)
     if (compte && saisiPar && saisiPar !== compte.id) return { ok: false, code: 'COMPTE_REFUSE',
       message: 'En attente : écrit par « ' + saisiPar + ' ». Cela partira quand cette personne se reconnectera sur ce téléphone.' };
     let refusNote;
     // onglet des notes aux titres changés : même réponse pour un ajout et pour un geste (le téléphone garde et réessaie)
-    try { refusNote = refusNote_(donnees, compte); }
+    try { refusNote = estDemande ? refusDemande_(donnees, compte, corps.id) : refusNote_(donnees, compte); }
     catch (err) { if (err && err.occupe) return { ok: false, code: 'SERVEUR_OCCUPE', message: err.message }; throw err; }
     if (refusNote) return { ok: false, code: refusNote.code, message: refusNote.message };
   }
@@ -1819,14 +1938,15 @@ function recevoirFiche_(corps, compte) {
   // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
   // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
   // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
-  // Lot 16 : message (s'il est rempli par le traitement) remplace « Fiche enregistrée. N mail(s) envoyé(s). » sur le téléphone.
+  // Lot 16 : message (s'il est rempli par le traitement) remplace « Fiche enregistrée. Envoyé à N destinataire(s). » sur le téléphone.
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
     essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
     saisiPar: saisiPar, message: '', serie: '',   // lot 16 : qui a rangé la fiche (selon le téléphone) ; message et numéro de série rendus au téléphone
     marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
+  let resultat = null;
   try {
-    traiterFiche_(brut, contexte);
+    resultat = traiterFiche_(brut, contexte);
   } catch (err) {
     // Lot 3 (notes) : « occupé » → le téléphone réessaie ; « refus » → définitif. Ni l'un ni l'autre ne prévient Franck
     // par mail (une seule alerte « fiche non traitée » part par jour : elle doit rester pour les vraies fiches).
@@ -1854,11 +1974,17 @@ function recevoirFiche_(corps, compte) {
   const rapport = RAPPORT_;
   RAPPORT_ = null;
   const n = k => (rapport[k] || []).length;
-  const detail = n('envoyé') + ' mail(s) envoyé(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
+  // Lot 5b : on compte des DESTINATAIRES (vrai avec un mail par adresse comme avec un seul mail en copie cachée)
+  const detail = 'envoyé à ' + n('envoyé') + ' destinataire(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estDemande ? 'demande « À commander » (aucun mail à l’envoi)' : estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
-  if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
+  if (estNote) {
+    const enregistre = { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
+    // lot 10 : dans quel récapitulatif part la demande (« aujourd'hui », ou le jour nommé)
+    if (estDemande && resultat && resultat.recap) enregistre.data.recap = resultat.recap;
+    return enregistre;
+  }
   if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
 
   return {
@@ -1986,9 +2112,10 @@ function traiterNoteReunion(data, brut, contexte) {
 
   // Destinataires choisis dans la page + copie au conducteur du chantier calculée par le serveur (sinon Franck) :
   // toujours au moins un destinataire, même chantier tapé à la main (comme le quitus, D1-13) — contrôlés par distribuer_
-  // Lot 8 : le moteur des mails n'est PAS changé (un mail par adresse connue, toutes servies : lot 0). Le plafond de
-  // 10 adresses connues par note est tenu par la page (« + Ajouter » refusé) : une note déjà en attente dans un téléphone
-  // garde donc tous ses destinataires.
+  // Lot 8 : toutes les adresses connues sont servies (lot 0). Le plafond de 10 adresses connues par note est tenu par la
+  // page (« + Ajouter » refusé) : une note déjà en attente dans un téléphone garde donc tous ses destinataires.
+  // Lot 5b : selon la propriété MAIL_UNIQUE, distribuer_ leur envoie un mail chacune (« non », le défaut) ou un seul mail
+  // en copie cachée (« cache », « conducteur ») ; les adresses tapées à la main gardent toujours leur mail séparé.
   const adresses = (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(brut.chantier) || emailAdmin_()]);
   distribuer_({
     fiche: 'note', chantier: brut.chantier, adresses: adresses,
@@ -3554,6 +3681,765 @@ function etapesLot3_() {
 function installerLot3_(attendu) { return installer_('Lot 3', attendu, etapesLot3_()).texte; }
 function installerLot3Test() { return installerLot3_('TEST'); }
 function installerLot3Production() { return installerLot3_('PRODUCTION'); }
+
+// ████ Demandes.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 10a-1 — « À COMMANDER » : le petit matériel des poseurs (quincaillerie, visserie, consommables, outillage)
+//
+// Une demande = UN article, rattaché à AUCUN chantier : « À commander » ou « Outil en panne », quoi, quantité.
+// Elle arrive comme une fiche (action « fiche », type « demande ») et suit le chemin des notes de chantier (Api.gs) :
+// compte obligatoire, attente dans le téléphone tant qu'on n'est pas connecté, contrôle du téléphone partagé, pas de PDF,
+// pas de mail à l'envoi, pas de recherche de photos, renvoi sans doublon (onglet « Envois »).
+//
+// Onglet « Demandes » : Date · Poseur · Type · Quoi · Quantité · Commandé (case) · Récapitulatif du · Compte · N° de fiche.
+//   - « Récapitulatif du » VIDE = la demande n'est pas encore partie dans un mail ;
+//   - une ligne se retrouve par son N° de fiche, jamais par sa position (Franck peut trier l'onglet) ;
+//   - titres changés : rien n'est lu ni écrit, les téléphones gardent tout et réessaient, Franck reçoit un mail (un par jour).
+//
+// LE RÉCAPITULATIF (demRecapituler_), lancé par le réveil des 10 minutes à la fin de traiterComptes (Comptes.gs), sous le
+// verrou que traiterComptes tient déjà (il n'est ni repris ni rendu ici) et dans son propre try/catch :
+//   - du lundi au vendredi, au premier passage après DEMANDES_HEURE_LIMITE (heure de Paris, calculée ici, jamais avec le
+//     fuseau du projet) : toutes les lignes au « Récapitulatif du » vide partent dans UN mail à Franck, puis la date est
+//     écrite sur ces lignes, puis la marque « passage du jour fait » est posée (propriété DEMANDES_PASSAGE) ;
+//   - aucune demande : aucun mail, mais la marque est posée ;
+//   - mail en échec (quota épuisé, panne) : la marque n'est PAS posée, nouvel essai au passage suivant, jusqu'à
+//     DEMANDES_FIN_ESSAIS ; après, on abandonne pour ce jour (marque posée, lignes laissées vides, propriété
+//     DEMANDES_REPORT) : elles partent en tête du récapitulatif suivant, sous « Demandes non envoyées hier ».
+// La réponse donnée au téléphone se lit sur cette MARQUE (pas sur l'horloge) : avant le passage du jour, la demande part
+// aujourd'hui ; après, dans le récapitulatif suivant, dont le jour est nommé.
+//
+// LOT 10a-2 — L'ONGLET « ARTICLES » (facultatif) : une colonne, un article par ligne, tenu par Franck. Le serveur donne
+// cette liste avec « Mes demandes » (action « demandes »), donc aux comptes connectés seulement ; le téléphone la garde et
+// s'en sert pour ses propositions pendant la frappe. Onglet vide, absent, très long ou illisible : tout marche.
+//
+// Plan : docs/lot10-plan.md. Décisions : D10-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const SHEET_DEMANDES = 'Demandes';
+const DEM_ENTETES = ['Date', 'Poseur', 'Type', 'Quoi', 'Quantité', 'Commandé', 'Récapitulatif du', 'Compte', 'N° de fiche'];
+const COL_DEM = { date: 1, poseur: 2, type: 3, quoi: 4, quantite: 5, commande: 6, recap: 7, compte: 8, fiche: 9 };
+// Tout ce qui est du texte reste du texte (« 12/11 » ne devient pas une date, « 0403 » ne perd pas son zéro)
+const DEM_COLONNES_TEXTE = [COL_DEM.poseur, COL_DEM.type, COL_DEM.quoi, COL_DEM.quantite, COL_DEM.recap, COL_DEM.compte, COL_DEM.fiche];
+const DEM_SORTES = { commander: 'À commander', panne: 'Outil en panne' };   // ce que le téléphone envoie → ce qui est écrit
+const DEM_MAX_QUOI = 80, DEM_MAX_QUANTITE = 30;
+const DEM_MAX_LISTE = 300;           // « Mes demandes » : lignes rendues au plus
+const DEM_NOMS_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const DEM_PROP_PASSAGE = 'DEMANDES_PASSAGE';   // « aaaa-mm-jj » du dernier jour dont le passage est fait
+const DEM_PROP_ENVOI = 'DEMANDES_ENVOI';       // { jour, ms } : le mail de ce jour-là est parti à cet instant (même si les dates n'ont pas pu être écrites)
+const DEM_PROP_REPORT = 'DEMANDES_REPORT';    // { jour, ms } : récapitulatif abandonné ce jour-là, à cet instant
+// Lot 10a-2 : la liste d'articles que Franck propose à tous (facultative)
+const SHEET_ARTICLES = 'Articles';
+const ART_TITRE = 'Article';         // titre de la colonne A (posé par l'installation ; la liste marche aussi sans lui)
+const ART_MAX = 500;                 // articles donnés au téléphone, au plus (les 500 premiers)
+const ART_MAX_LIGNES = 2000;         // lignes lues dans l'onglet, au plus (un onglet très long ne ralentit pas la réponse)
+
+// ── L'heure de Paris, calculée par le code (été comme hiver) ──
+// { jour: « aaaa-mm-jj », minutes: depuis minuit, semaine: 1 (lundi) … 7 (dimanche) } de l'instant « ms »
+function demHeure_(ms) {
+  const m = Utilities.formatDate(new Date(ms), 'Europe/Paris', 'yyyy-MM-dd HH:mm').match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) throw new Error('heure de Paris illisible');
+  return { jour: m[1], minutes: Number(m[2]) * 60 + Number(m[3]), semaine: demSemaine_(m[1]) };
+}
+// Calculs sur un jour « aaaa-mm-jj » (un simple calendrier : aucun fuseau horaire n'entre ici)
+function demDateDuJour_(jour, plus) { const p = String(jour).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + (plus || 0))); }
+function demSemaine_(jour) { const n = demDateDuJour_(jour).getUTCDay(); return n === 0 ? 7 : n; }
+function demJourPlus_(jour, n) { return demDateDuJour_(jour, n).toISOString().slice(0, 10); }
+function demCourt_(jour) { return String(jour).slice(8, 10) + '/' + String(jour).slice(5, 7); }                    // « 23/11 »
+function demLong_(jour) { return demCourt_(jour) + '/' + String(jour).slice(0, 4); }                              // « 23/11/2026 »
+function demNomJour_(jour) { return DEM_NOMS_JOURS[demDateDuJour_(jour).getUTCDay()] + ' ' + demCourt_(jour); }   // « lundi 23/11 »
+function demMinutes_(hhmm) { const p = String(hhmm).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+function demHeureTexte_(hhmm) { const p = String(hhmm).split(':'); return Number(p[0]) + ' h ' + p[1]; }           // « 15 h 45 »
+function demEstDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function demMs_(v) { return demEstDate_(v) ? v.getTime() : 0; }
+
+// ── Lecture des cellules ──
+// Case « Commandé » : une vraie case cochée, ou (colonne refaite à la main, sans case) un « oui », un « x »…
+function demCommande_(v) { return v === true || /^(true|vrai|oui|o|x|ok|✓|✔)$/i.test(String(v === undefined || v === null ? '' : v).trim()); }
+// « Récapitulatif du » : « jj/mm/aaaa » ('' : pas encore parti). Une date (cellule remise au format date) est relue de même.
+function demRecapTexte_(v) {
+  if (demEstDate_(v)) return Utilities.formatDate(v, 'Europe/Paris', 'dd/MM/yyyy');
+  return String(v === undefined || v === null ? '' : v).trim();
+}
+function demSorte_(type) { return String(type) === DEM_SORTES.panne ? 'panne' : 'commander'; }
+
+// ── Onglet ──
+function demFormats_(sh) {
+  noteFormats_(sh, DEM_COLONNES_TEXTE);
+  try { sh.getRange(2, COL_DEM.date, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('dd/MM/yyyy HH:mm'); } catch (e) {}
+}
+// Titres changés (colonne déplacée, titre renommé) : le serveur ne devine rien. Rien n'est lu ni écrit, les téléphones
+// gardent leurs demandes et réessaient, et Franck est prévenu par mail (une fois par jour au plus).
+function demOngletVerifie_(sh) {
+  if (noteTitresBons_(sh, DEM_ENTETES)) return sh;
+  let fonction = 'installerLot10Production';
+  try { if (environnementReel_().env === 'TEST') fonction = 'installerLot10Test'; } catch (e) {}
+  alerte_('Les demandes « À commander » des poseurs sont bloquées : la ligne de titres de l’onglet « ' + SHEET_DEMANDES + ' » n’est plus celle attendue ('
+    + DEM_ENTETES.join(' | ') + '). Remets ces titres, dans cet ordre ; ou renomme l’onglet, puis lance ' + fonction + ' (un onglet neuf sera créé). '
+    + 'Rien n’est perdu : les demandes attendent dans les téléphones et repartent une fois les titres remis (si un téléphone affiche « à vérifier », le poseur touche « Réessayer »). Tant que ce n’est pas réparé, le récapitulatif de '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' ne part pas.', 'demandes');
+  throw Object.assign(new Error('L’onglet des demandes n’est pas à jour sur le serveur (titres changés, ou installation du lot 10 à faire) : le bureau est prévenu.'), { occupe: true });
+}
+// Pour ÉCRIRE : l'onglet est créé s'il manque, vérifié dans tous les cas
+function demFeuille_() {
+  const existait = !!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  const sh = feuille_(SHEET_DEMANDES, DEM_ENTETES);
+  if (!existait) demFormats_(sh);
+  return demOngletVerifie_(sh);
+}
+// Pour LIRE : jamais créé (null s'il n'existe pas encore), vérifié s'il existe
+function demFeuilleLue_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  return sh ? demOngletVerifie_(sh) : null;
+}
+// Les lignes de l'onglet (sans les titres) qui portent un N° de fiche : [{ r: valeurs, ligne: numéro dans l'onglet }]
+function demLignes_(sh) {
+  const derniere = sh ? sh.getLastRow() : 0;
+  const valeurs = derniere > 1 ? sh.getRange(2, 1, derniere - 1, DEM_ENTETES.length).getValues() : [];
+  return valeurs.map((r, i) => ({ r: r, ligne: i + 2 })).filter(x => String(x.r[COL_DEM.fiche - 1] || '') !== '');
+}
+// Ligne d'une demande d'après son N° de fiche, ou 0
+function demChercher_(sh, idFiche) {
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return 0;
+  const ids = sh.getRange(2, COL_DEM.fiche, derniere - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(idFiche)) return i + 2;
+  return 0;
+}
+// Demandes de ce compte arrivées AUJOURD'HUI (jour de Paris), sans compter la fiche « sauf » (un renvoi de la même)
+function demNombreDuJour_(sh, idCompte, sauf) {
+  const maintenant = maintenant_(), aujourdhui = demHeure_(maintenant).jour;
+  return demLignes_(sh).filter(x => {
+    const r = x.r, t = demMs_(r[COL_DEM.date - 1]);
+    if (String(r[COL_DEM.compte - 1]) !== idCompte || String(r[COL_DEM.fiche - 1]) === String(sauf || '')) return false;
+    return t > maintenant - 36 * 3600 * 1000 && demHeure_(t).jour === aujourdhui;
+  }).length;
+}
+
+// ── Quand part le prochain récapitulatif ? (lu sur la MARQUE du jour, pas sur l'horloge) ──
+// { aujourdhui: vrai/faux, jour: « lundi 23/11 », texte: la phrase affichée par le téléphone }
+function demProchain_() {
+  const t = demHeure_(maintenant_());
+  const fait = propriete_(DEM_PROP_PASSAGE) === t.jour;
+  // Jour ouvré, passage du jour pas encore fait, et encore temps de l'envoyer : elle part aujourd'hui
+  if (t.semaine <= 5 && !fait && t.minutes < demMinutes_(DEMANDES_FIN_ESSAIS)) {
+    return { aujourdhui: true, jour: demNomJour_(t.jour),
+      texte: '✓ Elle part dans le récapitulatif d’aujourd’hui (vers ' + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ').' };
+  }
+  let suivant = demJourPlus_(t.jour, 1);
+  while (demSemaine_(suivant) > 5) suivant = demJourPlus_(suivant, 1);   // samedi, dimanche : lundi
+  const nom = demNomJour_(suivant);
+  return { aujourdhui: false, jour: nom,
+    texte: fait ? '✓ Le récapitulatif d’aujourd’hui est déjà parti : elle sera dans celui de ' + nom + '.'
+                : '✓ Elle sera dans le récapitulatif de ' + nom + '.' };
+}
+// Où en est une demande déjà écrite (renvoi par le téléphone après une réponse perdue)
+function demEtatLigne_(r) {
+  const recap = demRecapTexte_(r[COL_DEM.recap - 1]);
+  if (!recap) return demProchain_();
+  return { aujourdhui: false, jour: '', texte: '✓ Demande déjà reçue : elle est dans le récapitulatif du ' + recap.slice(0, 5) + '.' };
+}
+// Appelée par Api.gs pour une fiche « demande » déjà traitée (réponse « déjà reçue ») : jamais d'erreur
+function demEtatFiche_(idFiche) {
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+    if (!sh || !noteTitresBons_(sh, DEM_ENTETES)) return null;
+    const ligne = demChercher_(sh, idFiche);
+    return ligne ? demEtatLigne_(sh.getRange(ligne, 1, 1, DEM_ENTETES.length).getValues()[0]) : null;
+  } catch (e) { return null; }
+}
+
+// ── Contrôle AVANT tout traitement : null si tout va bien, sinon { code, message } ──
+// DONNEES_INVALIDES = refus définitif (la demande reste dans le téléphone, marquée « à vérifier ») ;
+// CONNEXION_REQUISE = elle attend dans le téléphone que la personne se connecte (jamais de demande sans nom).
+// Peut lever une erreur « occupé » (onglet aux titres changés) : le téléphone garde la demande et réessaie.
+function refusDemande_(d, compte, idFiche) {
+  d = d || {};
+  const refus = m => ({ code: 'DONNEES_INVALIDES', message: m });
+  const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+  if (!compte || !compte.id) return { code: 'CONNEXION_REQUISE', message: 'Connectez-vous depuis l’accueil : c’est gardé dans le téléphone et partira ensuite.' };
+  if (!Object.prototype.hasOwnProperty.call(DEM_SORTES, d.sorte)) return refus('Choix manquant : « À commander » ou « Outil en panne »');
+  if (typeof d.quoi !== 'string') return refus('« Quoi ? » manquant');
+  if (d.quantite !== undefined && d.quantite !== null && typeof d.quantite !== 'string') return refus('Quantité invalide');
+  const quoi = noteLigne_(d.quoi), quantite = noteLigne_(d.quantite || '');
+  if (!quoi) return refus('« Quoi ? » est vide : écris ce qu’il faut');
+  if (quoi.length > DEM_MAX_QUOI) return refus('« Quoi ? » trop long (' + DEM_MAX_QUOI + ' caractères au plus)');
+  if (quantite.length > DEM_MAX_QUANTITE) return refus('Quantité trop longue (' + DEM_MAX_QUANTITE + ' caractères au plus)');
+  if (CONTROLE.test(quoi) || CONTROLE.test(quantite)) return refus('Texte invalide');
+  const sh = demFeuilleLue_();
+  if (sh && demNombreDuJour_(sh, compte.id, idFiche) >= DEMANDES_MAX_PAR_JOUR) {
+    return refus(DEMANDES_MAX_PAR_JOUR + ' demandes par jour au plus : pour le reste, appelle le bureau (ou touche « Réessayer » demain)');
+  }
+  return null;
+}
+
+// ── Réception d'une demande (appelée par traiterFiche_) ──
+// contexte : { id (numéro de la fiche), compte (profil vérifié par le jeton) }. Rend { recap } : quand elle partira.
+function traiterDemande(data, brut, contexte) {
+  if (!contexte || !contexte.id) throw new Error('Demande refusée : numéro de fiche absent (page trop ancienne)');
+  const compte = contexte.compte;
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) throw noteOccupe_();
+  try {
+    const sh = demFeuille_();
+    const deja = demChercher_(sh, contexte.id);   // déjà écrite (nouvel essai après une coupure) : rien à refaire, la case n'est pas touchée
+    if (deja) return { recap: demEtatLigne_(sh.getRange(deja, 1, 1, DEM_ENTETES.length).getValues()[0]) };
+    const refus = refusDemande_(brut, compte, contexte.id);   // recontrôlé sous verrou (deux demandes au même instant)
+    if (refus) throw noteRefus_(refus.message);
+    const ligne = [];
+    for (let c = 1; c <= DEM_ENTETES.length; c++) ligne.push('');
+    ligne[COL_DEM.date - 1] = new Date(maintenant_());
+    ligne[COL_DEM.poseur - 1] = compte.nom || compte.id;
+    ligne[COL_DEM.type - 1] = DEM_SORTES[brut.sorte];
+    ligne[COL_DEM.quoi - 1] = noteLigne_(brut.quoi);
+    ligne[COL_DEM.quantite - 1] = noteLigne_(brut.quantite || '');
+    ligne[COL_DEM.compte - 1] = compte.id;
+    ligne[COL_DEM.fiche - 1] = contexte.id;
+    const numero = noteAjouterLigne_(sh, ligne, DEM_COLONNES_TEXTE);   // textes passés par cellule_ (jamais une formule)
+    // La case « Commandé », posée sur CETTE ligne seulement. Si elle ne peut pas l'être, la demande est notée quand même
+    // (la lecture accepte une cellule sans case).
+    try { sh.getRange(numero, COL_DEM.commande).insertCheckboxes(); } catch (e) { console.error('case Commandé :', e.message); }
+    // L'écriture est POUSSÉE dans le Sheet avant de rendre le verrou : sans cela, la demande suivante (un autre téléphone,
+    // au même instant) pourrait lire « dernière ligne » avant que celle-ci y soit, et s'écrire par-dessus.
+    SpreadsheetApp.flush();
+    // La demande est notée : si le calcul du prochain récapitulatif échoue, elle n'est pas refusée pour autant
+    let recap = null;
+    try { recap = demProchain_(); } catch (e) { console.error('prochain récapitulatif :', e.message); }
+    return { recap: recap };
+  } finally { verrou.releaseLock(); }
+}
+
+// ── « Mes demandes » : celles du compte, 90 jours, les plus récentes d'abord ──
+function demObjet_(r) {
+  const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]);
+  return { id: String(r[COL_DEM.fiche - 1]), date: demMs_(r[COL_DEM.date - 1]), sorte: demSorte_(r[COL_DEM.type - 1]), type: String(r[COL_DEM.type - 1] || ''),
+    quoi: String(r[COL_DEM.quoi - 1] || ''), quantite: String(r[COL_DEM.quantite - 1] || ''),
+    etat: commande ? 'commande' : (recap ? 'recap' : 'attente'),
+    etatTexte: commande ? '✓ Commandé' : (recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif') };
+}
+function listerDemandes_(compte, corps) {
+  let sh;
+  try { sh = demFeuilleLue_(); }
+  catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
+  const maintenant = maintenant_(), limite = maintenant - DEMANDES_JOURS_LISTE * 24 * 3600 * 1000;
+  const miennes = demLignes_(sh).map(x => x.r)
+    .filter(r => String(r[COL_DEM.compte - 1]) === compte.id && demMs_(r[COL_DEM.date - 1]) >= limite)
+    .map((r, i) => ({ r: r, i: i })).sort((a, b) => (demMs_(b.r[COL_DEM.date - 1]) - demMs_(a.r[COL_DEM.date - 1])) || (b.i - a.i)).map(x => x.r);
+  const prochain = demProchain_();
+  const data = { demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
+    prochain: { aujourdhui: prochain.aujourdhui, jour: prochain.jour }, heure: maintenant };
+  // Lot 10a-2 : la liste « Articles ». Le téléphone dit quelle liste il garde déjà (corps.articles : son empreinte, '' s'il
+  // n'en a pas) ; elle n'est renvoyée que si elle a changé. Une page d'avant le lot 10a-2 ne dit rien : rien de plus pour elle.
+  if (corps && typeof corps.articles === 'string') {
+    const articles = demArticles_();
+    if (articles) {
+      data.articlesEmpreinte = articles.empreinte;
+      if (articles.empreinte !== corps.articles) data.articles = articles.liste;
+    }
+  }
+  return avecJeton_({ ok: true, code: 'OK', message: miennes.length + ' demande(s)', data: data }, compte);
+}
+
+// ── Lot 10a-2 : la liste « Articles » ──
+// Deux textes sont « le même article » s'ils ne diffèrent que par les majuscules, les accents, « x » ou « × », les espaces.
+// (La même règle que dans le téléphone : commun/commander.js, D.cle.)
+function demCleArticle_(t) {
+  return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/×/g, 'x').replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+    .replace(/(\d)\s*x\s*(?=\d)/g, '$1x').replace(/\s+/g, ' ').trim();
+}
+// Empreinte courte de la liste : le téléphone ne la retélécharge que si elle a changé
+function demEmpreinte_(liste) {
+  const t = liste.join('\n');
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return liste.length + '-' + h.toString(36);
+}
+// { liste: [textes], empreinte, trop: vrai si l'onglet a plus d'articles que ce qui est donné } ; onglet absent ou vide :
+// liste vide ; onglet illisible : null (le téléphone garde alors la liste qu'il a déjà).
+// Un article par ligne, colonne A, lu tel qu'il est AFFICHÉ dans le Sheet (« 4×40 » reste « 4×40 ») ; une seule ligne de
+// texte, DEM_MAX_QUOI caractères au plus (le reste est coupé) ; doublons retirés ; une première ligne « Article » est un titre.
+function demArticles_() {
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ARTICLES);
+    const derniere = sh ? sh.getLastRow() : 0, lues = Math.min(derniere, ART_MAX_LIGNES);
+    const valeurs = lues > 0 ? sh.getRange(1, 1, lues, 1).getDisplayValues() : [];
+    const vus = {}, liste = [];
+    let trop = derniere > lues;
+    for (let i = 0; i < valeurs.length; i++) {
+      const texte = noteLigne_(String(valeurs[i][0] === undefined || valeurs[i][0] === null ? '' : valeurs[i][0]))
+        .replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, DEM_MAX_QUOI).trim();
+      const cle = demCleArticle_(texte);
+      if (!cle || vus[cle]) continue;
+      if (i === 0 && /^articles?$/.test(cle)) continue;                                        // la ligne de titre
+      if (/^#(REF!|N\/A|NAME\?|VALUE!|DIV\/0!|ERROR!|NUM!|NULL!)$/.test(texte)) continue;   // une formule en erreur n'est pas un article
+      if (liste.length >= ART_MAX) { trop = true; break; }
+      vus[cle] = true;
+      liste.push(texte);
+    }
+    return { liste: liste, empreinte: demEmpreinte_(liste), trop: trop };
+  } catch (err) {
+    console.error('onglet « ' + SHEET_ARTICLES + ' » :', err && err.message ? err.message : err);
+    return null;
+  }
+}
+
+// ── Le récapitulatif ──
+// Le mail : { sujet, texte, html }. lignes : [{ r }] au « Récapitulatif du » vide ; report : { jour, ms } ou null.
+function demMail_(lignes, jour, report) {
+  const anciennes = report ? lignes.filter(x => demMs_(x.r[COL_DEM.date - 1]) <= report.ms) : [];
+  const duJour = lignes.filter(x => anciennes.indexOf(x) < 0);
+  const parPoseur = l => l.slice().sort((a, b) => String(a.r[COL_DEM.poseur - 1]).localeCompare(String(b.r[COL_DEM.poseur - 1]))
+    || (demMs_(a.r[COL_DEM.date - 1]) - demMs_(b.r[COL_DEM.date - 1])) || (a.ligne - b.ligne));
+  const champs = x => [String(x.r[COL_DEM.poseur - 1] || ''), String(x.r[COL_DEM.quoi - 1] || ''),
+    String(x.r[COL_DEM.quantite - 1] || '') + (demCommande_(x.r[COL_DEM.commande - 1]) ? (x.r[COL_DEM.quantite - 1] ? ' ' : '') + '(déjà commandé)' : '')];
+  const texte = [], html = [];
+  const cellule = 'style="padding:3px 14px 3px 0;vertical-align:top"';
+  const partie = (titre, l, retrait) => {
+    if (!l.length) return;
+    texte.push(retrait + titre);
+    html.push('<tr><td colspan="3" style="padding:10px 0 3px"><b>' + esc_(titre) + '</b></td></tr>');
+    parPoseur(l).forEach(x => {
+      const c = champs(x);
+      texte.push(retrait + '  ' + c.filter(Boolean).join(' — '));
+      html.push('<tr><td ' + cellule + '>' + esc_(c[0]) + '</td><td ' + cellule + '>' + esc_(c[1]) + '</td><td ' + cellule + '>' + esc_(c[2]) + '</td></tr>');
+    });
+  };
+  const deuxParties = (l, retrait) => {
+    partie('À COMMANDER', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'commander'), retrait);
+    partie('OUTIL EN PANNE', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'panne'), retrait);
+  };
+  if (anciennes.length) {
+    const titre = 'DEMANDES NON ENVOYÉES ' + (report.jour === demJourPlus_(jour, -1) ? 'HIER' : 'DU ' + demCourt_(report.jour));
+    texte.push(titre);
+    html.push('<tr><td colspan="3" style="padding:10px 0 0;color:#B32E2E"><b>' + esc_(titre) + '</b></td></tr>');
+    deuxParties(anciennes, '  ');
+    if (duJour.length) { texte.push(''); texte.push('DEMANDES DU JOUR'); html.push('<tr><td colspan="3" style="padding:14px 0 0;color:#1A2B4A"><b>DEMANDES DU JOUR</b></td></tr>'); }
+    deuxParties(duJour, duJour.length ? '  ' : '');
+  } else deuxParties(duJour, '');
+  const n = lignes.length;
+  const pied = 'Quand c’est commandé : coche la case « Commandé » de l’onglet « ' + SHEET_DEMANDES + ' » du Sheet. Le poseur voit alors « ✓ Commandé » dans son téléphone.';
+  return { sujet: 'À commander — ' + demNomJour_(jour) + ' (' + n + (n > 1 ? ' demandes' : ' demande') + ')',
+    texte: texte.join('\n') + '\n\n' + pied + '\n\nLoué App',
+    html: '<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">' + html.join('') + '</table>'
+      + '<p style="font-family:Arial,sans-serif;font-size:13px;color:#555">' + esc_(pied) + '<br><br>Loué App</p>' };
+}
+// Écrit la date du récapitulatif sur les demandes parties. Les lignes sont RETROUVÉES par leur N° de fiche juste avant
+// l'écriture (l'onglet a pu être trié pendant l'envoi du mail), et seules les cellules encore vides sont écrites.
+function demMarquer_(sh, fiches, date) {
+  const voulues = {};
+  fiches.forEach(f => { voulues[f] = true; });
+  demLignes_(sh).forEach(x => {
+    if (!voulues[String(x.r[COL_DEM.fiche - 1])] || demRecapTexte_(x.r[COL_DEM.recap - 1])) return;
+    sh.getRange(x.ligne, COL_DEM.recap).setNumberFormat('@').setValue(date);
+  });
+}
+// À APPELER SOUS LE VERROU DU SCRIPT (traiterComptes le tient déjà). Rend un mot qui dit ce qui s'est passé.
+function demRecapituler_() {
+  const maintenant = maintenant_(), t = demHeure_(maintenant);
+  if (t.semaine > 5) return 'week-end';
+  if (t.minutes < demMinutes_(DEMANDES_HEURE_LIMITE)) return 'avant l’heure';
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(DEM_PROP_PASSAGE) === t.jour) return 'déjà fait';
+  const tropTard = t.minutes >= demMinutes_(DEMANDES_FIN_ESSAIS);
+  let sh = null, lignes = [], illisible = '';
+  try { sh = demFeuilleLue_(); lignes = demLignes_(sh).filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1])); }
+  catch (err) { illisible = String(err && err.message ? err.message : err); }
+  // Trop tard pour commander aujourd'hui : on abandonne pour ce jour. Les lignes restent vides : elles partiront en tête
+  // du récapitulatif suivant (« Demandes non envoyées hier »).
+  const abandonner = pourquoi => {
+    props.setProperty(DEM_PROP_REPORT, JSON.stringify({ jour: t.jour, ms: maintenant }));
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    journal_({ fiche: 'récapitulatif « À commander »' }, emailAdmin_(), 'reporté', 'pas parti avant ' + demHeureTexte_(DEMANDES_FIN_ESSAIS)
+      + ' (' + pourquoi + ') : ses demandes seront en tête du récapitulatif suivant');
+    return 'abandonné';
+  };
+  if (illisible) return tropTard ? abandonner('onglet « ' + SHEET_DEMANDES + ' » illisible') : 'onglet illisible';
+  // Le mail d'aujourd'hui est DÉJÀ parti, mais la date n'a pas pu être écrite sur ses lignes (panne entre les deux) :
+  // on refait seulement l'écriture, sans renvoyer de mail. Seules les demandes arrivées avant l'envoi sont datées ;
+  // celles arrivées depuis partiront dans le récapitulatif suivant.
+  let envoi = null;
+  try { envoi = JSON.parse(props.getProperty(DEM_PROP_ENVOI) || 'null'); } catch (e) {}
+  if (envoi && envoi.jour === t.jour && Number(envoi.ms) > 0) {
+    const parties = lignes.filter(x => demMs_(x.r[COL_DEM.date - 1]) <= Number(envoi.ms));
+    demMarquer_(sh, parties.map(x => String(x.r[COL_DEM.fiche - 1])), demLong_(t.jour));
+    SpreadsheetApp.flush();
+    props.deleteProperty(DEM_PROP_REPORT);
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    return 'dates écrites (' + parties.length + '), mail déjà parti';
+  }
+  if (!lignes.length) {   // aucune demande : aucun mail, mais le passage du jour est fait
+    props.deleteProperty(DEM_PROP_REPORT);
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    return 'rien';
+  }
+  if (tropTard) return abandonner(lignes.length + ' demande(s) en attente');
+  let report = null;
+  try { report = JSON.parse(props.getProperty(DEM_PROP_REPORT) || 'null'); } catch (e) {}
+  if (!report || typeof report.jour !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(report.jour) || !(Number(report.ms) > 0)) report = null;
+  const mail = demMail_(lignes, t.jour, report);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  if (echec) return 'mail non parti (' + echec + ')';   // la marque n'est PAS posée : nouvel essai au passage suivant
+  // Le mail est parti. On le note tout de suite (une panne pendant l'écriture des dates ne le fera pas repartir : le passage
+  // suivant ne refera que l'écriture), puis la date sur les lignes, POUSSÉE dans le Sheet, et enfin la marque du jour.
+  props.setProperty(DEM_PROP_ENVOI, JSON.stringify({ jour: t.jour, ms: maintenant }));
+  demMarquer_(sh, lignes.map(x => String(x.r[COL_DEM.fiche - 1])), demLong_(t.jour));
+  SpreadsheetApp.flush();
+  props.deleteProperty(DEM_PROP_REPORT);
+  props.setProperty(DEM_PROP_PASSAGE, t.jour);
+  return 'envoyé (' + lignes.length + ')';
+}
+
+// ── Contrôles du lot 10, ajoutés à verifierConfig() ──
+function verifierDemandes_() {
+  const lignes = [];
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  const bon = !!sh && noteTitresBons_(sh, DEM_ENTETES);
+  lignes.push((bon ? '✅ ' : '❌ ') + 'Onglet « ' + SHEET_DEMANDES + ' » (sinon lancer installerLot10Test ou installerLot10Production)');
+  let attente = '';
+  try { if (bon) attente = ' ; demandes en attente du prochain : ' + demLignes_(sh).filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1])).length; } catch (e) {}
+  const passage = propriete_(DEM_PROP_PASSAGE);
+  lignes.push('Récapitulatif « À commander » : du lundi au vendredi, au premier passage du réveil des 10 minutes (traiterComptes) après '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' ; dernier passage fait : ' + (/^\d{4}-\d{2}-\d{2}$/.test(passage) ? demLong_(passage) : 'jamais') + attente);
+  let report = null;
+  try { report = JSON.parse(propriete_(DEM_PROP_REPORT) || 'null'); } catch (e) {}
+  if (report && /^\d{4}-\d{2}-\d{2}$/.test(String(report.jour))) lignes.push('⚠ Le récapitulatif du ' + demLong_(report.jour) + ' n’a pas pu partir : ses demandes seront en tête du suivant');
+  // Lot 10a-2 : la liste « Articles » (facultative : son absence n'est pas une erreur)
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ARTICLES)) {
+    lignes.push('➖ Onglet « ' + SHEET_ARTICLES + ' » : absent (facultatif ; installerLot10Test ou installerLot10Production le crée, vide)');
+  } else {
+    const articles = demArticles_();
+    lignes.push(!articles ? '❌ Onglet « ' + SHEET_ARTICLES + ' » : illisible (les téléphones gardent la liste qu’ils ont déjà)'
+      : '✅ Onglet « ' + SHEET_ARTICLES + ' » : ' + articles.liste.length + ' article(s) proposé(s) aux poseurs pendant la frappe'
+        + (articles.trop ? ' — ⚠ liste trop longue : seuls les ' + ART_MAX + ' premiers articles (lus dans les ' + ART_MAX_LIGNES + ' premières lignes) sont proposés' : ''));
+  }
+  return lignes.join('\n');
+}
+
+// ── Installation du lot 10 (une fonction par environnement ; relançable sans danger) ──
+function etapesLot10_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return [{
+    nom: 'Onglet « ' + SHEET_DEMANDES + ' »',
+    fait: () => { const sh = ss.getSheetByName(SHEET_DEMANDES); return !!sh && noteTitresBons_(sh, DEM_ENTETES); },
+    action: () => {
+      const sh = ss.getSheetByName(SHEET_DEMANDES);
+      if (!sh) { demFormats_(feuille_(SHEET_DEMANDES, DEM_ENTETES)); return 'onglet créé'; }
+      // Onglet déjà là : jamais rien réécrire par-dessus des données
+      const titres = sh.getRange(1, 1, 1, Math.max(DEM_ENTETES.length, sh.getLastColumn())).getValues()[0];
+      if (sh.getLastRow() > 1 || titres.some(t => String(t === undefined || t === null ? '' : t).trim() !== '')) throw new Error('un onglet « ' + SHEET_DEMANDES + ' » existe déjà avec d’autres titres : le renommer, puis relancer');
+      sh.getRange(1, 1, 1, DEM_ENTETES.length).setValues([DEM_ENTETES]);
+      demFormats_(sh);
+      return 'onglet prêt';
+    } },
+  // Lot 10a-2 : la liste d'articles proposés à tous. Créé VIDE (un titre, rien d'autre) ; s'il existe déjà, il n'est jamais touché.
+  { nom: 'Onglet « ' + SHEET_ARTICLES + ' » (facultatif : ta liste d’articles proposés pendant la frappe)',
+    fait: () => !!ss.getSheetByName(SHEET_ARTICLES),
+    action: () => {
+      const sh = feuille_(SHEET_ARTICLES, [ART_TITRE]);
+      // colonne au format texte (« 12/11 » ne devient pas une date), assez large pour lire un article
+      try { sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@'); sh.setColumnWidth(1, 360); } catch (e) {}
+      return 'onglet créé, vide : un article par ligne, dans la colonne A';
+    } },
+  // Le récapitulatif est lancé par le réveil des 10 minutes. Sur TEST, les réveils ne sont posés que pendant les essais
+  // (les 90 minutes par jour sont partagées avec la production).
+  { nom: 'Réveil des 10 minutes (traiterComptes), qui lance le récapitulatif', seulement: 'PRODUCTION',
+    fait: () => ScriptApp.getProjectTriggers().some(d => d.getHandlerFunction() === 'traiterComptes'),
+    action: () => installerDeclencheurs() }];
+}
+function installerLot10_(attendu) {
+  const r = installer_('Lot 10', attendu, etapesLot10_());
+  let infos = '';
+  if (r.ok) {
+    infos = '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
+      + ' (heure de Paris), un mail à l’adresse du bureau. Aucun mail s’il n’y a aucune demande.'
+      + '\nOnglet « ' + SHEET_ARTICLES + ' » : facultatif. Un article par ligne dans la colonne A (' + ART_MAX + ' au plus, ' + DEM_MAX_QUOI
+      + ' caractères au plus) : ils sont proposés aux poseurs pendant la frappe. Vide, tout marche quand même.'
+      + (attendu === 'TEST' ? '\nCopie TEST : pour recevoir ce mail, pose les réveils le temps de l’essai (installerDeclencheurs), puis retire-les (retirerDeclencheurs).' : '');
+    Logger.log(infos);
+  }
+  return r.texte + infos;
+}
+function installerLot10Test() { return installerLot10_('TEST'); }
+function installerLot10Production() { return installerLot10_('PRODUCTION'); }
+
+// ████ PointVendredi.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 10b — LE POINT DU VENDREDI : un mail par semaine à Franck (et à lui seul), sans pièce jointe
+//
+//   1. les signalements de la semaine (créés depuis le mail précédent ; depuis 7 jours la première fois) et leur état ;
+//   2. le rappel des signalements « Bloquant » restés « À traiter » depuis VENDREDI_RAPPEL_JOURS jours ou plus ;
+//   3. le point de santé, avec ce que le serveur sait déjà : mails reportés encore en attente (onglet « Mails en attente »),
+//      place du compte (dernier chiffre de l'onglet « Stockage »), fiches arrivées au bureau mais en erreur ou en attente
+//      de leurs photos (onglet « Envois »).
+// Le mail part TOUJOURS, même s'il n'y a rien à signaler : s'il n'arrive pas un vendredi, quelque chose ne tourne plus.
+// Ce fichier ne fait que LIRE les onglets : il n'écrit dans aucun (sauf une ligne au Journal en cas d'abandon).
+//
+// MÊME MÉCANIQUE QUE LE RÉCAPITULATIF « À COMMANDER » (Demandes.gs) : venPasser_ est lancée par le réveil des 10 minutes,
+// à la fin de traiterComptes (Comptes.gs), sous le verrou que traiterComptes tient déjà (ni repris ni rendu ici), dans son
+// propre try/catch : les comptes, le récapitulatif des demandes et ce mail ne se gênent pas.
+//   - le vendredi (jour et heure de Paris, calculés par demHeure_, jamais avec le fuseau du projet), au premier passage
+//     après VENDREDI_HEURE ;
+//   - mail en échec (quota épuisé, panne) : nouvel essai à chaque passage jusqu'à VENDREDI_FIN_ESSAIS, puis abandon pour
+//     cette semaine, avec une ligne au Journal (pas de mail le samedi) ;
+//   - une seule propriété du script, VENDREDI_POINT : { actif, fait: « aaaa-mm-jj » du vendredi réglé (mail parti ou
+//     abandonné), envoi: instant du dernier mail PARTI, echec: raison du dernier essai raté }.
+// Coût quand il n'y a rien à faire : du samedi au jeudi et le vendredi avant l'heure, RIEN (pas même une lecture de
+// mémoire) ; le vendredi après l'heure, une lecture de mémoire par passage ; le Sheet n'est lu que pour fabriquer le mail.
+//
+// MISE EN SERVICE : le mail ne part pas tant que demarrerPointDuVendredi() n'a pas été lancée (arreterPointDuVendredi()
+// l'arrête). essaiPointDuVendredi() fabrique le mail à la demande, sans toucher à la marque de la semaine.
+//
+// Plan : docs/lot10-plan.md, chapitre 6. Décisions : D10-43 et suivantes (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const VEN_PROP = 'VENDREDI_POINT';
+const VEN_MAX_LIGNES = 60;          // lignes de signalements écrites dans le mail, au plus (le reste est compté)
+const VEN_MAX_ENVOIS = 3000;        // dernières lignes de l'onglet « Envois » lues, au plus
+const VEN_JOURS_ENVOIS = 30;        // une fiche « en erreur » ou « en attente de photos » est citée pendant 30 jours
+const VEN_MAX_FICHES = 8;           // fiches citées une par une dans le point de santé, au plus
+const VEN_JOUR_MS = 24 * 3600 * 1000;
+
+// ── La marque de la semaine (une seule propriété) ──
+function venEtat_() {
+  let e = null;
+  try { e = JSON.parse(PropertiesService.getScriptProperties().getProperty(VEN_PROP) || 'null'); } catch (err) {}
+  return e && typeof e === 'object' && !Array.isArray(e) ? e : {};
+}
+function venEcrire_(e) { PropertiesService.getScriptProperties().setProperty(VEN_PROP, JSON.stringify(e)); }
+
+// ── Petits outils d'écriture ──
+function venEstDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function venMs_(v) { return venEstDate_(v) ? v.getTime() : 0; }
+// « 18/11 à 9 h 12 » (heure de Paris)
+function venQuand_(ms) {
+  const m = Utilities.formatDate(new Date(ms), 'Europe/Paris', 'dd/MM HH:mm').match(/^(\d{2}\/\d{2}) (\d{2}):(\d{2})$/);
+  return m ? m[1] + ' à ' + Number(m[2]) + ' h ' + m[3] : '';
+}
+function venJourCourt_(ms) { return Utilities.formatDate(new Date(ms), 'Europe/Paris', 'dd/MM'); }
+function venPluriel_(n, un, plusieurs) { return n + ' ' + (n > 1 ? plusieurs : un); }
+function venTexte_(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+// ── 1 et 2. Les signalements (lecture seule de l'onglet « Signalements ») ──
+// → { semaine: [{ chantier, type, urgence, auteur, statut, recu }], rappels: [{ …, jours }] }
+// Lève une erreur (texte court) si l'onglet est absent, si ses titres ont changé, ou s'il est illisible.
+function venSignalements_(depuis, maintenant) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SIGNALEMENTS);
+  if (!sh) throw new Error('onglet « ' + SHEET_SIGNALEMENTS + ' » absent');
+  // Titres changés ou colonnes déplacées : on ne devine rien (un état lu dans la mauvaise colonne serait un mail faux)
+  if (!noteTitresBons_(sh, SIG_ENTETES)) throw new Error('les titres de l’onglet « ' + SHEET_SIGNALEMENTS + ' » ont changé');
+  const derniere = sh.getLastRow();
+  const lignes = derniere > 1 ? sh.getRange(2, 1, derniere - 1, SIG_ENTETES.length).getValues() : [];
+  const limiteRappel = maintenant - VENDREDI_RAPPEL_JOURS * VEN_JOUR_MS;
+  const semaine = [], rappels = [];
+  lignes.forEach(r => {
+    if (String(r[COL_S.id - 1] || '') === '') return;
+    const recu = venMs_(r[COL_S.recu - 1]);
+    if (!recu) return;   // sans date de réception lisible, impossible de dire de quelle semaine il est
+    const s = { chantier: venTexte_(r[COL_S.chantier - 1]), type: venTexte_(r[COL_S.type - 1]), urgence: venTexte_(r[COL_S.urgence - 1]),
+      auteur: venTexte_(r[COL_S.auteur - 1]), statut: statutLu_(r[COL_S.statut - 1]), recu: recu };
+    if (recu > depuis && recu <= maintenant) semaine.push(s);
+    if (s.urgence === SIG_URGENCES[0] && s.statut === SIG_STATUTS[0] && recu <= limiteRappel) {
+      rappels.push(Object.assign({ jours: Math.floor((maintenant - recu) / VEN_JOUR_MS) }, s));
+    }
+  });
+  semaine.sort((a, b) => a.chantier.localeCompare(b.chantier) || (a.recu - b.recu));
+  rappels.sort((a, b) => a.recu - b.recu);   // le plus ancien d'abord
+  return { semaine: semaine, rappels: rappels };
+}
+
+// ── 3. Le point de santé : trois lectures indépendantes. Chacune rend { texte, alerte: vrai s'il y a quelque chose à regarder } ──
+// Mails reportés encore en attente. Onglet absent : aucun mail n'a jamais été reporté.
+function venMailsEnAttente_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ATTENTE);
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return { texte: 'rien à signaler', alerte: false };
+  const lignes = sh.getRange(2, 1, derniere - 1, 11).getValues().filter(r => String(r[10]) === 'en attente');
+  if (!lignes.length) return { texte: 'rien à signaler', alerte: false };
+  const dates = lignes.map(r => venMs_(r[0])).filter(Boolean);
+  return { texte: venPluriel_(lignes.length, 'mail', 'mails') + (dates.length ? ' (le plus ancien : ' + venQuand_(Math.min.apply(null, dates)) + ')' : '')
+    + ' — voir l’onglet « ' + SHEET_ATTENTE + ' »', alerte: true };
+}
+// Place du compte : le dernier chiffre écrit par la mesure de la nuit dans l'onglet « Stockage » (rien n'est remesuré ici)
+function venPlace_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_STOCKAGE);
+  if (!sh) return { texte: 'pas encore mesurée (onglet « ' + SHEET_STOCKAGE + ' » absent)', alerte: false };
+  const v = sh.getRange(STK_R.place, 1, 2, 2).getValues();   // lignes « Place utilisée » et « Mesurée le », colonnes A et B
+  if (String(v[0][0]) !== STK_RESUME[STK_R.place - 1] || String(v[1][0]) !== STK_RESUME[STK_R.date - 1]) throw new Error('les titres de l’onglet « ' + SHEET_STOCKAGE + ' » ont changé');
+  const place = venTexte_(v[0][1]);
+  if (!place) return { texte: 'pas encore mesurée', alerte: false };
+  const date = venEstDate_(v[1][1]) ? Utilities.formatDate(v[1][1], 'Europe/Paris', 'dd/MM/yyyy') : venTexte_(v[1][1]);
+  const pourcent = place.match(/\((\d+)\s*%\)/);
+  return { texte: place + (date ? ', mesurée le ' + date : ''), alerte: !!pourcent && Number(pourcent[1]) >= STK_SEUIL_ALERTE };
+}
+// Fiches arrivées au bureau mais pas traitées : statut « erreur » ou « en attente de photos » dans l'onglet « Envois »
+// (les deux statuts écrits par recevoirFiche_, Api.gs), reçues depuis VEN_JOURS_ENVOIS jours au plus.
+function venFiches_(maintenant) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ENVOIS);
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return { texte: 'rien à signaler', alerte: false, lignes: [] };
+  const n = Math.min(derniere - 1, VEN_MAX_ENVOIS);
+  const limite = maintenant - VEN_JOURS_ENVOIS * VEN_JOUR_MS;
+  const fiches = sh.getRange(derniere - n + 1, 1, n, 5).getValues()
+    .map(r => ({ recu: venMs_(r[1]), type: venTexte_(r[2]), chantier: venTexte_(r[3]), statut: String(r[4]) }))
+    .filter(f => (f.statut === 'erreur' || f.statut === 'en attente de photos') && f.recu >= limite)
+    .sort((a, b) => a.recu - b.recu);
+  if (!fiches.length) return { texte: 'rien à signaler', alerte: false, lignes: [] };
+  const erreurs = fiches.filter(f => f.statut === 'erreur').length, photos = fiches.length - erreurs;
+  const morceaux = [];
+  if (erreurs) morceaux.push(erreurs + ' en erreur');
+  if (photos) morceaux.push(photos + ' en attente de ' + (photos > 1 ? 'leurs' : 'ses') + ' photos');
+  return { texte: morceaux.join(', ') + ' (la plus ancienne : ' + venQuand_(fiches[0].recu) + ') — voir l’onglet « ' + SHEET_ENVOIS + ' »', alerte: true,
+    lignes: fiches.slice(0, VEN_MAX_FICHES).map(f => [LIBELLES_FICHES[f.type] || f.type || 'fiche', f.chantier, f.statut === 'erreur' ? 'en erreur' : 'en attente de ses photos', 'reçue le ' + venQuand_(f.recu)]),
+    autres: Math.max(0, fiches.length - VEN_MAX_FICHES) };
+}
+
+// ── Le mail : { sujet, texte, html } ──
+// Chaque partie est lue à part : un onglet illisible ou absent ne fait jamais échouer le mail, sa partie dit
+// « indisponible » et les autres sont remplies. Tous les textes venus du Sheet sont échappés dans le HTML (esc_).
+function venMail_(maintenant, depuis, essai) {
+  const jour = demHeure_(maintenant).jour;
+  const partie = lecture => { try { return lecture(); } catch (err) { return { indisponible: String(err && err.message ? err.message : err).slice(0, 150) }; } };
+  const sig = partie(() => venSignalements_(depuis, maintenant));
+  const mails = partie(venMailsEnAttente_), place = partie(venPlace_), fiches = partie(() => venFiches_(maintenant));
+  const indispo = p => 'indisponible (' + p.indisponible + ')';
+
+  const texte = [], html = [];
+  const cel = 'style="padding:3px 14px 3px 0;vertical-align:top"';
+  const titre = t => { texte.push(''); texte.push(t); html.push('<h3 style="font-family:Arial,sans-serif;font-size:15px;color:#1A2B4A;margin:18px 0 6px">' + esc_(t) + '</h3>'); };
+  const phrase = t => { texte.push('  ' + t); html.push('<p style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 4px">' + esc_(t) + '</p>'); };
+  const tableau = (entetes, lignes) => {
+    lignes.forEach(l => texte.push('  ' + l.filter(Boolean).join(' — ')));
+    html.push('<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px"><tr>'
+      + entetes.map(e => '<th ' + cel + ' align="left">' + esc_(e) + '</th>').join('') + '</tr>'
+      + lignes.map(l => '<tr>' + l.map(c => '<td ' + cel + '>' + esc_(c) + '</td>').join('') + '</tr>').join('') + '</table>');
+  };
+
+  // 1. Signalements de la semaine
+  const nSemaine = sig.indisponible ? 0 : sig.semaine.length;
+  titre('SIGNALEMENTS DE LA SEMAINE (depuis le ' + venQuand_(depuis) + ')' + (sig.indisponible ? '' : ' : ' + nSemaine));
+  if (sig.indisponible) phrase(indispo(sig));
+  else if (!nSemaine) phrase('rien à signaler');
+  else {
+    tableau(['Chantier', 'Type', 'Urgence', 'Signalé par', 'État'], sig.semaine.slice(0, VEN_MAX_LIGNES).map(s => [s.chantier, s.type, s.urgence, s.auteur, s.statut]));
+    if (nSemaine > VEN_MAX_LIGNES) phrase('… et ' + (nSemaine - VEN_MAX_LIGNES) + ' autre(s) : voir l’onglet « ' + SHEET_SIGNALEMENTS + ' »');
+  }
+  // 2. Rappel : « Bloquant » restés « À traiter »
+  const nRappels = sig.indisponible ? 0 : sig.rappels.length;
+  titre('RAPPEL — « ' + SIG_URGENCES[0].toUpperCase() + ' » RESTÉS « ' + SIG_STATUTS[0].toUpperCase() + ' » DEPUIS ' + VENDREDI_RAPPEL_JOURS + ' JOURS OU PLUS' + (sig.indisponible ? '' : ' : ' + nRappels));
+  if (sig.indisponible) phrase(indispo(sig));
+  else if (!nRappels) phrase('rien à signaler');
+  else {
+    tableau(['Chantier', 'Type', 'Signalé par', 'Signalé le', 'Depuis'], sig.rappels.slice(0, VEN_MAX_LIGNES).map(s => [s.chantier, s.type, s.auteur, 'le ' + venJourCourt_(s.recu), s.jours + ' jours']));
+    if (nRappels > VEN_MAX_LIGNES) phrase('… et ' + (nRappels - VEN_MAX_LIGNES) + ' autre(s) : voir l’onglet « ' + SHEET_SIGNALEMENTS + ' »');
+  }
+  // 3. Point de santé
+  titre('POINT DE SANTÉ');
+  const sante = [['Mails reportés encore en attente', mails], ['Place du compte Google', place], ['Fiches arrivées au bureau mais pas traitées', fiches]];
+  texte.push.apply(texte, sante.map(l => '  ' + l[0] + ' : ' + (l[1].indisponible ? indispo(l[1]) : l[1].texte)));
+  html.push('<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">'
+    + sante.map(l => '<tr><td ' + cel + '>' + esc_(l[0]) + '</td><td ' + cel + '>' + (l[1].alerte || l[1].indisponible ? '<b>' : '')
+      + esc_(l[1].indisponible ? indispo(l[1]) : l[1].texte) + (l[1].alerte || l[1].indisponible ? '</b>' : '') + '</td></tr>').join('') + '</table>');
+  if (!fiches.indisponible && fiches.lignes && fiches.lignes.length) {
+    tableau(['Fiche', 'Chantier', 'État', 'Reçue'], fiches.lignes);
+    if (fiches.autres) phrase('… et ' + fiches.autres + ' autre(s)');
+  }
+
+  // L'objet dit l'essentiel : « Point du vendredi 20/11 — 4 signalements, rien d'autre à signaler »
+  const aRegarder = sante.some(l => l[1].alerte || l[1].indisponible) || !!sig.indisponible;
+  const morceaux = [];
+  if (nSemaine) morceaux.push(venPluriel_(nSemaine, 'signalement', 'signalements'));
+  if (nRappels) morceaux.push(venPluriel_(nRappels, 'bloquant', 'bloquants') + ' en retard');
+  if (aRegarder) morceaux.push('santé à regarder');
+  else morceaux.push(morceaux.length ? 'rien d’autre à signaler' : 'rien à signaler');
+  const entete = 'Point du vendredi ' + demLong_(jour);
+  const pied = 'Ce mail part tous les vendredis vers ' + demHeureTexte_(VENDREDI_HEURE) + ', même quand il n’y a rien à signaler : s’il n’arrive pas, quelque chose ne tourne plus.';
+  return { sujet: (essai ? '[ESSAI] ' : '') + 'Point du vendredi ' + demCourt_(jour) + ' — ' + morceaux.join(', '),
+    texte: entete + '\n' + texte.join('\n') + '\n\n' + pied + '\n\nLoué App',
+    html: '<p style="font-family:Arial,sans-serif;font-size:16px;margin:0"><b>' + esc_(entete) + '</b></p>' + html.join('')
+      + '<p style="font-family:Arial,sans-serif;font-size:13px;color:#555;margin-top:18px">' + esc_(pied) + '<br><br>Loué App</p>' };
+}
+
+// ── Le passage du réveil des 10 minutes. À APPELER SOUS LE VERROU DU SCRIPT (traiterComptes le tient déjà). ──
+// Rend un mot qui dit ce qui s'est passé.
+function venPasser_() {
+  const maintenant = maintenant_(), t = demHeure_(maintenant);
+  if (t.semaine !== 5) return 'pas vendredi';
+  if (t.minutes < demMinutes_(VENDREDI_HEURE)) return 'avant l’heure';
+  const e = venEtat_();   // la seule lecture de mémoire ; le Sheet n'est pas encore lu
+  if (!e.actif) return 'pas en service';
+  if (e.fait === t.jour) return 'déjà fait';
+  // Trop tard (mail en échec tout l'après-midi, ou réveil en panne) : abandon pour cette semaine, pas de mail le samedi
+  if (t.minutes >= demMinutes_(VENDREDI_FIN_ESSAIS)) {
+    const raison = e.echec ? ' (' + e.echec + ')' : '';
+    e.fait = t.jour; delete e.echec;
+    venEcrire_(e);
+    journal_({ fiche: 'point du vendredi' }, emailAdmin_(), 'abandonné', 'pas parti avant ' + demHeureTexte_(VENDREDI_FIN_ESSAIS) + raison + ' : pas de point cette semaine');
+    return 'abandonné';
+  }
+  // Signalements « de la semaine » : depuis le dernier mail PARTI (une semaine abandonnée n'en fait perdre aucun) ;
+  // la première fois, ou si cette date est illisible ou dans le futur : depuis 7 jours
+  const depuis = Number(e.envoi) > 0 && Number(e.envoi) < maintenant ? Number(e.envoi) : maintenant - 7 * VEN_JOUR_MS;
+  const mail = venMail_(maintenant, depuis, false);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  if (echec) {   // la marque n'est PAS posée : nouvel essai au passage suivant
+    if (e.echec !== echec) { e.echec = echec; venEcrire_(e); }
+    return 'mail non parti (' + echec + ')';
+  }
+  e.fait = t.jour; e.envoi = maintenant; delete e.echec;
+  venEcrire_(e);
+  return 'envoyé';
+}
+
+// ── Mise en service et arrêt (à lancer dans l'éditeur : choisir la fonction, puis ▶ Exécuter) ──
+function demarrerPointDuVendredi() {
+  const e = venEtat_();
+  const deja = !!e.actif;
+  e.actif = true;
+  venEcrire_(e);
+  const reveil = ScriptApp.getProjectTriggers().some(d => d.getHandlerFunction() === 'traiterComptes');
+  const m = (deja ? 'Le point du vendredi était déjà en service' : '✅ Point du vendredi mis en service') + ' : un mail à ' + emailAdmin_() + ', le vendredi, au premier passage du réveil des 10 minutes après '
+    + demHeureTexte_(VENDREDI_HEURE) + ' (heure de Paris), même s’il n’y a rien à signaler. Pour l’arrêter : arreterPointDuVendredi.'
+    + (reveil ? '' : '\n⚠ Le réveil des 10 minutes (traiterComptes) n’est pas posé ici : sans lui, le mail ne partira pas (installerDeclencheurs ; sur la copie TEST, seulement le temps d’un essai).');
+  Logger.log(m); return m;
+}
+function arreterPointDuVendredi() {
+  const e = venEtat_();
+  e.actif = false;
+  venEcrire_(e);
+  const m = '✅ Point du vendredi arrêté : plus aucun mail le vendredi. Pour le remettre : demarrerPointDuVendredi.';
+  Logger.log(m); return m;
+}
+
+// ── Essai à la demande (éditeur : choisir essaiPointDuVendredi, puis ▶) ──
+// Fabrique le mail tel qu'il partirait MAINTENANT et l'envoie à Franck seul (l'adresse du bureau), avec « [ESSAI] » dans
+// l'objet. Ne touche pas à la marque de la semaine : le vrai mail du vendredi part quand même, avec les mêmes signalements.
+// Marche sur la copie TEST comme en production (aucune donnée n'est modifiée) ; refusé si l'environnement est incohérent.
+function essaiPointDuVendredi() {
+  const ou = environnementReel_();
+  if (ou.env === 'INCOHERENT') {
+    const refus = '❌ Refusé : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose. Rien n’a été envoyé.';
+    Logger.log(refus); return refus;
+  }
+  const maintenant = maintenant_(), e = venEtat_();
+  const depuis = Number(e.envoi) > 0 && Number(e.envoi) < maintenant ? Number(e.envoi) : maintenant - 7 * VEN_JOUR_MS;
+  const mail = venMail_(maintenant, depuis, true);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  const m = (echec ? '❌ Essai du point du vendredi : le mail n’est pas parti (' + echec + ').'
+    : '✅ Essai du point du vendredi (' + ou.env + ') : mail envoyé à ' + emailAdmin_() + ' seulement, objet « ' + mail.sujet + ' ». Le vrai mail du vendredi n’est pas touché.')
+    + '\n\n' + mail.texte;
+  Logger.log(m);
+  journal_({ fiche: 'point du vendredi' }, emailAdmin_(), echec ? 'essai raté' : 'essai', echec || 'mail d’essai envoyé à la demande (essaiPointDuVendredi)');
+  return m;
+}
+
+// ── Contrôles du lot 10b, ajoutés à verifierConfig() ──
+function verifierVendredi_() {
+  const e = venEtat_(), lignes = [];
+  lignes.push((e.actif ? '✅ ' : '⚠ ') + 'Point du vendredi : ' + (e.actif ? 'en service' : 'PAS en service (lancer demarrerPointDuVendredi)') + ' — le vendredi, au premier passage du réveil des 10 minutes (traiterComptes) après '
+    + demHeureTexte_(VENDREDI_HEURE) + ' ; dernier mail parti : ' + (Number(e.envoi) > 0 ? venQuand_(Number(e.envoi)) : 'jamais'));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.fait || '')) && !(Number(e.envoi) > 0 && demHeure_(Number(e.envoi)).jour === e.fait)) {
+    lignes.push('⚠ Le point du vendredi ' + demLong_(e.fait) + ' n’a pas pu partir (abandonné à ' + demHeureTexte_(VENDREDI_FIN_ESSAIS) + ' : voir l’onglet Journal)');
+  }
+  if (e.echec) lignes.push('⚠ Dernier essai raté du point du vendredi : ' + e.echec);
+  return lignes.join('\n');
+}
 
 // ████ ComptesRendus.gs ████
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -7966,7 +8852,9 @@ function renvoyerMailsEnAttente() {
 // À lancer après le déploiement (le relancer ne crée pas de doublon : chaque déclencheur est supprimé puis recréé)
 //  - renvoyerMailsEnAttente toutes les 2 h (lot 0)
 //  - traiterComptes toutes les 10 min, et surModificationSheet à chaque modification du Sheet (lot 2 : cases
-//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers »)
+//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers ») ; lot 10 : traiterComptes lance aussi, après les
+//    comptes, le récapitulatif « À commander » (du lundi au vendredi, au premier passage après 15 h 45) ; lot 10b : puis le
+//    point du vendredi (le vendredi, au premier passage après 14 h, une fois mis en service par demarrerPointDuVendredi)
 //  - mesurerStockage chaque nuit vers 2 h, poursuivreMesureStockage une heure plus tard (ne fait quelque chose que si le
 //    tour de mesure n'est pas fini), traiterPurges toutes les 30 min (sort tout de suite s'il n'y a rien à faire) (lot 5)
 const DECLENCHEURS = ['renvoyerMailsEnAttente', 'traiterComptes', 'surModificationSheet', 'mesurerStockage', 'poursuivreMesureStockage', 'traiterPurges'];
@@ -8025,6 +8913,8 @@ function verifierConfig() {
   });
   lignes.push(verifierComptes_());    // lot 2 : comptes, clé, partage du Sheet, transition
   lignes.push(verifierStockage_());   // lot 5 : onglets Stockage et Purges, place du compte
+  lignes.push(verifierDemandes_());   // lot 10 : onglet Demandes, récapitulatif « À commander »
+  lignes.push(verifierVendredi_());   // lot 10b : le point du vendredi
   // Outillage : les outils d'essai (porte de service et sa clé) ne doivent exister que sur la copie TEST
   const ou = environnementReel_(), porte = typeof outilTest_ === 'function', cleOutils = !!propriete_('CLE_OUTILS_TEST');
   if (ou.env === 'INCOHERENT') ok(false, 'Environnement incohérent : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose');
@@ -8034,15 +8924,68 @@ function verifierConfig() {
   const restes = presents.filter(d => /^outilTest/.test(d));
   if (restes.length) ok(false, 'Déclencheur d’essai resté en place (' + restes.join(', ') + ') : le supprimer (éditeur → icône réveil « Déclencheurs » → ⋮ → Supprimer)');
   if (ou.env === 'TEST' && (porte || cleOutils)) lignes.push('Outils d’essai (copie TEST) : porte ' + (porte ? 'présente' : 'absente') + ', clé ' + (cleOutils ? 'présente' : 'absente'));
+  // Lot 5b : le réglage du mail unique (propriété MAIL_UNIQUE), lu à chaque fiche — aucun déploiement à refaire pour le changer
+  const mailUnique = modeMailUnique_(), mailUniqueTape = String(propriete_('MAIL_UNIQUE')).trim();
+  if (mailUnique === 'non' && mailUniqueTape && mailUniqueTape.toLowerCase() !== 'non') {
+    ok(false, 'Mail unique (propriété MAIL_UNIQUE) : valeur « ' + mailUniqueTape + ' » inconnue, lue comme « non » (valeurs possibles : non, cache, conducteur)');
+  } else {
+    ok(true, 'Mail unique (propriété MAIL_UNIQUE) : ' + {
+      non: 'non — un mail par adresse connue, comme avant le lot 5b',
+      cache: 'cache — un seul mail par fiche pour les adresses connues, « À » vide, tout le monde en copie cachée',
+      conducteur: 'conducteur — un seul mail par fiche pour les adresses connues, « À » = le conducteur du chantier s’il est destinataire, les autres en copie cachée',
+    }[mailUnique]);
+  }
   // Lot 14 : les demandes d'absence (ligne « Adresses de la direction » de l'onglet Réglages). Les adresses ne sont pas affichées.
   const absR = absReglage_();
   if (!absR.installe) lignes.push('• Absences (lot 14) : pas installé — les demandes partent comme avant');
   else if (!absR.adresses.length) ok(false, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : éteint, ' + absR.probleme + ' — les demandes partent comme avant, avec une alerte à Franck');
   else ok(true, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : allumé — ' + absR.adresses.length + ' adresse(s) de la direction'
     + (absR.ignorees ? ', ' + absR.ignorees + ' texte(s) ignoré(s)' : '') + ' ; boutons du mail vers ' + absAdresseAppli_());
-  lignes.push("Mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
+  lignes.push("Destinataires de mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
   Logger.log(lignes.join('\n'));
   return lignes.join('\n');
+}
+
+
+// ══════════════════════════════════════════════════════════
+// ESSAI DU MAIL UNIQUE (lot 5b : essais E1, E4 et E5 de docs/lot5b-procedure.md) — copie TEST SEULEMENT
+// Envoie UN mail sans « À », avec en copie cachée les adresses de la propriété du script ESSAI_MAIL_UNIQUE (2 à 5 adresses
+// de Franck, séparées par une virgule), par la commande même du serveur (GmailApp.sendEmail), et lit le quota avant et après.
+// Aucune adresse n'est écrite dans le code. Hors de la copie TEST, la fonction ne fait rien.
+// ══════════════════════════════════════════════════════════
+function essaiMailUnique() {
+  const fin = lignes => { const t = lignes.join('\n'); Logger.log(t); return t; };
+  const ou = environnementReel_();
+  if (ou.env !== 'TEST') return fin(['Essai refusé : cette fonction tourne seulement sur la copie TEST (ici : ' + ou.env + ', Sheet « ' + ou.sheet + ' »). Aucun mail envoyé.']);
+  const adresses = decouperAdresses_(propriete_('ESSAI_MAIL_UNIQUE'));
+  if (adresses.length < 2 || adresses.length > 5) {
+    return fin(['Essai non lancé : la propriété du script ESSAI_MAIL_UNIQUE doit contenir 2 à 5 adresses à toi, séparées par une virgule ('
+      + adresses.length + ' adresse(s) lue(s)). Aucun mail envoyé.']);
+  }
+  const lignes = ['Essai du mail unique (' + VERSION_API + ') — un mail sans « À », en copie cachée à : ' + adresses.join(', ')];
+  let avant = -1, apres = -1;
+  try { avant = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  // Quota du jour trop bas : l'essai ne dirait rien (Google refuserait pour une autre raison que le « À » vide)
+  if (avant >= 0 && avant < adresses.length + RESERVE_ADMIN) {
+    return fin(['Essai non lancé : il ne reste que ' + avant + ' destinataire(s) de mail possible(s) aujourd’hui (il en faut au moins '
+      + (adresses.length + RESERVE_ADMIN) + '). Ce n’est pas un refus de Google : refais l’essai demain. Aucun mail envoyé.']);
+  }
+  try {
+    const pdf = HtmlService.createHtmlOutput('<p>Essai du mail unique — Loué App</p>').getAs('application/pdf').setName('essai-mail-unique.pdf');
+    GmailApp.sendEmail('', '[Loué App] Essai du mail unique',
+      'Bonjour,\n\nCeci est un essai de Loué App : un mail sans destinataire visible, envoyé en copie cachée.\n'
+      + 'Merci de noter s’il est arrivé dans la boîte de réception ou dans les indésirables.\n\nLoué App',
+      { bcc: adresses.join(', '), attachments: [pdf], name: NOM_ENTREPRISE });
+  } catch (err) {
+    lignes.push('E1 : ❌ Google a refusé le mail (« ' + err.message + ' ») : laisser MAIL_UNIQUE à « non » et envoyer cette ligne à Claude.');
+    return fin(lignes);
+  }
+  lignes.push('E1 : ✅ Google a accepté un mail sans « À ». Regarder maintenant les boîtes (E2) : boîte de réception ou indésirables ?');
+  try { apres = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  const compte = avant - apres;
+  lignes.push('E4 : ' + (compte === adresses.length ? '✅' : '⚠') + ' quota : ' + avant + ' avant, ' + apres + ' après → Google a compté '
+    + compte + ' destinataire(s) (attendu : ' + adresses.length + ').');
+  return fin(lignes);
 }
 
 

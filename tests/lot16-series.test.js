@@ -97,7 +97,7 @@ console.log('Lot 16 — éteint ou pas installé : exactement comme avant');
 test('pas installé : la fiche part au chef d’atelier et au conducteur choisi, avec le numéro tapé ; rien dans le planning, aucun journal', () => {
   const g = environnement({ installe: false });
   const r = envoyer(g, 'kevin', fiche({ serie: '0412' }));
-  egal([r.code, r.message], ['ENREGISTRE', 'Fiche enregistrée. 2 mail(s) envoyé(s).']);
+  egal([r.code, r.message], ['ENREGISTRE', 'Fiche enregistrée. Envoyé à 2 destinataire(s).']);
   egal(a(g, /Fiche fabrication/), [CHEF, FRANCK]);
   assert.ok(/Série 0412/.test(g.mails[0].sujet) && pdfs(g)[0].indexOf('0412') > -1);
   egal([journal(g).length, registre(g).length, ecrituresHorsSeries(g), g.feuilles['Fabrication'].lignes[1][0]], [0, 0, 0, '0412']);
@@ -115,7 +115,7 @@ test('installé mais case décochée : comme avant ; l’installation crée troi
   assert.strictEqual(j(g.feuilles['Réglages'].lignes), avant);
   assert.ok(/Refusé/.test(g.ctx.installerLot16Test()), 'la fonction de TEST refuse la production');
   const r = envoyer(g, 'seb', fiche({ serie: '0413' }));
-  egal([r.message, a(g, /Fiche fabrication/), journal(g).length, registre(g).length], ['Fiche enregistrée. 2 mail(s) envoyé(s).', [CHEF, FRANCK], 0, 0]);
+  egal([r.message, a(g, /Fiche fabrication/), journal(g).length, registre(g).length], ['Fiche enregistrée. Envoyé à 2 destinataire(s).', [CHEF, FRANCK], 0, 0]);
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   assert.ok(/^Éteint/.test(etatReglage(g)), etatReglage(g));
   egal(ecrituresHorsSeries(g) + (g.classeurs.PLAN.feuilles['SÉRIES'].ecritures || 0), 0, 'éteint : rien n’est écrit dans le planning');
@@ -359,7 +359,7 @@ test('planning sans onglet SÉRIES (lot pas installé côté planning) : rien n�
 });
 test('case cochée mais planning pas réglé (propriété absente) : les séries restent éteintes, la fiche part comme avant, et c’est écrit dans Réglages', () => {
   const s = environnement({ planning: false });
-  egal(envoyer(s, 'seb', fiche({ serie: '0414' })).message, 'Fiche enregistrée. 2 mail(s) envoyé(s).');
+  egal(envoyer(s, 'seb', fiche({ serie: '0414' })).message, 'Fiche enregistrée. Envoyé à 2 destinataire(s).');
   egal([journal(s).length, appel(s, 'seb', 'moi').data.series], [0, { allume: false }]);
   s.now += 11 * MINUTE; s.ctx.traiterComptes();
   assert.ok(/^Case cochée, MAIS le planning n’est pas réglé/.test(etatReglage(s)), etatReglage(s));
@@ -597,7 +597,7 @@ test('éteindre le réglage n’abandonne aucune fiche : celles qui attendent se
   g.mails.length = 0;
   const liste = appel(g, 'seb', 'series').data;
   egal([liste.allume, liste.eteint, liste.aValider.length, appel(g, 'seb', 'moi').data.series], [true, true, 1, { allume: true, valideur: true, aValider: 1 }]);
-  egal(envoyer(g, 'kevin', fiche({ serie: '0415' })).message, 'Fiche enregistrée. 2 mail(s) envoyé(s).', 'une nouvelle fiche part comme avant');
+  egal(envoyer(g, 'kevin', fiche({ serie: '0415' })).message, 'Fiche enregistrée. Envoyé à 2 destinataire(s).', 'une nouvelle fiche part comme avant');
   egal([journal(g).length, appel(g, 'seb', 'serieNouvelle', { id: 'serie-0009-abcd', chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).code], [1, 'INDISPONIBLE']);
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   assert.ok(/^Éteint/.test(etatReglage(g)) && /ATTENTION : il reste 1 fiche\(s\) à valider/.test(etatReglage(g)), etatReglage(g));
