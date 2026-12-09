@@ -23,11 +23,36 @@ Rien de la marche 3 à 6 sans ton « essais faits » et mon accord.
 ## Marche 1 — installer sur TEST
 
 1. Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` (le serveur de TEST ; « À propos » doit dire **v11.7** et **10.8**).
-2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.3 ».
+2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST ; **s'il n'existe pas encore, crée-le : encadré juste dessous**). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.3 ».
 3. **Une autorisation de plus, une seule** : le programme de **publication** demande maintenant le droit d'**envoyer des mails** (pour le point atelier du lundi, aux adresses que tu écris toi-même dans RÉGLAGES ATELIER, éteint par défaut). Dans le projet de publication, lance **`verifierPublication`** à la main (liste en haut → ▶) et accepte. **Aucune autre autorisation nouvelle** ne doit apparaître, ni dans le planning, ni dans l'appli : si c'est le cas, n'accepte pas et dis-le-moi.
 4. Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)** (détail et réponses aux questions : `docs/lot16-procedure.md`, étape A, et `docs/lot16c-procedure.md`, étapes 0 et A).
 5. Tu me dis « envoi fait ». Je pose les déclencheurs de TEST, je lance l'installation côté appli et mes essais automatiques, puis je te dis « à toi ».
 6. Tu coches la case **Séries d'atelier** dans l'onglet *Réglages* du Sheet TEST.
+
+### Si le projet de publication de TEST n'existe pas encore (15 minutes, une seule fois)
+
+Les essais du planning, des séries et des commandes marchent **sans lui**. Il sert à : la liste des chantiers recopiée de l'appli (onglet LISTES), le rangement des onglets pendant la nuit (geste A17), la vérification des adresses du point du lundi (geste B18) et son envoi d'essai. Comme ce programme ira ensuite dans le vrai planning, mieux vaut qu'il ait tourné une fois sur TEST.
+
+1. **script.google.com** (compte de Loué) → **Nouveau projet**. Nomme-le **« Planning Loué TEST — publication »** (le mot TEST dans le nom : tu ne le confondras pas avec le vrai).
+2. Efface le contenu de `Code.gs`, colle tout `A-COLLER-PLANNING/2-Programme-de-publication.gs` du dossier `chantier-pro-lot16`. **Enregistre** (Ctrl+S).
+3. Roue dentée **Paramètres du projet** : le fuseau horaire doit être celui de **Paris**. Plus bas, **Propriétés du script** → **Ajouter une propriété du script**, trois fois :
+
+   | Propriété (à taper telle quelle) | Valeur | Où la lire |
+   |---|---|---|
+   | `PLANNING_ID` | l'identifiant du Sheet **« Planning Loué TEST »** | dans son adresse, entre `/d/` et `/edit` |
+   | `APPLI_SHEET_ID` | l'identifiant du Sheet **« ChantierPro TEST »** (il n'est que **lu**) | dans son adresse, entre `/d/` et `/edit` (c'est la 2ᵉ ligne de `_prive\ids-test.txt`) |
+   | `DOSSIER_PLANNING_ID` | l'identifiant du dossier **« Planning »** du Drive **« CHANTIERPRO-TEST »** | ouvre ce dossier : dans l'adresse, après `/folders/` |
+
+   Si le projet Apps Script de l'appli **de TEST** a déjà les propriétés `PLANNING_SHEET_ID` et `DRIVE_PLANNING_ID`, ce sont les mêmes valeurs que `PLANNING_ID` et `DOSSIER_PLANNING_ID` : recopie-les. **Ne mets aucune autre propriété** (ni sauvegarde, ni boîte des commandes : elles restent éteintes). **Enregistre les propriétés du script.**
+4. Retour à l'éditeur : fonction **`verifierPublication`** → **Exécuter** → autorise. Comme le projet est neuf, Google montre **toute** la liste d'un coup, et c'est normal ici : feuilles de calcul, fichiers Drive, service externe (la fabrication du PDF), s'exécuter en ton absence, **envoyer des e-mails** (le point du lundi).
+5. **Journal d'exécution**, à lire avant d'aller plus loin :
+   - `✅ Planning (PLANNING_ID) : « Planning Loué TEST », …` → **le nom doit contenir TEST**. Si tu lis le nom du vrai planning : **arrête-toi**, corrige la propriété, ne lance rien d'autre ;
+   - `✅ Sheet de l'appli … : N ligne(s) dans l'onglet Chantiers` → N est le nombre de chantiers de ta copie de TEST (pas celui de la vraie liste) ;
+   - `✅ Dossier « Planning » de l'appli … : « Planning »` ;
+   - « Copie de sauvegarde : pas réglée », « Boîte des commandes : éteinte », deux ❌ pour les minuteries, « Point atelier du lundi : éteint » : tout cela est attendu.
+6. Fonction **`installerPublication`** → Exécuter : les deux minuteries passent à ✅ (toutes les 10 minutes, et la nuit vers 3 h).
+7. Dans le Planning TEST, onglet LISTES : coche **« Mettre à jour maintenant »** (N2). Dans les 10 minutes, les colonnes A à D se remplissent avec les chantiers de la copie de TEST.
+8. **À la fin des essais** (après le geste A17 du lendemain matin) : fonction **`arreterPublication`** → Exécuter, pour que rien ne tourne pour rien sur TEST.
 
 ## Marche 2 — tes essais sur TEST
 
@@ -72,7 +97,7 @@ Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B000
 | 17 | Avec un compte de poseur, envoie une fiche avec un temps prévu. Avec ton compte, page **Séries** → « à valider » : **corrige les heures et les quantités**, valide | dans SÉRIES, les deux cases portent **tes** corrections. Refais l'essai en tapant d'abord une valeur à la main dans la case du registre : elle n'est **pas** remplacée |
 | 18 | RÉGLAGES ATELIER : case **« Point atelier du lundi : adresses qui le reçoivent »** : tape ton adresse (plusieurs : séparées par des virgules, 5 au plus). Dans le projet de publication, lance `verifierPublication` | « adresses : 1 réglée(s) ». Case vide : « AUCUNE lisible : rien ne partira » |
 | 19 | **Placer une série** : une série de 3 jours prévus (dernière colonne de SÉRIES : reste 3). Dans la semaine prochaine, tape « Congés » le mercredi d'un gars de l'atelier. Clique sur la ligne de la série dans SÉRIES, puis menu **Placer une série…** : jour = le mardi (« jj/mm »), gars = le début de son nom | une fenêtre montre **mardi, jeudi, vendredi** et « Absence(s) sautée(s) : mer. » ; après OK, les trois cases portent la tâche et la série (« Huisseries » / « B00xx Huiss. … ») ; dans SÉRIES : jours placés 3, reste 0 |
-| 20 | Même commande, en cliquant d'abord sur **la case du jeudi** d'un gars (série de 3 jours), alors que la semaine d'après **n'existe pas** | une seule question (la série) ; jeudi et vendredi sont écrits ; le message dit que la semaine suivante n'existe pas et qu'il reste 1 jour ; à droite de la semaine : « Placées en partie — reste à placer : B00xx 1 j ». Crée la semaine, relance : le lundi est écrit |
+| 20 | Même commande, en cliquant d'abord sur **la case du jeudi** d'un gars (série de 3 jours), alors que la semaine d'après **n'existe pas** | une seule question (la série) ; jeudi et vendredi sont écrits ; le message dit que la semaine suivante n'existe pas et qu'il reste 1 jour ; à droite de la semaine, la zone de charge dit « … dont 1 placée(s) en partie : B00xx reste 1 j ». Crée la semaine, relance : le lundi est écrit |
 | 21 | Même commande sur un jour où la case du gars porte déjà un chantier | **une** fenêtre avec les deux solutions : **Oui** = sauter la case, **Non** = ajouter la série dans la case (au-dessus du chantier ; la journée compte alors pour moitié) ; **Annuler** n'écrit rien. Essaie aussi un jour passé (refusé) et une série « faite » (refusée) |
 | 22 | Après le geste 20 (série placée en partie) : regarde, à droite de la semaine, la liste **« SÉRIES À PLANIFIER »** | la série y est **toujours**, avec son **reste** dans la colonne « Reste (j) » ; une fois le dernier jour placé, elle en sort. **Si la liste affiche une erreur (#ERROR!, #VALUE!…), dis-le-moi : cette formule ne s'essaie que chez Google** |
 | 23 | Fiche de fab : une porte de nature **« À oculus »**, **sans** nombre dans la case « Vitrages ou oculus » ; valide ; menu **Vérifier l'atelier** | dans SÉRIES, les quantités finissent par « ?o » ; « Vérifier l'atelier » dit « Série B00xx : sans heures prévues (nombre d'oculus manquant…) ». Avec le nombre (2) et tes heures sur la ligne **« oculus »** de la table des temps : les heures se comptent |
