@@ -11,16 +11,17 @@
 - **Tes 13 réponses du 09/12 sont construites et testées** (faux Google et Chrome) : tâche abrégée (« van » → Vantaux GT, début commun à deux tâches signalé), affiche condensée avec le nom court (jamais sous 7 points), **heures par vitrage** (case « Vitrages », bloc « Châssis »), **Pd de l'huisserie** (case « Section », sinon calculé d'après le support), destinataires du point du lundi dans une case du Sheet, cases d'ACCUEIL qui ouvrent les onglets techniques, heures et quantités corrigées à la validation (elles s'impriment aussi dans le PDF et le mail), charge réservée à l'encadrement (écrit dans le guide).
 - **Ton idée 14, « Placer une série », est construite** : menu **Placer une série…** du planning. Plan critiqué avant la construction, code relu après (`docs/lot19-plan.md`). Rien n'est mémorisé à part : les cases restent la seule vérité.
 - **Relecture indépendante des points 4, 5, 10, 12 et 14 (un tour)** : rien de bloquant ; 4 points importants corrigés (un double décompte quand on ajoute la série dans une case occupée, le PDF qui gardait l'ancien temps, les séries déjà « à valider », une ancienne ligne « châssis » de la table des temps).
-- **À recoller pour tes essais** (dossier `chantier-pro-lot16`, procédure `docs/essais-atelier.md`) : les deux programmes du planning (empreintes **79497d68c3** et **f05e88147a**), le serveur et l'appli 10.8 / v11.7 (livraison **810263206d**). Après avoir recollé le planning : menu **Installer les séries d'atelier** (il ajoute la colonne « Reste à placer » et la ligne « vitrage »).
-- **Ce que tu tapes toi-même dans le Sheet** (jamais dans le dépôt) : tes heures par vitrage et tes temps par Pd (`_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), ton adresse dans la case du point du lundi.
+- **À recoller pour tes essais** (dossier `chantier-pro-lot16`, procédure `docs/essais-atelier.md`) : les deux programmes du planning (empreintes **ad244bc174** et **54a4284814**), le serveur et l'appli 10.8 / v11.7 (livraison **94d519e477**). Après avoir recollé le planning : menu **Installer les séries d'atelier** (il ajoute la colonne « Reste à placer », les lignes « vitrage » et « oculus », le réglage du lundi de Pentecôte), puis **Vérifier l'atelier** (il remet les formules des listes).
+- **Ce que tu tapes toi-même dans le Sheet** (jamais dans le dépôt) : tes heures par vitrage, **par oculus**, et tes temps par Pd (`_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), ton adresse dans la case du point du lundi.
 - **Délais fournisseurs** (dossier ARC, ordre de grandeur seulement) : `_prive\jour1-atelier\delais-depuis-ARC.md` et `.csv`. À compléter à la main.
 - **Seul Google peut le dire** (à regarder pendant les essais) : les fenêtres de « Placer une série », la case d'ACCUEIL qui ouvre un onglet caché, les tailles de l'affiche, le rangement des onglets la nuit, l'envoi réel du point du lundi.
-- **Mes questions (aucune ne bloque les essais)** :
-  1. Tâche abrégée dès **2 lettres** (« hu », « gt ») : un mot de 2 lettres seul dans une case devient une tâche si une seule tâche commence ainsi. Je garde, ou 3 lettres minimum ?
-  2. **Lundi de Pentecôte** : « Placer une série » le saute comme un férié. Est-il travaillé chez Loué ?
-  3. **Porte à oculus** : elle n'est comptée en vitrages que si sa nature est « Vitrée » ou si la case « Vitrages » est remplie. Faut-il la signaler quand la case est vide ?
-  4. **Le « Reste »** se lit dans SÉRIES (dernière colonne) et sur la ligne « Placées en partie » à droite de la semaine, pas dans « À planifier » (une série placée en partie n'y est plus). Ça te va ?
-  5. **Section écrite « 90x57 »** : elle n'est pas lue (la ligne est signalée « sans heures »). Faut-il lire le premier nombre comme le Pd ?
+- **Tes 5 réponses du 09/12 au soir sont construites et testées** :
+  1. Tâche abrégée dès 2 lettres : gardé (un début commun à deux tâches est signalé par « Vérifier »).
+  2. **Lundi de Pentecôte** : case **« Lundi de Pentecôte travaillé »** dans RÉGLAGES ATELIER, à « non » au départ.
+  3. **Porte à oculus** : nature « À oculus » sur la fiche, nombre d'oculus dans la case « Vitrages ou oculus ». Sans le nombre : rien n'est compté et **Vérifier l'atelier** le dit. Tes heures par oculus se tapent sur la ligne **« oculus »** de la table des temps (aucune valeur dans le code).
+  4. Une série placée **en partie reste dans « À planifier »** avec son reste (colonne « Reste (j) »), jusqu'à ce qu'elle soit placée en entier.
+  5. **Section « 90x57 » ou « 57x90 »** : le plus grand nombre est le Pd. Signalée seulement si on ne peut pas décider : j'ai retenu « le grand fait 68 ou plus, le petit moins de 68, et au moins 5 mm d'écart » (« 68x65 » et « 90x70 » sont signalées). Dis-moi si tu veux une autre règle.
+- **À regarder en premier chez Google** (geste B22 de la procédure) : la liste « SÉRIES À PLANIFIER » à droite des semaines. Sa formule a changé et je ne peux pas l'essayer ici : si elle affiche une erreur, dis-le-moi.
 
 ## 0 bis. Où on en était — 08/12/2026
 
