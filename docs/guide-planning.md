@@ -45,12 +45,12 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 ### Les séries d'atelier (lot 16)
 
 - **L'onglet SÉRIES** est le registre : une ligne par série. L'appli écrit la ligne, le numéro et le lien du PDF. **Toi**, tu écris l'état « faite » (ou « annulée »), l'opérateur, le temps, le montant des matériaux, les commandes.
-- **Placer une série** : dans la case d'un gars de l'atelier, tape son numéro court, **H12**. Le programme complète (« H12 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours » le jour venu. Tu peux écrire à la suite (« H12 finir les bâtis ») : la série compte quand même.
+- **Placer une série** : dans la case d'un gars de l'atelier, tape son numéro en court, **b12** (ou B12). Le programme complète (« B0012 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours » le jour venu. Tu peux écrire à la suite (« H12 finir les bâtis ») : la série compte quand même.
 - **Attention au format de papier** : dans une case d'atelier, « A3 plans » est lu comme la série A-0003 (dès qu'elle existe). Écris « plans A3 » ou « format A3 » (le numéro d'une série se met **en premier** dans la case).
 - **À droite de chaque semaine** (jamais imprimé, jamais publié) : **« À planifier »** (les séries validées pas encore placées, les plus en retard en haut) et **« Séries de la semaine »**.
 - **Une série est finie** : choisis « faite » dans la colonne État. La date se met toute seule ; sept jours après, la ligne est masquée et se lit dans l'onglet SÉRIES FAITES.
 - **Ne tape jamais un numéro toi-même** dans SÉRIES : demande-le par le lien « Nouvelle série » de l'onglet RÉGLAGES ATELIER. Ne supprime ni ne déplace une ligne.
-- **RÉGLAGES ATELIER** : les préfixes et la liste des types (avec l'abréviation écrite dans le planning). Tu les changes toi-même ; ne touche pas à la case « Environnement ».
+- **RÉGLAGES ATELIER** : la liste des types (avec l'abréviation écrite dans le planning), que tu changes toi-même. Ne touche ni à la case « Environnement », ni au préfixe « B » des séries, ni au dernier numéro donné. Toutes les séries portent la même lettre : **B0001, B0002…** ; le type (huisseries, mobilier, gaines…) est une information à part, il ne change pas le numéro.
 - **ANCIENNES SÉRIES** : l'historique d'avant, avec ses anciens numéros. On ne fait que le consulter.
 
 ### Les commandes (lot 16 C)
@@ -60,7 +60,7 @@ Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche
 | Tu veux | Tu fais | Le programme écrit |
 |---|---|---|
 | noter un bon prêt, pas encore envoyé | une nouvelle ligne : fournisseur, famille, chantier ou série, résumé | état **à commander** |
-| relier la commande à une série | colonne Série(s) : `h12` (plusieurs : `h12 h13`) | « H-0012 », le chantier, la famille et la **semaine du besoin** (celle où la série est placée, sinon sa semaine souhaitée) |
+| relier la commande à une série | colonne Série(s) : `b12` (plusieurs : `b12 b13`) | « B0012 », le chantier, la famille et la **semaine du besoin** (celle où la série est placée, sinon sa semaine souhaitée) |
 | dire que la commande est partie | colonne Commandée le : la date, ou `a` (aujourd'hui) | état **commandée** |
 | noter l'ARC | ARC reçu le : la date ou `a` ; Livraison (ARC) : `2` | « 2027-S02 » ; état **ARC reçu** |
 | noter une livraison incomplète | Reliquat : ce qui manque (« 5 panneaux ») ; dans Livraison (ARC), la semaine annoncée du reliquat | état **reçue partiellement** |

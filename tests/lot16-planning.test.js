@@ -39,8 +39,8 @@ function installe(lignes, fichiers) {
   p.ctx.srgInstaller_(p.ss);
   p.series = p.g.onglet('PLANNING', 'SÉRIES');
   (lignes || [
-    ['H-0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
-    ['A-0003', 'CHANTIER INCONNU DU PLANNING', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
+    ['B0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
+    ['B0103', 'CHANTIER INCONNU DU PLANNING', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
     ['', 'LES LILAS', 'Plinthes', '2026-S48', 'à valider', '', '', '', '', '', '', '', 'poseur01', '', '', '', 'ref-0003-aaaa', ''],
   ]).forEach(l => p.series.lignes.push(l.slice()));
   p.sem = nom => p.g.onglet('PLANNING', nom);
@@ -57,41 +57,40 @@ function installe(lignes, fichiers) {
 }
 const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }); return charger(g, ['Regles.gs', 'Series.gs']); };
 
-console.log('Lot 16 — les règles : numéros, préfixes, types');
-test('« H-0012 » s’écrit avec 4 chiffres au moins ; « H12 » est sa forme courte', () => {
+console.log('Lot 16 — les règles : numéros, types');
+test('un numéro : la lettre B et 4 chiffres au moins, sans tiret (B0001, B9999, B12345)', () => {
   const r = R();
-  egal([r.srNumero_('H', 1), r.srNumero_('A', 9999), r.srNumero_('M', 12345)], ['H-0001', 'A-9999', 'M-12345']);
-  egal([r.srCourt_('H-0012'), r.srCourt_('A-9999'), r.srCourt_('M-12345'), r.srCourt_('texte')], ['H12', 'A9999', 'M12345', 'texte']);
+  egal([r.srNumero_(1), r.srNumero_(12), r.srNumero_(9999), r.srNumero_(12345)], ['B0001', 'B0012', 'B9999', 'B12345']);
+  egal(r.lire('SR_PREFIXE'), 'B');
 });
-test('un numéro se lit en tête de ligne, collé : « H12 », « h-12 », « H-0012 », « H12 finir » ; pas « A 12 », pas « H12b », pas « H0 »', () => {
+test('un numéro se lit en tête de ligne, collé : « b12 », « B12 », « B0012 », « b-12 », « B12 finir » ; pas « B 12 », pas « B12b », pas « B0 », pas une autre lettre', () => {
   const r = R();
-  egal(['H12', 'h-12', 'H-0012', 'H12 finir les bâtis', 'PI7'].map(t => r.srLireNumero_(t)), [{ numero: 'H-0012', reste: '' }, { numero: 'H-0012', reste: '' },
-    { numero: 'H-0012', reste: '' }, { numero: 'H-0012', reste: 'finir les bâtis' }, { numero: 'PI-0007', reste: '' }]);
-  egal(['A 12 étagères', 'H12b', 'H0', 'Huisseries 901', '12', 'ABCD12', 'H12é', ''].map(t => r.srLireNumero_(t)), [null, null, null, null, null, null, null, null]);
+  egal(['b12', 'B12', 'B0012', 'b-12', 'B-0012', 'B12 finir les bâtis', 'b12345'].map(t => r.srLireNumero_(t)), [{ numero: 'B0012', reste: '' }, { numero: 'B0012', reste: '' },
+    { numero: 'B0012', reste: '' }, { numero: 'B0012', reste: '' }, { numero: 'B0012', reste: '' }, { numero: 'B0012', reste: 'finir les bâtis' }, { numero: 'B12345', reste: '' }]);
+  egal(['B 12 étagères', 'B12b', 'B0', 'B0000', 'Huisseries 901', '12', 'ABCD12', 'B12é', 'Bureau', ''].map(t => r.srLireNumero_(t)), [null, null, null, null, null, null, null, null, null, null]);
+  // les anciens numéros (H 1313, A 9924…) et les anciennes lettres ne sont plus des numéros de série
+  egal(['H12', 'h12', 'H-0012', 'A3', 'M-0003', 'A 9924', 'H1313', 'PI7'].map(t => r.srLireNumero_(t)), [null, null, null, null, null, null, null, null]);
 });
-test('les préfixes : 1 à 3 lettres, sans doublon, « A » existe toujours ; un type au préfixe inconnu donne « A »', () => {
+test('les types : un type écrit deux fois ne compte qu’une fois ; plus de préfixe par type', () => {
   const r = R();
-  const p = r.srPrefixes_([['h', 'Huisseries'], ['M', 'Mobilier'], ['H', 'encore'], ['HUIS', 'trop long'], ['É', 'accent'], ['', '']]);
-  egal(p.liste, [{ prefixe: 'H', libelle: 'Huisseries' }, { prefixe: 'M', libelle: 'Mobilier' }, { prefixe: 'A', libelle: 'Autres' }]);
-  assert.strictEqual(p.problemes.length, 3, j(p.problemes));
-  egal(r.srTypes_([['Huisseries', 'h', 'Huiss.'], ['Étagères', 'Z', ''], ['huisseries', 'M', ''], ['', 'H', '']], p.liste),
-    [{ type: 'Huisseries', prefixe: 'H', abrev: 'Huiss.' }, { type: 'Étagères', prefixe: 'A', abrev: '' }]);
+  egal(r.srTypes_([['Huisseries', 'Huiss.'], ['Étagères', ''], ['huisseries', 'autre'], ['', 'x']]), [{ type: 'Huisseries', abrev: 'Huiss.' }, { type: 'Étagères', abrev: '' }]);
 });
-test('les valeurs proposées : 3 préfixes, une quinzaine de types, tous avec un préfixe connu et une abréviation courte', () => {
-  const r = R(), prefixes = r.lire('SR_PREFIXES_DEFAUT'), types = r.lire('SR_TYPES_DEFAUT');
-  egal(prefixes.map(x => x[0]), ['H', 'M', 'A']);
+test('les valeurs proposées : une quinzaine de types, tous avec une abréviation courte ; aucune table de préfixes', () => {
+  const r = R(), types = r.lire('SR_TYPES_DEFAUT');
   assert.ok(types.length >= 12 && types.length <= 18, String(types.length));
-  types.forEach(t => { assert.ok(prefixes.some(p => p[0] === t[1]), t[0]); assert.ok(t[2] && t[2].length <= 9, t[0] + ' : abréviation de 9 caractères au plus'); });
+  types.forEach(t => { egal(t.length, 2); assert.ok(t[1] && t[1].length <= 9, t[0] + ' : abréviation de 9 caractères au plus'); });
+  ['SR_PREFIXES_DEFAUT', 'SR_PREFIXE_DEFAUT'].forEach(n => assert.throws(() => r.lire(n), n));
+  ['srPrefixes_', 'srCourt_'].forEach(n => assert.strictEqual(typeof r[n], 'undefined', n));
 });
-test('le texte court d’une case : « H12 Huiss. 901 » (numéro du chantier s’il est dans le planning, sinon le début de son nom)', () => {
+test('le texte court d’une case : « B0012 Huiss. 901 » (numéro du chantier s’il est dans le planning, sinon le début de son nom)', () => {
   const r = R(), index = r.plIndex_([{ numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls' }], ['Absent']);
-  const types = [{ type: 'Huisseries', prefixe: 'H', abrev: 'Huiss.' }];
-  egal(r.srTexteCase_({ numero: 'H-0012', chantier: 'Les Tilleuls', type: 'Huisseries' }, types, index), 'H12 Huiss. 901');
-  egal(r.srTexteCase_({ numero: 'A-0003', chantier: 'CHANTIER INCONNU DU PLANNING', type: 'Aménagement de placard' }, types, index), 'A3 Aménagem. CHANTIER INCON');
+  const types = [{ type: 'Huisseries', abrev: 'Huiss.' }];
+  egal(r.srTexteCase_({ numero: 'B0012', chantier: 'Les Tilleuls', type: 'Huisseries' }, types, index), 'B0012 Huiss. 901');
+  egal(r.srTexteCase_({ numero: 'B0103', chantier: 'CHANTIER INCONNU DU PLANNING', type: 'Aménagement de placard' }, types, index), 'B0103 Aménagem. CHANTIER INCON');
 });
 test('une case d’atelier : seule une ligne qui est SEULEMENT un numéro du registre est complétée', () => {
-  const r = R(), index = r.plIndex_([{ numero: '901', nom: 'LES TILLEULS' }], []), reg = { 'H-0012': { numero: 'H-0012', chantier: 'LES TILLEULS', type: 'Huisseries' } };
-  egal(r.srCompleterAtelier_('h12\nRangement\nH13\nH12 finir les bâtis', reg, [], index), 'H12 Huisseri. 901\nRangement\nH13\nH12 finir les bâtis');
+  const r = R(), index = r.plIndex_([{ numero: '901', nom: 'LES TILLEULS' }], []), reg = { 'B0012': { numero: 'B0012', chantier: 'LES TILLEULS', type: 'Huisseries' } };
+  egal(r.srCompleterAtelier_('b12\nRangement\nB13\nB12 finir les bâtis\nH12', reg, [], index), 'B0012 Huisseri. 901\nRangement\nB13\nB12 finir les bâtis\nH12');
 });
 
 console.log('Lot 16 — les règles : le calcul des états');
@@ -99,9 +98,9 @@ const LIGNE = (numero, etat, extra) => { const l = [numero, 'LES TILLEULS', 'Hui
 const AUJ = '2026-11-19';
 test('placée un jour à venir → « planifiée » ; aujourd’hui ou un jour passé → « en cours » ; nulle part → « à planifier »', () => {
   const r = R();
-  const semaines = [{ lundi: '2026-11-16', atelier: [{ nom: 'Thomas R.', jours: ['', '', '', 'H2 Huiss. 901', 'H1 Huiss. 901\nRangement'] }, { nom: 'Paul M.', jours: ['', '', '', '', 'H1'] }] },
-    { lundi: '2026-11-23', atelier: [{ nom: 'Thomas R.', jours: ['H1 suite', '', '', '', ''] }] }];
-  const lignes = [LIGNE('H-0001', 'à planifier'), LIGNE('H-0002', 'à planifier'), LIGNE('H-0003', 'planifiée', { 6: 'Thomas R. : lun. 09/11', 18: '|2026-S46|' })];
+  const semaines = [{ lundi: '2026-11-16', atelier: [{ nom: 'Thomas R.', jours: ['', '', '', 'B0002 Huiss. 901', 'B0001 Huiss. 901\nRangement'] }, { nom: 'Paul M.', jours: ['', '', '', '', 'B0001'] }] },
+    { lundi: '2026-11-23', atelier: [{ nom: 'Thomas R.', jours: ['B0001 suite', '', '', '', ''] }] }];
+  const lignes = [LIGNE('B0001', 'à planifier'), LIGNE('B0002', 'à planifier'), LIGNE('B0003', 'planifiée', { 6: 'Thomas R. : lun. 09/11', 18: '|2026-S46|' })];
   const reg = {}; lignes.forEach(l => { reg[l[0]] = { numero: l[0] }; });
   const c = r.srCalculer_(lignes, r.srPlacements_(semaines, reg), AUJ, '2026-S46');
   const de = (ligne, col) => (c.ecritures.filter(e => e.ligne === ligne && e.col === col)[0] || {}).valeur;
@@ -112,32 +111,32 @@ test('placée un jour à venir → « planifiée » ; aujourd’hui ou un jour p
   egal(c.remarques, []);
 });
 test('une série commencée ne revient JAMAIS en arrière, même retirée de toutes les cases ; son « Prévu » et ses semaines passées restent', () => {
-  const r = R(), lignes = [LIGNE('H-0001', 'en cours', { 6: 'Thomas R. : lun. 02/11', 18: '|2026-S45|' })];
+  const r = R(), lignes = [LIGNE('B0001', 'en cours', { 6: 'Thomas R. : lun. 02/11', 18: '|2026-S45|' })];
   const c = r.srCalculer_(lignes, {}, AUJ, '2026-S46');
   egal(c.ecritures, []);
 });
 test('« faite » reçoit sa date (une seule fois) et n’est plus touchée ; masquée 7 jours après ; « annulée » et « à valider » : jamais touchées', () => {
   const r = R();
-  const lignes = [LIGNE('H-0001', 'faite'), LIGNE('H-0002', 'Faite', { 15: '12/11/2026' }), LIGNE('H-0003', 'faite', { 15: '2026-11-13' }), LIGNE('H-0004', 'annulée'), LIGNE('', 'à valider'), LIGNE('H-0005', 'faite', { 15: new Date(2026, 10, 1) })];
-  const placements = { 'H-0001': [{ jour: '2026-11-20', nom: 'x' }], 'H-0004': [{ jour: '2026-11-20', nom: 'x' }] };
+  const lignes = [LIGNE('B0001', 'faite'), LIGNE('B0002', 'Faite', { 15: '12/11/2026' }), LIGNE('B0003', 'faite', { 15: '2026-11-13' }), LIGNE('B0004', 'annulée'), LIGNE('', 'à valider'), LIGNE('B0005', 'faite', { 15: new Date(2026, 10, 1) })];
+  const placements = { 'B0001': [{ jour: '2026-11-20', nom: 'x' }], 'B0004': [{ jour: '2026-11-20', nom: 'x' }] };
   const c = r.srCalculer_(lignes, placements, AUJ, '2026-S46');
   egal(c.ecritures, [{ ligne: 2, col: 15, valeur: AUJ, date: true }]);
   egal(c.masquer, [3, 7], 'faite le 12/11 (7 jours) et le 01/11 : masquées ; faite le 13/11 (6 jours) : pas encore');
 });
 test('une ligne sans numéro passée à la main en « à planifier », un numéro illisible, un numéro en double : dits, rien n’est écrit dessus', () => {
   const r = R();
-  const c = r.srCalculer_([LIGNE('', 'à planifier'), LIGNE('A 12', 'à planifier'), LIGNE('H-0001', 'à planifier'), LIGNE('H1', 'à planifier'), ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']], {}, AUJ, '2026-S46');
+  const c = r.srCalculer_([LIGNE('', 'à planifier'), LIGNE('A 12', 'à planifier'), LIGNE('B0001', 'à planifier'), LIGNE('B0001', 'à planifier'), ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']], {}, AUJ, '2026-S46');
   egal(c.ecritures, []);
   assert.strictEqual(c.remarques.length, 3, j(c.remarques));
   assert.ok(/Seule l’appli donne un numéro/.test(c.remarques[0]) && /n’est pas un numéro/.test(c.remarques[1]) && /deux fois/.test(c.remarques[2]), j(c.remarques));
 });
 test('« Créer la semaine suivante » : la tâche qui porte un numéro de série n’est pas recopiée, les autres tâches de la case le sont', () => {
-  const r = R(), index = r.plIndex_([], ['Absent']), reg = { 'H-0012': { numero: 'H-0012' } };
-  const s = { lundi: '2026-11-16', pose: [{ nom: 'K', vehicule: '', jours: ['H12', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }], atelier: [{ nom: 'T', jours: ['H12 Huiss. 901\nRangement', 'H12', 'H99 autre', 'Bureau', ''] }] };
+  const r = R(), index = r.plIndex_([], ['Absent']), reg = { 'B0012': { numero: 'B0012' } };
+  const s = { lundi: '2026-11-16', pose: [{ nom: 'K', vehicule: '', jours: ['B0012', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }], atelier: [{ nom: 'T', jours: ['B0012 Huiss. 901\nRangement', 'B0012', 'B0099 autre', 'Bureau', ''] }] };
   const suivante = r.plSemaineSuivante_(s, index, l => !!r.srSerieDe_(l, reg));
-  egal(suivante.atelier[0].jours, ['Rangement', '', 'H99 autre', 'Bureau', '']);
-  egal(suivante.pose[0].jours[0], 'H12', 'une case de POSE n’est pas concernée');
-  egal(r.plSemaineSuivante_(s, index).atelier[0].jours[0], 'H12 Huiss. 901\nRangement', 'sans le lot 16 : comme avant');
+  egal(suivante.atelier[0].jours, ['Rangement', '', 'B0099 autre', 'Bureau', '']);
+  egal(suivante.pose[0].jours[0], 'B0012', 'une case de POSE n’est pas concernée');
+  egal(r.plSemaineSuivante_(s, index).atelier[0].jours[0], 'B0012 Huiss. 901\nRangement', 'sans le lot 16 : comme avant');
 });
 test('les formules d’une semaine : le code de la semaine en dur, des « ; », et rien d’autre que l’onglet SÉRIES', () => {
   const r = R(), f = r.srFormules_('2026-S48');
@@ -152,9 +151,9 @@ test('sans l’onglet SÉRIES (lot pas installé) : le planning se comporte exac
   const sh = p.ss.insertSheet('2026-S47', 0);
   p.ctx.plgEcrireSemaine_(p.ss, sh, semaine('2026-11-16'), p.ctx.plgListes_(p.ss));
   const f = p.g.onglet('PLANNING', '2026-S47'), l = f.lignes.findIndex(x => x[1] === 'Thomas R.') + 1;
-  sh.getRange(l, 3).setValue('H12');
+  sh.getRange(l, 3).setValue('B0012');
   p.ctx.onEdit({ range: sh.getRange(l, 3), source: p.ss });
-  egal(f.lignes[l - 1][2], 'H12');
+  egal(f.lignes[l - 1][2], 'B0012');
   assert.ok(f.lignes.every(x => x.length <= 8), 'rien au-delà de la colonne H');
   egal(p.g.journal.filter(x => x[0] === 'console'), []);
   egal(p.ctx.plgVerifierAtelier_(p.ss).ok, false);
@@ -166,8 +165,9 @@ test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, pose 
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal(re.lignes[1].slice(0, 2), ['Environnement', 'PRODUCTION']);
   egal(re.lignes[2][1], 'https://chantiersloue.github.io/chantier-pro/series.html?nouvelle=1');
-  egal(re.lignes[5].slice(0, 2), ['H', 'Huisseries']);
-  egal(re.lignes[5].slice(4, 7), ['Huisseries', 'H', 'Huiss.']);
+  egal([re.lignes[5].slice(0, 3), re.lignes[6].slice(0, 3).filter(Boolean), re.lignes[5].slice(4, 7), re.lignes[4].slice(4, 7)],
+    [['B', 'Toutes les séries (B0001, B0002…)', '0'], [], ['Huisseries', '', 'Huiss.'], ['Type de série', '', 'Abréviation (planning)']], 'un seul préfixe, la colonne F reste vide');
+  egal(re.lignes[5].slice(4, 7), ['Huisseries', '', 'Huiss.']);
   const f = p.sem('2026-S48');
   egal(f.formules['3:10'], p.ctx.srFormules_('2026-S48').aPlanifier);
   egal(f.formules['3:17'], p.ctx.srFormules_('2026-S48').semaine);
@@ -214,37 +214,37 @@ test('une formule effacée ou écrasée est reposée par « Vérifier l’atelie
 });
 
 console.log('Lot 16 — placer une série, et le calcul des états dans le Sheet');
-test('taper « h12 » dans la case d’un gars d’atelier : le texte court s’écrit, la série devient « planifiée », « Prévu » et la semaine sont notés', () => {
+test('taper « b12 » dans la case d’un gars d’atelier : le texte court s’écrit, la série devient « planifiée », « Prévu » et la semaine sont notés', () => {
   const p = installe();
-  egal(p.taper('2026-S48', 'Thomas R.', 1, 'h12'), 'H12 Huiss. 901');
-  egal(p.serie('H-0012').slice(4, 6), ['planifiée', 'Thomas R. : mar. 24/11']);
-  egal(p.serie('H-0012')[17], '|2026-S48|');
-  egal(p.serie('A-0003')[4], 'à planifier');
+  egal(p.taper('2026-S48', 'Thomas R.', 1, 'b12'), 'B0012 Huiss. 901');
+  egal(p.serie('B0012').slice(4, 6), ['planifiée', 'Thomas R. : mar. 24/11']);
+  egal(p.serie('B0012')[17], '|2026-S48|');
+  egal(p.serie('B0103')[4], 'à planifier');
   egal(p.series.lignes[3][4], 'à valider', 'la demande sans numéro n’est pas touchée');
 });
 test('placée aujourd’hui → « en cours » ; retirée ensuite : elle reste « en cours »', () => {
   const p = installe();
-  p.taper('2026-S47', 'Paul M.', 3, 'A3');
-  egal(p.serie('A-0003')[4], 'en cours');
-  egal(p.sem('2026-S47').lignes[p.ligneDe('2026-S47', 'Paul M.') - 1][5], 'A3 Étag. CHANTIER INCON');
+  p.taper('2026-S47', 'Paul M.', 3, 'B0103');
+  egal(p.serie('B0103')[4], 'en cours');
+  egal(p.sem('2026-S47').lignes[p.ligneDe('2026-S47', 'Paul M.') - 1][5], 'B0103 Étag. CHANTIER INCON');
   p.taper('2026-S47', 'Paul M.', 3, '');
-  egal(p.serie('A-0003').slice(4, 6), ['en cours', 'Paul M. : jeu. 19/11']);
+  egal(p.serie('B0103').slice(4, 6), ['en cours', 'Paul M. : jeu. 19/11']);
 });
 test('placée un jour à venir puis retirée : elle redevient « à planifier » ; une case avec un texte libre n’est pas réécrite', () => {
   const p = installe();
-  p.taper('2026-S48', 'Thomas R.', 0, 'H12');
+  p.taper('2026-S48', 'Thomas R.', 0, 'B0012');
   egal(p.taper('2026-S48', 'Thomas R.', 0, 'Rangement de l’atelier'), 'Rangement de l’atelier');
-  egal(p.serie('H-0012').slice(4, 6), ['à planifier', '']);
-  egal(p.serie('H-0012')[17], '');
-  egal(p.taper('2026-S48', 'Thomas R.', 2, 'H99'), 'H99', 'un numéro qui n’est pas dans le registre reste tel quel');
+  egal(p.serie('B0012').slice(4, 6), ['à planifier', '']);
+  egal(p.serie('B0012')[17], '');
+  egal(p.taper('2026-S48', 'Thomas R.', 2, 'B0099'), 'B0099', 'un numéro qui n’est pas dans le registre reste tel quel');
 });
 test('un gros collage (plus de 300 cases) n’est pas complété, mais le calcul des états le voit quand même', () => {
   const p = installe();
   const sh = p.ss.getSheetByName('2026-S48'), l = p.ligneDe('2026-S48', 'Thomas R.');
-  sh.getRange(l, 3).setValue('H12');
+  sh.getRange(l, 3).setValue('B0012');
   p.ctx.plgSurEdition_(p.ss, sh, { getRow: () => 1, getColumn: () => 1, getNumRows: () => 100, getNumColumns: () => 8 });
-  egal(p.sem('2026-S48').lignes[l - 1][2], 'H12');
-  egal(p.serie('H-0012')[4], 'planifiée');
+  egal(p.sem('2026-S48').lignes[l - 1][2], 'B0012');
+  egal(p.serie('B0012')[4], 'planifiée');
 });
 test('dans SÉRIES, choisir « faite » : la date se met seule ; une frappe dans une autre colonne ne lance rien', () => {
   const p = installe();
@@ -255,9 +255,9 @@ test('dans SÉRIES, choisir « faite » : la date se met seule ; une frappe dans
   egal(p.series.ecritures, avant);
   sh.getRange(2, 5).setValue('faite');
   p.ctx.onEdit({ range: sh.getRange(2, 5), source: p.ss });
-  const le = p.serie('H-0012')[14];
+  const le = p.serie('B0012')[14];
   egal([le.getFullYear(), le.getMonth() + 1, le.getDate()], [2026, 11, 19]);
-  egal(p.serie('H-0012')[6], 'Thomas R.', '« Opérateur » n’est jamais touché');
+  egal(p.serie('B0012')[6], 'Thomas R.', '« Opérateur » n’est jamais touché');
 });
 test('« Vérifier l’atelier » masque les séries faites depuis 7 jours (rien n’est déplacé ni supprimé) et dit ce qui est à regarder', () => {
   const p = installe();
@@ -276,7 +276,7 @@ test('« Vérifier l’atelier » masque les séries faites depuis 7 jours (rien
 test('le registre a bougé pendant le calcul (un tri, une ligne ajoutée par l’appli) : rien n’est écrit cette fois', () => {
   const p = installe();
   const sh = p.ss.getSheetByName('2026-S48'), l = p.ligneDe('2026-S48', 'Thomas R.');
-  sh.getRange(l, 3).setValue('H12 Huiss. 901');
+  sh.getRange(l, 3).setValue('B0012 Huiss. 901');
   // le faux Google trie le registre entre la lecture et l'écriture
   const vrai = p.ctx.srCalculer_;
   p.ctx.srCalculer_ = (...a) => { const r = vrai(...a); p.series.lignes.splice(1, 2, p.series.lignes[2], p.series.lignes[1]); return r; };
@@ -285,19 +285,19 @@ test('le registre a bougé pendant le calcul (un tri, une ligne ajoutée par l�
   assert.ok(/a bougé/.test(r.remarques[0]), j(r.remarques));
   p.ctx.srCalculer_ = vrai;
   egal(p.ctx.srgCalculer_(p.ss, AUJ).ecrites > 0, true, 'le calcul suivant rattrape');
-  egal(p.serie('H-0012')[4], 'planifiée');
+  egal(p.serie('B0012')[4], 'planifiée');
 });
 test('un onglet de semaine illisible est sauté et signalé, les autres sont comptés', () => {
   const p = installe();
-  p.taper('2026-S48', 'Thomas R.', 0, 'H12');
+  p.taper('2026-S48', 'Thomas R.', 0, 'B0012');
   p.sem('2026-S47').lignes[0][7] = '';
   const r = p.ctx.srgCalculer_(p.ss, AUJ);
   assert.ok(r.remarques.some(x => /2026-S47/.test(x) && /pas lisible/.test(x)), j(r.remarques));
-  egal(p.serie('H-0012')[4], 'planifiée');
+  egal(p.serie('B0012')[4], 'planifiée');
 });
 test('« Créer la semaine suivante » ne recopie pas la série, et la nouvelle semaine a ses deux zones', () => {
   const p = installe();
-  p.taper('2026-S48', 'Thomas R.', 0, 'H12');
+  p.taper('2026-S48', 'Thomas R.', 0, 'B0012');
   p.taper('2026-S48', 'Thomas R.', 1, 'Rangement');
   p.ss.setActiveSheet(p.ss.getSheetByName('2026-S48'));
   const r = p.ctx.plgCreerSuivante_(p.ss);
@@ -313,11 +313,11 @@ test('le passage de nuit refait le même calcul et masque les séries faites ; s
   const p = installe(null, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']), ctx = p.ctx;
   p.g.proprietes.PLANNING_ID = 'PLANNING';
   const sh = p.ss.getSheetByName('2026-S47');
-  sh.getRange(p.ligneDe('2026-S47', 'Thomas R.'), 3).setValue('H12 Huiss. 901');   // lundi 16/11 : un jour passé, écrit sans frappe (collage)
+  sh.getRange(p.ligneDe('2026-S47', 'Thomas R.'), 3).setValue('B0012 Huiss. 901');   // lundi 16/11 : un jour passé, écrit sans frappe (collage)
   p.series.lignes[2][4] = 'faite'; p.series.lignes[2][14] = new Date(2026, 10, 2);
   const bilan = ctx.pubNuit_();
   assert.ok(/séries d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
-  egal(p.serie('H-0012')[4], 'en cours');
+  egal(p.serie('B0012')[4], 'en cours');
   egal(p.series.masquees, { 3: true });
   const sans = planning(['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs']);
   sans.g.proprietes.PLANNING_ID = 'PLANNING';

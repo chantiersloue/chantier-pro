@@ -120,7 +120,7 @@ function pvCase_(valeur, registre) {
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
 // LA CHARGE. semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] : toutes les semaines où les séries sont placées ;
-// heuresDe = { 'H-0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
+// heuresDe = { 'B0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
 // Règles :
 //   - la journée d'un gars, moins son absence, est partagée à parts égales entre ce qui est écrit dans sa case
 //     (chaque série, et « autre chose » s'il y en a) ;

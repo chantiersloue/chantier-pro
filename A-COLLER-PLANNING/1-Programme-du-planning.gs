@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 5412255b01
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte eca40064ed
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -833,9 +833,13 @@ function plAvecAbsence_(valeur, duree, libelle, atelier) {
 //   - SÉRIES : le registre, une ligne par série. L'APPLI y écrit la ligne, le numéro et le lien du PDF. Ce programme y écrit
 //     l'état, « Prévu », « Faite le » et la colonne technique « Semaines prévues ». Franck y écrit le reste.
 //   - SÉRIES FAITES : une formule (les séries faites depuis plus de 7 jours). ANCIENNES SÉRIES : l'historique, importé une fois.
-//   - RÉGLAGES ATELIER : l'environnement (garde-fou TEST / PRODUCTION), les préfixes, les types.
+//   - RÉGLAGES ATELIER : l'environnement (garde-fou TEST / PRODUCTION), le préfixe unique des séries (« B ») et son compteur,
+//     les types.
 //   - dans chaque onglet de semaine, À DROITE du planning (colonnes J et suivantes : ni imprimées ni publiées) : « À planifier »
 //     et « Séries de la semaine », par formule.
+// LES NUMÉROS (décision de Franck du 09/12/2026) : UNE seule lettre pour toutes les séries, « B », puis 4 chiffres, sans tiret :
+// B0001, B0002… Le TYPE de la série (huisseries, mobilier, gaines…) reste une information à part : il ne change plus le numéro.
+// Saisie courte : « b12 » ou « B12 » → B0012. Les anciens numéros (ANCIENNES SÉRIES) restent tels quels : aucun ne commence par B.
 // RÈGLES : seule l'appli donne un numéro ; AUCUN programme ne déplace ni ne supprime une ligne de SÉRIES (une ligne ancienne
 // est masquée) ; l'état n'est écrit qu'ici, par UN SEUL calcul (srCalculer_), toujours le même.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public. Plan : docs/lot16-plan.md.
@@ -855,16 +859,16 @@ const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités (forfait) : �
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)
 const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
-// RÉGLAGES ATELIER : B2 = l'environnement ; B3 = le lien « Nouvelle série » ; à partir de la ligne 6 : A, B, C = les préfixes
-// (préfixe, séries, dernier numéro donné — écrit par l'appli) ; E, F, G = les types (type, préfixe, abréviation pour le planning)
-const SR_R = { ligEnv: 2, ligLien: 3, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colTypePrefixe: 6, colAbrev: 7, nbCol: 7 };
-const SR_PREFIXE_DEFAUT = 'A';
-const SR_PREFIXES_DEFAUT = [['H', 'Huisseries'], ['M', 'Mobilier'], ['A', 'Autres']];
-// Les types proposés à Franck (08/12/2026) : il les change lui-même dans RÉGLAGES ATELIER. Un type inconnu donne « A ».
-const SR_TYPES_DEFAUT = [['Huisseries', 'H', 'Huiss.'], ['Mobilier', 'M', 'Mob.'], ['Portes intérieures / blocs-portes', 'A', 'Portes'],
-  ['Portes vitrées', 'A', 'P. vitr.'], ['Châssis vitrés', 'A', 'Châssis'], ['Gaines techniques', 'A', 'Gaines'], ['Ébrasements', 'A', 'Ébras.'],
-  ['Plinthes', 'A', 'Plinthes'], ['Étagères', 'A', 'Étag.'], ['Aménagement de placard', 'A', 'Placard'], ['Socles', 'A', 'Socles'],
-  ['Habillages / tablettes', 'A', 'Habill.'], ['Trappes', 'A', 'Trappes'], ['Menuiseries extérieures', 'A', 'Men. ext.'], ['Divers atelier', 'A', 'Divers']];
+// RÉGLAGES ATELIER : B2 = l'environnement ; B3 = le lien « Nouvelle série » ; ligne 6 : A, B, C = LE préfixe des séries (« B »),
+// son libellé et le dernier numéro donné (écrit par l'appli) ; à partir de la ligne 6 : E et G = les types (type, abréviation pour
+// le planning). La colonne F reste vide : elle portait un préfixe par type, il n'y en a plus.
+const SR_R = { ligEnv: 2, ligLien: 3, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colAbrev: 7, nbCol: 7 };
+const SR_PREFIXE = 'B';           // la seule lettre des numéros de série
+// Les types proposés à Franck (08/12/2026), avec leur abréviation pour le planning : il les change lui-même dans RÉGLAGES ATELIER.
+const SR_TYPES_DEFAUT = [['Huisseries', 'Huiss.'], ['Mobilier', 'Mob.'], ['Portes intérieures / blocs-portes', 'Portes'],
+  ['Portes vitrées', 'P. vitr.'], ['Châssis vitrés', 'Châssis'], ['Gaines techniques', 'Gaines'], ['Ébrasements', 'Ébras.'],
+  ['Plinthes', 'Plinthes'], ['Étagères', 'Étag.'], ['Aménagement de placard', 'Placard'], ['Socles', 'Socles'],
+  ['Habillages / tablettes', 'Habill.'], ['Trappes', 'Trappes'], ['Menuiseries extérieures', 'Men. ext.'], ['Divers atelier', 'Divers']];
 // Dans un onglet de semaine : J1 = titre, J2:O2 = en-têtes, J3 et N3 = les deux formules « À planifier » (4 colonnes + heures et jours) ;
 // Q1, Q2:V2, Q3 = « Séries de la semaine » (6 colonnes) ; W et X = les deux cases de commande (lot 16 C) ; Z à AD = la charge de
 // l'atelier (lot 17, écrite par le programme). Les colonnes I, P et Y restent vides. Les lignes 1 à 3 ne sont jamais supprimées.
@@ -875,46 +879,28 @@ const SR_GRIS = '#9E9E9E', SR_FOND_ALERTE = '#F8D7DA';
 // ══════════════════════════════════════════════════════════
 // LES RÈGLES (aucun service de Google)
 // ══════════════════════════════════════════════════════════
-// Les préfixes lus dans RÉGLAGES ATELIER (lignes [préfixe, séries, …]) : 1 à 3 lettres, sans doublon. « A » existe toujours.
-function srPrefixes_(lignes) {
-  const liste = [], vus = {}, problemes = [];
-  (lignes || []).forEach(l => {
-    const brut = plTexte_(l[0]);
-    if (!brut) return;
-    const p = brut.toUpperCase();
-    if (!/^[A-Z]{1,3}$/.test(p)) { problemes.push('le préfixe « ' + brut + ' » n’est pas lisible (1 à 3 lettres, sans accent)'); return; }
-    if (vus[p]) { problemes.push('le préfixe « ' + p + ' » est écrit deux fois'); return; }
-    vus[p] = true;
-    liste.push({ prefixe: p, libelle: plTexte_(l[1]) });
-  });
-  if (!vus[SR_PREFIXE_DEFAUT]) liste.push({ prefixe: SR_PREFIXE_DEFAUT, libelle: 'Autres' });
-  return { liste: liste, problemes: problemes };
-}
-// Les types (lignes [type, préfixe, abréviation]) : un préfixe inconnu donne « A » ; un type écrit deux fois ne compte qu'une fois
-function srTypes_(lignes, prefixes) {
-  const connus = {}, vus = {}, liste = [];
-  (prefixes || []).forEach(p => { connus[p.prefixe] = true; });
+// Les types (lignes [type, abréviation]) : un type écrit deux fois ne compte qu'une fois
+function srTypes_(lignes) {
+  const vus = {}, liste = [];
   (lignes || []).forEach(l => {
     const type = plTexte_(l[0]);
     if (!type || vus[plNorm_(type)]) return;
     vus[plNorm_(type)] = true;
-    const p = plTexte_(l[1]).toUpperCase();
-    liste.push({ type: type, prefixe: connus[p] ? p : SR_PREFIXE_DEFAUT, abrev: plTexte_(l[2]) });
+    liste.push({ type: type, abrev: plTexte_(l[1]) });
   });
   return liste;
 }
-// « H-0012 » (au moins 4 chiffres ; au-delà de 9999, le numéro s'allonge)
-function srNumero_(prefixe, rang) { const n = String(rang); return prefixe + '-' + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
-// « H-0012 » → « H12 » : ce qui se tape et se lit dans une case du planning
-function srCourt_(numero) { const m = /^([A-Z]{1,3})-0*(\d+)$/.exec(plTexte_(numero)); return m ? m[1] + m[2] : plTexte_(numero); }
-// Le numéro de série écrit EN TÊTE d'un texte (« H12 », « h-12 », « H-0012 », suivi ou non d'autre chose) : { numero, reste }, ou null.
-// Collé seulement : « A 12 étagères » n'est pas un numéro.
+// « B0012 » (au moins 4 chiffres ; au-delà de 9999, le numéro s'allonge : B10000)
+function srNumero_(rang) { const n = String(rang); return SR_PREFIXE + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
+// Le numéro de série écrit EN TÊTE d'un texte (« b12 », « B12 », « B0012 », « b-12 », suivi ou non d'autre chose) : { numero, reste },
+// ou null. Collé seulement : « B 12 étagères » n'est pas un numéro. Une autre lettre que B n'en est pas un non plus.
+const SR_NUMERO_RE = new RegExp('^' + SR_PREFIXE + '-?0*(\\d{1,6})(?![0-9A-Za-zÀ-ÿ])\\s*(.*)$', 'i');
 function srLireNumero_(texte) {
-  const m = /^([A-Za-z]{1,3})-?0*(\d{1,6})(?![0-9A-Za-zÀ-ÿ])\s*(.*)$/.exec(plTexte_(texte));
-  if (!m || Number(m[2]) < 1) return null;
-  return { numero: srNumero_(m[1].toUpperCase(), Number(m[2])), reste: plTexte_(m[3]) };
+  const m = SR_NUMERO_RE.exec(plTexte_(texte));
+  if (!m || Number(m[1]) < 1) return null;
+  return { numero: srNumero_(Number(m[1])), reste: plTexte_(m[2]) };
 }
-// La série du registre écrite en tête d'une ligne de tâche, ou null. registre = { 'H-0012': { numero, chantier, type } }
+// La série du registre écrite en tête d'une ligne de tâche, ou null. registre = { 'B0012': { numero, chantier, type } }
 function srSerieDe_(ligne, registre) {
   const lu = srLireNumero_(ligne);
   return lu && registre && registre[lu.numero] ? registre[lu.numero] : null;
@@ -926,24 +912,24 @@ function srAbrev_(type, types) {
   const texte = plTexte_(type);
   return texte.length > 9 ? texte.slice(0, 8) + '.' : texte;
 }
-// Le texte COURT d'une série dans une case : « H12 Huiss. 901 » (le numéro du chantier s'il est dans la liste du planning,
+// Le texte COURT d'une série dans une case : « B0012 Huiss. 901 » (le numéro du chantier s'il est dans la liste du planning,
 // sinon le début de son nom). Court, pour ne pas faire rétrécir l'affiche A3.
 function srTexteCase_(serie, types, index) {
   const nom = plNorm_(serie.chantier);
   let chantier = '';
   if (nom && index && index.parNumero) Object.keys(index.parNumero).forEach(k => { const c = index.parNumero[k]; if (!chantier && !c.double && plNorm_(c.nom) === nom) chantier = c.numero; });
   if (!chantier) chantier = plTexte_(serie.chantier).slice(0, 14);
-  return [srCourt_(serie.numero), srAbrev_(serie.type, types), chantier].filter(Boolean).join(' ');
+  return [serie.numero, srAbrev_(serie.type, types), chantier].filter(Boolean).join(' ');
 }
-// Une case d'atelier après la frappe : une ligne qui est SEULEMENT un numéro du registre (« H12 ») devient son texte court ;
-// tout le reste est gardé tel quel (une ligne « H12 finir les bâtis » reste comme elle est : elle compte quand même).
+// Une case d'atelier après la frappe : une ligne qui est SEULEMENT un numéro du registre (« b12 ») devient son texte court ;
+// tout le reste est gardé tel quel (une ligne « B12 finir les bâtis » reste comme elle est : elle compte quand même).
 function srCompleterAtelier_(valeur, registre, types, index) {
   return plMorceaux_(valeur).map(l => {
     const lu = srLireNumero_(l);
     return lu && !lu.reste && registre && registre[lu.numero] ? srTexteCase_(registre[lu.numero], types, index) : l;
   }).join('\n');
 }
-// Où sont placées les séries : semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] → { 'H-0012': [{ jour, nom }] }, triés par jour
+// Où sont placées les séries : semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] → { 'B0012': [{ jour, nom }] }, triés par jour
 function srPlacements_(semaines, registre) {
   const p = {};
   (semaines || []).forEach(s => (s.atelier || []).forEach(g => (g.jours || []).forEach((valeur, i) => {
@@ -1060,14 +1046,15 @@ function srgRegistre_(ss) {
   });
   return { sh: sh, lignes: lignes, parNumero: parNumero };
 }
-// Les réglages : { env, prefixes, types, problemes } ; sans l'onglet, les valeurs proposées
+// Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
 function srgReglages_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
-  if (!sh || sh.getLastRow() < SR_R.lig1) { const p = srPrefixes_(SR_PREFIXES_DEFAUT); return { env: '', prefixes: p.liste, types: srTypes_(SR_TYPES_DEFAUT, p.liste), problemes: [] }; }
+  if (!sh || sh.getLastRow() < SR_R.lig1) return { env: '', types: srTypes_(SR_TYPES_DEFAUT), problemes: [] };
   const v = sh.getRange(SR_R.lig1, 1, Math.min(SR_R.max, sh.getLastRow() - SR_R.lig1 + 1), SR_R.nbCol).getValues();
-  const p = srPrefixes_(v.map(r => [r[SR_R.colPrefixe - 1], r[SR_R.colLibelle - 1]]));
-  return { env: plTexte_(sh.getRange(SR_R.ligEnv, SR_R.colValeur).getValue()).toUpperCase(), prefixes: p.liste,
-    types: srTypes_(v.map(r => [r[SR_R.colType - 1], r[SR_R.colTypePrefixe - 1], r[SR_R.colAbrev - 1]]), p.liste), problemes: p.problemes };
+  const prefixe = plTexte_(v[0][SR_R.colPrefixe - 1]), problemes = [];
+  if (prefixe.toUpperCase() !== SR_PREFIXE) problemes.push('le préfixe des séries (case A' + SR_R.lig1 + ') doit être « ' + SR_PREFIXE + ' » ; il vaut « ' + prefixe.slice(0, 10) + ' »');
+  return { env: plTexte_(sh.getRange(SR_R.ligEnv, SR_R.colValeur).getValue()).toUpperCase(),
+    types: srTypes_(v.map(r => [r[SR_R.colType - 1], r[SR_R.colAbrev - 1]])), problemes: problemes };
 }
 // Les semaines relues par le calcul : de la semaine PRÉCÉDENTE à la dernière créée. Un onglet illisible est sauté (et dit).
 function srgSemaines_(ss, aujourdhui, remarques) {
@@ -1224,14 +1211,14 @@ function srgInstaller_(ss) {
     re.getRange(SR_R.ligEnv, 1, 1, 3).setValues([['Environnement', env, 'Ne pas modifier : l’appli refuse d’écrire dans un planning qui n’est pas le sien (TEST ou PRODUCTION).']]);
     re.getRange(SR_R.ligLien, 1, 1, 3).setValues([['Nouvelle série', SR_ADRESSES[env] + 'series.html?nouvelle=1', 'Clique sur le lien : l’appli s’ouvre et donne le numéro.']]);
     const titres = ['', '', '', '', '', '', ''];
-    titres[SR_R.colPrefixe - 1] = 'Préfixe'; titres[SR_R.colLibelle - 1] = 'Séries'; titres[SR_R.colDernier - 1] = 'Dernier numéro donné (écrit par l’appli)';
-    titres[SR_R.colType - 1] = 'Type de série'; titres[SR_R.colTypePrefixe - 1] = 'Préfixe'; titres[SR_R.colAbrev - 1] = 'Abréviation (planning)';
+    titres[SR_R.colPrefixe - 1] = 'Préfixe des séries (ne pas modifier)'; titres[SR_R.colLibelle - 1] = 'Séries'; titres[SR_R.colDernier - 1] = 'Dernier numéro donné (écrit par l’appli)';
+    titres[SR_R.colType - 1] = 'Type de série'; titres[SR_R.colAbrev - 1] = 'Abréviation (planning)';
     re.getRange(SR_R.ligTitres, 1, 1, SR_R.nbCol).setValues([titres]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     re.getRange(SR_R.lig1, 1, SR_R.max, SR_R.nbCol).setNumberFormat('@');
-    re.getRange(SR_R.lig1, SR_R.colPrefixe, SR_PREFIXES_DEFAUT.length, 2).setValues(SR_PREFIXES_DEFAUT);
-    re.getRange(SR_R.lig1, SR_R.colType, SR_TYPES_DEFAUT.length, 3).setValues(SR_TYPES_DEFAUT);
+    re.getRange(SR_R.lig1, SR_R.colPrefixe, 1, 3).setValues([[SR_PREFIXE, 'Toutes les séries (B0001, B0002…)', '0']]);
+    re.getRange(SR_R.lig1, SR_R.colType, SR_TYPES_DEFAUT.length, 3).setValues(SR_TYPES_DEFAUT.map(x => [x[0], '', x[1]]));
     try { [[1, 150], [2, 330], [3, 300], [SR_R.colType, 260], [SR_R.colAbrev, 170]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
-    faits.push('✅ Onglet ' + SR_ONGLETS.reglages + ' créé : environnement « ' + env + ' » (d’après le nom du Sheet), ' + SR_PREFIXES_DEFAUT.length + ' préfixes, ' + SR_TYPES_DEFAUT.length + ' types à relire.');
+    faits.push('✅ Onglet ' + SR_ONGLETS.reglages + ' créé : environnement « ' + env + ' » (d’après le nom du Sheet), numéros « ' + SR_PREFIXE + '0001 » et suivants, ' + SR_TYPES_DEFAUT.length + ' types à relire.');
   } else faits.push('• Onglet ' + SR_ONGLETS.reglages + ' : il existait déjà, pas touché.');
   // Les deux zones de chaque semaine déjà créée
   let posees = 0;
@@ -1252,7 +1239,7 @@ function srgInstaller_(ss) {
 //
 // CE QUI EST DANS LE SHEET « Planning Loué » :
 //   - COMMANDES : le suivi, une ligne par commande, toutes familles (portes, vitrage, panneaux, bois, quincaillerie…). Ce
-//     programme y complète la frappe (« H12 » → « H-0012 », le chantier, le besoin, « a » → la date du jour, « 2 » → « 2027-S02 »)
+//     programme y complète la frappe (« b12 » → « B0012 », le chantier, le besoin, « a » → la date du jour, « 2 » → « 2027-S02 »)
 //     et y écrit DEUX colonnes en MOTS FIXES : l'état (où en est la commande) et l'alerte (ce qui ne va pas, en rouge).
 //   - À COMMANDER (les séries sans commande partie, et les bons prêts pas partis), CDE À RECEVOIR, CDE REÇUES : des formules.
 //   - RÉGLAGES ATELIER : colonnes H et I, deux cases à cocher par type (ce type demande une commande de portes, de vitrage) ;
@@ -1310,7 +1297,7 @@ const CD_MARQUE = '▸', CD_ALERTE = '⚠';
 // ══════════════════════════════════════════════════════════
 // Une case cochée (ou « oui », « x » tapé à la place de la case)
 function cdVrai_(v) { return v === true || /^(true|vrai|oui|x)$/i.test(plTexte_(v)); }
-// Les numéros de série d'une case : « H12 h13, A-0044 » → { numeros: ['H-0012', 'H-0013', 'A-0044'], illisibles: [] }
+// Les numéros de série d'une case : « b12 B13, B0044 » → { numeros: ['B0012', 'B0013', 'B0044'], illisibles: [] }
 function cdSeries_(texte) {
   const numeros = [], illisibles = [];
   plTexte_(texte).split(/[\s,;+\/]+/).forEach(m => {
@@ -1321,7 +1308,7 @@ function cdSeries_(texte) {
   });
   return { numeros: numeros, illisibles: illisibles };
 }
-// La colonne technique : « |H-0012|H-0013| » (une formule y cherche « |H-0012| » sans confondre avec « H-00123 »)
+// La colonne technique : « |B0012|B0013| » (une formule y cherche « |B0012| » sans confondre avec « B00123 »)
 function cdCles_(numeros) { return numeros && numeros.length ? '|' + numeros.join('|') + '|' : ''; }
 // La famille telle qu'elle est écrite dans la liste (« portes », « porte » → « Portes ») ; une autre est gardée telle quelle
 function cdFamille_(v, familles) {
@@ -1511,11 +1498,11 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
       return;
     }
     bilan.nb++; bilan.derniere = ligne;
-    // 1. Les séries : « H12 » → « H-0012 »
+    // 1. Les séries : « b12 » → « B0012 »
     const s = cdSeries_(cel(CD_C.series)), propre = s.numeros.concat(s.illisibles).join(' ');
     if (propre !== texte(CD_C.series)) ecrire(CD_C.series, propre);
     if (cdCles_(s.numeros) !== texte(CD_C.cles)) ecrire(CD_C.cles, cdCles_(s.numeros));
-    if (s.illisibles.length) remarques.push(ou + '« ' + s.illisibles.join(' ').slice(0, 30) + ' » n’est pas un numéro de série (attendu : H12, ou H12 H13 pour plusieurs séries).');
+    if (s.illisibles.length) remarques.push(ou + '« ' + s.illisibles.join(' ').slice(0, 30) + ' » n’est pas un numéro de série (attendu : B12, ou B12 B13 pour plusieurs séries).');
     const connues = s.numeros.filter(n => registre[n]), inconnues = s.numeros.filter(n => !registre[n]);
     if (inconnues.length) remarques.push(ou + 'la série ' + inconnues.join(', ') + ' n’est pas dans le registre SÉRIES.');
     // 2. Le chantier, écrit « N° NOM » : celui de la série ; sans série, un numéro tapé seul est complété
@@ -1992,7 +1979,7 @@ function cdgMarquerSans_(ss, aujourdhui) {
   cdgCalculer_(ss, aujourdhui);
   return n;
 }
-// « portes : H-0016, H-0017 ; vitrages : aucune »
+// « portes : B0016, B0017 ; vitrages : aucune »
 function cdResume_(aCommander) {
   const liste = l => (l && l.length ? l.slice(0, 15).join(', ') + (l.length > 15 ? '… (' + l.length + ')' : '') : 'aucune');
   return 'portes : ' + liste(aCommander[CD_FAM.portes]) + ' ; vitrages : ' + liste(aCommander[CD_FAM.vitrage]);
@@ -2311,7 +2298,7 @@ function pvCase_(valeur, registre) {
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
 // LA CHARGE. semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] : toutes les semaines où les séries sont placées ;
-// heuresDe = { 'H-0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
+// heuresDe = { 'B0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
 // Règles :
 //   - la journée d'un gars, moins son absence, est partagée à parts égales entre ce qui est écrit dans sa case
 //     (chaque série, et « autre chose » s'il y en a) ;
@@ -2591,7 +2578,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
       if (h !== null && h > 0) { prevu = pvFr_(h) + ' h' + (j !== null && j > 0 ? ' (' + pvFr_(j) + ' j)' : ''); heures.total = pvDixieme_(heures.total + h); }
       else { prevu = brut.charAt(0) === '?' ? 'heures non calculées (' + brut.replace(/^\?\s*/, '').slice(0, 70) + ')' : 'heures non prévues'; heures.sans++; }
       const quand = codeSouhaitee ? 'souhaitée ' + ptCourt_(codeSouhaitee) + (codeSouhaitee < courante ? ' (dépassée)' : '') : 'sans semaine souhaitée';
-      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([srCourt_(numero), t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
+      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([numero, t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
       return;
     }
     if (est(etat, S.planifiee) || est(etat, S.enCours)) {
@@ -2603,7 +2590,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
         if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
         else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');
       });
-      if (soucis.length) R.materiel.push(joindre([srCourt_(numero), t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
+      if (soucis.length) R.materiel.push(joindre([numero, t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
     }
   });
   aPlanifier.sort((a, b) => (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0)).forEach(x => R.aPlanifier.push(x.texte));
@@ -2854,7 +2841,7 @@ function plgSurEdition_(ss, sh, plage) {
       sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
     }
   }
-  // 2. Lot 16 : les cases d'ATELIER modifiées. « H12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
+  // 2. Lot 16 : les cases d'ATELIER modifiées. « b12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
   //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
   //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
   let atelier = false;
@@ -3121,7 +3108,7 @@ function plgCreerSuivante_(ss) {
   ss.setActiveSheet(sh);
   return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
     + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
-    + (reg ? ' Les séries d’atelier (H12…) non plus : celles qui continuent se replacent à la main.' : '') };
+    + (reg ? ' Les séries d’atelier (B0012…) non plus : celles qui continuent se replacent à la main.' : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──

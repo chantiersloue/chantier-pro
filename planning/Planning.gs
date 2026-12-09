@@ -87,7 +87,7 @@ function plgSurEdition_(ss, sh, plage) {
       sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
     }
   }
-  // 2. Lot 16 : les cases d'ATELIER modifiées. « H12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
+  // 2. Lot 16 : les cases d'ATELIER modifiées. « b12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
   //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
   //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
   let atelier = false;
@@ -354,7 +354,7 @@ function plgCreerSuivante_(ss) {
   ss.setActiveSheet(sh);
   return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
     + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
-    + (reg ? ' Les séries d’atelier (H12…) non plus : celles qui continuent se replacent à la main.' : '') };
+    + (reg ? ' Les séries d’atelier (B0012…) non plus : celles qui continuent se replacent à la main.' : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──

@@ -60,7 +60,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
       if (h !== null && h > 0) { prevu = pvFr_(h) + ' h' + (j !== null && j > 0 ? ' (' + pvFr_(j) + ' j)' : ''); heures.total = pvDixieme_(heures.total + h); }
       else { prevu = brut.charAt(0) === '?' ? 'heures non calculées (' + brut.replace(/^\?\s*/, '').slice(0, 70) + ')' : 'heures non prévues'; heures.sans++; }
       const quand = codeSouhaitee ? 'souhaitée ' + ptCourt_(codeSouhaitee) + (codeSouhaitee < courante ? ' (dépassée)' : '') : 'sans semaine souhaitée';
-      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([srCourt_(numero), t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
+      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([numero, t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
       return;
     }
     if (est(etat, S.planifiee) || est(etat, S.enCours)) {
@@ -72,7 +72,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
         if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
         else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');
       });
-      if (soucis.length) R.materiel.push(joindre([srCourt_(numero), t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
+      if (soucis.length) R.materiel.push(joindre([numero, t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
     }
   });
   aPlanifier.sort((a, b) => (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0)).forEach(x => R.aPlanifier.push(x.texte));

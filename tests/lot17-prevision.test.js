@@ -36,8 +36,8 @@ function installe(lignes, semaines) {
   ctx.srgInstaller_(ss);
   p.series = g.onglet('PLANNING', 'SÉRIES');
   (lignes || [
-    ['H-0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
-    ['A-0003', 'LES LILAS', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
+    ['B0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
+    ['B0103', 'LES LILAS', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
     ['', 'LES LILAS', 'Plinthes', '2026-S48', 'à valider', '', '', '', '', '', '', '', 'poseur01', '', '', '', 'ref-0003-aaaa', ''],
   ]).forEach(l => p.series.lignes.push(l.slice()));
   p.sem = nom => g.onglet('PLANNING', nom);
@@ -66,7 +66,7 @@ function installe(lignes, semaines) {
 }
 const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }); return charger(g, ['Regles.gs', 'Series.gs', 'Prevision.gs']); };
 const FORFAITS = r => r.pvForfaits_([['hsn', 'Huisserie sapin du Nord', 2, 'Huisseries'], ['HLC', 'Huisserie lamellé-collé', '3,5', ''], ['pl', 'Plinthes (le lot)', '', 'Plinthes']]);
-const REG = { 'H-0012': { numero: 'H-0012' }, 'M-0003': { numero: 'M-0003' }, 'A-0007': { numero: 'A-0007' } };
+const REG = { 'B0012': { numero: 'B0012' }, 'B0203': { numero: 'B0203' }, 'B0107': { numero: 'B0107' } };
 
 console.log('Lot 17 — les règles : nombres, forfaits, quantités');
 test('un nombre se lit avec une virgule ou un « h » ; une case vide ou illisible ne donne rien', () => {
@@ -130,53 +130,53 @@ test('les jours : au demi-jour supérieur (16 h à 7 h par jour → 2,5 j)', () 
 console.log('\nLot 17 — les règles : la charge');
 test('une case : une absence prend sa part (« ½ Congés »), une série n’est comptée qu’une fois, le reste est « autre chose »', () => {
   const r = R();
-  egal(r.pvCase_('½ Congés\nH12 Huiss. 901', REG), { absence: 0.5, series: ['H-0012'], autre: false });
+  egal(r.pvCase_('½ Congés\nB12 Huiss. 901', REG), { absence: 0.5, series: ['B0012'], autre: false });
   egal(r.pvCase_('Férié', REG), { absence: 1, series: [], autre: false });
   egal(r.pvCase_('Huisseries\n901 LES TILLEULS', REG), { absence: 0, series: [], autre: true });
-  egal(r.pvCase_('H12 Huiss. 901\nH12 finir les bâtis\nM3 Mob. 903', REG), { absence: 0, series: ['H-0012', 'M-0003'], autre: false });
-  egal(r.pvCase_('H99 pas au registre', REG), { absence: 0, series: [], autre: true });
+  egal(r.pvCase_('B0012 Huiss. 901\nB12 finir les bâtis\nb203 Mob. 903', REG), { absence: 0, series: ['B0012', 'B0203'], autre: false });
+  egal(r.pvCase_('B0099 pas au registre', REG), { absence: 0, series: [], autre: true });
   egal(r.pvCase_('¼ RTT\n¾ Formation', REG).absence, 1);
 });
 test('35 h sur 5 cases : 7 h par case ; sur 2 cases seulement : 17,5 h par case, et le « reste » devient négatif (rien n’est bloqué)', () => {
   const r = R();
   const s = jours => [{ lundi: '2026-11-23', atelier: [{ nom: 'Paul M.', jours: jours }, { nom: 'Thomas R.', jours: ['', '', '', '', ''] }] }];
-  const c5 = r.pvCharge_(s(['H12', 'H12', 'H12', 'H12', 'H12']), { 'H-0012': 35 }, REG, 7);
+  const c5 = r.pvCharge_(s(['B0012', 'B0012', 'B0012', 'B0012', 'B0012']), { 'B0012': 35 }, REG, 7);
   egal(c5.parSemaine['2026-11-23'].gars[0], { nom: 'Paul M.', heures: 35, jours: 5, dispo: 5, reste: 0 });
-  egal(c5.poids, { 'H-0012': 5 });
-  const c2 = r.pvCharge_(s(['H12', 'H12', '', '', '']), { 'H-0012': 35 }, REG, 7);
+  egal(c5.poids, { 'B0012': 5 });
+  const c2 = r.pvCharge_(s(['B0012', 'B0012', '', '', '']), { 'B0012': 35 }, REG, 7);
   egal(c2.parSemaine['2026-11-23'].gars[0], { nom: 'Paul M.', heures: 35, jours: 5, dispo: 5, reste: 0 });
-  egal(c2.poids, { 'H-0012': 2 });
-  const c1 = r.pvCharge_(s(['H12', 'M3', 'M3', 'M3', 'M3']), { 'H-0012': 21, 'M-0003': 14 }, REG, 7);
+  egal(c2.poids, { 'B0012': 2 });
+  const c1 = r.pvCharge_(s(['B0012', 'B0203', 'B0203', 'B0203', 'B0203']), { 'B0012': 21, 'B0203': 14 }, REG, 7);
   egal(c1.parSemaine['2026-11-23'].gars[0], { nom: 'Paul M.', heures: 35, jours: 5, dispo: 5, reste: 0 });
-  const trop = r.pvCharge_(s(['H12', 'M3', '', '', '']), { 'H-0012': 35, 'M-0003': 14 }, REG, 7);
+  const trop = r.pvCharge_(s(['B0012', 'B0203', '', '', '']), { 'B0012': 35, 'B0203': 14 }, REG, 7);
   egal(trop.parSemaine['2026-11-23'].gars[0], { nom: 'Paul M.', heures: 49, jours: 7, dispo: 5, reste: -2 });
   egal(trop.parSemaine['2026-11-23'].total, { heures: 49, jours: 7, dispo: 10, reste: 3, sansHeures: 0 });
 });
 test('une série répartie sur deux gars et deux semaines : chacun reçoit sa part des heures', () => {
   const r = R();
   const c = r.pvCharge_([
-    { lundi: '2026-11-16', atelier: [{ nom: 'Paul M.', jours: ['', '', '', 'H12', 'H12'] }] },
-    { lundi: '2026-11-23', atelier: [{ nom: 'Paul M.', jours: ['H12', '', '', '', ''] }, { nom: 'Thomas R.', jours: ['H12', '', '', '', ''] }] }], { 'H-0012': 40 }, REG, 8);
-  egal(c.poids, { 'H-0012': 4 });
+    { lundi: '2026-11-16', atelier: [{ nom: 'Paul M.', jours: ['', '', '', 'B0012', 'B0012'] }] },
+    { lundi: '2026-11-23', atelier: [{ nom: 'Paul M.', jours: ['B0012', '', '', '', ''] }, { nom: 'Thomas R.', jours: ['B0012', '', '', '', ''] }] }], { 'B0012': 40 }, REG, 8);
+  egal(c.poids, { 'B0012': 4 });
   egal(c.parSemaine['2026-11-16'].gars[0], { nom: 'Paul M.', heures: 20, jours: 2.5, dispo: 5, reste: 2.5 });
   egal(c.parSemaine['2026-11-23'].gars.map(g => [g.heures, g.reste]), [[10, 3.8], [10, 3.8]]);
 });
 test('case partagée, absences, série sans heures prévues, autre chose qu’une série', () => {
   const r = R();
   const c = r.pvCharge_([{ lundi: '2026-11-23', atelier: [
-    { nom: 'Paul M.', jours: ['H12\nM3', '½ Congés\nH12', 'Congés', 'Huisseries\n901 LES TILLEULS', 'A7'] },
-    { nom: 'Thomas R.', jours: ['Férié', '', '', '', ''] }] }], { 'H-0012': 14, 'M-0003': 7, 'A-0007': null }, REG, 7);
-  // H12 : une demi-case lundi + une demi-journée mardi = 1 jour placé → 7 h + 7 h ; M3 : une demi-case → ses 7 h
-  egal(c.poids, { 'H-0012': 1, 'M-0003': 0.5, 'A-0007': 1 });
-  // Paul : 14 (H12) + 7 (M3) + 7 (autre chose, jeudi) + 7 (A7 sans heures : une journée) = 35 h ; disponible 5 − 1,5 d'absence
+    { nom: 'Paul M.', jours: ['B0012\nb203', '½ Congés\nB12', 'Congés', 'Huisseries\n901 LES TILLEULS', 'B0107'] },
+    { nom: 'Thomas R.', jours: ['Férié', '', '', '', ''] }] }], { 'B0012': 14, 'B0203': 7, 'B0107': null }, REG, 7);
+  // B0012 : une demi-case lundi + une demi-journée mardi = 1 jour placé → 7 h + 7 h ; B0203 : une demi-case → ses 7 h
+  egal(c.poids, { 'B0012': 1, 'B0203': 0.5, 'B0107': 1 });
+  // Paul : 14 (B0012) + 7 (B0203) + 7 (autre chose, jeudi) + 7 (B0107 sans heures : une journée) = 35 h ; disponible 5 − 1,5 d'absence
   egal(c.parSemaine['2026-11-23'].gars[0], { nom: 'Paul M.', heures: 35, jours: 5, dispo: 3.5, reste: -1.5 });
   egal(c.parSemaine['2026-11-23'].gars[1], { nom: 'Thomas R.', heures: 0, jours: 0, dispo: 4, reste: 4 });
   egal(c.parSemaine['2026-11-23'].total, { heures: 35, jours: 5, dispo: 7.5, reste: 2.5, sansHeures: 1 });
 });
 test('ce qui reste à placer pour une semaine : les « à planifier » souhaitées pour cette semaine ou avant ; les séries sans heures sont dénombrées', () => {
   const r = R();
-  const series = [{ numero: 'H-0012', etat: 'à planifier', semaine: '2026-S47', heures: 20 }, { numero: 'A-0003', etat: 'À planifier', semaine: '2026-S46', heures: null },
-    { numero: 'M-0001', etat: 'planifiée', semaine: '2026-S46', heures: 50 }, { numero: 'M-0002', etat: 'à planifier', semaine: '2026-S49', heures: 9 }, { numero: '', etat: 'à planifier', semaine: '2026-S46', heures: 3 }];
+  const series = [{ numero: 'B0012', etat: 'à planifier', semaine: '2026-S47', heures: 20 }, { numero: 'B0103', etat: 'À planifier', semaine: '2026-S46', heures: null },
+    { numero: 'B0201', etat: 'planifiée', semaine: '2026-S46', heures: 50 }, { numero: 'B0202', etat: 'à planifier', semaine: '2026-S49', heures: 9 }, { numero: '', etat: 'à planifier', semaine: '2026-S46', heures: 3 }];
   egal(r.pvAPlanifier_(series, '2026-S48'), { nb: 2, heures: 20, sans: 1 });
   egal(r.pvAPlanifier_(series, '2026-S49'), { nb: 3, heures: 29, sans: 1 });
   egal(r.pvAPlanifier_(series, '2026-S45'), { nb: 0, heures: 0, sans: 0 });
@@ -228,17 +228,17 @@ test('les formules « À planifier » : la seconde (heures, jours) trie comme la
 console.log('\nLot 17 — dans le Sheet : le calcul');
 test('une quantité tapée dans SÉRIES : les heures et les jours s’écrivent ; sans forfait réglé, la raison est écrite à la place', () => {
   const p = installe();
-  egal(p.ecrireSerie('H-0012', 20, '10'), undefined);
-  egal(p.prevision('H-0012'), ['', '10', '', '? le forfait « hsn » n’a pas encore ses heures', '', '']);
+  egal(p.ecrireSerie('B0012', 20, '10'), undefined);
+  egal(p.prevision('B0012'), ['', '10', '', '? le forfait « hsn » n’a pas encore ses heures', '', '']);
   p.regler(6, 20, 2);          // hsn : 2 h par huisserie → tout est recompté à la frappe du réglage
-  egal(p.prevision('H-0012'), ['', '10', '', 20, 3, '']);
-  p.ecrireSerie('H-0012', 19, 12);       // les heures de la fiche passent devant (calcul automatique)
-  egal(p.prevision('H-0012').slice(3), [12, 2, '']);
-  p.ecrireSerie('H-0012', 21, 'forfait');
-  egal(p.prevision('H-0012').slice(3), [20, 3, '']);
+  egal(p.prevision('B0012'), ['', '10', '', 20, 3, '']);
+  p.ecrireSerie('B0012', 19, 12);       // les heures de la fiche passent devant (calcul automatique)
+  egal(p.prevision('B0012').slice(3), [12, 2, '']);
+  p.ecrireSerie('B0012', 21, 'forfait');
+  egal(p.prevision('B0012').slice(3), [20, 3, '']);
   p.regler(7, 14, 10);         // journée de 10 h
-  egal(p.prevision('H-0012').slice(3), [20, 2, '']);
-  egal(p.prevision('A-0003'), ['', '', '', '', '', ''], 'une série sans rien de rempli reste vide');
+  egal(p.prevision('B0012').slice(3), [20, 2, '']);
+  egal(p.prevision('B0103'), ['', '', '', '', '', ''], 'une série sans rien de rempli reste vide');
 });
 test('une frappe dans une colonne qui ne compte pas (opérateur) ne relance rien', () => {
   const p = installe();
@@ -251,11 +251,11 @@ test('une frappe dans une colonne qui ne compte pas (opérateur) ne relance rien
 test('la série placée dans le planning : « Jours placés » dans SÉRIES, et la charge à droite de la semaine (gars, total, à planifier)', () => {
   const p = installe();
   p.regler(6, 20, 2);
-  p.ecrireSerie('H-0012', 20, '10');
-  p.taper('2026-S48', 'Paul M.', 0, 'H12');
-  p.taper('2026-S48', 'Paul M.', 1, 'H12');
-  egal(p.serie('H-0012')[4], 'planifiée');
-  egal(p.prevision('H-0012').slice(3), [20, 3, 2]);
+  p.ecrireSerie('B0012', 20, '10');
+  p.taper('2026-S48', 'Paul M.', 0, 'B0012');
+  p.taper('2026-S48', 'Paul M.', 1, 'B0012');
+  egal(p.serie('B0012')[4], 'planifiée');
+  egal(p.prevision('B0012').slice(3), [20, 3, 2]);
   const z = p.zone('2026-S48');
   assert.ok(/^CHARGE DE L’ATELIER — prévision \(journée de 7 h\)/.test(z[0][0]), z[0][0]);
   egal(z.slice(1, 5), [['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'], ['Paul M.', 20, 2.9, 5, 2.1], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 20, 2.9, 10, 7.1]]);
@@ -264,13 +264,13 @@ test('la série placée dans le planning : « Jours placés » dans SÉRIES, et 
   egal(p.zone('2026-S47').slice(2, 5), [['Paul M.', 0, 0, 5, 5], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 0, 0, 10, 10]]);
   assert.ok(p.g.onglet('PLANNING', '2026-S48').maxColonnes >= 30, 'les colonnes manquantes sont ajoutées à droite');
   // les 8 colonnes du planning n'ont pas bougé
-  egal(p.ctx.plgLireSemaine_(p.ss.getSheetByName('2026-S48')).atelier[0].jours.slice(0, 2).map(x => x.split(' ')[0]), ['H12', 'H12']);
+  egal(p.ctx.plgLireSemaine_(p.ss.getSheetByName('2026-S48')).atelier[0].jours.slice(0, 2).map(x => x.split(' ')[0]), ['B0012', 'B0012']);
 });
 test('rien ne change : rien n’est réécrit ; une absence tapée met la charge à jour', () => {
   const p = installe();
   p.regler(6, 20, 2);
-  p.ecrireSerie('H-0012', 20, '10');
-  p.taper('2026-S48', 'Paul M.', 0, 'H12');
+  p.ecrireSerie('B0012', 20, '10');
+  p.taper('2026-S48', 'Paul M.', 0, 'B0012');
   const r = p.ctx.srgCalculer_(p.ss, '2026-11-19');
   egal([r.prevision.ecrites, r.prevision.zones], [0, 0]);
   p.taper('2026-S48', 'Paul M.', 4, 'Congés');
@@ -285,31 +285,31 @@ test('rien ne change : rien n’est réécrit ; une absence tapée met la charge
 });
 test('une série commencée depuis longtemps : ses semaines plus anciennes comptent dans la répartition (relues seulement pour elle)', () => {
   const p = installe([
-    ['H-0012', 'LES TILLEULS', 'Huisseries', '2026-S44', 'en cours', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0001-aaaa', '|2026-S44|', 40, '', '', '', '', ''],
-  ], [['2026-S44', '2026-10-26', [{ nom: 'Paul M.', jours: ['H12 Huiss. 901', 'H12 Huiss. 901', 'H12 Huiss. 901', '', ''] }]], ['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23']]);
-  p.taper('2026-S48', 'Paul M.', 0, 'H12');
+    ['B0012', 'LES TILLEULS', 'Huisseries', '2026-S44', 'en cours', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0001-aaaa', '|2026-S44|', 40, '', '', '', '', ''],
+  ], [['2026-S44', '2026-10-26', [{ nom: 'Paul M.', jours: ['B0012 Huiss. 901', 'B0012 Huiss. 901', 'B0012 Huiss. 901', '', ''] }]], ['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23']]);
+  p.taper('2026-S48', 'Paul M.', 0, 'B0012');
   // 40 h sur 4 cases (3 en S44, 1 en S48) : 10 h en S48, pas 40
   egal(p.zone('2026-S48')[2], ['Paul M.', 10, 1.4, 5, 3.6]);
-  egal(p.prevision('H-0012').slice(3), [40, 6, 4]);
+  egal(p.prevision('B0012').slice(3), [40, 6, 4]);
   egal(p.zone('2026-S44'), [], 'une semaine ancienne n’est pas réécrite');
 });
 test('une série faite garde ses heures ; une série sans heures placée compte une journée par case, et c’est dit', () => {
   const p = installe([
-    ['H-0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'faite', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0001-aaaa', '', '', '', '', 14, 2, 2],
-    ['A-0003', 'LES LILAS', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', '', '', '', '', '', '', ''],
+    ['B0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'faite', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0001-aaaa', '', '', '', '', 14, 2, 2],
+    ['B0103', 'LES LILAS', 'Étagères', '2026-S46', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', '', '', '', '', '', '', ''],
   ]);
-  p.taper('2026-S48', 'Paul M.', 0, 'A3');
-  p.taper('2026-S48', 'Paul M.', 1, 'A3');
-  egal(p.serie('H-0012').slice(21, 24), [14, 2, 2], 'les cases d’une série faite ne sont plus touchées');
+  p.taper('2026-S48', 'Paul M.', 0, 'B0103');
+  p.taper('2026-S48', 'Paul M.', 1, 'B0103');
+  egal(p.serie('B0012').slice(21, 24), [14, 2, 2], 'les cases d’une série faite ne sont plus touchées');
   egal(p.zone('2026-S48')[2], ['Paul M.', 14, 2, 5, 3]);
   assert.ok(/^2 jour\(s\) placé\(s\) pour des séries sans heures prévues/.test(p.zone('2026-S48').pop()[0]), j(p.zone('2026-S48').pop()));
-  egal(p.prevision('A-0003').slice(3), ['', '', 2]);
+  egal(p.prevision('B0103').slice(3), ['', '', 2]);
 });
 test('une panne de la prévision n’empêche jamais le calcul des états, et elle est dite', () => {
   const p = installe();
   p.ctx.pvgReglages_ = () => { throw new Error('panne inventée'); };
-  p.taper('2026-S48', 'Paul M.', 0, 'H12');
-  egal(p.serie('H-0012')[4], 'planifiée');
+  p.taper('2026-S48', 'Paul M.', 0, 'B0012');
+  egal(p.serie('B0012')[4], 'planifiée');
   const r = p.ctx.srgCalculer_(p.ss, '2026-11-19');
   assert.ok(r.remarques.some(x => /La prévision de charge n’a pas pu être calculée \(panne inventée\)/.test(x)), j(r.remarques));
 });

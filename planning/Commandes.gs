@@ -6,7 +6,7 @@
 //
 // CE QUI EST DANS LE SHEET « Planning Loué » :
 //   - COMMANDES : le suivi, une ligne par commande, toutes familles (portes, vitrage, panneaux, bois, quincaillerie…). Ce
-//     programme y complète la frappe (« H12 » → « H-0012 », le chantier, le besoin, « a » → la date du jour, « 2 » → « 2027-S02 »)
+//     programme y complète la frappe (« b12 » → « B0012 », le chantier, le besoin, « a » → la date du jour, « 2 » → « 2027-S02 »)
 //     et y écrit DEUX colonnes en MOTS FIXES : l'état (où en est la commande) et l'alerte (ce qui ne va pas, en rouge).
 //   - À COMMANDER (les séries sans commande partie, et les bons prêts pas partis), CDE À RECEVOIR, CDE REÇUES : des formules.
 //   - RÉGLAGES ATELIER : colonnes H et I, deux cases à cocher par type (ce type demande une commande de portes, de vitrage) ;
@@ -64,7 +64,7 @@ const CD_MARQUE = '▸', CD_ALERTE = '⚠';
 // ══════════════════════════════════════════════════════════
 // Une case cochée (ou « oui », « x » tapé à la place de la case)
 function cdVrai_(v) { return v === true || /^(true|vrai|oui|x)$/i.test(plTexte_(v)); }
-// Les numéros de série d'une case : « H12 h13, A-0044 » → { numeros: ['H-0012', 'H-0013', 'A-0044'], illisibles: [] }
+// Les numéros de série d'une case : « b12 B13, B0044 » → { numeros: ['B0012', 'B0013', 'B0044'], illisibles: [] }
 function cdSeries_(texte) {
   const numeros = [], illisibles = [];
   plTexte_(texte).split(/[\s,;+\/]+/).forEach(m => {
@@ -75,7 +75,7 @@ function cdSeries_(texte) {
   });
   return { numeros: numeros, illisibles: illisibles };
 }
-// La colonne technique : « |H-0012|H-0013| » (une formule y cherche « |H-0012| » sans confondre avec « H-00123 »)
+// La colonne technique : « |B0012|B0013| » (une formule y cherche « |B0012| » sans confondre avec « B00123 »)
 function cdCles_(numeros) { return numeros && numeros.length ? '|' + numeros.join('|') + '|' : ''; }
 // La famille telle qu'elle est écrite dans la liste (« portes », « porte » → « Portes ») ; une autre est gardée telle quelle
 function cdFamille_(v, familles) {
@@ -265,11 +265,11 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
       return;
     }
     bilan.nb++; bilan.derniere = ligne;
-    // 1. Les séries : « H12 » → « H-0012 »
+    // 1. Les séries : « b12 » → « B0012 »
     const s = cdSeries_(cel(CD_C.series)), propre = s.numeros.concat(s.illisibles).join(' ');
     if (propre !== texte(CD_C.series)) ecrire(CD_C.series, propre);
     if (cdCles_(s.numeros) !== texte(CD_C.cles)) ecrire(CD_C.cles, cdCles_(s.numeros));
-    if (s.illisibles.length) remarques.push(ou + '« ' + s.illisibles.join(' ').slice(0, 30) + ' » n’est pas un numéro de série (attendu : H12, ou H12 H13 pour plusieurs séries).');
+    if (s.illisibles.length) remarques.push(ou + '« ' + s.illisibles.join(' ').slice(0, 30) + ' » n’est pas un numéro de série (attendu : B12, ou B12 B13 pour plusieurs séries).');
     const connues = s.numeros.filter(n => registre[n]), inconnues = s.numeros.filter(n => !registre[n]);
     if (inconnues.length) remarques.push(ou + 'la série ' + inconnues.join(', ') + ' n’est pas dans le registre SÉRIES.');
     // 2. Le chantier, écrit « N° NOM » : celui de la série ; sans série, un numéro tapé seul est complété
@@ -746,7 +746,7 @@ function cdgMarquerSans_(ss, aujourdhui) {
   cdgCalculer_(ss, aujourdhui);
   return n;
 }
-// « portes : H-0016, H-0017 ; vitrages : aucune »
+// « portes : B0016, B0017 ; vitrages : aucune »
 function cdResume_(aCommander) {
   const liste = l => (l && l.length ? l.slice(0, 15).join(', ') + (l.length > 15 ? '… (' + l.length + ')' : '') : 'aucune');
   return 'portes : ' + liste(aCommander[CD_FAM.portes]) + ' ; vitrages : ' + liste(aCommander[CD_FAM.vitrage]);

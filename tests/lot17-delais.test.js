@@ -102,8 +102,8 @@ test('la semaine de l’ARC fait foi : « en retard » quand elle est passée ; 
   egal(calcul({ commandeeLe: '02/11/2026', arcLe: '04/11/2026', fournisseur: 'FOURNISSEUR C', famille: 'Portes', livraison: '2027-S10' }, '2026-11-19').alerte, '(pas écrit)', 'pas de délai connu : rien à comparer');
 });
 test('une estimation après le besoin se voit ; le rappel dans SÉRIES garde son « ⚠ » tant que le fournisseur n’a pas confirmé', () => {
-  const series = [['H-0012', 'LES TILLEULS', 'Huisseries', '2026-S50', 'planifiée', '', '', '', '', '', '', '', '', '', '', '', 'ref', '|2026-S50|']];
-  const r = R.cdCalculer_([ligne({ commandeeLe: '17/11/2026', fournisseur: 'FOURNISSEUR A', famille: 'Portes', series: 'H12' })], series, { huisseries: { portes: true, vitrage: false } }, '2026-11-18',
+  const series = [['B0012', 'LES TILLEULS', 'Huisseries', '2026-S50', 'planifiée', '', '', '', '', '', '', '', '', '', '', '', 'ref', '|2026-S50|']];
+  const r = R.cdCalculer_([ligne({ commandeeLe: '17/11/2026', fournisseur: 'FOURNISSEUR A', famille: 'Portes', series: 'B0012' })], series, { huisseries: { portes: true, vitrage: false } }, '2026-11-18',
     { familles: FAMILLES, fournisseurs: FOURNISSEURS() });
   const ecrit = col => { const e = r.ecritures.filter(x => x.col === col).pop(); return e ? e.valeur : ''; };
   egal([ecrit(C.livraison), ecrit(C.besoin), ecrit(C.alerte)], ['2026-S53 ?', '2026-S50', A.estimeeApres]);

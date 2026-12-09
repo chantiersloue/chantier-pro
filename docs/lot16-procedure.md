@@ -9,14 +9,14 @@
 
 ## Ce qui change, en clair
 
-- **Une série = un numéro**, donné par l'appli et par elle seule : **H-0001** (huisseries), **M-0001** (mobilier), **A-0001** (tout le reste). Jamais deux fois le même, jamais redonné, même après une annulation.
-- **Tu envoies une fiche de fabrication** (toi, un conducteur, un admin) : elle reçoit son numéro tout de suite. Le message te le dit (« Série H-0012 : fiche enregistrée. »), le PDF le porte, et la série s'écrit dans le registre.
+- **Une série = un numéro**, donné par l'appli et par elle seule : **B0001**, **B0002**, **B0003**… : la même lettre pour toutes les séries (décision du 09/12/2026). Le type (huisseries, mobilier, gaines…) est une information à part, il ne change pas le numéro. Jamais deux fois le même, jamais redonné, même après une annulation.
+- **Tu envoies une fiche de fabrication** (toi, un conducteur, un admin) : elle reçoit son numéro tout de suite. Le message te le dit (« Série B0012 : fiche enregistrée. »), le PDF le porte, et la série s'écrit dans le registre.
 - **Un poseur ou un gars de l'atelier envoie une fiche** : elle part **« à valider »**, sans numéro. Le conducteur du chantier reçoit un mail « Fiche de fab À VALIDER » avec un PDF barré d'un bandeau « ne pas fabriquer ». Le gars lit « Envoyée à votre conducteur pour validation ».
 - **Tu valides** dans l'appli, tuile **« Séries d'atelier »** (un compteur rouge dit combien de fiches attendent) : tu peux corriger le chantier, le type et la semaine, et écrire une note qui s'imprime en tête de la fiche. Le numéro est donné à ce moment-là, le PDF définitif part par mail. **N'importe quel conducteur ou admin peut valider.**
 - **Tu annules** une demande avec un motif (obligatoire). Le gars voit « Annulée » et le motif dans « Mes demandes ». C'est toi qui le préviens de vive voix.
 - **« Nouvelle série »** (même écran) : chantier, type, semaine → un numéro, sans fiche. Pour les fiches Excel du bureau, qui continuent comme aujourd'hui avec ce numéro.
 - **Le registre** : onglet **SÉRIES** du Sheet « Planning Loué ». Une ligne par série. L'appli y écrit la ligne, le numéro et le lien du PDF ; le programme du planning y écrit l'état et « Prévu » ; **toi**, tu y écris « faite », l'opérateur, le temps, le montant.
-- **Dans le planning** : à droite de chaque semaine, deux listes par formule, **« À planifier »** (les séries validées pas encore placées) et **« Séries de la semaine »**. Tu places une série en tapant son numéro court dans la case d'un gars de l'atelier (**H12**) : le programme complète (« H12 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours ».
+- **Dans le planning** : à droite de chaque semaine, deux listes par formule, **« À planifier »** (les séries validées pas encore placées) et **« Séries de la semaine »**. Tu places une série en tapant son numéro court dans la case d'un gars de l'atelier (**b12** ou B12) : le programme complète (« B0012 Huiss. 901 ») et l'état passe tout seul à « planifiée », puis « en cours ».
 - **Rien n'est jamais perdu** : si le PDF, le mail ou le planning est en panne au moment de l'envoi, la fiche est gardée et ça repart tout seul dans les 10 minutes. Si un mail risque d'être parti deux fois, l'appli **ne le renvoie pas** et te prévient.
 
 ## Les trois réglages (Sheet de l'appli, onglet *Réglages*)
@@ -31,7 +31,7 @@
 
 ## Les types de séries
 
-L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (colonnes E, F, G) : Huisseries (H), Mobilier (M), puis en « A » : Portes intérieures / blocs-portes, Portes vitrées, Châssis vitrés, Gaines techniques, Ébrasements, Plinthes, Étagères, Aménagement de placard, Socles, Habillages / tablettes, Trappes, Menuiseries extérieures, Divers atelier. **Tu les modifies toi-même** (le nom, le préfixe, l'abréviation qui s'écrit dans le planning). L'appli relit la liste une fois par jour ; un type inconnu donne « A », jamais un blocage.
+L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (colonnes E et G ; la colonne F reste vide) : Huisseries, Mobilier, Portes intérieures / blocs-portes, Portes vitrées, Châssis vitrés, Gaines techniques, Ébrasements, Plinthes, Étagères, Aménagement de placard, Socles, Habillages / tablettes, Trappes, Menuiseries extérieures, Divers atelier. **Tu les modifies toi-même** (le nom, l'abréviation qui s'écrit dans le planning). L'appli relit la liste une fois par jour ; un type inconnu n'est jamais un blocage : la série reçoit son numéro comme les autres.
 
 ## Étape A — la copie TEST (après le groupe A)
 
@@ -48,13 +48,13 @@ L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (co
 
 | | Ce que tu fais | Ce que tu dois voir |
 |---|---|---|
-| 1 | Avec ton compte : une fiche de fabrication, type « Huisseries » | « Série H-0001 : fiche enregistrée. » ; le mail avec le PDF numéroté ; une ligne H-0001 « à planifier » dans SÉRIES |
+| 1 | Avec ton compte : une fiche de fabrication, type « Huisseries » | « Série B0001 : fiche enregistrée. » ; le mail avec le PDF numéroté ; une ligne B0001 « à planifier » dans SÉRIES |
 | 2 | Avec un compte de poseur : une fiche de fabrication, type laissé sur « Automatique » | « Envoyée à votre conducteur pour validation » ; **un seul** mail « À VALIDER » ; une ligne **sans numéro**, « à valider », en italique |
 | 3 | Avec ton compte : accueil | la tuile « Séries d'atelier » porte un **1** |
 | 4 | Tuile → « Voir le PDF », puis « Valider… » : change le type, écris une note, valide | un numéro ; le mail définitif avec ta note en tête ; **la même ligne** du registre passe « à planifier » (pas une deuxième ligne) |
-| 5 | « Nouvelle série » : chantier, type « Mobilier », semaine | **M-0001** en gros ; la ligne dans le registre ; aucun mail |
+| 5 | « Nouvelle série » : chantier, type « Mobilier », semaine | **B0002** en gros (le numéro suivant, quel que soit le type) ; la ligne dans le registre ; aucun mail |
 | 6 | Un poseur envoie une fiche ; tu l'annules avec un motif | ligne « annulée » barrée ; le poseur lit le motif dans « Mes demandes » |
-| 7 | Dans le planning TEST, tape **H1** dans la case d'un gars de l'atelier, demain | la case devient « H1 Huiss. … » ; H-0001 passe « planifiée » ; elle quitte « À planifier » et apparaît dans « Séries de la semaine » |
+| 7 | Dans le planning TEST, tape **b1** dans la case d'un gars de l'atelier, demain | la case devient « B0001 Huiss. … » ; B0001 passe « planifiée » ; elle quitte « À planifier » et apparaît dans « Séries de la semaine » |
 | 8 | Dans SÉRIES, clique le lien de la colonne **PDF** | l'appli s'ouvre : « Télécharger le PDF », puis le PDF |
 | 9 | Dans RÉGLAGES ATELIER, clique le lien **Nouvelle série** | l'appli s'ouvre sur le formulaire |
 | 10 | Sur ton téléphone : la tuile, « Valider… », « Nouvelle série » | tout se fait au pouce, sans défilement de côté |
@@ -72,10 +72,10 @@ L'installation du planning pose **15 types** dans l'onglet RÉGLAGES ATELIER (co
 1. Collage du serveur et déploiement : comme pour le groupe A (`docs/essais-groupes.md`, partie « Production »), avec le fichier de `A-COLLER-DANS-APPS-SCRIPT/`.
 2. Dans l'éditeur de production, lance **`installerLot16Production`** (journal : `✅ Lot 16 : installation terminée.`). Elle pose les trois réglages, **cases décochées** ; on peut la relancer sans danger.
 3. **Le vrai planning** : colle les deux programmes, menu **Installer les séries d'atelier (une seule fois)**. Vérifie : environnement « **PRODUCTION** ».
-4. Relis les 15 types et les préfixes dans RÉGLAGES ATELIER.
+4. Relis les 15 types dans RÉGLAGES ATELIER (le préfixe « B » et le dernier numéro ne se touchent pas).
 5. **Importe l'historique** (ci-dessous).
 6. Publie les pages (fusion vers `main`, c'est toi).
-7. **Le jour où tu veux commencer** : coche la case « Séries d'atelier ». Les premiers numéros seront H-0001, M-0001, A-0001.
+7. **Le jour où tu veux commencer** : coche la case « Séries d'atelier ». Le premier numéro sera B0001.
 
 **Retour arrière** : décoche la case. Les **nouvelles** fiches repartent comme avant dans la minute ; les séries déjà données restent dans le registre, rien n'est effacé.
 Les fiches **déjà « à valider »** ne sont pas abandonnées : la tuile et la page « Séries d'atelier » restent visibles pour les conducteurs tant qu'il en reste, et chacune se valide (elle reçoit son numéro et part) ou s'annule normalement. La colonne C de la ligne du réglage te dit combien il en reste. Seul « Nouvelle série » est fermé.

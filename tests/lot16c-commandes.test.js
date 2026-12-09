@@ -32,11 +32,11 @@ const semaine = lundi => ({ lundi: lundi, publier: false, etat: '',
   atelier: [{ nom: 'Paul M.', jours: ['', '', '', '', ''] }, { nom: 'Luc B.', jours: ['', '', '', '', ''] }] });
 const serie = (numero, chantier, type, souhaitee, etat) => [numero, chantier, type, souhaitee, etat || 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-' + (numero || 'sans') + '-aaaa', ''];
 const SERIES = () => [
-  serie('H-0012', 'LES TILLEULS', 'Huisseries', '2026-S48'),
-  serie('H-0013', 'LES TILLEULS', 'Huisseries', '2026-S50'),
-  serie('A-0003', 'LES LILAS', 'Portes vitrées', '2026-S49'),
-  serie('A-0004', 'LES LILAS', 'Étagères', '2026-S49'),
-  serie('A-0005', 'LES LILAS', 'Châssis vitrés', '2026-S46', 'faite'),
+  serie('B0012', 'LES TILLEULS', 'Huisseries', '2026-S48'),
+  serie('B0013', 'LES TILLEULS', 'Huisseries', '2026-S50'),
+  serie('B0103', 'LES LILAS', 'Portes vitrées', '2026-S49'),
+  serie('B0104', 'LES LILAS', 'Étagères', '2026-S49'),
+  serie('B0105', 'LES LILAS', 'Châssis vitrés', '2026-S46', 'faite'),
   serie('', 'LES LILAS', 'Huisseries', '2026-S48', 'à valider'),
 ];
 // Des fournisseurs INVENTÉS (adresses en « .example », numéros de téléphone qui n'existent pas)
@@ -71,7 +71,7 @@ function planning(options) {
     if (avant !== undefined && avant !== null && avant !== '') e.oldValue = String(avant).toUpperCase();
     p.sh.getRange(ligne, C[nom]).setValue(valeur); ctx.onEdit(e); return p.cde.lignes[ligne - 1];
   };
-  // Une ligne écrite sans frappe (collage) : { four: 'FOURNISSEUR A', series: 'H12', … }
+  // Une ligne écrite sans frappe (collage) : { four: 'FOURNISSEUR A', series: 'B0012', … }
   p.coller = (ligne, valeurs) => { while (p.cde.lignes.length < ligne) p.cde.lignes.push([]); Object.keys(valeurs).forEach(n => { p.cde.lignes[ligne - 1][C[n] - 1] = valeurs[n]; }); };
   p.calculer = options2 => ctx.cdgCalculer_(ss, AUJ, options2);
   // Placer une série dans une case d'atelier (la frappe relance les deux calculs)
@@ -93,11 +93,11 @@ test('les colonnes des tests sont celles du programme (23 colonnes, dans l’ord
   egal(c.recueLe, c.recu + 1, '« Reçue le » est juste à droite de « Reçu » (le décochage en dépend)');
 });
 test('les numéros de série d’une case : un, plusieurs, écrits court, en double, illisibles', () => {
-  egal(R.cdSeries_('h12'), { numeros: ['H-0012'], illisibles: [] });
-  egal(R.cdSeries_('H12 h13, A-0044 ; H-0012'), { numeros: ['H-0012', 'H-0013', 'A-0044'], illisibles: [] });
-  egal(R.cdSeries_('H12 et stock'), { numeros: ['H-0012'], illisibles: ['et', 'stock'] });
+  egal(R.cdSeries_('b12'), { numeros: ['B0012'], illisibles: [] });
+  egal(R.cdSeries_('B0012 b13, B0144 ; B0012'), { numeros: ['B0012', 'B0013', 'B0144'], illisibles: [] });
+  egal(R.cdSeries_('B0012 et stock'), { numeros: ['B0012'], illisibles: ['et', 'stock'] });
   egal(R.cdSeries_(''), { numeros: [], illisibles: [] });
-  egal(R.cdCles_(['H-0012', 'H-0013']), '|H-0012|H-0013|');
+  egal(R.cdCles_(['B0012', 'B0013']), '|B0012|B0013|');
   egal(R.cdCles_([]), '');
 });
 test('une semaine tapée court : l’année est déduite de la date de commande (8 semaines avant, 43 après)', () => {
@@ -291,8 +291,8 @@ test('cinq onglets créés (À COMMANDER juste avant COMMANDES), les réglages, 
   egal(p.sem('2026-S48').formules['3:23'], f.semaine('2026-S48'));
   egal(p.sem('2026-S48').formules['3:17'], p.ctx.srFormules_('2026-S48').semaine, 'la zone des séries n’a pas bougé');
   assert.ok(p.series.regles.some(r => r.formule === '=LEFT(J2)="⚠"'), j(p.series.regles.map(r => r.formule)));
-  egal([p.bilan.cree, p.bilan.aCommander], [true, { Portes: ['H-0012', 'H-0013', 'A-0003'], Vitrage: ['A-0003'] }]);
-  assert.ok(/Premier calcul fait : à commander — portes : H-0012, H-0013, A-0003 ; vitrages : A-0003\./.test(p.bilan.faits.join('\n')), p.bilan.faits.join('\n'));
+  egal([p.bilan.cree, p.bilan.aCommander], [true, { Portes: ['B0012', 'B0013', 'B0103'], Vitrage: ['B0103'] }]);
+  assert.ok(/Premier calcul fait : à commander — portes : B0012, B0013, B0103 ; vitrages : B0103\./.test(p.bilan.faits.join('\n')), p.bilan.faits.join('\n'));
 });
 test('relancée : rien n’est touché (aucune écriture hors de l’heure du calcul, règles et listes de choix non doublées, réglages gardés)', () => {
   const p = planning({ fournisseurs: true }), re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), huisseries = re.lignes.filter(x => x[4] === 'Huisseries')[0];
@@ -313,8 +313,8 @@ test('un onglet « COMMANDES » qui existe déjà avec d’autres titres n’est
   const bilan = p.ctx.cdgInstaller_(p.ss, AUJ);
   assert.ok(bilan.faits.length === 1 && !bilan.cree && /n’est pas celle du programme/.test(bilan.faits[0]) && /case A1 : le titre doit être « Commandée le »/.test(bilan.faits[0]) && /Rien n’a été fait/.test(bilan.faits[0]), j(bilan));
   egal([p.g.noms('PLANNING'), p.g.onglet('PLANNING', 'RÉGLAGES ATELIER').ecritures], [noms, re]);
-  autre.getRange(2, 1).setValue('h12'); p.ctx.onEdit({ range: autre.getRange(2, 1), source: p.ss });
-  egal(p.g.onglet('PLANNING', 'COMMANDES').lignes[1], ['h12', 1200, ''], 'une frappe dans cet onglet n’est pas complétée');
+  autre.getRange(2, 1).setValue('b12'); p.ctx.onEdit({ range: autre.getRange(2, 1), source: p.ss });
+  egal(p.g.onglet('PLANNING', 'COMMANDES').lignes[1], ['b12', 1200, ''], 'une frappe dans cet onglet n’est pas complétée');
   egal(p.g.onglet('PLANNING', 'COMMANDES').ecritures, ecritures + 1);
   egal(p.ctx.cdgCalculer_(p.ss, AUJ), null);
 });
@@ -342,17 +342,17 @@ test('pas installé = rien ne change : « Vérifier l’atelier », l’ouvertur
   egal([r.ok, r.commandes], [true, null]);
   assert.ok(!/ommandes/.test(r.message), r.message);
   egal(p.sem('2026-S48').formules['3:23'], undefined, 'pas de colonnes de commande dans les semaines');
-  egal(p.serie('H-0012').slice(9, 11), ['', '']);
+  egal(p.serie('B0012').slice(9, 11), ['', '']);
 });
 test('la reprise du premier jour, par le menu : « Oui » marque « sans » les séries en cours (cases vides seulement) ; « Non » les laisse', () => {
   const p = planning({ sansCommandes: true });
-  p.serie('H-0013')[9] = 'voir stock';                         // un texte de Franck : jamais remplacé
+  p.serie('B0013')[9] = 'voir stock';                         // un texte de Franck : jamais remplacé
   p.g.ui.reponses = ['YES'];
   const faits = p.ctx.menuInstallerCommandes();
   assert.ok(/3 série\(s\) en cours n’ont pas de ligne de commande/.test(p.g.ui.alertes[0].texte) && /Les marquer « sans »/.test(p.g.ui.alertes[0].texte), p.g.ui.alertes[0].texte);
   assert.ok(/3 case\(s\) marquée\(s\) « sans »/.test(faits.join('\n')), faits.join('\n'));
-  egal([p.serie('H-0012')[9], p.serie('H-0013')[9], p.serie('A-0003')[9], p.serie('A-0003')[10], p.serie('A-0004')[9]], ['sans', 'voir stock', 'sans', 'sans', '']);
-  egal(p.ctx.cdgCalculer_(p.ss, AUJ).aCommander, { Portes: ['H-0013'], Vitrage: [] }, 'H-0013 reste à commander : sa case portait un autre texte');
+  egal([p.serie('B0012')[9], p.serie('B0013')[9], p.serie('B0103')[9], p.serie('B0103')[10], p.serie('B0104')[9]], ['sans', 'voir stock', 'sans', 'sans', '']);
+  egal(p.ctx.cdgCalculer_(p.ss, AUJ).aCommander, { Portes: ['B0013'], Vitrage: [] }, 'B0013 reste à commander : sa case portait un autre texte');
   // relancée : COMMANDES existe déjà, la question n'est plus posée
   const n = p.g.ui.alertes.length;
   p.ctx.menuInstallerCommandes();
@@ -360,34 +360,34 @@ test('la reprise du premier jour, par le menu : « Oui » marque « sans » les 
   const q = planning({ sansCommandes: true });
   q.g.ui.reponses = ['NO'];
   assert.ok(/laissées dans À COMMANDER/.test(q.ctx.menuInstallerCommandes().join('\n')));
-  egal(q.serie('H-0012')[9], '');
+  egal(q.serie('B0012')[9], '');
 });
 
 console.log('Lot 16 C — la frappe dans COMMANDES');
-test('« h12 » → « H-0012 », le chantier « N° NOM », la famille, le besoin de la série ; « a » = aujourd’hui ; « 2 » → « 2027-S02 »', () => {
+test('« b12 » → « B0012 », le chantier « N° NOM », la famille, le besoin de la série ; « a » = aujourd’hui ; « 2 » → « 2027-S02 »', () => {
   const p = planning();
-  let l = p.taper(2, 'series', 'h12');
-  egal(v(l, 'series chantier fam besoin etat alerte cles'), ['H-0012', '901 LES TILLEULS', 'Portes', '2026-S48', 'à commander', 'à envoyer', '|H-0012|']);
+  let l = p.taper(2, 'series', 'b12');
+  egal(v(l, 'series chantier fam besoin etat alerte cles'), ['B0012', '901 LES TILLEULS', 'Portes', '2026-S48', 'à commander', 'à envoyer', '|B0012|']);
   egal(v(l, 'cmd'), [''], 'pas de date tant que la commande n’est pas partie');
   l = p.taper(2, 'cmd', 'a');
   egal([jour(l[0])].concat(v(l, 'etat alerte')), [AUJ, 'commandée', '']);
   l = p.taper(2, 'liv', '2');
   egal(v(l, 'liv etat alerte'), ['2027-S02', 'ARC reçu', 'après le besoin'], 'livraison S02 de 2027, besoin S48 de 2026');
-  egal(p.serie('H-0012')[9], '▸ ARC reçu S02', 'le rappel dans SÉRIES');
+  egal(p.serie('B0012')[9], '▸ ARC reçu S02', 'le rappel dans SÉRIES');
   l = p.taper(2, 'arc', 'A');
   egal(jour(l[C.arc - 1]), AUJ);
-  egal(p.calculer().aCommander, { Portes: ['H-0013', 'A-0003'], Vitrage: ['A-0003'] }, 'H-0012 n’est plus à commander');
+  egal(p.calculer().aCommander, { Portes: ['B0013', 'B0103'], Vitrage: ['B0103'] }, 'B0012 n’est plus à commander');
   egal(p.calculer().ecrites, 0, 'un second calcul n’écrit rien');
 });
 test('un bon prêt mais pas parti ne sort PAS la série du rappel : elle reste « à commander » tant que la commande n’est pas partie', () => {
   const p = planning();
-  const l = p.taper(2, 'series', 'H12');
+  const l = p.taper(2, 'series', 'B0012');
   egal(v(l, 'etat'), ['à commander']);
   let r = p.calculer();
-  egal([r.aCommander.Portes, r.bilan.bons, p.serie('H-0012')[9]], [['H-0012', 'H-0013', 'A-0003'], 1, '▸ bon prêt, pas parti']);
+  egal([r.aCommander.Portes, r.bilan.bons, p.serie('B0012')[9]], [['B0012', 'B0013', 'B0103'], 1, '▸ bon prêt, pas parti']);
   p.taper(2, 'cmd', 'a');
   r = p.calculer();
-  egal([r.aCommander.Portes, r.bilan.bons, p.serie('H-0012')[9]], [['H-0013', 'A-0003'], 0, '▸ commandée']);
+  egal([r.aCommander.Portes, r.bilan.bons, p.serie('B0012')[9]], [['B0013', 'B0103'], 0, '▸ commandée']);
 });
 test('une commande sans série (panneaux, quincaillerie…) : fournisseur écrit comme dans FOURNISSEURS, famille d’après le fournisseur, chantier et besoin tapés', () => {
   const p = planning({ fournisseurs: true });
@@ -405,7 +405,7 @@ test('une commande sans série (panneaux, quincaillerie…) : fournisseur écrit
   l = p.taper(4, 'four', 'INCONNU SARL'); l = p.taper(4, 'fam', 'Peinture'); l = p.taper(4, 'chantier', 'DÉPÔT');
   egal(v(l, 'four fam chantier etat'), ['INCONNU SARL', 'Peinture', 'DÉPÔT', 'à commander'], 'rien n’est refusé');
   const r = p.calculer();
-  egal([r.bilan.fournisseursInconnus, r.bilan.famillesInconnues, r.aCommander], [['INCONNU SARL'], ['Peinture'], { Portes: ['H-0012', 'H-0013', 'A-0003'], Vitrage: ['A-0003'] }]);
+  egal([r.bilan.fournisseursInconnus, r.bilan.famillesInconnues, r.aCommander], [['INCONNU SARL'], ['Peinture'], { Portes: ['B0012', 'B0013', 'B0103'], Vitrage: ['B0103'] }]);
   const t = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
   assert.ok(/fournisseur\(s\) absent\(s\) de l’onglet FOURNISSEURS : INCONNU SARL\./.test(t) && /famille\(s\) absente\(s\) de la liste de RÉGLAGES ATELIER : Peinture\./.test(t), t);
 });
@@ -416,30 +416,30 @@ test('FOURNISSEURS vide (pas encore rempli) : aucun fournisseur n’est signalé
 });
 test('une commande pour plusieurs séries : le besoin le plus proche ; un type qui demande portes ET vitrage : la famille est à choisir', () => {
   const p = planning();
-  let l = p.taper(2, 'series', 'H12 h13');
-  egal(v(l, 'series chantier fam besoin cles'), ['H-0012 H-0013', '901 LES TILLEULS', 'Portes', '2026-S48', '|H-0012|H-0013|']);
-  l = p.taper(3, 'series', 'a3');
-  egal(v(l, 'series chantier fam besoin'), ['A-0003', '903 LES LILAS', '', '2026-S49']);
+  let l = p.taper(2, 'series', 'B0012 b13');
+  egal(v(l, 'series chantier fam besoin cles'), ['B0012 B0013', '901 LES TILLEULS', 'Portes', '2026-S48', '|B0012|B0013|']);
+  l = p.taper(3, 'series', 'b103');
+  egal(v(l, 'series chantier fam besoin'), ['B0103', '903 LES LILAS', '', '2026-S49']);
   let r = p.calculer();
   assert.ok(r.remarques.some(x => /ligne 3 : la famille est à choisir/.test(x)), j(r.remarques));
   l = p.taper(3, 'fam', 'vitrages'); p.taper(3, 'cmd', 'a');
   egal(v(l, 'fam'), ['Vitrage']);
-  egal(p.calculer().aCommander, { Portes: ['H-0012', 'H-0013', 'A-0003'], Vitrage: [] });
-  l = p.taper(5, 'series', 'H12 A4');
+  egal(p.calculer().aCommander, { Portes: ['B0012', 'B0013', 'B0103'], Vitrage: [] });
+  l = p.taper(5, 'series', 'B0012 B0104');
   egal(v(l, 'chantier'), ['901 LES TILLEULS + 903 LES LILAS'], 'deux chantiers : les deux');
 });
 test('le besoin suit le planning : la première semaine où la série est placée, sinon sa semaine souhaitée ; avec une série, un besoin tapé est remplacé', () => {
   const p = planning();
-  let l = p.taper(2, 'series', 'H13');
+  let l = p.taper(2, 'series', 'B0013');
   egal(v(l, 'besoin'), ['2026-S50'], 'pas placée : la semaine souhaitée');
   l = p.taper(2, 'besoin', '2027-S10');
   egal(v(l, 'besoin'), ['2026-S50'], 'la série fait foi');
-  p.placer('2026-S48', 'Paul M.', 1, 'H13');
-  egal([p.serie('H-0013')[17], v(p.cde.lignes[1], 'besoin alerte')], ['|2026-S48|', ['2026-S48', 'à envoyer']], 'placée en S48 : le besoin avance');
+  p.placer('2026-S48', 'Paul M.', 1, 'B0013');
+  egal([p.serie('B0013')[17], v(p.cde.lignes[1], 'besoin alerte')], ['|2026-S48|', ['2026-S48', 'à envoyer']], 'placée en S48 : le besoin avance');
 });
 test('une date n’est écrite que si la case est vide : « Commandée le » et « Reçue le » écrites à la main ne sont jamais écrasées', () => {
   const p = planning();
-  p.coller(2, { series: 'H12', cmd: new Date(2026, 10, 2), recueLe: new Date(2026, 10, 17) });   // la marchandise est arrivée avant-hier
+  p.coller(2, { series: 'B0012', cmd: new Date(2026, 10, 2), recueLe: new Date(2026, 10, 17) });   // la marchandise est arrivée avant-hier
   let l = p.taper(2, 'recu', true);
   egal([jour(l[0]), jour(l[C.recueLe - 1])].concat(v(l, 'etat alerte')), ['2026-11-02', '2026-11-17', 'reçue', '']);
   p.taper(3, 'four', 'FOURNISSEUR C'); l = p.taper(3, 'recu', true);
@@ -447,8 +447,8 @@ test('une date n’est écrite que si la case est vide : « Commandée le » et 
 });
 test('« Reçu » décoché à la main : la date de réception s’efface ; aucun autre calcul n’efface une date', () => {
   const p = planning();
-  p.taper(2, 'series', 'H12'); p.taper(2, 'cmd', 'a'); p.taper(2, 'recu', true);
-  egal(p.serie('H-0012')[9], '▸ reçue');
+  p.taper(2, 'series', 'B0012'); p.taper(2, 'cmd', 'a'); p.taper(2, 'recu', true);
+  egal(p.serie('B0012')[9], '▸ reçue');
   let l = p.taper(2, 'recu', false);
   egal(v(l, 'recueLe etat'), ['', 'commandée']);
   // plusieurs cases décochées d'un coup (barre d'espace, collage) : aucune date n'est effacée
@@ -463,19 +463,19 @@ test('« Reçu » décoché à la main : la date de réception s’efface ; aucu
   egal(jour(l[C.recueLe - 1]), '2026-11-13');
   p.cde.lignes[1][C.recueLe - 1] = ''; p.cde.lignes[3] = []; p.cde.lignes[4] = [];
   // une ligne collée : pas reçue, mais une date de réception écrite (une erreur de collage) : le calcul ne l'efface pas
-  p.coller(3, { series: 'H13', fam: 'Portes', four: 'FOURNISSEUR A', num: '4500131', cmd: new Date(2026, 10, 16), liv: '51', recu: false, recueLe: new Date(2026, 10, 18) });
+  p.coller(3, { series: 'B0013', fam: 'Portes', four: 'FOURNISSEUR A', num: '4500131', cmd: new Date(2026, 10, 16), liv: '51', recu: false, recueLe: new Date(2026, 10, 18) });
   p.calculer(); p.ctx.plgVerifierAtelier_(p.ss);
   l = p.cde.lignes[2];
-  egal([jour(l[0]), jour(l[C.recueLe - 1])].concat(v(l, 'series liv etat alerte')), ['2026-11-16', '2026-11-18', 'H-0013', '2026-S51', 'ARC reçu', 'après le besoin']);
+  egal([jour(l[0]), jour(l[C.recueLe - 1])].concat(v(l, 'series liv etat alerte')), ['2026-11-16', '2026-11-18', 'B0013', '2026-S51', 'ARC reçu', 'après le besoin']);
   l = p.taper(3, 'bl', 'BL 778');                               // une frappe dans une AUTRE colonne ne l'efface pas non plus
   egal(jour(l[C.recueLe - 1]), '2026-11-18');
 });
 test('les alertes en rouge de Franck : livraison après le besoin, pas d’ARC 5 jours après la commande, semaine de livraison dépassée', () => {
   const p = planning();
-  p.coller(2, { series: 'H12', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });                 // jeudi 12 : 5 jours
-  p.coller(3, { series: 'H13', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 13) });                 // 4 jours
-  p.coller(4, { series: 'A3', fam: 'Portes', four: 'FOURNISSEUR A', num: '4500125', cmd: new Date(2026, 10, 2), liv: '46' });
-  p.coller(5, { series: 'A3', fam: 'Vitrage', four: 'FOURNISSEUR B', cmd: new Date(2026, 10, 2), liv: 'fin janvier' });
+  p.coller(2, { series: 'B0012', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });                 // jeudi 12 : 5 jours
+  p.coller(3, { series: 'B0013', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 13) });                 // 4 jours
+  p.coller(4, { series: 'B0103', fam: 'Portes', four: 'FOURNISSEUR A', num: '4500125', cmd: new Date(2026, 10, 2), liv: '46' });
+  p.coller(5, { series: 'B0103', fam: 'Vitrage', four: 'FOURNISSEUR B', cmd: new Date(2026, 10, 2), liv: 'fin janvier' });
   p.coller(6, { four: 'FOURNISSEUR C', fam: 'Quincaillerie', cmd: '12 novembre', num: 'Q-18' });
   p.coller(7, { four: 'FOURNISSEUR C', fam: 'Panneaux et chants', cmd: new Date(2026, 10, 2), arc: new Date(2026, 10, 4), liv: '46', bl: 'BL 91', reliquat: '5 panneaux', besoin: '2026-S50' });
   p.coller(8, { four: 'FOURNISSEUR C', fam: 'Bois massif', cmd: new Date(2026, 10, 16), arc: new Date(2026, 10, 18), liv: '2027-S04', besoin: '2027-S02' });
@@ -489,7 +489,7 @@ test('les alertes en rouge de Franck : livraison après le besoin, pas d’ARC 5
   egal([r.bilan.nb, r.bilan.bons], [8, 2]);
   assert.ok(r.remarques.some(x => /ligne 6 : la date « Commandée le » n’est pas lisible/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /ligne 9 : un n° de commande du fournisseur, mais pas de date « Commandée le »/.test(x)), j(r.remarques));
-  egal([p.serie('H-0012')[9], p.serie('H-0013')[9], p.serie('A-0003')[9], p.serie('A-0003')[10]], ['▸ ARC manquant', '▸ commandée', '▸ en retard S46', '▸ semaine à vérifier']);
+  egal([p.serie('B0012')[9], p.serie('B0013')[9], p.serie('B0103')[9], p.serie('B0103')[10]], ['▸ ARC manquant', '▸ commandée', '▸ en retard S46', '▸ semaine à vérifier']);
 });
 test('un reliquat : « reçue partiellement » tant que « Reçu » n’est pas coché ; « 0 » ou « RAS » dans Reliquat ne compte pas', () => {
   const p = planning();
@@ -502,40 +502,40 @@ test('un reliquat : « reçue partiellement » tant que « Reçu » n’est pas 
 });
 test('une commande annulée : la ligne reste, la série redevient « à commander », son rappel s’efface', () => {
   const p = planning();
-  p.taper(2, 'series', 'H12'); p.taper(2, 'cmd', 'a');
-  egal(p.serie('H-0012')[9], '▸ commandée');
+  p.taper(2, 'series', 'B0012'); p.taper(2, 'cmd', 'a');
+  egal(p.serie('B0012')[9], '▸ commandée');
   const l = p.taper(2, 'annulee', true);
-  egal(v(l, 'series etat alerte'), ['H-0012', 'annulée', '']);
-  egal(p.serie('H-0012')[9], '');
-  egal(p.calculer().aCommander.Portes, ['H-0012', 'H-0013', 'A-0003']);
-  p.taper(3, 'series', 'H12'); p.taper(3, 'cmd', 'a');          // recommandée ailleurs
-  egal(p.serie('H-0012')[9], '▸ commandée');
-  egal(p.calculer().aCommander.Portes, ['H-0013', 'A-0003']);
+  egal(v(l, 'series etat alerte'), ['B0012', 'annulée', '']);
+  egal(p.serie('B0012')[9], '');
+  egal(p.calculer().aCommander.Portes, ['B0012', 'B0013', 'B0103']);
+  p.taper(3, 'series', 'B0012'); p.taper(3, 'cmd', 'a');          // recommandée ailleurs
+  egal(p.serie('B0012')[9], '▸ commandée');
+  egal(p.calculer().aCommander.Portes, ['B0013', 'B0103']);
 });
 test('les cases de SÉRIES sont un rappel : « sans » et tout texte tapé par Franck ne sont jamais écrasés ; seul « sans » retire de la liste', () => {
   const p = planning();
-  p.serie('H-0012')[9] = 'sans'; p.serie('H-0013')[9] = 'voir stock'; p.serie('A-0003')[9] = 'Sans'; p.serie('A-0003')[10] = 'sans vitrage';
-  egal(p.calculer().aCommander, { Portes: ['H-0013'], Vitrage: ['A-0003'] });
-  p.taper(2, 'series', 'H12 H13'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '50');
-  egal([p.serie('H-0012')[9], p.serie('H-0013')[9]], ['sans', 'voir stock']);
-  egal(p.calculer().aCommander.Portes, [], 'H-0013 a une commande partie : elle n’est plus à commander, même si sa case porte un autre texte');
+  p.serie('B0012')[9] = 'sans'; p.serie('B0013')[9] = 'voir stock'; p.serie('B0103')[9] = 'Sans'; p.serie('B0103')[10] = 'sans vitrage';
+  egal(p.calculer().aCommander, { Portes: ['B0013'], Vitrage: ['B0103'] });
+  p.taper(2, 'series', 'B0012 B0013'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '50');
+  egal([p.serie('B0012')[9], p.serie('B0013')[9]], ['sans', 'voir stock']);
+  egal(p.calculer().aCommander.Portes, [], 'B0013 a une commande partie : elle n’est plus à commander, même si sa case porte un autre texte');
 });
 test('plusieurs commandes pour une série : le rappel montre la plus inquiétante ; une ligne vidée perd son état et son alerte', () => {
   const p = planning();
-  p.coller(2, { series: 'H12', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 2), liv: '45', recu: true, recueLe: new Date(2026, 10, 6) });
-  p.coller(3, { series: 'H12', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });
+  p.coller(2, { series: 'B0012', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 2), liv: '45', recu: true, recueLe: new Date(2026, 10, 6) });
+  p.coller(3, { series: 'B0012', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });
   p.calculer();
-  egal([v(p.cde.lignes[1], 'etat alerte'), v(p.cde.lignes[2], 'etat alerte'), p.serie('H-0012')[9]], [['reçue', ''], ['commandée', 'ARC manquant'], '▸ ARC manquant']);
+  egal([v(p.cde.lignes[1], 'etat alerte'), v(p.cde.lignes[2], 'etat alerte'), p.serie('B0012')[9]], [['reçue', ''], ['commandée', 'ARC manquant'], '▸ ARC manquant']);
   p.sh.getRange(3, 1, 1, 11).clearContent(); p.ctx.onEdit({ range: p.sh.getRange(3, 1, 1, 11), source: p.ss });
-  egal([v(p.cde.lignes[2], 'etat alerte cles'), p.serie('H-0012')[9]], [['', '', ''], '▸ reçue']);
+  egal([v(p.cde.lignes[2], 'etat alerte cles'), p.serie('B0012')[9]], [['', '', ''], '▸ reçue']);
 });
 test('un numéro illisible ou inconnu, un type sans règle : rien n’est bloqué, tout est dit', () => {
-  const p = planning({ series: SERIES().concat([serie('A-0009', 'LES LILAS', 'Verrière sur mesure', '2026-S50')]) });
-  const l = p.taper(2, 'series', 'H12 et h99');
-  egal(v(l, 'series cles chantier'), ['H-0012 H-0099 et', '|H-0012|H-0099|', '901 LES TILLEULS']);
+  const p = planning({ series: SERIES().concat([serie('B0109', 'LES LILAS', 'Verrière sur mesure', '2026-S50')]) });
+  const l = p.taper(2, 'series', 'B0012 et b99');
+  egal(v(l, 'series cles chantier'), ['B0012 B0099 et', '|B0012|B0099|', '901 LES TILLEULS']);
   const r = p.calculer();
   assert.ok(r.remarques.some(x => /ligne 2 : « et » n’est pas un numéro de série/.test(x)), j(r.remarques));
-  assert.ok(r.remarques.some(x => /ligne 2 : la série H-0099 n’est pas dans le registre/.test(x)), j(r.remarques));
+  assert.ok(r.remarques.some(x => /ligne 2 : la série B0099 n’est pas dans le registre/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /Le type « Verrière sur mesure »/.test(x) && /aucune commande ne sera proposée/.test(x)), j(r.remarques));
 });
 test('le délai de l’alerte « à envoyer » et la liste des familles se règlent dans RÉGLAGES ATELIER', () => {
@@ -551,8 +551,8 @@ test('le délai de l’alerte « à envoyer » et la liste des familles se règl
 });
 test('la colonne « Signal » (réservée aux skills) : « remplacée : à annuler » jusqu’à ce que Franck coche « Annulée » ; « ARC modifié » jusqu’à ce qu’il corrige la semaine', () => {
   const p = planning();
-  p.coller(2, { series: 'H12', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16), liv: '2026-S48', ref: '901/PORTES-H0012-1', signal: 'remplacee' });
-  p.coller(3, { series: 'H13', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16), arc: new Date(2026, 10, 17), liv: '2026-S49', signal: 'arc:2026-S50' });
+  p.coller(2, { series: 'B0012', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16), liv: '2026-S48', ref: '901/PORTES-H0012-1', signal: 'remplacee' });
+  p.coller(3, { series: 'B0013', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16), arc: new Date(2026, 10, 17), liv: '2026-S49', signal: 'arc:2026-S50' });
   p.calculer();
   egal([v(p.cde.lignes[1], 'etat alerte ref'), v(p.cde.lignes[2], 'etat alerte liv')], [['ARC reçu', 'remplacée : à annuler', '901/PORTES-H0012-1'], ['ARC reçu', 'ARC modifié', '2026-S49']]);
   egal(v(p.taper(2, 'annulee', true), 'etat alerte'), ['annulée', '']);
@@ -562,22 +562,22 @@ test('la colonne « Signal » (réservée aux skills) : « remplacée : à annul
 console.log('Lot 16 C — le rappel dans le planning, le masquage, les contrôles');
 test('« ⚠ » : la série est placée avant la semaine de livraison (visible dans SÉRIES ; la semaine a ses deux colonnes)', () => {
   const p = planning();
-  p.taper(2, 'series', 'H12'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '2');
-  egal(p.serie('H-0012')[9], '▸ ARC reçu S02');
-  p.placer('2026-S48', 'Luc B.', 1, 'H12');                    // mardi 24/11 : avant la livraison (S02 de 2027)
-  egal([p.serie('H-0012')[4], p.serie('H-0012')[17], p.serie('H-0012')[9]], ['planifiée', '|2026-S48|', '⚠ ARC reçu S02']);
+  p.taper(2, 'series', 'B0012'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '2');
+  egal(p.serie('B0012')[9], '▸ ARC reçu S02');
+  p.placer('2026-S48', 'Luc B.', 1, 'B0012');                    // mardi 24/11 : avant la livraison (S02 de 2027)
+  egal([p.serie('B0012')[4], p.serie('B0012')[17], p.serie('B0012')[9]], ['planifiée', '|2026-S48|', '⚠ ARC reçu S02']);
   p.taper(2, 'liv', '47');                                      // l'ARC est corrigé : livraison cette semaine
-  egal(p.serie('H-0012')[9], '▸ ARC reçu S47');
+  egal(p.serie('B0012')[9], '▸ ARC reçu S47');
   p.taper(2, 'liv', '46');                                      // en retard, et la série est placée
-  egal([v(p.cde.lignes[1], 'etat alerte'), p.serie('H-0012')[9]], [['ARC reçu', 'en retard'], '⚠ en retard S46']);
+  egal([v(p.cde.lignes[1], 'etat alerte'), p.serie('B0012')[9]], [['ARC reçu', 'en retard'], '⚠ en retard S46']);
   p.taper(2, 'recu', true);
-  egal(p.serie('H-0012')[9], '▸ reçue');
+  egal(p.serie('B0012')[9], '▸ reçue');
 });
 test('une commande reçue (ou annulée) depuis 15 jours est masquée, jamais supprimée ; « Afficher toutes les commandes » la remontre', () => {
   const p = planning();
-  p.coller(2, { series: 'H12', fam: 'Portes', num: '4500123', cmd: new Date(2026, 9, 5), liv: '44', recu: true, recueLe: new Date(2026, 10, 4) });   // reçue le 04/11 : 15 jours
-  p.coller(3, { series: 'H13', fam: 'Portes', num: '4500124', cmd: new Date(2026, 9, 5), liv: '45', recu: true, recueLe: new Date(2026, 10, 5) });   // 14 jours
-  p.coller(4, { series: 'A3', fam: 'Portes', num: '4500125', cmd: new Date(2026, 9, 5), annulee: true });                                           // annulée, commandée le 05/10
+  p.coller(2, { series: 'B0012', fam: 'Portes', num: '4500123', cmd: new Date(2026, 9, 5), liv: '44', recu: true, recueLe: new Date(2026, 10, 4) });   // reçue le 04/11 : 15 jours
+  p.coller(3, { series: 'B0013', fam: 'Portes', num: '4500124', cmd: new Date(2026, 9, 5), liv: '45', recu: true, recueLe: new Date(2026, 10, 5) });   // 14 jours
+  p.coller(4, { series: 'B0103', fam: 'Portes', num: '4500125', cmd: new Date(2026, 9, 5), annulee: true });                                           // annulée, commandée le 05/10
   p.coller(5, { four: 'FOURNISSEUR C', resume: 'bon refait', annulee: true });                                                                       // annulée sans être jamais partie
   p.coller(6, { four: 'FOURNISSEUR C', resume: 'annulée hier', cmd: new Date(2026, 10, 18), annulee: true });
   egal(p.calculer().masquees, 3);
@@ -590,32 +590,32 @@ test('une commande reçue (ou annulée) depuis 15 jours est masquée, jamais sup
 });
 test('quelqu’un tape pendant le calcul : sa ligne n’est pas écrite par ce calcul-là (ni SÉRIES), le second passage rattrape ; les autres lignes sont écrites', () => {
   const p = planning();
-  p.coller(2, { series: 'h12', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
-  p.coller(3, { series: 'h13', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
+  p.coller(2, { series: 'b12', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
+  p.coller(3, { series: 'b13', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
   const vrai = p.ctx.cdCalculer_;
   let passages = 0;
   // pendant le PREMIER calcul, Franck change le fournisseur de la ligne 2
   p.ctx.cdCalculer_ = (...a) => { const r = vrai(...a); if (++passages === 1) p.cde.lignes[1][C.four - 1] = 'FOURNISSEUR B'; return r; };
   let r = p.calculer();
   egal([passages, r.sautees, /COMMANDES a bougé/.test(r.remarques.join(' '))], [2, 0, false], 'un second passage, tout de suite');
-  egal([v(p.cde.lignes[1], 'series four etat'), v(p.cde.lignes[2], 'series etat'), p.serie('H-0012')[9]], [['H-0012', 'FOURNISSEUR B', 'commandée'], ['H-0013', 'commandée'], '▸ commandée']);
+  egal([v(p.cde.lignes[1], 'series four etat'), v(p.cde.lignes[2], 'series etat'), p.serie('B0012')[9]], [['B0012', 'FOURNISSEUR B', 'commandée'], ['B0013', 'commandée'], '▸ commandée']);
   // quelqu'un tape sans arrêt (à chaque passage) : sa ligne n'est pas écrite, c'est dit, rien n'est masqué ; le calcul suivant rattrape
   const q = planning();
-  q.coller(2, { series: 'h12', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
-  q.coller(3, { series: 'h13', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
+  q.coller(2, { series: 'b12', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
+  q.coller(3, { series: 'b13', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 16) });
   const vraiQ = q.ctx.cdCalculer_;
   let k = 0;
   q.ctx.cdCalculer_ = (...a) => { const x = vraiQ(...a); q.cde.lignes[1][C.resume - 1] = 'frappe ' + (++k); return x; };
   r = q.calculer();
   egal([r.sautees, /1 ligne\(s\) n’ont pas été écrites/.test(r.remarques.join(' '))], [1, true], j(r.remarques));
-  egal([v(q.cde.lignes[1], 'series etat'), v(q.cde.lignes[2], 'series etat'), q.serie('H-0012')[9]], [['h12', ''], ['H-0013', 'commandée'], '']);
+  egal([v(q.cde.lignes[1], 'series etat'), v(q.cde.lignes[2], 'series etat'), q.serie('B0012')[9]], [['b12', ''], ['B0013', 'commandée'], '']);
   q.ctx.cdCalculer_ = vraiQ;
   q.calculer();
-  egal([v(q.cde.lignes[1], 'series resume etat'), q.serie('H-0012')[9]], [['H-0012', 'frappe 2', 'commandée'], '▸ commandée']);
+  egal([v(q.cde.lignes[1], 'series resume etat'), q.serie('B0012')[9]], [['B0012', 'frappe 2', 'commandée'], '▸ commandée']);
 });
 test('ce que Franck vient de taper n’est jamais remplacé par un calcul parti avant (la vraie date de réception, la famille, une ligne supprimée)', () => {
   const p = planning();
-  p.coller(2, { series: 'h12', four: 'FOURNISSEUR A', fam: 'Portes', cmd: new Date(2026, 10, 16), recu: true });
+  p.coller(2, { series: 'b12', four: 'FOURNISSEUR A', fam: 'Portes', cmd: new Date(2026, 10, 16), recu: true });
   const vrai = p.ctx.cdCalculer_;
   let passages = 0;
   // « Reçu » coché ; pendant le calcul (qui a lu « Reçue le » vide), Franck tape la vraie date : le 17/11
@@ -652,32 +652,32 @@ test('une installation coupée en route se rattrape à la relance : les listes d
 });
 test('à l’ouverture du Sheet : le calcul, une fois par jour (« en retard » apparaît même si la nuit n’a pas tourné)', () => {
   const p = planning();
-  p.taper(2, 'series', 'H12'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '47');
+  p.taper(2, 'series', 'B0012'); p.taper(2, 'cmd', 'a'); p.taper(2, 'liv', '47');
   egal(v(p.cde.lignes[1], 'etat alerte'), ['ARC reçu', '']);
   const ecritures = p.cde.ecritures;
   p.ctx.onOpen();
   egal(p.cde.ecritures, ecritures, 'déjà calculé aujourd’hui : rien');
   p.g.maintenant += 2 * 86400000;                              // samedi 21/11 : le vendredi de la semaine 47 est passé
   p.ctx.onOpen();
-  egal([v(p.cde.lignes[1], 'alerte'), p.serie('H-0012')[9]], [['en retard'], '▸ en retard S47']);
+  egal([v(p.cde.lignes[1], 'alerte'), p.serie('B0012')[9]], [['en retard'], '▸ en retard S47']);
   assert.ok(/^21\/11\/2026 à /.test(p.cde.lignes[0][25]), p.cde.lignes[0][25]);
 });
 test('« Vérifier l’atelier » : dit chaque alerte, repose une formule effacée, compare la liste affichée à son calcul, relit FOURNISSEURS', () => {
   const p = planning({ fournisseurs: true }), ac = p.g.onglet('PLANNING', 'À COMMANDER'), f = p.ctx.cdFormules_(), re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   p.four.lignes[4] = ['fournisseur a', 'Portes', '', '', '', '', '', false, ''];
-  p.coller(2, { series: 'H12', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });
-  p.coller(3, { series: 'A3', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 2), liv: '46' });
+  p.coller(2, { series: 'B0012', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 12) });
+  p.coller(3, { series: 'B0103', fam: 'Portes', four: 'FOURNISSEUR A', cmd: new Date(2026, 10, 2), liv: '46' });
   p.coller(4, { four: 'FOURNISSEUR C', fam: 'Bois massif', besoin: '2026-S48', resume: 'chêne 27 mm' });
   // ce que Google afficherait : la bonne liste pour les portes, une liste fausse pour les vitrages
-  ac.affiches['4:1'] = 'H-0013'; ac.affiches['4:8'] = '(aucune)';
+  ac.affiches['4:1'] = 'B0013'; ac.affiches['4:8'] = '(aucune)';
   p.g.onglet('PLANNING', 'CDE REÇUES').lignes[3][0] = 'texte tapé par erreur';
   re.lignes[5][15] = 'effacée par erreur';
   let r = p.ctx.plgVerifierAtelier_(p.ss);
-  assert.ok(/Commandes : 3 ligne\(s\), \d+ cellule\(s\) mise\(s\) à jour, 0 ligne\(s\) ancienne\(s\) masquée\(s\)\. À commander — portes : H-0013 ; vitrages : A-0003 ; bons prêts, pas partis : 1\./.test(r.message), r.message);
+  assert.ok(/Commandes : 3 ligne\(s\), \d+ cellule\(s\) mise\(s\) à jour, 0 ligne\(s\) ancienne\(s\) masquée\(s\)\. À commander — portes : B0013 ; vitrages : B0103 ; bons prêts, pas partis : 1\./.test(r.message), r.message);
   const t = r.remarques.join('\n');
   assert.ok(/1 commande\(s\) en retard : FOURNISSEUR A, ligne 3\./.test(t) && /1 commande\(s\) sans ARC depuis 5 jours : FOURNISSEUR A, ligne 2\./.test(t)
     && /1 commande\(s\) prête\(s\) mais pas partie\(s\), alors que le besoin approche : FOURNISSEUR C, ligne 4\./.test(t), t);
-  assert.ok(/À COMMANDER \(vitrage\) n’affiche pas la même liste que le calcul\. D’après le calcul, à commander : A-0003\./.test(t), t);
+  assert.ok(/À COMMANDER \(vitrage\) n’affiche pas la même liste que le calcul\. D’après le calcul, à commander : B0103\./.test(t), t);
   assert.ok(!/À COMMANDER \(portes\)/.test(t), t);
   assert.ok(/Onglet CDE REÇUES : une formule avait été effacée ou cassée ; elle est remise/.test(t), t);
   assert.ok(/FOURNISSEURS, ligne 5 : « fournisseur a » est déjà écrit ligne 2/.test(t), t);
@@ -685,7 +685,7 @@ test('« Vérifier l’atelier » : dit chaque alerte, repose une formule effac�
   egal([p.g.onglet('PLANNING', 'CDE REÇUES').formules['4:1'], re.lignes[5][15]], [f.recues, f.chantiers]);
   ac.affiches['4:1'] = '#REF!';
   r = p.ctx.plgVerifierAtelier_(p.ss);
-  assert.ok(/Onglet À COMMANDER : une formule affiche une erreur \(#REF!\)\. D’après le calcul, à commander : H-0013\./.test(r.remarques.join('\n')), r.remarques.join('\n'));
+  assert.ok(/Onglet À COMMANDER : une formule affiche une erreur \(#REF!\)\. D’après le calcul, à commander : B0013\./.test(r.remarques.join('\n')), r.remarques.join('\n'));
   // l'onglet FOURNISSEURS supprimé, puis COMMANDES renommé par erreur : c'est dit
   p.ss.deleteSheet(p.ss.getSheetByName('FOURNISSEURS'));
   assert.ok(/Onglet FOURNISSEURS introuvable/.test(p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n')));
@@ -716,11 +716,11 @@ console.log('Lot 16 C — la nuit, et les garde-fous');
 test('le passage de nuit refait le même calcul et masque les lignes anciennes ; sans COMMANDES, il dit « pas installées »', () => {
   const p = planning({ fichiers: FICHIERS.concat(['Publication.gs']), fournisseurs: true });
   p.g.proprietes.PLANNING_ID = 'PLANNING';
-  p.coller(2, { series: 'h12', four: 'fournisseur a', num: '4500123', cmd: new Date(2026, 9, 5), liv: '44', recu: true, recueLe: new Date(2026, 10, 2) });
-  p.coller(3, { series: 'H13', four: 'FOURNISSEUR A', num: '4500124', cmd: new Date(2026, 10, 2), liv: '46' });
+  p.coller(2, { series: 'b12', four: 'fournisseur a', num: '4500123', cmd: new Date(2026, 9, 5), liv: '44', recu: true, recueLe: new Date(2026, 10, 2) });
+  p.coller(3, { series: 'B0013', four: 'FOURNISSEUR A', num: '4500124', cmd: new Date(2026, 10, 2), liv: '46' });
   const bilan = p.ctx.pubNuit_();
   assert.ok(/commandes d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
-  egal([v(p.cde.lignes[1], 'series four fam etat'), v(p.cde.lignes[2], 'etat alerte')], [['H-0012', 'FOURNISSEUR A', 'Portes', 'reçue'], ['ARC reçu', 'en retard']]);
+  egal([v(p.cde.lignes[1], 'series four fam etat'), v(p.cde.lignes[2], 'etat alerte')], [['B0012', 'FOURNISSEUR A', 'Portes', 'reçue'], ['ARC reçu', 'en retard']]);
   egal(p.cde.masquees, { 2: true });
   const sans = planning({ fichiers: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs'], sansCommandes: true, sansSemaines: true });
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
@@ -755,7 +755,7 @@ test('les deux programmes fabriqués contiennent les commandes puis les fourniss
 test('sans Fournisseurs.gs (un ancien assemblage) : le suivi marche quand même, sans l’onglet FOURNISSEURS', () => {
   const p = planning({ fichiers: FICHIERS.filter(f => f !== 'Fournisseurs.gs') });
   egal(p.g.noms('PLANNING').slice(-4), ['À COMMANDER', 'COMMANDES', 'CDE À RECEVOIR', 'CDE REÇUES']);
-  egal(v(p.taper(2, 'series', 'h12'), 'series etat'), ['H-0012', 'à commander']);
+  egal(v(p.taper(2, 'series', 'b12'), 'series etat'), ['B0012', 'à commander']);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

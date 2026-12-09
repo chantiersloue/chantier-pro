@@ -22,9 +22,9 @@ Le faux Google de mes tests ne calcule pas les formules : seul Google peut dire 
 
 | | A | B | C | D | E |
 |---|---|---|---|---|---|
-| 1 | H-0012 | Portes | commandée | \|H-0012\|H-0013\| | Type 1 |
-| 2 | H-0013 | Vitrage | annulée | | Type 2 |
-| 3 | A-0003 | Portes | à commander | | Type 1 |
+| 1 | B0012 | Portes | commandée | \|B0012\|B0013\| | Type 1 |
+| 2 | B0013 | Vitrage | annulée | | Type 2 |
+| 3 | B0003 | Portes | à commander | | Type 1 |
 | 5 | Type 1 | ☑ | | | |
 | 6 | Type 2 | ☐ | | | |
 
@@ -34,11 +34,11 @@ Le faux Google de mes tests ne calcule pas les formules : seul Google peut dire 
 
 | Case | Formule | Tu dois voir |
 |---|---|---|
-| F1 | `=IFNA(CHOOSECOLS(SORT(FILTER(A1:C3;C1:C3<>"annulée");1;TRUE);1;3);"(aucune)")` | deux lignes : « A-0003, à commander » puis « H-0012, commandée » |
+| F1 | `=IFNA(CHOOSECOLS(SORT(FILTER(A1:C3;C1:C3<>"annulée");1;TRUE);1;3);"(aucune)")` | deux lignes : « B0003, à commander » puis « B0012, commandée » |
 | F5 | `=COUNTIFS(D1:D3;"*\|"&A2&"\|*";C1:C3;"<>annulée")` | le chiffre **1** |
-| F7 | `=IFNA(FILTER(A1:A3&" "&B1:B3;A1:A3<>"");"")` | trois lignes : « H-0012 Portes », « H-0013 Vitrage », « A-0003 Portes » |
-| F11 | `=IFNA(FILTER(A1:A3;COUNTIFS(D1:D3;"*\|"&A1:A3&"\|*";C1:C3;"<>annulée")=0);"(aucune)")` | une seule ligne : « A-0003 » (la seule série qu'aucune commande ne porte) |
-| F13 | `=IFNA(FILTER(A1:A3;COUNTIFS(A5:A6;E1:E3;B5:B6;TRUE)>0);"(aucune)")` | deux lignes : « H-0012 » et « A-0003 » (les séries dont le type a sa case cochée) |
+| F7 | `=IFNA(FILTER(A1:A3&" "&B1:B3;A1:A3<>"");"")` | trois lignes : « B0012 Portes », « B0013 Vitrage », « B0003 Portes » |
+| F11 | `=IFNA(FILTER(A1:A3;COUNTIFS(D1:D3;"*\|"&A1:A3&"\|*";C1:C3;"<>annulée")=0);"(aucune)")` | une seule ligne : « B0003 » (la seule série qu'aucune commande ne porte) |
+| F13 | `=IFNA(FILTER(A1:A3;COUNTIFS(A5:A6;E1:E3;B5:B6;TRUE)>0);"(aucune)")` | deux lignes : « B0012 » et « B0003 » (les séries dont le type a sa case cochée) |
 
 (Dans les formules, le caractère entre les guillemets et les étoiles est la **barre verticale**, AltGr + 6. Ne recopie pas la barre oblique inversée qui peut apparaître devant elle dans ce document.)
 
@@ -60,11 +60,11 @@ Le faux Google de mes tests ne calcule pas les formules : seul Google peut dire 
 
 ## Étape B — tes essais sur TEST (10 minutes)
 
-**Avant de commencer** : choisis une série en cours pour l'essai (ici « H-0012 » ; prends un de tes numéros). Dans l'onglet SÉRIES, **efface « sans »** dans sa case « Commande portes » (l'installation vient de l'y écrire) : sinon elle n'apparaîtra pas dans À COMMANDER, et le rappel « ▸ ARC reçu » ne s'écrira pas dans sa case.
+**Avant de commencer** : choisis une série en cours pour l'essai (ici « B0012 » ; prends un de tes numéros). Dans l'onglet SÉRIES, **efface « sans »** dans sa case « Commande portes » (l'installation vient de l'y écrire) : sinon elle n'apparaîtra pas dans À COMMANDER, et le rappel « ▸ ARC reçu » ne s'écrira pas dans sa case.
 
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
-| 1 | Dans COMMANDES, ligne 2, colonne **Série(s)** : tape `h12` (le numéro de ta série d'essai) | « H-0012 », le chantier « N° NOM », la famille, le besoin, l'état **à commander** ; l'alerte **à envoyer** si le besoin est dans moins de 4 semaines |
+| 1 | Dans COMMANDES, ligne 2, colonne **Série(s)** : tape `b12` (le numéro de ta série d'essai) | « B0012 », le chantier « N° NOM », la famille, le besoin, l'état **à commander** ; l'alerte **à envoyer** si le besoin est dans moins de 4 semaines |
 | 2 | Onglet **À COMMANDER** | la ligne dans « BONS PRÊTS, PAS PARTIS » ; la série toujours dans « PORTES À COMMANDER » |
 | 3 | Colonne **Commandée le** : tape `a` | la date du jour ; état **commandée** ; la série a quitté « PORTES À COMMANDER » ; la ligne est dans CDE À RECEVOIR |
 | 4 | Colonne **Livraison (ARC)** : tape `2` | « 2027-S02 » (l'année est trouvée seule) ; état **ARC reçu** ; l'alerte **après le besoin** si c'est le cas ; dans SÉRIES, « ▸ ARC reçu S02 » |
@@ -87,7 +87,7 @@ Une commande d'essai se supprime en vidant ses cases (sélectionne la ligne, tou
 |---|---|
 | la date de la commande | Commandée le |
 | le fournisseur | Fournisseur |
-| le numéro de série | Série(s) (« H12 » suffit ; plusieurs : « H12 H13 ») |
+| le numéro de série | Série(s) (« b12 » suffit ; plusieurs : « b12 b13 ») |
 | ce qui est commandé | Résumé |
 | le numéro de commande du fournisseur | N° cde fournisseur |
 | la date de l'ARC | ARC reçu le |
