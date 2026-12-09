@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 155fee52b5
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 133f612159
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2233,14 +2233,15 @@ function btTexte_(v, max) {
 function btSur_(t) { return /^[=+\-@]/.test(String(t)) ? '\'' + t : t; }
 // Ce qui est relu dans une case, sans cette apostrophe
 function btNu_(v) { return plTexte_(v).replace(/^'(?=[=+@\-])/, ''); }
-// Le nom d'un fichier de la boîte : « 901 - CHANTIERPRO - commande PORTES-H0012-1.json » → { chantier, sorte, cle }, ou null
+// Le nom d'un fichier de la boîte : « 901 - CHANTIERPRO - commande PORTES-B0012-1.json » → { chantier, sorte, cle }, ou null
 function btNom_(nom) {
   const m = BT_NOM.exec(plTexte_(nom));
   return m ? { chantier: m[1], sorte: m[2].toLowerCase(), cle: plTexte_(m[3]) } : null;
 }
 // Le nom d'un fichier joint (jamais un chemin)
 function btFichier_(v) { return btTexte_(v, 200).split(/[\\\/]/).pop().slice(0, 120); }
-// Les numéros de série d'un fichier (une liste, ou un texte) → { numeros, illisibles }
+// Les numéros de série d'un fichier (une liste, ou un texte) → { numeros, illisibles }. La lecture d'un numéro (« b12 » → la
+// série n° 12) est celle de cdSeries_ / srLireNumero_ (Commandes.gs, Series.gs) : aucune règle de numéro n'est écrite ici.
 function btSeries_(v) { return cdSeries_(Array.isArray(v) ? v.map(x => btTexte_(x, 20)).join(' ') : btTexte_(v, 200)); }
 // LIRE UN FICHIER. Rend { f: la commande ou l'ARC, mis au propre } ou { refus: le motif }. La forme est contrôlée ICI aussi
 // (le programme du PC l'a déjà fait, mais on ne fait pas confiance à un fichier arrivé par un autre chemin).
