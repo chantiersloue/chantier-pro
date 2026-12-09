@@ -9,7 +9,8 @@
 //   - dans la case : la tâche puis la série, comme la frappe « hui b12 » (« Huisseries » / « B0012 Huiss. 901 ») quand le type de
 //     la série est une tâche de la liste ; sinon la ligne de la série seule. Dans une case déjà occupée (solution B), la série est
 //     écrite AU-DESSUS de ce qui y était : un texte déjà là ne devient jamais le titre de la série (il reste un autre travail) ;
-//   - sautés : samedi, dimanche, jours fériés (calendrier français, calculé), et toute case qui porte une absence entière ;
+//   - sautés : samedi, dimanche, jours fériés (calendrier français, calculé ; le lundi de Pentecôte selon le réglage
+//     « Lundi de Pentecôte travaillé » de RÉGLAGES ATELIER), et toute case qui porte une absence entière ;
 //   - une demi-absence : la série est ajoutée, elle compte pour la part de journée qui reste ;
 //   - une case déjà occupée par un autre travail : sautée (solution A), ou la série y est ajoutée comme un bloc de plus
 //     (solution B : la journée est partagée à parts égales, pour les autres séries de la case aussi) — au choix à chaque fois ;
@@ -36,12 +37,13 @@ function psPaques_(annee) {
   const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
   return annee + '-' + plDeux_(mois) + '-' + plDeux_(jour);
 }
-// Le nom du jour férié (France métropolitaine), ou ''
-function psFerie_(iso) {
+// Le nom du jour férié (France métropolitaine), ou ''. o.pentecoteTravaille (réglage de Franck) : le lundi de Pentecôte n'est pas férié.
+function psFerie_(iso, o) {
   const annee = Number(iso.slice(0, 4)), paques = psPaques_(annee), f = {};
   [['01-01', 'Jour de l’an'], ['05-01', 'Fête du travail'], ['05-08', '8 mai'], ['07-14', '14 juillet'], ['08-15', 'Assomption'],
     ['11-01', 'Toussaint'], ['11-11', '11 novembre'], ['12-25', 'Noël']].forEach(x => { f[annee + '-' + x[0]] = x[1]; });
-  f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension'; f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
+  f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension';
+  if (!(o && o.pentecoteTravaille === true)) f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
   return f[iso] || '';
 }
 // Le gars tapé : son nom entier, ou son début s'il ne désigne qu'un gars de l'atelier → { nom } ou { erreur }
@@ -57,9 +59,9 @@ function psGars_(saisie, noms) {
 }
 // Le jour de début : vide = le prochain jour ouvré APRÈS aujourd'hui ; « 24/11 » (l'année : celle qui vient) ; « 24/11/2026 ».
 // Jamais dans le passé. → { iso } ou { erreur }
-function psDate_(saisie, aujourdhui) {
+function psDate_(saisie, aujourdhui, o) {
   const t = plTexte_(saisie);
-  if (!t) { let d = plDecaler_(aujourdhui, 1); while (psJourSemaine_(d) > 4 || psFerie_(d)) d = plDecaler_(d, 1); return { iso: d }; }
+  if (!t) { let d = plDecaler_(aujourdhui, 1); while (psJourSemaine_(d) > 4 || psFerie_(d, o)) d = plDecaler_(d, 1); return { iso: d }; }
   const m = /^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{4}|\d{2}))?$/.exec(t);
   if (!m) return { erreur: '« ' + t.slice(0, 20) + ' » n’est pas une date (exemple : 24/11)' };
   const jour = Number(m[1]), mois = Number(m[2]);
@@ -93,7 +95,7 @@ function psPlan_(o) {
     if (s.illisible) { arret = 'l’onglet ' + nom + ' n’est pas lisible (menu « Vérifier la semaine »)'; break; }
     const g = (s.atelier || []).filter(x => plNorm_(x.nom) === plNorm_(o.gars)), ligne = s.lignesDe ? s.lignesDe[plNorm_(o.gars)] : 0;
     if (g.length !== 1 || !ligne) { arret = o.gars + (g.length > 1 || (g.length === 1 && ligne === 0) ? ' est écrit deux fois dans' : ' n’est pas dans l’atelier de') + ' la semaine ' + nom; break; }
-    if (psFerie_(jour)) { sautes.feries.push(jour); continue; }
+    if (psFerie_(jour, o)) { sautes.feries.push(jour); continue; }
     const avant = g[0].jours[j], c = pvCase_(avant, o.registre);
     if (c.absence >= 1) { sautes.absences.push(jour); continue; }
     if (c.series.indexOf(o.numero) > -1) { deja++; continue; }                              // déjà comptée dans les jours placés
@@ -157,6 +159,7 @@ function psgPlacer_(ss, ui) {
   const calcul = srgCalculer_(ss, aujourdhui);
   if (calcul && calcul.remarques.some(x => /a bougé/.test(x))) return dire('Le registre des séries vient de bouger : relance la commande dans un instant.');
   const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
+  const feries = { pentecoteTravaille: pvgReglages_(ss).pentecoteTravaille === true };
   const cel = (r, c) => r[c - 1];
   // Le reste à placer est recalculé ici (jours prévus − jours placés) : la colonne « Reste à placer » n'est qu'un affichage
   const lireSeries = registre => registre.lignes.map(r => ({ r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste).map(x => {
@@ -198,7 +201,7 @@ function psgPlacer_(ss, ui) {
     const rep = ui.prompt(T, (passee ? 'La case choisie (' + psJour_(curseur.jour) + ') est déjà passée : la commande ne place rien dans le passé.\n\n' : '')
       + 'À partir de quel jour ? (exemple : 24/11 — vide : le prochain jour ouvré)', ui.ButtonSet.OK_CANCEL);
     if (rep.getSelectedButton() !== ui.Button.OK) return null;
-    const d = psDate_(rep.getResponseText(), aujourdhui);
+    const d = psDate_(rep.getResponseText(), aujourdhui, feries);
     if (d.erreur) return dire('Pas fait : ' + d.erreur + '.');
     debut = d.iso;
   }
@@ -216,7 +219,7 @@ function psgPlacer_(ss, ui) {
   if (trouve.erreur) return dire('Pas fait : ' + trouve.erreur + '.');
   gars = trouve.nom;
   // 4. Le calcul, sans rien écrire : la solution A (sauter les cases occupées) et, si des cases sont occupées, la solution B (ajouter)
-  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero };
+  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero, pentecoteTravaille: feries.pentecoteTravaille };
   const a = psPlan_(Object.assign({ mode: 'sauter' }, base)), b = a.sautes.occupees.length ? psPlan_(Object.assign({ mode: 'ajouter' }, base)) : null;
   const tete = 'Série ' + numero + ' ' + serie.chantier.slice(0, 30) + ' — ' + gars + ' — ' + pvFr_(jours) + ' jour(s) à placer'
     + (serie.places ? ' (déjà ' + pvFr_(serie.places) + ' jour(s) placé(s))' : '') + '.';

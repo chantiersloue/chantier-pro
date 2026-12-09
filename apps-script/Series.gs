@@ -190,7 +190,7 @@ function serQuantitesFiche_(brut) {
   const texte = v => String(v === null || v === undefined ? '' : v).trim();
   const nombre = k => Number(k.replace(',', '.'));
   const par = {}, ordre = [];   // par['90'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les Pd, croissants
-  let vitrages = 0, vitragesInconnus = false, aVitrages = false;
+  let vitrages = 0, vitragesInconnus = false, aVitrages = false, oculus = 0, oculusInconnus = false, aOculus = false;
   (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
     if (!b || b.type !== 'porte') return;
     const huisserie = SER_Q_GENRES.indexOf(b.porteType) > -1, chassis = b.porteType === 'chassis', vantail = b.porteType === 'complet' || b.porteType === 'vantail';
@@ -208,6 +208,13 @@ function serQuantitesFiche_(brut) {
         if (quantite !== null) par[cle].n += quantite; else par[cle].inconnue = true;
       }
       const nv = texte(r.vitrages), nbVitrages = /^\d{1,2}$/.test(nv) ? Number(nv) : null;
+      // Une porte à oculus (nature « … oculus ») : la case porte le nombre d'oculus par porte. Vide : signalée (« ?o »), rien n'est
+      // compté d'office (Franck, 09/12/2026). Les oculus ont leur propre temps (ligne « oculus » de RÉGLAGES ATELIER).
+      if (vantail && /oculus/i.test(texte(r.nature))) {
+        aOculus = true;
+        if (quantite !== null && nbVitrages !== null && nbVitrages > 0) oculus += quantite * nbVitrages; else oculusInconnus = true;
+        return;
+      }
       const vitree = chassis || (vantail && /vitr/i.test(texte(r.nature))) || (nv !== '' && nbVitrages !== 0);
       if (!vitree) return;
       aVitrages = true;
@@ -216,16 +223,17 @@ function serQuantitesFiche_(brut) {
   });
   const morceaux = ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k);
   if (aVitrages) morceaux.push((vitragesInconnus ? '?' : vitrages) + 'v');
+  if (aOculus) morceaux.push((oculusInconnus ? '?' : oculus) + 'o');
   return morceaux.join(' + ').slice(0, 200);
 }
 // Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch », « v »), ou ''
 function serQuantitesTexte_(v) {
   const x = String(v === null || v === undefined ? '' : v).trim();
-  return /^[0-9x?+, chv]{1,200}$/.test(x) ? x : '';
+  return /^[0-9x?+, chvo]{1,200}$/.test(x) ? x : '';
 }
 // Les quantités TAPÉES par le conducteur à la validation : « 8 X 90 + 6 vitrages » → « 8 x 90 + 6 v » ; illisible : ''
 function serQuantitesSaisie_(v) {
-  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/\s+/g, ' ').trim());
+  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/oculus/g, 'o').replace(/\s+/g, ' ').trim());
 }
 // Ce que l'appli a écrit en dernier dans les deux cases de prévision du registre : « 7.5|8x90 » → ['7.5', '8x90'] ; jamais écrit : null
 function serPrevisionEcrite_(v) {

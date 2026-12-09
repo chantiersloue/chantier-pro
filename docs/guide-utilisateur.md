@@ -68,6 +68,7 @@ Sur la fiche de fabrication, la case **« Temps prévu (heures) »** est **facul
 Sur les lignes d'**huisserie** : choisis le **type de support** (Cloison, Doublage, Tunnel, Feuillure, SAD) et son épaisseur. La case **« Section (Pd) »** montre alors en gris la profondeur de l'huisserie calculée (cloison de 72 → 90). Si ce n'est pas la bonne, tape la tienne dans la case : c'est elle qui compte.
 
 Pour un **châssis** : bouton **« Châssis »** (à côté de « Huisserie seule »), et la case **« Vitrages »** = le nombre de vitrages **par châssis** (un châssis à 2 montants intermédiaires = 3 vitrages). Pour une **porte vitrée** : nature « Vitrée » et la case « Vitrages » (une traverse intermédiaire = 2 vitrages). Ce nombre sert au planning de l'atelier.
+- **Porte à oculus** : choisis la nature **« À oculus »** et écris le **nombre d'oculus par porte** dans la case « Vitrages ou oculus ». **Section (Pd)** : tu peux écrire « 90 » ou « 90x57 » (le plus grand nombre est le Pd).
 
 **Tu es poseur ou à l'atelier**
 1. Remplis la fiche de fabrication comme d'habitude. « Type de série » : laisse **Automatique**, ou choisis le type.

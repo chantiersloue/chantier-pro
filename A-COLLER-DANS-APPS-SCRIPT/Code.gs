@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur dbfff070ae (pages 810263206d)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 6f122092b9 (pages 94d519e477)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = 'dbfff070ae';
+const EMPREINTE_SERVEUR = '6f122092b9';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -5969,7 +5969,7 @@ function serQuantitesFiche_(brut) {
   const texte = v => String(v === null || v === undefined ? '' : v).trim();
   const nombre = k => Number(k.replace(',', '.'));
   const par = {}, ordre = [];   // par['90'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les Pd, croissants
-  let vitrages = 0, vitragesInconnus = false, aVitrages = false;
+  let vitrages = 0, vitragesInconnus = false, aVitrages = false, oculus = 0, oculusInconnus = false, aOculus = false;
   (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
     if (!b || b.type !== 'porte') return;
     const huisserie = SER_Q_GENRES.indexOf(b.porteType) > -1, chassis = b.porteType === 'chassis', vantail = b.porteType === 'complet' || b.porteType === 'vantail';
@@ -5987,6 +5987,13 @@ function serQuantitesFiche_(brut) {
         if (quantite !== null) par[cle].n += quantite; else par[cle].inconnue = true;
       }
       const nv = texte(r.vitrages), nbVitrages = /^\d{1,2}$/.test(nv) ? Number(nv) : null;
+      // Une porte à oculus (nature « … oculus ») : la case porte le nombre d'oculus par porte. Vide : signalée (« ?o »), rien n'est
+      // compté d'office (Franck, 09/12/2026). Les oculus ont leur propre temps (ligne « oculus » de RÉGLAGES ATELIER).
+      if (vantail && /oculus/i.test(texte(r.nature))) {
+        aOculus = true;
+        if (quantite !== null && nbVitrages !== null && nbVitrages > 0) oculus += quantite * nbVitrages; else oculusInconnus = true;
+        return;
+      }
       const vitree = chassis || (vantail && /vitr/i.test(texte(r.nature))) || (nv !== '' && nbVitrages !== 0);
       if (!vitree) return;
       aVitrages = true;
@@ -5995,16 +6002,17 @@ function serQuantitesFiche_(brut) {
   });
   const morceaux = ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k);
   if (aVitrages) morceaux.push((vitragesInconnus ? '?' : vitrages) + 'v');
+  if (aOculus) morceaux.push((oculusInconnus ? '?' : oculus) + 'o');
   return morceaux.join(' + ').slice(0, 200);
 }
 // Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch », « v »), ou ''
 function serQuantitesTexte_(v) {
   const x = String(v === null || v === undefined ? '' : v).trim();
-  return /^[0-9x?+, chv]{1,200}$/.test(x) ? x : '';
+  return /^[0-9x?+, chvo]{1,200}$/.test(x) ? x : '';
 }
 // Les quantités TAPÉES par le conducteur à la validation : « 8 X 90 + 6 vitrages » → « 8 x 90 + 6 v » ; illisible : ''
 function serQuantitesSaisie_(v) {
-  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/\s+/g, ' ').trim());
+  return serQuantitesTexte_(String(v === null || v === undefined ? '' : v).toLowerCase().replace(/[×*]/g, 'x').replace(/ch[aâ]ssis/g, 'ch').replace(/vitrages?/g, 'v').replace(/oculus/g, 'o').replace(/\s+/g, ' ').trim());
 }
 // Ce que l'appli a écrit en dernier dans les deux cases de prévision du registre : « 7.5|8x90 » → ['7.5', '8x90'] ; jamais écrit : null
 function serPrevisionEcrite_(v) {
@@ -9843,8 +9851,16 @@ function fabricationPd(r) {
   if (!r || typeof r !== 'object') return null;
   var section = nb(r.section);
   if (section !== null) return section;
-  // une Section écrite mais illisible (« 0 », « 90x57 ») : pas de calcul à sa place, la ligne est signalée
-  if (String(r.section === null || r.section === undefined ? '' : r.section).trim() !== '') return null;
+  // Une Section à deux nombres (« 90x57 », « 57x90 ») : le Pd est LE PLUS GRAND (Franck, 09/12/2026 : le Pd fait 68 ou plus,
+  // l'épaisseur 57-58). Deux nombres trop proches pour décider (ou tous les deux du même côté de 68) : rien, la ligne est signalée.
+  var ecrite = String(r.section === null || r.section === undefined ? '' : r.section).trim();
+  var deux = /^(\d{2,3}(?:[.,]\d{1,2})?)\s*[x×*\/]\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:mm)?$/i.exec(ecrite);
+  if (deux) {
+    var n1 = Number(deux[1].replace(',', '.')), n2 = Number(deux[2].replace(',', '.')), grand = Math.max(n1, n2), petit = Math.min(n1, n2);
+    return grand >= 68 && petit < 68 && grand - petit >= 5 ? grand : null;
+  }
+  // une Section écrite mais illisible (« 0 », du texte) : pas de calcul à sa place, la ligne est signalée
+  if (ecrite !== '') return null;
   var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   // « SAD 180 », « cloison 72 » tapés dans la case du support : lus seulement s'il n'y a QU'UN nombre (« doublage 100+13 » ou
   // « SAD 180/200 » ne sont pas devinés)
@@ -10007,7 +10023,7 @@ function modele_fabrication(d, esc) {
     var th1 = (isV ? '<th colspan="5" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
       + (isH ? '<th colspan="' + (isHS ? 9 : 6) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
       + '<th colspan="3" style="padding:5px;background:#4A2A7A;color:white;font-size:9px">FERRAGE / SERRURE</th>';
-    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages</th>' : '')
+    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages / oculus</th>' : '')
       + (isHS ? '<th style="' + sh + '">Haut. vantail</th><th style="' + sh + '">Larg. vantail</th><th style="' + sh + '">Talon</th>' : '')
       + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Section (Pd)</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
       + '<th style="' + sc + '">Ferrage</th><th style="' + sc + '">QT</th><th style="' + sc + '">Serrure</th>';

@@ -346,7 +346,10 @@ test('le Pd d’une huisserie : la case « Section » d’abord ; sinon d’apr�
     { support: 'Doublage', epSupport: '100' }, { support: 'doublage 120' }, { support: 'Cloison', epSupport: '72', section: '95' }, { section: '68,5' }].map(pd),
   [90, 115, 100, 68, 68, 68, 68, 90, 108, 128, 95, 68.5]);
   egal([{ support: 'Cloison', epSupport: '98' }, { support: 'SAD', epSupport: '160' }, { support: 'Doublage' }, { support: '', epSupport: '75' }, { support: 'Mur', epSupport: '200' },
-    { support: 'Cloison', epSupport: '72', section: '45x90' }, null, {}].map(pd), [null, null, null, null, null, null, null, null]);
+    { support: 'Cloison', epSupport: '72', section: 'large' }, null, {}].map(pd), [null, null, null, null, null, null, null, null]);
+  // une Section à deux nombres : le plus grand est le Pd (68 ou plus), l'autre l'épaisseur ; trop proches, ou du même côté de 68 : rien
+  egal(['90x57', '57x90', '68 x 57', '115/57 mm', '90,5×58', '90x70', '68x65', '57x58', '45x90x12'].map(s => pd({ support: 'Cloison', epSupport: '72', section: s })),
+    [90, 90, 68, 115, 90.5, null, null, null, null]);
   // jamais de chiffre inventé : deux nombres dans la case du support, un doublage hors bornes, une Section « 0 »
   egal([{ support: 'Doublage 100+13' }, { support: 'Doublage R+1 12' }, { support: 'SAD 180/200' }, { support: 'Doublage', epSupport: '999' },
     { support: 'Cloison', epSupport: '72', section: '0' }].map(pd), [null, null, null, null, null]);
@@ -431,6 +434,13 @@ test('validation d’une série arrivée avant que l’appli note ce qu’elle �
   appel(g, 'seb', 'serieValider', { ref: id, heures: '9' });
   g.now += JOUR; g.ctx.traiterComptes();
   egal(registre(g)[0][18], 11, 'tapée à la main : jamais remplacée');
+});
+
+test('porte à oculus : le nombre d’oculus dans la case → « 2o » ; case vide → « ?o », rien n’est compté d’office ; « 2 oculus » tapé à la validation se lit', () => {
+  const g = environnement(), q = rows => g.ctx.serQuantitesFiche_({ blocs: [{ type: 'porte', porteType: 'vantail', rows: rows }] });
+  egal([q([{ qt: '2', nature: 'Âme pleine à oculus', vitrages: '1' }]), q([{ qt: '2', nature: 'À oculus' }]), q([{ qt: '2', nature: 'À oculus', vitrages: '0' }]),
+    q([{ qt: '3', nature: 'Vitrée', vitrages: '2' }, { qt: '1', nature: 'à OCULUS', vitrages: '2' }]), q([{ qt: '2', nature: 'Âme pleine' }])], ['2o', '?o', '?o', '6v + 2o', '']);
+  egal([g.ctx.serQuantitesSaisie_('8 X 90 + 2 oculus'), g.ctx.serQuantitesTexte_('8x90 + ?o')], ['8 x 90 + 2 o', '8x90 + ?o']);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

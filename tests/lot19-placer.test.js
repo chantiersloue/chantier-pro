@@ -160,7 +160,7 @@ test('le curseur sur la case d’un gars de l’atelier : le gars et le jour son
   egal([r.ecrites, p.cases('2026-S48', 'Thomas R.').map(x => S.test(x)), p.serie('B0012')[24]], [2, [false, false, false, true, true], 1]);
   assert.ok(/la semaine 2026-S49 n’existe pas encore/.test(r.arret) && /B0012 LES TILLEULS \(reste 3 j\)/.test(p.dit[0]), p.dit[0]);
   // le reste se voit dans la zone de charge de la semaine
-  assert.ok(p.sem('2026-S48').lignes.some(l => l.some(x => /Placées en partie — reste à placer : B0012 1 j/.test(String(x)))), 'ligne « Placées en partie »');
+  assert.ok(p.sem('2026-S48').lignes.some(l => l.some(x => /… dont 1 placée\(s\) en partie : B0012 reste 1 j/.test(String(x)))), 'la série placée en partie reste « à planifier » pour son reste');
 });
 test('une case occupée : UNE fenêtre montre les deux solutions ; Oui = sauter, Non = ajouter (journée partagée)', () => {
   let p = installe(); p.taper('2026-S48', 'Paul M.', 2, '901'); p.surSerie('B0012');
@@ -216,6 +216,26 @@ test('la colonne « Reste à placer » n’est écrite que sous SON titre (la co
   p.serie('B0012')[4] = 'faite';
   p.ctx.srgCalculer_(p.ss, '2026-11-19');
   egal(p.serie('B0012')[24], '');
+});
+test('le lundi de Pentecôte : sauté comme un férié, sauf si le réglage « Lundi de Pentecôte travaillé » dit oui', () => {
+  const r = R();
+  egal([r.psFerie_('2026-05-25'), r.psFerie_('2026-05-25', { pentecoteTravaille: true }), r.psFerie_('2026-05-14', { pentecoteTravaille: true })], ['Lundi de Pentecôte', '', 'Ascension']);
+  egal([r.psDate_('', '2026-05-22').iso, r.psDate_('', '2026-05-22', { pentecoteTravaille: true }).iso], ['2026-05-26', '2026-05-25']);
+  egal([jours(plan(r, { debut: '2026-05-25', jours: 1 }, [sem(r, '2026-05-25')])), jours(plan(r, { debut: '2026-05-25', jours: 1, pentecoteTravaille: true }, [sem(r, '2026-05-25')]))], [['05-26'], ['05-25']]);
+  // dans le Sheet : la case est posée à l'installation, « non » ; Franck la change lui-même
+  const p = installe(), re = p.ss.getSheetByName('RÉGLAGES ATELIER'), PV = p.ctx.lire('PV_R');
+  egal([re.getRange(PV.ligPentecote, PV.colReglage).getValue(), re.getRange(PV.ligPentecote, PV.colValeur).getValue(), p.ctx.pvgReglages_(p.ss).pentecoteTravaille],
+    ['Lundi de Pentecôte travaillé : oui ou non', 'non', false]);
+  re.getRange(PV.ligPentecote, PV.colValeur).setValue('Oui');
+  egal(p.ctx.pvgReglages_(p.ss).pentecoteTravaille, true);
+});
+test('« Vérifier l’atelier » dit une série sans heures et pourquoi (vitrages ou oculus sans leur nombre) ; une série sans rien du tout n’est pas listée', () => {
+  const p = installe(), sh = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0103') + 1;
+  let rem = p.ctx.srgCalculer_(p.ss, '2026-11-19').remarques;
+  assert.ok(!rem.some(x => /B0103/.test(x)), j(rem));
+  sh.getRange(l, 20).setValue('?o');
+  rem = p.ctx.srgCalculer_(p.ss, '2026-11-19').remarques;
+  assert.ok(rem.some(x => /^Série B0103 : sans heures prévues \(.*oculus/.test(x)), j(rem));
 });
 test('Placer.gs : ni suppression, ni création d’onglet, ni mail, ni Drive, ni réglage, ni accent grave ; il n’est que dans le programme du planning', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Placer.gs'), 'utf8');

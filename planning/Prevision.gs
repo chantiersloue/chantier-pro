@@ -21,19 +21,20 @@ const PV_VERSION = 'Prévision de charge 1.1';
 const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
 // Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des temps par
 // épaisseur (colonnes 18 et 19 : R et S)
-const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, ligPentecote: 10, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
 const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
 const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
 // Décision de Franck du 09/12/2026 : ceux qui reçoivent le point du lundi sont un réglage du Sheet (comme « Adresses de la
 // direction » dans l'appli), plus une propriété du programme. Aucune adresse n'est écrite dans le code.
+const PV_REGLAGE_PENTECOTE = 'Lundi de Pentecôte travaillé : oui ou non';      // « Placer une série » : non = sauté comme un férié
 const PV_REGLAGE_DESTINATAIRES = 'Point atelier du lundi : adresses qui le reçoivent (séparées par des virgules)';
 const PV_DESTINATAIRES_MAX = 5;
 const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … mm', 'Heures par huisserie'];
 // Les tranches proposées (les bornes seulement), la ligne du reste et la ligne « vitrage » — SANS heures : c'est Franck qui donne ses temps.
 // « vitrage » = les heures PAR VITRAGE d'un châssis ou d'une porte vitrée (règle de Loué, Franck, 09/12/2026 : heures = quantité ×
 // vitrages × cette valeur ; elles s'ajoutent à celles des huisseries de la même série). L'ancien nom de la ligne, « châssis », est encore lu.
-const PV_AU_DELA = 'et plus', PV_VITRAGE = 'vitrage';
-const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_VITRAGE, '']];
+const PV_AU_DELA = 'et plus', PV_VITRAGE = 'vitrage', PV_OCULUS = 'oculus';
+const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_VITRAGE, ''], [PV_OCULUS, '']];
 const PV_MODES = { fiche: 'fiche', forfait: 'forfait' };
 const PV_CHARGE_TITRES = ['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'];
 const PV_ANCIENNES_MAX = 8;                // semaines plus anciennes relues, au plus (séries commencées depuis longtemps)
@@ -56,7 +57,7 @@ function pvNombre_(v) {
 // Une borne écrite deux fois : la première ligne sert.
 function pvForfaits_(lignes) {
   const tranches = [], problemes = [];
-  let auDela = null, vitrage = null;
+  let auDela = null, vitrage = null, oculus = null;
   (lignes || []).forEach(l => {
     const brut = plTexte_(l[0]), heures = plTexte_(l[1]);
     if (!brut && !heures) return;
@@ -68,13 +69,14 @@ function pvForfaits_(lignes) {
     // (relecture du 09/12) une ancienne ligne « châssis » (heures PAR CHÂSSIS) n'est jamais lue comme des heures par vitrage
     else if (/^(chassis|ch)$/.test(cle)) problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est plus lue : les châssis et les portes vitrées se comptent par vitrage, sur une ligne « ' + PV_VITRAGE + ' »');
     else if (/^(vitrages?|par vitrage|heures par vitrage)$/.test(cle)) { if (vitrage) problemes.push('temps par épaisseur : la ligne « ' + PV_VITRAGE + ' » est écrite deux fois (seule la première sert)'); else vitrage = f; }
+    else if (/^(oculus|par oculus|heures par oculus)$/.test(cle)) { if (oculus) problemes.push('temps par épaisseur : la ligne « ' + PV_OCULUS + ' » est écrite deux fois (seule la première sert)'); else oculus = f; }
     else if (max !== null && max > 0) {
       if (tranches.some(x => x.max === max)) problemes.push('temps par épaisseur : la tranche « ' + nom + ' » est écrite deux fois (seule la première sert)');
       else tranches.push({ max: max, heures: f.heures });
-    } else problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est pas lisible (une épaisseur en mm, « ' + PV_AU_DELA + ' » ou « ' + PV_VITRAGE + ' »)');
+    } else problemes.push('temps par épaisseur : la ligne « ' + brut.slice(0, 20) + ' » n’est pas lisible (une épaisseur en mm, « ' + PV_AU_DELA + ' », « ' + PV_VITRAGE + ' » ou « ' + PV_OCULUS + ' »)');
   });
   tranches.sort((a, b) => a.max - b.max);
-  return { tranches: tranches, auDela: auDela, vitrage: vitrage, problemes: problemes };
+  return { tranches: tranches, auDela: auDela, vitrage: vitrage, oculus: oculus, problemes: problemes };
 }
 // Les quantités d'une série, écrites par l'appli d'après la fiche de fab (ou tapées) : « 8x75 + 4x98 + 2 ch » = 8 huisseries de
 // 75 mm, 4 de 98 mm, 2 châssis. Aussi « 8 x 75 », « 8×75 », « 2 châssis » ; « 3x? » = 3 huisseries dont l'épaisseur manque.
@@ -91,6 +93,9 @@ function pvQuantites_(texte) {
     // « 6v », « 6 vitrages » : 6 vitrages en tout (châssis et portes vitrées) ; « ?v » : le nombre de vitrages manque
     x = /^(\d+|\?)\s*(?:v|vitrages?)\.?$/i.exec(m);
     if (x && (x[1] === '?' || nombre(x[1]) > 0)) { morceaux.push({ quantite: x[1] === '?' ? null : nombre(x[1]), epaisseur: null, chassis: false, vitrages: true }); return; }
+    // « 2o », « 2 oculus » : 2 oculus en tout (portes à oculus) ; « ?o » : le nombre d'oculus manque
+    x = /^(\d+|\?)\s*(?:o|oculus)\.?$/i.exec(m);
+    if (x && (x[1] === '?' || nombre(x[1]) > 0)) { morceaux.push({ quantite: x[1] === '?' ? null : nombre(x[1]), epaisseur: null, chassis: false, oculus: true }); return; }
     x = /^(\d+)$/.exec(m);
     if (x && nombre(x[1]) > 0) { morceaux.push({ quantite: nombre(x[1]), epaisseur: null, chassis: false }); return; }   // « 12 » : l'épaisseur manque
     illisible = illisible || m;
@@ -122,6 +127,13 @@ function pvHeures_(s, forfaits) {
         else if (!forfaits.vitrage) pourquoi = pourquoi || 'pas de ligne « ' + PV_VITRAGE + ' » dans les temps par épaisseur';
         else if (forfaits.vitrage.heures === null) pourquoi = pourquoi || 'la ligne « ' + PV_VITRAGE + ' » n’a pas encore ses heures';
         else total += m.quantite * forfaits.vitrage.heures;
+        return;
+      }
+      if (m.oculus) {
+        if (m.quantite === null) pourquoi = pourquoi || 'nombre d’oculus manquant (porte à oculus) : attendu « 2o »';
+        else if (!forfaits.oculus) pourquoi = pourquoi || 'pas de ligne « ' + PV_OCULUS + ' » dans les temps par épaisseur';
+        else if (forfaits.oculus.heures === null) pourquoi = pourquoi || 'la ligne « ' + PV_OCULUS + ' » n’a pas encore ses heures';
+        else total += m.quantite * forfaits.oculus.heures;
         return;
       }
       // « 2 ch » (ancienne écriture) : des châssis sans leur nombre de vitrages — jamais de chiffre inventé
@@ -204,26 +216,32 @@ function pvCharge_(semaines, heuresDe, registre, heuresJour) {
 }
 // Ce qui reste à placer pour une semaine (« 2026-S48 ») : les séries « à planifier » souhaitées pour cette semaine ou avant.
 // series = [{ numero, etat, semaine, heures (nombre ou null) }] → { nb, heures, sans (séries sans heures prévues) }
-function pvAPlanifier_(series, code) {
-  const r = { nb: 0, heures: 0, sans: 0 };
+function pvAPlanifier_(series, code, heuresJour) {
+  const r = { nb: 0, heures: 0, sans: 0, partielles: [] };
+  const aPlanifier = plNorm_(SR_ETATS.aPlanifier), placees = [plNorm_(SR_ETATS.planifiee), plNorm_(SR_ETATS.enCours)];
   (series || []).forEach(s => {
-    if (!s.numero || plNorm_(s.etat) !== plNorm_(SR_ETATS.aPlanifier) || !plTexte_(s.semaine) || plTexte_(s.semaine) > code) return;
-    r.nb++;
-    if (typeof s.heures === 'number') r.heures += s.heures; else r.sans++;
+    if (!s.numero || !plTexte_(s.semaine) || plTexte_(s.semaine) > code) return;
+    const etat = plNorm_(s.etat);
+    if (etat === aPlanifier) { r.nb++; if (typeof s.heures === 'number') r.heures += s.heures; else r.sans++; return; }
+    // (Franck, 09/12/2026) une série placée EN PARTIE reste « à planifier » pour son reste, jusqu'à ce qu'elle soit placée en entier
+    if (placees.indexOf(etat) > -1 && typeof s.reste === 'number' && s.reste > 0.01) {
+      r.nb++; r.heures += s.reste * (heuresJour || PV_HEURES_JOUR); r.partielles.push({ numero: s.numero, reste: s.reste });
+    }
   });
   r.heures = pvDixieme_(r.heures);
   return r;
 }
 // Le tableau écrit à droite d'une semaine (5 colonnes). charge = pvCharge_(…).parSemaine[lundi] ; aPlanifier = pvAPlanifier_(…).
-function pvBloc_(charge, aPlanifier, heuresJour, partielles) {
+function pvBloc_(charge, aPlanifier, heuresJour) {
   const b = [['CHARGE DE L’ATELIER — prévision (journée de ' + pvFr_(heuresJour) + ' h). Une aide pour étaler : rien n’est bloqué.', '', '', '', ''], PV_CHARGE_TITRES.slice()];
   charge.gars.forEach(g => b.push([g.nom, g.heures, g.jours, g.dispo, g.reste]));
   b.push(['Atelier (total)', charge.total.heures, charge.total.jours, charge.total.dispo, charge.total.reste]);
   b.push(['', '', '', '', '']);
   b.push(['À planifier (souhaitées pour cette semaine ou avant) : ' + aPlanifier.nb + ' série(s)', aPlanifier.heures, aPlanifier.heures ? pvJours_(aPlanifier.heures, heuresJour) : 0, '', '']);
   if (aPlanifier.sans) b.push(['… dont ' + aPlanifier.sans + ' sans heures prévues (pas comptées)', '', '', '', '']);
-  // lot 19 : une série placée en partie n'est plus « à planifier » ; son reste se voit ici (et dans SÉRIES, dernière colonne)
-  if (partielles && partielles.length) b.push(['Placées en partie — reste à placer : ' + partielles.slice(0, 8).map(x => x.numero + ' ' + pvFr_(x.reste) + ' j').join(' ; ')
+  // lot 19 : une série placée en partie reste « à planifier » pour son reste (compté ci-dessus) ; le détail est ici
+  const partielles = aPlanifier.partielles || [];
+  if (partielles.length) b.push(['… dont ' + partielles.length + ' placée(s) en partie : ' + partielles.slice(0, 8).map(x => x.numero + ' reste ' + pvFr_(x.reste) + ' j').join(' ; ')
     + (partielles.length > 8 ? ' ; …' : ''), '', '', '', '']);
   if (charge.total.sansHeures) b.push([pvFr_(charge.total.sansHeures) + ' jour(s) placé(s) pour des séries sans heures prévues : comptés une journée entière', '', '', '', '']);
   return b;
@@ -242,7 +260,7 @@ function pvMeme_(a, b) {
 // Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
 // Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
 function pvgReglages_(ss) {
-  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), forfaits: pvForfaits_([]), problemes: [] };
+  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), pentecoteTravaille: false, forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;
   const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
@@ -253,6 +271,7 @@ function pvgReglages_(ss) {
   else if (plTexte_(reglage(PV_R.ligHeures))) r.problemes.push('RÉGLAGES ATELIER : « heures de travail par jour » n’est pas lisible (' + plTexte_(reglage(PV_R.ligHeures)).slice(0, 12) + ') : ' + PV_HEURES_JOUR + ' h sont comptées.');
   r.point = pvOui_(reglage(PV_R.ligPoint));
   r.destinataires = pvAdresses_(reglage(PV_R.ligDestinataires));
+  r.pentecoteTravaille = pvOui_(reglage(PV_R.ligPentecote));
   r.forfaits = pvForfaits_(v.map(l => [l[PV_R.colTranche - PV_R.colReglage], l[PV_R.colHeures - PV_R.colReglage]]));
   r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
   return r;
@@ -295,8 +314,9 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type) }, regl.forfaits);
     const heures = p.heures === null ? null : pvDixieme_(p.heures);
     if (numero && heuresDe[numero] === undefined) heuresDe[numero] = heures;
-    series.push({ numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures });
-    voulues.push({ ligne: i + 2, numero: numero, heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
+    const serie = { numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures, places: 0, reste: null };
+    series.push(serie);
+    voulues.push({ ligne: i + 2, numero: numero, serie: serie, pourquoi: heures === null ? p.pourquoi : '', heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
     // une série placée dans les semaines relues, commencée plus tôt : ses semaines plus anciennes comptent dans la répartition
     if (numero && placements && placements[numero]) srCodes_(cel(r, SR_C.semaines)).forEach(c => { if (c < lues.premiere) anciennes[c] = true; });
   });
@@ -315,14 +335,16 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   const largeur = avecReste ? 4 : 3;
   const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)].slice(0, largeur));
   let ecrites = 0;
-  const partielles = [];
   voulues.forEach(x => {
     const places = x.numero && charge.poids[x.numero] ? charge.poids[x.numero] : '';
     // lot 19 : le reste à placer = jours prévus − jours placés, jamais sous zéro ; vide si la série n'a pas de jours prévus
     const reste = x.jours === '' ? '' : Math.max(0, pvCentieme_(x.jours - (places === '' ? 0 : places)));
-    if (x.numero && places !== '' && reste !== '' && reste > 0) partielles.push({ numero: x.numero, reste: reste });
+    x.serie.places = places === '' ? 0 : places; x.serie.reste = reste === '' || places === '' ? null : reste;      // « placée en partie » : au moins une case, et un reste
     [x.heures, x.jours, places, reste].slice(0, largeur).forEach((v, k) => { if (!pvMeme_(bloc[x.ligne - 2][k], v)) { bloc[x.ligne - 2][k] = v; ecrites++; } });
   });
+  const sansHeures = voulues.filter(x => x.numero && x.pourquoi);
+  sansHeures.slice(0, 8).forEach(x => remarques.push('Série ' + x.numero + ' : sans heures prévues (' + x.pourquoi + ').'));
+  if (sansHeures.length > 8) remarques.push('… et ' + (sansHeures.length - 8) + ' autre(s) série(s) sans heures prévues (onglet ' + SR_ONGLETS.series + ', colonne des heures).');
   // une série faite ou annulée n'a plus de reste à placer (ses heures et ses jours, eux, restent tels qu'ils étaient)
   if (avecReste) finies.forEach(l => { if (bloc[l - 2] && !pvMeme_(bloc[l - 2][3], '')) { bloc[l - 2][3] = ''; ecrites++; } });
   if (ecrites) {
@@ -339,7 +361,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   let zones = 0;
   lues.semaines.forEach(s => {
     if (!s.feuille || !charge.parSemaine[s.lundi]) return;
-    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi)), hpj, partielles))) zones++; }
+    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi), hpj), hpj))) zones++; }
     catch (err) { console.error('prévision, zone de ' + plNomOnglet_(s.lundi) + ' :', err && err.message); remarques.push('La charge de la semaine ' + plNomOnglet_(s.lundi) + ' n’a pas pu être écrite (' + String(err && err.message).slice(0, 80) + ').'); }
   });
   return { ecrites: ecrites, zones: zones, remarques: remarques };
@@ -407,29 +429,33 @@ function pvgInstaller_(ss) {
     if (manque > 0) re.insertColumnsAfter(re.getMaxColumns(), manque);
     const titre = (lig, c, n, valeurs) => re.getRange(lig, c, 1, n).setValues([valeurs]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
-    let poses = 0;
-    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non'], [PV_R.ligDestinataires, PV_REGLAGE_DESTINATAIRES, '']].forEach(x => {
+    const poses = [];
+    [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non'], [PV_R.ligDestinataires, PV_REGLAGE_DESTINATAIRES, ''],
+      [PV_R.ligPentecote, PV_REGLAGE_PENTECOTE, 'non']].forEach(x => {
       if (plTexte_(re.getRange(x[0], PV_R.colReglage).getValue())) return;
       re.getRange(x[0], PV_R.colReglage, 1, 2).setValues([[x[1], x[2]]]);
-      poses++;
+      poses.push('« ' + x[1] + ' »' + (x[2] === '' ? ' (vide)' : ' = ' + x[2]));
     });
-    if (poses) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses + ' réglage(s) ajouté(s) (heures de travail par jour : ' + PV_HEURES_JOUR + ' ; point atelier du lundi : non, et la case de ses destinataires, vide).');
+    if (poses.length) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ' + poses.length + ' réglage(s) ajouté(s) : ' + poses.join(' ; ') + '.');
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colTranche).getValue())) {
       titre(SR_R.ligTitres, PV_R.colTranche, PV_FORFAITS_TITRES.length, PV_FORFAITS_TITRES);
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).setNumberFormat('@');
       re.getRange(SR_R.lig1, PV_R.colTranche, PV_FORFAITS_DEFAUT.length, 2).setValues(PV_FORFAITS_DEFAUT);
       try { [[PV_R.colTranche, 300], [PV_R.colHeures, 160], [PV_R.colReglage, 420]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
-      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' » et « ' + PV_VITRAGE + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
+      faits.push('✅ ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur d’huisserie est posée (colonnes R et S) : trois tranches, « ' + PV_AU_DELA + ' », « ' + PV_VITRAGE + ' » et « ' + PV_OCULUS + ' », SANS heures. À toi d’écrire tes temps dans la colonne S (et de changer les tranches si tu veux).');
     } else {
-      // une table posée avant la règle « par vitrage » reçoit sa ligne « vitrage », sans heures, sur la première ligne libre
-      const table = re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).getValues();
-      const aVitrage = table.some(l => /^(vitrages?|par vitrage|heures par vitrage)$/.test(plNorm_(l[0])));
-      let libre = -1;
-      table.forEach((l, i) => { if (libre < 0 && !plTexte_(l[0]) && !plTexte_(l[1])) libre = i; });
-      if (!aVitrage && libre > -1) {
-        re.getRange(SR_R.lig1 + libre, PV_R.colTranche, 1, 2).setValues([[PV_VITRAGE, '']]);
-        faits.push('✅ ' + SR_ONGLETS.reglages + ' : la ligne « ' + PV_VITRAGE + ' » est ajoutée à la table des temps, SANS heures : les châssis et les portes vitrées se comptent par vitrage. À toi d’y écrire tes heures par vitrage.');
-      } else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
+      // une table posée avant les règles « par vitrage » et « par oculus » reçoit ces lignes, sans heures, sur les premières lignes libres
+      const table = re.getRange(SR_R.lig1, PV_R.colTranche, PV_R.max, 2).getValues(), ajoutees = [];
+      [[PV_VITRAGE, /^(vitrages?|par vitrage|heures par vitrage)$/], [PV_OCULUS, /^(oculus|par oculus|heures par oculus)$/]].forEach(x => {
+        if (table.some(l => x[1].test(plNorm_(l[0])))) return;
+        let libre = -1;
+        table.forEach((l, i) => { if (libre < 0 && !plTexte_(l[0]) && !plTexte_(l[1])) libre = i; });
+        if (libre < 0) return;
+        re.getRange(SR_R.lig1 + libre, PV_R.colTranche, 1, 2).setValues([[x[0], '']]);
+        table[libre] = [x[0], '']; ajoutees.push('« ' + x[0] + ' »');
+      });
+      if (ajoutees.length) faits.push('✅ ' + SR_ONGLETS.reglages + ' : ligne(s) ' + ajoutees.join(' et ') + ' ajoutée(s) à la table des temps, SANS heures (châssis et portes vitrées : par vitrage ; portes à oculus : par oculus). À toi d’y écrire tes heures.');
+      else faits.push('• ' + SR_ONGLETS.reglages + ' : la table des temps par épaisseur y est déjà.');
     }
   }
   return faits;

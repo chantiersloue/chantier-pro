@@ -82,7 +82,7 @@ test('la table des temps par épaisseur : des bornes en mm, « et plus », « ch
   egal(f.problemes.length, 5);
   assert.ok(/« jusqu’à 75 » est écrite deux fois/.test(f.problemes[0]) && /« épais » n’est pas lisible/.test(f.problemes[1]) && /heures de la ligne « jusqu’à 128 »/.test(f.problemes[2])
     && /« et plus » est écrite deux fois/.test(f.problemes[3]) && /« châssis » n’est plus lue : les châssis et les portes vitrées se comptent par vitrage/.test(f.problemes[4]), j(f.problemes));
-  egal(r.pvForfaits_([]), { tranches: [], auDela: null, vitrage: null, problemes: [] });
+  egal(r.pvForfaits_([]), { tranches: [], auDela: null, vitrage: null, oculus: null, problemes: [] });
 });
 test('la tranche d’une épaisseur : la première borne qui la contient (« jusqu’à » compris) ; au-delà de la dernière borne, « et plus »', () => {
   const r = R(), f = FORFAITS(r);
@@ -184,9 +184,13 @@ test('ce qui reste à placer pour une semaine : les « à planifier » souhaité
   const r = R();
   const series = [{ numero: 'B0012', etat: 'à planifier', semaine: '2026-S47', heures: 20 }, { numero: 'B0103', etat: 'À planifier', semaine: '2026-S46', heures: null },
     { numero: 'B0201', etat: 'planifiée', semaine: '2026-S46', heures: 50 }, { numero: 'B0202', etat: 'à planifier', semaine: '2026-S49', heures: 9 }, { numero: '', etat: 'à planifier', semaine: '2026-S46', heures: 3 }];
-  egal(r.pvAPlanifier_(series, '2026-S48'), { nb: 2, heures: 20, sans: 1 });
-  egal(r.pvAPlanifier_(series, '2026-S49'), { nb: 3, heures: 29, sans: 1 });
-  egal(r.pvAPlanifier_(series, '2026-S45'), { nb: 0, heures: 0, sans: 0 });
+  egal(r.pvAPlanifier_(series, '2026-S48'), { nb: 2, heures: 20, sans: 1, partielles: [] });
+  egal(r.pvAPlanifier_(series, '2026-S49'), { nb: 3, heures: 29, sans: 1, partielles: [] });
+  egal(r.pvAPlanifier_(series, '2026-S45'), { nb: 0, heures: 0, sans: 0, partielles: [] });
+  // (Franck, 09/12) une série placée EN PARTIE reste « à planifier » pour son reste ; placée en entier, ou faite : plus rien
+  const partielle = [{ numero: 'B0300', etat: 'planifiée', semaine: '2026-S47', heures: 21, places: 1, reste: 2 }, { numero: 'B0301', etat: 'en cours', semaine: '2026-S47', heures: 14, places: 2, reste: 0 },
+    { numero: 'B0302', etat: 'faite', semaine: '2026-S47', heures: 7, places: 0, reste: 1 }, { numero: 'B0303', etat: 'En cours', semaine: '2026-S49', heures: 7, places: 0.5, reste: 0.5 }];
+  egal(r.pvAPlanifier_(partielle, '2026-S48', 7), { nb: 1, heures: 14, sans: 0, partielles: [{ numero: 'B0300', reste: 2 }] });
 });
 
 console.log('\nLot 17 — dans le Sheet : l’installation');
@@ -220,11 +224,12 @@ test('les positions des réglages tiennent avec celles des commandes (même tabl
 test('les formules « À planifier » : la seconde (heures, jours) trie comme la première, et les zones sont décalées de deux colonnes', () => {
   const p = installe();
   const f = p.ctx.srFormules_('2026-S48');
-  egal(f.aPlanifierHeures, "=IFNA(SORT(FILTER('SÉRIES'!V2:W;'SÉRIES'!E2:E=\"à planifier\";'SÉRIES'!D2:D<=\"2026-S48\");FILTER('SÉRIES'!D2:D;'SÉRIES'!E2:E=\"à planifier\";'SÉRIES'!D2:D<=\"2026-S48\");TRUE;"
-    + "FILTER('SÉRIES'!A2:A;'SÉRIES'!E2:E=\"à planifier\";'SÉRIES'!D2:D<=\"2026-S48\");TRUE);\"\")");
+  const COND = '((\'SÉRIES\'!E2:E="à planifier")+((\'SÉRIES\'!E2:E="planifiée")+(\'SÉRIES\'!E2:E="en cours"))*((\'SÉRIES\'!W2:W-\'SÉRIES\'!X2:X)*100>1))>0;\'SÉRIES\'!D2:D<="2026-S48"';
+  egal(f.aPlanifierHeures, '=IFNA(SORT(FILTER(\'SÉRIES\'!V2:V;' + COND + ');FILTER(\'SÉRIES\'!D2:D;' + COND + ');TRUE;FILTER(\'SÉRIES\'!A2:A;' + COND + ');TRUE);"")');
+  egal(f.aPlanifierReste, '=IFNA(SORT(FILTER(\'SÉRIES\'!Y2:Y;' + COND + ');FILTER(\'SÉRIES\'!D2:D;' + COND + ');TRUE;FILTER(\'SÉRIES\'!A2:A;' + COND + ');TRUE);"")', 'le reste à placer, face à sa série');
   const s = p.sem('2026-S48');
-  egal([s.formules['3:10'], s.formules['3:14'], s.formules['3:17']], [f.aPlanifier, f.aPlanifierHeures, f.semaine]);
-  egal(s.lignes[1].slice(9, 15), ['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Jours']);
+  egal([s.formules['3:10'], s.formules['3:14'], s.formules['3:15'], s.formules['3:17']], [f.aPlanifier, f.aPlanifierHeures, f.aPlanifierReste, f.semaine]);
+  egal(s.lignes[1].slice(9, 15), ['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Reste (j)']);
   egal(s.lignes[1].slice(16, 22), ['N°', 'Chantier', 'Type', 'Souhaitée', 'État', 'Prévu']);
   // la seconde formule effacée est reposée par « Vérifier l'atelier »
   p.ss.getSheetByName('2026-S48').getRange(3, 14).setValue('oups');
@@ -266,7 +271,7 @@ test('la série placée dans le planning : « Jours placés » dans SÉRIES, et 
   const z = p.zone('2026-S48');
   assert.ok(/^CHARGE DE L’ATELIER — prévision \(journée de 7 h\)/.test(z[0][0]), z[0][0]);
   egal(z.slice(1, 5), [['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'], ['Paul M.', 20, 2.9, 5, 2.1], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 20, 2.9, 10, 7.1]]);
-  egal(z.slice(5), [['À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', 0, 0, '', ''], ['… dont 1 sans heures prévues (pas comptées)', '', '', '', ''], ['Placées en partie — reste à placer : B0012 1 j', '', '', '', '']]);
+  egal(z.slice(5), [['À planifier (souhaitées pour cette semaine ou avant) : 2 série(s)', 7, 1, '', ''], ['… dont 1 sans heures prévues (pas comptées)', '', '', '', ''], ['… dont 1 placée(s) en partie : B0012 reste 1 j', '', '', '', '']]);
   // la semaine en cours : personne n'y est placé ; la même série reste à planifier
   egal(p.zone('2026-S47').slice(2, 5), [['Paul M.', 0, 0, 5, 5], ['Thomas R.', 0, 0, 5, 5], ['Atelier (total)', 0, 0, 10, 10]]);
   assert.ok(p.g.onglet('PLANNING', '2026-S48').maxColonnes >= 30, 'les colonnes manquantes sont ajoutées à droite');
@@ -288,7 +293,7 @@ test('rien ne change : rien n’est réécrit ; une absence tapée met la charge
   const s = p.ctx.plgLireSemaine_(p.ss.getSheetByName('2026-S48'));
   p.ctx.plgEcrireSemaine_(p.ss, p.ss.getSheetByName('2026-S48'), p.ctx.plRetirerGars_(s, 'Thomas R.').semaine, p.ctx.plgListes_(p.ss));
   p.ctx.srgCalculer_(p.ss, '2026-11-19');
-  egal(p.zone('2026-S48').slice(2).map(l => l[0]), ['Paul M.', 'Atelier (total)', 'À planifier (souhaitées pour cette semaine ou avant) : 1 série(s)', '… dont 1 sans heures prévues (pas comptées)', 'Placées en partie — reste à placer : B0012 2 j']);
+  egal(p.zone('2026-S48').slice(2).map(l => l[0]), ['Paul M.', 'Atelier (total)', 'À planifier (souhaitées pour cette semaine ou avant) : 2 série(s)', '… dont 1 sans heures prévues (pas comptées)', '… dont 1 placée(s) en partie : B0012 reste 2 j']);
 });
 test('une série commencée depuis longtemps : ses semaines plus anciennes comptent dans la répartition (relues seulement pour elle)', () => {
   const p = installe([
@@ -331,11 +336,21 @@ test('« Vérifier l’atelier » dit les réglages illisibles ; le passage de n
 });
 test('aucun temps n’est écrit dans le programme : les tranches de départ n’ont pas d’heures', () => {
   const r = R();
-  egal(r.lire('PV_FORFAITS_DEFAUT').map(l => l[1]), ['', '', '', '', '']);
+  egal(r.lire('PV_FORFAITS_DEFAUT').map(l => l[1]), ['', '', '', '', '', '']);
 });
 test('les deux fichiers à coller du planning sont à jour', () => {
   const { construire } = require('../outils/construire-planning');
   assert.ok(construire(true).every(x => x.aJour), 'lancer : node outils/construire-planning.js');
+});
+
+test('oculus : « 2o » × les heures de la ligne « oculus » ; « ?o », ligne absente ou sans heures → rien, et la raison (jamais de chiffre inventé)', () => {
+  const r = R(), f = r.pvForfaits_([['75', 2], ['vitrage', 4], ['Oculus', '1,5']]);
+  const h = (q, ff) => { const x = r.pvHeures_({ heuresFiche: '', quantites: q, calcul: '' }, ff || f); return x.heures === null ? x.pourquoi : x.heures; };
+  egal(f.oculus, { heures: 1.5 });
+  egal([h('2o'), h('4x75 + 2 oculus'), h('1v + 2o')], [3, 11, 7]);
+  assert.ok(/nombre d’oculus manquant/.test(h('4x75 + ?o')), h('4x75 + ?o'));
+  assert.ok(/pas de ligne « oculus »/.test(h('2o', r.pvForfaits_([['75', 2]]))) && /« oculus » n’a pas encore ses heures/.test(h('2o', r.pvForfaits_([['oculus', '']]))));
+  egal(r.pvForfaits_([['oculus', 1], ['par oculus', 2]]).problemes.length, 1, 'écrite deux fois : signalée');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

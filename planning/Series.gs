@@ -32,7 +32,7 @@ const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, o
 // Lot 17 — la prévision de charge : sept colonnes de plus (la septième, « Reste à placer », depuis le lot 19), À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
 // L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les quatre dernières sont écrites par le programme.
 const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, reste: 25, nb: 25 };
-const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par Pd et vitrages (forfait) : « 8x90 + 4x68 + 6v »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
+const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par Pd, vitrages et oculus (forfait) : « 8x90 + 4x68 + 6v + 2o »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
   'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)',
   'Reste à placer, en jours (écrit par le programme)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
@@ -185,15 +185,19 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
 // avec « , » si le Sheet est réglé sur une langue qui le demande.
 function srFormules_(nomOnglet) {
   const s = "'" + SR_ONGLETS.series + "'!", col = n => String.fromCharCode(64 + n), plage = (a, b) => s + col(a) + '2:' + col(b);
-  // « à planifier », souhaitée pour cette semaine ou avant
-  const cond = plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.aPlanifier + '";' + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '"';
+  // « à planifier », OU placée EN PARTIE (« planifiée » ou « en cours », avec des jours prévus pas encore tous placés : Franck, 09/12/2026) ;
+  // souhaitée pour cette semaine ou avant. Écrit sans nombre à virgule (« *100>1 ») : la formule vaut dans toutes les langues du Sheet.
+  const etat = v => '(' + plage(SR_C.etat, SR_C.etat) + '="' + v + '")';
+  const enPartie = '(' + etat(SR_ETATS.planifiee) + '+' + etat(SR_ETATS.enCours) + ')*((' + plage(SR_P.jours, SR_P.jours) + '-' + plage(SR_P.places, SR_P.places) + ')*100>1)';
+  const cond = '(' + etat(SR_ETATS.aPlanifier) + '+' + enPartie + ')>0;' + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '"';
   const filtre = (a, b) => 'FILTER(' + plage(a, b) + ';' + cond + ')';
   return {
     // les séries validées, pas encore placées, souhaitées pour cette semaine OU AVANT (un retard reste visible), les plus anciennes en haut ;
     // à semaine égale, dans l'ordre des numéros (les deux formules trient de la même façon : leurs lignes restent face à face)
     aPlanifier: '=IFNA(SORT(' + filtre(SR_C.numero, SR_C.semaine) + ';' + SR_C.semaine + ';TRUE;' + SR_C.numero + ';TRUE);"(aucune)")',
-    // lot 17 : leurs heures et leurs jours prévus (colonnes écrites par le programme), dans le même ordre
-    aPlanifierHeures: '=IFNA(SORT(' + filtre(SR_P.heures, SR_P.jours) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
+    // lot 17 : leurs heures prévues ; lot 19 : leur RESTE à placer, en jours (colonnes écrites par le programme), dans le même ordre
+    aPlanifierHeures: '=IFNA(SORT(' + filtre(SR_P.heures, SR_P.heures) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
+    aPlanifierReste: '=IFNA(SORT(' + filtre(SR_P.reste, SR_P.reste) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
     // les séries placées dans cette semaine (colonne technique « Semaines prévues »), avec leur état
     semaine: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.prevu) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + plage(SR_C.semaines, SR_C.semaines) + ')));"(aucune)")',
     faites: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.remarque) + ';' + plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.faite + '";'
@@ -314,17 +318,18 @@ function srgPoserSemaine_(ss, sh) {
   let commandes = false;
   try { commandes = cdgPoserSemaine_(ss, sh); } catch (err) { console.error('srgPoserSemaine_, commandes :', err && err.message); }
   const f = srFormules_(nom), a = SR_S.colAPlanifier, b = SR_S.colSemaine;
-  const attendu = [[a, f.aPlanifier], [a + 4, f.aPlanifierHeures], [b, f.semaine]];
+  const attendu = [[a, f.aPlanifier], [a + 4, f.aPlanifierHeures], [a + 5, f.aPlanifierReste], [b, f.semaine]];
   const normal = t => String(t).replace(/[;,]/g, ';');
   const enPlace = attendu.every(x => normal(sh.getRange(SR_S.ligFormule, x[0]).getFormula()) === normal(x[1]));
   if (enPlace) return commandes;
   const premiere = !sh.getRange(SR_S.ligEntetes, a).getValue();
-  sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Jours']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+  sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER, en entier ou pour leur reste (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
+  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Reste (j)']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
   sh.getRange(SR_S.ligTitre, b).setValue('SÉRIES DE LA SEMAINE (en gris : faite)').setFontWeight('bold');
   sh.getRange(SR_S.ligEntetes, b, 1, SR_S.nbSemaine).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'État', 'Prévu']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
   srgFormule_(sh.getRange(SR_S.ligFormule, a), f.aPlanifier);
   srgFormule_(sh.getRange(SR_S.ligFormule, a + 4), f.aPlanifierHeures);
+  srgFormule_(sh.getRange(SR_S.ligFormule, a + 5), f.aPlanifierReste);
   srgFormule_(sh.getRange(SR_S.ligFormule, b), f.semaine);
   if (premiere) {
     try {

@@ -140,7 +140,9 @@ test('« Créer la semaine suivante » : la tâche qui porte un numéro de séri
 });
 test('les formules d’une semaine : le code de la semaine en dur, des « ; », et rien d’autre que l’onglet SÉRIES', () => {
   const r = R(), f = r.srFormules_('2026-S48');
-  egal(f.aPlanifier, '=IFNA(SORT(FILTER(\'SÉRIES\'!A2:D;\'SÉRIES\'!E2:E="à planifier";\'SÉRIES\'!D2:D<="2026-S48");4;TRUE;1;TRUE);"(aucune)")');
+  // « à planifier », ou placée en partie (planifiée ou en cours, jours prévus − jours placés > 0), sans nombre à virgule dans la formule
+  const COND = '((\'SÉRIES\'!E2:E="à planifier")+((\'SÉRIES\'!E2:E="planifiée")+(\'SÉRIES\'!E2:E="en cours"))*((\'SÉRIES\'!W2:W-\'SÉRIES\'!X2:X)*100>1))>0;\'SÉRIES\'!D2:D<="2026-S48"';
+  egal(f.aPlanifier, '=IFNA(SORT(FILTER(\'SÉRIES\'!A2:D;' + COND + ');4;TRUE;1;TRUE);"(aucune)")');
   egal(f.semaine, '=IFERROR(FILTER(\'SÉRIES\'!A2:F;ISNUMBER(SEARCH("|2026-S48|";\'SÉRIES\'!R2:R)));"(aucune)")');
   assert.ok(/'SÉRIES'!E2:E="faite"/.test(f.faites) && /'SÉRIES'!O2:O<=TODAY\(\)-7/.test(f.faites), f.faites);
 });
