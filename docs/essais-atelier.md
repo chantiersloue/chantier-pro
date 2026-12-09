@@ -44,7 +44,7 @@ Les essais du planning, des séries et des commandes marchent **sans lui**. Il s
    | `DOSSIER_PLANNING_ID` | l'identifiant du dossier **« Planning »** du Drive **« CHANTIERPRO-TEST »** | ouvre ce dossier : dans l'adresse, après `/folders/` |
 
    Si le projet Apps Script de l'appli **de TEST** a déjà les propriétés `PLANNING_SHEET_ID` et `DRIVE_PLANNING_ID`, ce sont les mêmes valeurs que `PLANNING_ID` et `DOSSIER_PLANNING_ID` : recopie-les. **Ne mets aucune autre propriété** (ni sauvegarde, ni boîte des commandes : elles restent éteintes). **Enregistre les propriétés du script.**
-4. Retour à l'éditeur : fonction **`verifierPublication`** → **Exécuter** → autorise. Comme le projet est neuf, Google montre **toute** la liste d'un coup, et c'est normal ici : feuilles de calcul, fichiers Drive, service externe (la fabrication du PDF), s'exécuter en ton absence, **envoyer des e-mails** (le point du lundi).
+4. Retour à l'éditeur : fonction **`verifierPublication`** → **Exécuter** → autorise. Comme le projet est neuf, Google montre **toute** la liste d'un coup, et c'est normal ici : feuilles de calcul, fichiers Drive, service externe (la fabrication du PDF), s'exécuter en ton absence, **envoyer des e-mails** (le point du lundi). **Coche « Tout sélectionner »** : l'écran de Google a maintenant une case par droit, et un droit non coché est refusé ensuite **sans que Google le redemande**.
 5. **Journal d'exécution**, à lire avant d'aller plus loin :
    - `✅ Planning (PLANNING_ID) : « Planning Loué TEST », …` → **le nom doit contenir TEST**. Si tu lis le nom du vrai planning : **arrête-toi**, corrige la propriété, ne lance rien d'autre ;
    - `✅ Sheet de l'appli … : N ligne(s) dans l'onglet Chantiers` → N est le nombre de chantiers de ta copie de TEST (pas celui de la vraie liste) ;
@@ -53,6 +53,23 @@ Les essais du planning, des séries et des commandes marchent **sans lui**. Il s
 6. Fonction **`installerPublication`** → Exécuter : les deux minuteries passent à ✅ (toutes les 10 minutes, et la nuit vers 3 h).
 7. Dans le Planning TEST, onglet LISTES : coche **« Mettre à jour maintenant »** (N2). Dans les 10 minutes, les colonnes A à D se remplissent avec les chantiers de la copie de TEST.
 8. **À la fin des essais** (après le geste A17 du lendemain matin) : fonction **`arreterPublication`** → Exécuter, pour que rien ne tourne pour rien sur TEST.
+
+### Si un programme dit « Vous n'êtes pas autorisé à appeler… » (droits donnés en partie)
+
+Depuis 2025, l'écran d'autorisation de Google laisse choisir les droits un par un (source : *Authorization Scopes*, « Handle granular OAuth permissions », developers.google.com/apps-script/concepts/scopes). Si une case n'a pas été cochée, ou si un autre programme a été autorisé par erreur dans le même projet, le programme tourne avec des droits réduits et Google ne redemande rien. Pour faire revenir l'écran, **dans le projet concerné et lui seul** :
+
+1. Ouvre l'éditeur **depuis le bon Sheet** (*Extensions → Apps Script*) : c'est ce qui garantit que tu es dans le bon projet.
+2. À gauche, **＋ → Script**, nomme le fichier `Temporaire`, colle ces trois lignes, enregistre :
+
+   ```
+   function redemanderAutorisations() {
+     ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+   }
+   ```
+3. Choisis la fonction `redemanderAutorisations` → **Exécuter**. L'écran d'autorisation revient : **coche « Tout sélectionner »**, puis Continuer.
+4. Relance la vérification habituelle (`verifierConfig` pour l'appli, `verifierPublication` pour la publication), puis supprime le fichier `Temporaire` (⋮ à côté de son nom → Supprimer).
+
+Cette fonction n'agit que sur le projet où elle est lancée. **Ne passe pas par la page « Connexions tierces » du compte Google** : deux projets peuvent y porter le même nom, et retirer l'accès du mauvais arrêterait la production.
 
 ## Marche 2 — tes essais sur TEST
 
