@@ -111,3 +111,92 @@ Rien n'est détruit par ce lot. Pour revenir en arrière : recolle les deux prog
 | L'état ou l'alerte ne bougent plus | la ligne de titres de COMMANDES a été modifiée : un message en bas à droite, et **Vérifier l'atelier**, disent quelle case et quel titre remettre (les 23 titres sont aussi dans le guide) |
 | Des lignes ont disparu de COMMANDES | elles sont masquées (reçues ou annulées depuis 15 jours) : menu **Afficher toutes les commandes** |
 | « semaine à vérifier » | la semaine tapée est impossible (« 53 » une année sans semaine 53) ou trop loin de la date de commande : écris-la en entier, « 2027-S02 » |
+
+---
+
+# Lot 16 C3 — La boîte des commandes : mise en place et essai
+
+> Pour Franck. À faire **quand un premier skill est prêt à déposer un vrai fichier** (pas avant : tant que la boîte n'est pas allumée, rien ne tourne et rien ne manque).
+> Construit et testé contre le faux Google et dans de faux dossiers : **rien n'a encore tourné chez Google ni sur ton PC**. D'abord TEST, puis le vrai planning, avec ton accord.
+> Le contrat (ce que les skills déposent) est dans `docs/contrat-commandes.md`. Aucun mail n'est envoyé, rien ne part chez un fournisseur.
+
+## Ce que c'est, en clair
+
+- Un skill écrit un petit fichier à côté du bon de commande ou de l'ARC, dans le dossier du chantier (`04 - COMMANDE FOURNISSEUR`).
+- **Le programme du PC** (celui qui recopie déjà les fiches toutes les heures) contrôle ce fichier et le recopie dans un dossier du Drive : la **boîte**.
+- **Le programme de publication du planning** (toutes les 10 minutes) lit la boîte, écrit la ligne dans COMMANDES, range le fichier dans le dossier « traités », et écrit le résultat.
+- Au passage suivant, le programme du PC recopie ce résultat dans `CHANTIERPRO - A VOIR.txt` (section « Inscrit au suivi des commandes ces sept derniers jours », et un point pour chaque refus).
+- **Deux interrupteurs, tous deux éteints au départ** : le dossier `_BOITE COMMANDES` (tant qu'il n'existe pas, le programme du PC ne fait rien de plus qu'avant) et les deux propriétés du script (tant qu'elles sont vides, le programme de publication ne lit rien).
+
+## Avant de commencer
+
+- Le lot 16 C1 + C2 est installé sur ce planning (l'onglet COMMANDES existe) et le programme de publication est celui de cette livraison (`A-COLLER-PLANNING/2-Programme-de-publication.gs`, qui contient la boîte).
+- Dans RÉGLAGES ATELIER, la case « Environnement » dit bien **TEST** sur le planning TEST (et **PRODUCTION** sur le vrai) : le programme s'en sert pour ne pas mélanger les deux.
+
+## Étape 1 — créer les deux dossiers (Drive de TEST)
+
+| # | Ce que tu fais | Ce que tu dois voir |
+|---|---|---|
+| 1 | Dans Google Drive, ouvre le dossier racine de l'appli de TEST (« CHANTIERPRO-TEST »). **Nouveau → Nouveau dossier**, nom exact : `_BOITE COMMANDES` (avec le tiret bas au début) | le dossier, à côté des dossiers de chantier de TEST ; le tiret bas dit à l'appli que ce n'est pas un chantier |
+| 2 | Ouvre `_BOITE COMMANDES`, et crée dedans un dossier `traités` | un dossier dans l'autre |
+| 3 | Ouvre chacun des deux dossiers et recopie son **identifiant** : c'est la fin de l'adresse, après `/folders/` | deux suites de lettres et de chiffres. Ne les écris jamais dans le dépôt : note-les dans `_prive/ids-test.txt` |
+
+## Étape 2 — allumer le programme de publication (planning TEST)
+
+| # | Ce que tu fais | Ce que tu dois voir |
+|---|---|---|
+| 1 | script.google.com → le projet du **programme de publication de TEST** → roue dentée **Paramètres du projet** → **Propriétés du script** → **Modifier les propriétés du script** → **Ajouter une propriété** | — |
+| 2 | Propriété `BOITE_COMMANDES_ID` : l'identifiant de `_BOITE COMMANDES`. Propriété `BOITE_TRAITES_ID` : l'identifiant de `traités`. **Enregistrer** | les deux lignes dans la liste |
+| 3 | Dans l'éditeur, choisis la fonction **verifierPublication** → **Exécuter**, puis regarde le journal | « ✅ Boîte des commandes : « _BOITE COMMANDES », fichiers traités rangés dans « traités » » et « planning de TEST » |
+
+La boîte ne demande aucune autorisation nouvelle : le programme de publication a déjà le droit de lire et d'écrire dans ton Drive (il y dépose les PDF du planning).
+
+## Étape 3 — le programme du PC
+
+Le programme du PC écrit dans le Drive comme il le fait déjà pour le carnet : par le dossier de **Google Drive pour ordinateur**, sans clé ni mot de passe. Il lui faut seulement savoir **de quel planning il attend le résultat** :
+
+- dans le fichier de réglages que tu utilises pour tes essais sur TEST, ajoute la ligne `"environnement": "TEST",` ;
+- dans le fichier de réglages de la production, n'ajoute rien : sans cette ligne, c'est « PRODUCTION ».
+
+Un résultat qui viendrait de l'autre planning est refusé, et « A VOIR » le dit : rien n'est alors déposé dans cette boîte.
+
+## Étape 4 — l'essai avec un faux fichier (15 minutes, sur TEST)
+
+Prends un dossier de chantier d'essai **suivi par l'appli de TEST** (celui de tes essais du carnet), dont le nom commence par son numéro. Ci-dessous ce numéro est écrit `901` : mets le tien.
+
+| # | Ce que tu fais | Ce que tu dois voir |
+|---|---|---|
+| 1 | Dans ce dossier, sous `04 - COMMANDE FOURNISSEUR`, crée avec le Bloc-notes le fichier `CHANTIERPRO - commande ESSAI-1.json` ; colle dedans l'exemple « commande » de `docs/contrat-commandes.md`, avec `"ref": "ESSAI-1"` et `"chantier": "901"` | le fichier, à côté de tes bons |
+| 2 | Attends **deux minutes**, puis lance le programme du PC (le double-clic habituel) | « ENVOYÉ AU SUIVI DES COMMANDES : Chantier n° 901 … » ; dans le Drive, `_BOITE COMMANDES` contient `901 - CHANTIERPRO - commande ESSAI-1.json` |
+| 3 | Attends dix minutes (ou lance **passagePublication** à la main dans l'éditeur) | dans COMMANDES : une ligne de plus, état **« à commander »**, « Réf. » = `901/ESSAI-1` ; dans le Drive : le fichier est passé dans `traités`, et la boîte contient `CHANTIERPRO - retour commandes.json` |
+| 4 | Relance le programme du PC, puis ouvre `CHANTIERPRO - A VOIR.txt` | la section « Inscrit au suivi des commandes ces sept derniers jours » montre la commande (« commande ajoutée ligne … ») |
+| 5 | Même chose avec `CHANTIERPRO - arc ESSAI-1.json` (l'exemple « arc », `"ref": "ESSAI-1"`, `"chantier": "901"`) | sur la ligne : « ARC reçu le », le n° de commande, la semaine de livraison ; état **« ARC reçu »** |
+| 6 | Dans le fichier « arc », change la semaine (`2027-S04`), enregistre, attends deux minutes, relance le programme du PC, attends dix minutes | la semaine écrite ne change **pas** ; alerte **« ARC modifié »** ; la remarque dit « livraison annoncée 2027-S04 » |
+| 7 | Crée `CHANTIERPRO - commande ESSAI-2.json` avec un mauvais numéro de chantier (`"chantier": "999"`), relance le programme du PC | rien dans la boîte ; « A VOIR » : « fichier de commande refusé … n'est pas celui du dossier » |
+| 8 | Dans COMMANDES, tape quelque chose dans une case de la ligne d'essai, puis refais partir le fichier « commande » avec un autre résumé | ta case n'est pas écrasée ; « A VOIR » dit la différence |
+| 9 | Regarde le dossier du chantier | **rien n'y a été modifié, déplacé ni supprimé** |
+
+Dis-moi surtout : le temps entre le dépôt et la ligne ; si le fichier est bien passé dans `traités` ; si un texte qui commence par « = » dans le résumé s'affiche tel quel (sans devenir une formule, et sans apostrophe visible). Ce sont les trois points que le faux Google ne peut pas prouver.
+
+À la fin de l'essai : supprime les lignes d'essai de COMMANDES et les fichiers d'essai du dossier du chantier (c'est toi qui le fais : les programmes ne suppriment rien).
+
+## Étape 5 — le vrai planning (seulement après ton accord)
+
+Les mêmes étapes 1 à 3 avec le Drive et le programme de publication de la **production** (identifiants à noter dans `_prive/ids-drive.txt`), sans la ligne « environnement » dans les réglages du PC. Une boîte par environnement : ne donne jamais au planning TEST les identifiants de la boîte de production.
+
+## Retour arrière (une minute)
+
+- **Programme de publication** : efface la valeur des deux propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` (ou supprime-les) : la boîte est éteinte, la publication continue comme avant.
+- **Programme du PC** : renomme le dossier `_BOITE COMMANDES` (par exemple `_BOITE COMMANDES arrêtée`) : le programme du PC ne fait plus rien pour les commandes, et la section disparaît de « A VOIR ».
+- Les lignes déjà inscrites dans COMMANDES restent ; les fichiers des skills n'ont jamais été touchés.
+
+## Si quelque chose ne va pas (la boîte)
+
+| Tu vois | Ce que ça veut dire, quoi faire |
+|---|---|
+| « A VOIR » : « … fichier(s) attendent dans la boîte depuis plus d'un jour » | le programme de publication ne lit pas la boîte : propriétés vides, ou programme arrêté. Lance **verifierPublication** |
+| « A VOIR » : « le fichier « retour » de la boîte vient du planning de … » | le PC et le planning ne sont pas du même environnement : vérifie la ligne « environnement » des réglages du PC et les identifiants de la boîte |
+| verifierPublication : « cette boîte sert déjà au planning de … » | la boîte a déjà servi à l'autre planning : crée une boîte à part, ou, si c'est voulu, supprime le fichier « retour » de la boîte |
+| « A VOIR » : « ce dossier n'est pas un chantier suivi par l'appli » | le fichier est dans un dossier que l'appli ne connaît pas (pas de dossier du même numéro dans le Drive) : rien n'est envoyé |
+| « A VOIR » : « PAS inscrit au suivi des commandes … la commande de cet ARC n'a pas été trouvée » | l'ARC ne retrouve pas sa ligne : recopie-le à la main dans COMMANDES (le message est répété sept jours) |
+| Le passage de publication dit « boîte : ⚠ … » | une panne de la boîte (dossier supprimé, Drive indisponible) : le planning est publié quand même ; copie-moi le message |
