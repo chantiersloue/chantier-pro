@@ -1,7 +1,7 @@
-# Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.3, groupe B et mail unique
+# Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.4, groupe B et mail unique
 
 > Pour Franck. **Une seule séance sur TEST**, puis la production marche par marche.
-> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.3** (les deux programmes de `A-COLLER-PLANNING/`).
+> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.4** (les deux programmes de `A-COLLER-PLANNING/`).
 > Elle contient tout ce qui n'est pas encore en production : groupe B (« À commander », point du vendredi), mail unique, lot 16 (séries d'atelier), lot 16 C (commandes, fournisseurs, boîte des commandes), lot 17 (prévision de charge, délais, point du lundi, vue « Atelier »), planning 1.3.
 > **État au 09/12/2026** : construit et testé contre le faux serveur, le faux Google et dans Chrome. **Rien n'a tourné chez Google.** Tout ce qui est nouveau arrive **éteint**.
 > **Ne passe à la marche suivante que si la précédente est verte.** Sinon : arrête-toi et envoie-moi une capture.
@@ -86,10 +86,10 @@ Prends deux gars de la pose qui ont **le même véhicule** en colonne A (« l'é
 | 5 | Mercredi : remplis la case du premier, puis tape `cong` dans cette même case | le premier est en congés ; l'équipier **garde** son chantier |
 | 6 | Jeudi, ligne « véhicule du jour » du troisième gars : choisis le véhicule de l'équipe | sa case du jeudi et la case véhicule du dessous prennent **la couleur de l'équipe** |
 | 7 | Jeudi : tape un chantier dans la case vide du premier gars de l'équipe | le chantier se recopie chez son équipier **et chez le troisième gars** (il est dans ce véhicule ce jour-là) |
-| 8 | Vendredi, « véhicule du jour » d'un gars : tape un véhicule que personne n'a cette semaine | les deux cases sont **grises** |
+| 8 | Vendredi, « véhicule du jour » d'un gars : tape un véhicule que personne n'a cette semaine | les deux cases sont **gris clair** |
 | 9 | Atelier : `hui 403 418 gt 432` | Huisseries / deux chantiers, puis Gaines techniques / un chantier ; les deux tâches en gras |
 | 10 | Atelier : `gaines spéciales 432`, puis menu **Vérifier la semaine** | même présentation que les autres ; la fenêtre propose d'ajouter « Gaines spéciales » à la liste : **Oui** |
-| 11 | Menu **Affiche A3** | toutes les lignes des gars **à la même hauteur** ; un chantier seul gros et centré, plusieurs plus petits ; la case du jeudi du troisième gars à la couleur de l'équipe, avec le véhicule entre crochets ; **une seule feuille** dans la fenêtre d'impression |
+| 11 | Menu **Affiche A3** | toutes les lignes des gars **à la même hauteur** ; toutes les cases normales à la même taille ; la case du jeudi du troisième gars à la couleur de l'équipe, avec le véhicule écrit en petit en bas de la case ; **une seule feuille** dans la fenêtre d'impression |
 | 12 | Charge une case de l'atelier exprès (deux tâches, quatre chantiers aux noms longs), menu **Affiche A3** | sur l'affiche, la case est **condensée** : une ligne par tâche, avec les **noms courts** (« Huisseries : 403 OPALE, 418 BELLE ÉPOQUE »), jamais plus petit que 7 points. Si elle reste illisible, « Vérifier la semaine » dit « case trop chargée » |
 | 13 | Menu **Ranger les onglets** | ordre : ACCUEIL, semaine en cours, suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3 ; LISTES, SALARIÉS, APPLI, ABSENCES, RÉGLAGES ATELIER cachés ; onglets bleus, orange, gris |
 | 14 | Onglet **ACCUEIL** : clique un lien ; puis, plus bas (« ONGLETS TECHNIQUES »), **coche la case** de LISTES | le lien t'amène sur l'onglet ; la case cochée **affiche et ouvre LISTES**, puis se décoche. Tu peux le modifier ; il sera caché de nouveau le lendemain matin |
@@ -98,6 +98,21 @@ Prends deux gars de la pose qui ont **le même véhicule** en colonne A (« l'é
 | 17 | **Le lendemain matin** | les onglets techniques sont de nouveau cachés, l'ordre est bon |
 | 18 | Sur ton téléphone : remplis une case | la saisie marche comme avant (pas plus lente : **plus de 4 secondes par frappe, dis-le-moi**) |
 | 19 | Atelier : `van 901` (avec « Vantaux GT » dans ta liste). Puis, si deux tâches de ta liste commencent pareil (Préparation et Prémontage), `pré 901` et **Vérifier la semaine** | `van` → **Vantaux GT** (deux lettres suffisent quand une seule tâche commence ainsi). `pré 901` reste tel quel et « Vérifier » dit que « pré » est le début de plusieurs tâches |
+
+### A bis. Planning 1.4 — tes retours du bloc A, à revoir une fois le programme recollé (10 minutes)
+
+Recolle d'abord `A-COLLER-PLANNING/1-Programme-du-planning.gs` dans le Planning TEST (« À propos » doit dire **1.4**), puis `2-Programme-de-publication.gs` dans le projet de publication de TEST.
+
+| N° | Tu fais | Tu dois voir |
+|---|---|---|
+| 1 | Case vide du premier gars de l'équipe : tape `essai` (un texte libre) | le texte **se recopie** chez son équipier |
+| 2 | Autre jour, même gars : tape `rtt`, puis `cong`, puis `½ congés` et un chantier dessous | rien ne se recopie pour une absence ; du mélange, **seul le chantier** arrive chez l'équipier |
+| 3 | Regarde la case où tu as mis `rtt` ou `cong` | fond **gris foncé**, texte **blanc**, quel que soit le véhicule |
+| 4 | Regarde la case « ½ Congés » + chantier | elle **garde la couleur du véhicule** (le gars travaille ce jour-là) : dis-moi si tu la préfères gris foncé |
+| 5 | « Véhicule du jour » : un véhicule que personne n'a cette semaine | les deux cases en **gris clair**, bien différent du gris foncé |
+| 6 | Atelier : mets un gars en `cong` | sa case est gris foncé aussi |
+| 7 | Menu **Affiche A3** | à la pose, **un chantier seul est écrit à la taille des prénoms**, comme deux chantiers ; à l'atelier, une, deux ou trois lignes à la **même taille** ; le véhicule du jour **en petit en bas de la case** (« N°9 Trafic »), plus de crochets ; les absences en gris foncé ; **aucun numéro de chantier coupé** |
+| 8 | Imprime-la en A3 | les deux gris se distinguent ; le texte blanc se lit sur le gris foncé |
 
 ### B. Séries d'atelier (20 minutes)
 

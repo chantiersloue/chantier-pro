@@ -80,7 +80,7 @@ test('« Publier » coché : le PDF est dans le dossier Planning, au nom clair ;
   egal(m.g.crees.map(id => m.g.fichiers[id].corbeille), [true]);
   const affiche = m.g.classeurs[m.g.crees[0]].onglets[0].lignes;
   egal(affiche[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
-  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1 [Fou.]\n0502 CHANTIER TEST 2']);
+  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1\n0502 CHANTIER TEST 2\nFourgon 2']);
 });
 test('… et l’onglet APPLI dit à l’appli qui est planifié où (pose seulement, gars avec un compte, chantiers à numéro)', () => {
   const m = monde(); m.cocher('2026-S47'); m.ctx.passagePublication();

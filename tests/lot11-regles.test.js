@@ -359,18 +359,20 @@ test('une part écrite devant un TEXTE LIBRE est gardée (jamais un morceau de t
 });
 
 console.log('Lot 11.1 — l’affiche compacte');
-test('une ligne par gars ; nom court ; plusieurs chantiers dans la même case : l’un SOUS l’autre, sans part ; marque du véhicule du jour quand il diffère', () => {
+test('une ligne par gars ; nom court ; plusieurs chantiers dans la même case : l’un SOUS l’autre, sans part ; le véhicule du jour, quand il diffère, seul sur la dernière ligne de la case', () => {
   const a = R.plAffiche_(semaine(), index);
   egal(a.titre, 'PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026');
   egal(a.sortes, ['entete', 'section', 'pose', 'pose', 'section', 'atelier']);
-  egal(a.lignes[2], ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls [Fou.]\n903 LES LILAS', 'Absent', 'Congés']);
+  egal(a.lignes[2], ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls\n903 LES LILAS\nFourgon 2', 'Absent', 'Congés']);
+  egal([a.pieds[2], a.pieds[3]], [[false, false, true, false, false], [false, false, false, false, false]], 'planning 1.4 : quelles cases portent un véhicule du jour sur leur dernière ligne');
+  egal([a.absences[2], a.absences[3], a.absences[5]], [[false, false, false, true, true], [false, false, true, true, true], [false, false, false, false, true]], '… et quelles cases ne contiennent que des absences');
   egal(a.lignes[3], ['Fourgon 2', 'Bruno M.', '903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié']);
   egal(a.lignes[5], ['', 'Thomas R.', 'Huisseries 901, 903\nPlacards 920', '', 'Bureau', '', 'Congés']);
   assert.ok(a.lignes.every(l => l.length === 7));
   // l'atelier (planning 1.2) : la tâche AU-DESSUS de son chantier, comme dans le planning ; les blocs l'un sous l'autre
   egal(R.plTexteAfficheAtelier_('Huisseries\n901 LES TILLEULS\nPréparation\n903 LES LILAS', indexA), 'Huisseries\n901 Tilleuls\nPréparation\n903 LES LILAS');
   egal(R.plTexteAfficheAtelier_('½ Congés\nHuisseries\n901 LES TILLEULS', indexA), '½ Congés\nHuisseries\n901 Tilleuls');
-  egal(a.plusLong, '901 Tilleuls [Fou.]'.length, 'la plus longue LIGNE de texte, pas la case entière');
+  egal(a.plusLong, 'Huisseries 901, 903'.length, 'la plus longue LIGNE de texte, pas la case entière');
 });
 test('taille du texte : environ 16 points pour 12 poseurs et 4 gars d’atelier, plus petit mais lisible pour 20 + 7', () => {
   const faire = (np, na) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
@@ -414,11 +416,10 @@ test('planning 1.3 — l’affiche : toutes les lignes des gars ont la même hau
   egal([quatre.hauteursMm[3], quatre.taille], [simple.hauteursMm[3], simple.taille]);
   // les tailles : [ligne du tableau][colonne] ; la ligne 2 est le premier poseur (0 jours, 1 POSE)
   const seul = simple.tailles[2][2], deux = simple.tailles[2][3], trois = triple.tailles[2][2], quat = quatre.tailles[2][2];
-  assert.ok(seul > simple.taille, 'un chantier seul est écrit plus gros que la taille de base : ' + seul + ' contre ' + simple.taille);
-  assert.ok(seul <= Math.round(simple.taille * 1.3));
+  egal(seul, simple.taille, 'planning 1.4 : un chantier seul est écrit à la taille de base, comme deux (plus de texte « gros »)');
   egal(deux, simple.taille, 'deux chantiers : la taille de base');
   assert.ok(trois < deux && quat < trois && quat >= 7, 'trois : plus petit ; quatre : plus petit encore (' + [seul, deux, trois, quat].join(', ') + ')');
-  egal(triple.tailles[3][2], seul, '… dans cette case seulement : le gars d’en dessous garde son gros texte');
+  egal(triple.tailles[3][2], seul, '… dans cette case seulement : le gars d’en dessous garde la taille de base');
   egal(simple.tailles[2][5], simple.taille, 'une case vide garde la taille de base');
   egal(simple.tailles[2].slice(0, 2), [simple.taille, simple.taille], 'le véhicule et le nom : la taille de base');
   egal([simple.chargees, triple.chargees], [[], []], 'rien de trop chargé');
@@ -463,7 +464,9 @@ test('planning 1.2 — l’affiche en page à imprimer : une feuille A3 en paysa
   assert.ok(/^<table id="affiche" style="font-size:\d+pt"><colgroup>(<col style="width:[\d.]+mm">){7}<\/colgroup>/.test(html), html.slice(0, 300));
   egal((html.match(/<tr /g) || []).length, a.lignes.length + 1, 'le titre, puis une ligne par ligne de l’affiche');
   assert.ok(html.indexOf('<td colspan="7" class="t">PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026</td>') > -1);
-  assert.ok(html.indexOf('<span class="n">901</span> Tilleuls [Fou.]<br><span class="n">903</span> LES LILAS') > -1, 'deux chantiers : l’un sous l’autre, le numéro en petit');
+  assert.ok(/<div style="font-size:[\d.]+em"><span class="n">901<\/span> Tilleuls<br><span class="n">903<\/span> LES LILAS<\/div><div class="p">Fourgon 2<\/div>/.test(html), 'deux chantiers : l’un sous l’autre, le numéro en petit ; planning 1.4 : le véhicule du jour en petit, en bas');
+  assert.ok(html.indexOf('[') < 0, 'plus de marque entre crochets');
+  assert.ok(/<td class="j" style="[^"]*background:#666666;color:#FFFFFF">Absent<\/td>/.test(html), 'planning 1.4 : une absence sur fond gris foncé, texte blanc');
   assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFE0B2"><td class="v">Plateau 1<\/td><td>Kévin L\.<\/td>/.test(html), 'la ligne a la couleur du véhicule');
   assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFFFFF"><td class="v">Fourgon 2/.test(html), 'une couleur mal écrite dans LISTES n’entre pas dans la page');
   assert.ok(html.indexOf('<tr class="section" style="height:') > -1 && html.indexOf('<td colspan="7">ATELIER</td>') > -1);
@@ -525,35 +528,48 @@ test('historique : une ligne par gars, journée coupée sur une ligne', () => {
   egal(l[0], ['2026-11-23', 'Pose', 'Kévin L.', '901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS / 903 LES LILAS', 'Absent', 'Congés']);
   egal(l[2].slice(0, 4), ['2026-11-23', 'Atelier', 'Thomas R.', 'Huisseries 901, 903 / Placards 920']);
 });
-test('couleurs PAR VÉHICULE (l’équipe), pas par chantier : toute la ligne du gars et sa ligne « véhicule du jour » ; le jour où il change de véhicule, la case prend la couleur de CE véhicule (grise s’il n’est à personne)', () => {
+test('couleurs PAR VÉHICULE (l’équipe), pas par chantier : toute la ligne du gars et sa ligne « véhicule du jour » ; le jour où il change de véhicule, la case prend la couleur de CE véhicule (gris clair s’il n’est à personne) ; planning 1.4 : une absence est gris foncé', () => {
   const vehicules = [{ nom: 'Plateau 1', couleur: '#ffe0b2' }, { nom: 'Fourgon 2', couleur: '#C8E6C9' }, { nom: 'Sans couleur', couleur: 'vert' }];
   const s = semaine(); s.pose[1].jours[1] = 'arrêt maladie'; s.pose[1].vehicule = 'Inconnu';
   s.pose.push({ nom: 'Yann P.', vehicule: 'plateau 1', jours: ['920 MAIRIE', '921 MAISON DUPONT', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
   const st = R.plStyles_(R.plGrilleSemaine_(s), vehicules, index);
   egal(st.fonds.length, 9); egal(st.fonds[0][0], '#1A4A8A', 'ligne POSE');
-  egal(st.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'Kévin : sa ligne en Plateau 1, quels que soient les chantiers ; le mercredi il prend le Fourgon 2, qui n’est le véhicule de la semaine de personne ici : gris');
-  egal(st.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'sa ligne « véhicule du jour » : même couleur, et la même case grise le mercredi');
+  egal(st.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#D9D9D9', '#666666', '#666666'], 'Kévin : sa ligne en Plateau 1, quels que soient les chantiers ; le mercredi il prend le Fourgon 2, qui n’est le véhicule de la semaine de personne ici : gris clair ; jeudi et vendredi, absent : gris foncé');
+  egal([st.textes[1][4], st.textes[1][5], st.textes[1][6]], ['#000000', '#FFFFFF', '#FFFFFF'], 'sur le gris foncé, le texte est blanc');
+  egal(st.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#D9D9D9', '#FFE0B2', '#FFE0B2'], 'sa ligne « véhicule du jour » : même couleur, et la même case grise le mercredi');
   // planning 1.3 : si ce véhicule est celui de la semaine d'un autre gars, la case du jour (et celle du dessous) prend SA couleur
   const s2 = semaine();
   const st2 = R.plStyles_(R.plGrilleSemaine_(s2), vehicules, index);
   egal([s2.pose[0].nom, s2.pose[0].vehiculesJour[2], s2.pose[1].vehicule], ['Kévin L.', 'Fourgon 2', 'Fourgon 2'], 'Kévin monte le mercredi dans le Fourgon 2 de Bruno');
-  egal(st2.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#FFE0B2', '#FFE0B2'], 'le mercredi, la case de Kévin a la couleur de la ligne de Bruno');
+  egal(st2.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#666666', '#666666'], 'le mercredi, la case de Kévin a la couleur de la ligne de Bruno');
   egal(st2.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#FFE0B2', '#FFE0B2'], '… et la case « véhicule du jour » du dessous aussi');
-  egal(st2.fonds[3], ['#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9'], 'la ligne de Bruno ne change pas');
+  egal(st2.fonds[3], ['#C8E6C9', '#C8E6C9', '#C8E6C9', '#C8E6C9', '#666666', '#666666', '#666666'], 'la ligne de Bruno garde sa couleur ; École, Formation, Férié : gris foncé');
+  // une demi-journée d'absence AVEC un chantier : le gars travaille ce jour-là, la case garde la couleur du véhicule ; seule : gris foncé
+  const s4 = semaine(); s4.pose[0].jours = ['½ Congés\n901 LES TILLEULS', '½ Congés', 'RTT\nRécupération', 'Bureau', 'Mr DUPONT'];
+  egal(R.plStyles_(R.plGrilleSemaine_(s4), vehicules, index).fonds[1].slice(2), ['#FFE0B2', '#666666', '#666666', '#FFE0B2', '#FFE0B2'], '« Bureau » et un texte libre ne sont pas des absences');
+  egal([R.plToutAbsence_(''), R.plToutAbsence_('congés'), R.plToutAbsence_('1/2 RTT'), R.plToutAbsence_('Atelier')], [false, true, true, false]);
+  // à l'atelier aussi
+  const g4 = R.plGrilleSemaine_(s4), st4 = R.plStyles_(g4, vehicules, index), la = g4.findIndex(r => r[7] === 'A') - 3;
+  egal([st4.fonds[la][6], st4.textes[la][6], st4.fonds[la][4]], ['#666666', '#FFFFFF', '#FFFFFF'], 'Thomas, à l’atelier, en congés le vendredi');
   // le véhicule du jour égal au véhicule de la semaine : rien ne change ; sur l'affiche, même règle
   const s3 = semaine(); s3.pose[0].vehiculesJour = ['Plateau 1', '', 'Fourgon 2', 'Camion de location', ''];
-  egal(R.plStyles_(R.plGrilleSemaine_(s3), vehicules, index).fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#B7B7B7', '#FFE0B2']);
+  egal(R.plStyles_(R.plGrilleSemaine_(s3), vehicules, index).fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#C8E6C9', '#666666', '#666666'], 'jeudi : absent, le gris foncé passe avant le gris clair du camion');
   const a3 = R.plAffiche_(s3, index);
   egal(a3.duJour[2], ['', '', 'Fourgon 2', 'Camion de location', ''], 'l’affiche sait quel jour il change, et pour quel véhicule');
-  egal([R.plCouleurJour_('fourgon 2', a3.deLaSemaine, vehicules), R.plCouleurJour_('Camion de location', a3.deLaSemaine, vehicules)], ['#C8E6C9', '#B7B7B7']);
+  egal([R.plCouleurJour_('fourgon 2', a3.deLaSemaine, vehicules), R.plCouleurJour_('Camion de location', a3.deLaSemaine, vehicules)], ['#C8E6C9', '#D9D9D9']);
   const html3 = R.plHtmlAffiche_(a3, vehicules, index);
-  assert.ok(/background:#C8E6C9"[^>]*>[^<]*<span class="n">901<\/span> Tilleuls \[Fou\.\]/.test(html3) || /background:#C8E6C9/.test(html3), 'sur l’affiche imprimée aussi');
-  assert.ok(/\[Fou\.\]/.test(html3), 'le véhicule du jour reste écrit entre crochets');
+  assert.ok(/background:#C8E6C9"><div style="font-size:[\d.]+em"><span class="n">901<\/span> Tilleuls<br><span class="n">903<\/span> LES LILAS<\/div><div class="p">Fourgon 2<\/div>/.test(html3), 'sur l’affiche imprimée aussi, avec le véhicule du jour en bas de la case');
+  assert.ok(html3.indexOf('Camion de location') < 0 && a3.pieds[2][3] === false, 'un jour d’absence : pas de véhicule du jour écrit');
+  // un camion qui n'est à personne, un jour travaillé : gris clair, et son nom en bas de la case
+  const s5 = semaine(); s5.pose[0].vehiculesJour = ['Camion de location', '', '', '', ''];
+  const a5 = R.plAffiche_(s5, index), html5 = R.plHtmlAffiche_(a5, vehicules, index);
+  egal(a5.lignes[2][2], '901 Tilleuls\nCamion de location');
+  assert.ok(html5.indexOf('style="background:#D9D9D9"><span class="n">901</span> Tilleuls<div class="p">Camion de location</div>') > -1, html5.slice(0, 900));
   egal(st.textes[2][4], '#000000');
-  egal(st.fonds[3], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'véhicule inconnu : blanc');
+  egal(st.fonds[3], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#666666', '#666666', '#666666'], 'véhicule inconnu : blanc (École, Formation, Férié : gris foncé)');
   egal(st.fonds[4], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF']);
   egal(st.fonds[5], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2'], 'deux gars du même véhicule (écrit autrement) : la même couleur, sur d’autres chantiers');
-  egal(st.fonds[8], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'l’atelier n’a pas de véhicule');
+  egal(st.fonds[8], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#666666'], 'l’atelier n’a pas de véhicule (le vendredi, « Congés » : gris foncé)');
   egal(st.textes[3][3], '#CC0000', 'mot à éviter en rouge');
   egal(st.textes[1][2], '#000000');
   egal(R.plCouleurVehicule_('sans couleur', vehicules), '#FFFFFF', 'un code de couleur mal écrit est ignoré');
@@ -619,6 +635,7 @@ test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre 
   const affiche = R.plHtmlAffiche_(R.plAffiche_(semaine(), index), [], index);
   const sans = R.plFenetreAffiche_('2026-S48', adresse, [], affiche);
   assert.ok(sans.indexOf('@page{size:A3 landscape;margin:8mm}') > -1, 'la feuille demandée au navigateur : A3 en paysage');
+  assert.ok(/\.n\{[^}]*white-space:nowrap/.test(sans) && /\.p\{font-size:65%/.test(sans), 'planning 1.4 : un numéro de chantier n’est jamais coupé en deux ; le véhicule du jour est petit');
   assert.ok(sans.indexOf('@media print{.ecran{display:none!important}') > -1 && sans.indexOf('<div id="zone"><table id="affiche"') > -1, 'à l’impression, on ne voit que l’affiche');
   assert.ok(/setTimeout\(imprimer,400\);<\/script>$/.test(sans) && sans.indexOf('window.print()') > -1, 'la fenêtre d’impression s’ouvre toute seule');
   assert.ok(sans.indexOf('window.open') < 0, 'le PDF ne s’ouvre plus tout seul');
@@ -632,6 +649,36 @@ test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre 
   ['table', 'tr', 'td', 'div', 'span', 'script', 'style'].forEach(b => egal((sans.match(new RegExp('<' + b + '[ >]', 'g')) || []).length, (sans.match(new RegExp('</' + b + '>', 'g')) || []).length, b));
 });
 
+test('planning 1.4 — l’affiche : une seule taille pour les cases normales (pose : la taille de base ; atelier : celle de trois lignes) ; le véhicule du jour en bas de la case ne réduit pas un chantier seul', () => {
+  const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+  for (let i = 0; i < 12; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', 'Congés'], vehiculesJour: ['', '', i === 0 ? 'N°9 Trafic' : '', i === 0 ? 'N°9 Trafic' : '', i === 0 ? 'N°9 Trafic' : ''] });
+  ['Huisseries', 'Huisseries\n901 LES TILLEULS', 'Huisseries\n901 LES TILLEULS\n903 LES LILAS', 'Huisseries\n901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE', 'Congés'].forEach((x, i) => s.atelier.push({ nom: 'Atelier ' + i, jours: [x, '', '', '', ''] }));
+  const a = R.plAffiche_(s, indexA), m = R.plMesuresAffiche_(a), T = m.taille;
+  // lignes du tableau : 0 jours, 1 POSE, 2 à 13 les poseurs, 14 ATELIER, 15 à 19 l'atelier
+  egal(m.tailles[3].slice(2), [T, T, T, T, T], 'pose : un chantier, deux chantiers, une absence : la même taille, celle des prénoms');
+  egal(m.tailles[3][1], T);
+  const n = m.tailles[15][2];
+  egal([m.tailles[16][2], m.tailles[17][2], m.tailles[19][2]], [n, n, n], 'atelier : une, deux ou trois lignes : la même taille');
+  assert.ok(n < T && n >= 9, 'celle d’une case de trois lignes, plus petite que la taille de base : ' + n + ' contre ' + T);
+  assert.ok(m.tailles[18][2] < n && m.tailles[18][2] >= 7, 'quatre lignes : plus petit, dans cette case seulement (' + m.tailles[18][2] + ')');
+  egal(m.chargees, [], 'rien de trop chargé');
+  // le véhicule du jour : sur la dernière ligne, il ne compte pas comme un chantier
+  egal([a.lignes[2][4], a.lignes[2][5], a.lignes[2][6]], ['901 Tilleuls\nN°9 Trafic', '901 Tilleuls\n903 LES LILAS\nN°9 Trafic', 'Congés'], 'le nom du véhicule, tel qu’il est écrit dans le planning ; rien un jour d’absence');
+  egal(m.tailles[2][4], T, 'un chantier et son véhicule du jour : le chantier garde sa taille normale');
+  egal(m.taillePied, Math.round(T * 0.65), 'le véhicule du jour : une seule taille sur toute l’affiche');
+  const h = R.plHtmlAffiche_(a, [], indexA);
+  assert.ok(h.indexOf('<td class="j" style="background:#D9D9D9"><span class="n">901</span> Tilleuls<div class="p">N°9 Trafic</div></td>') > -1, 'case à la taille normale : rien de plus (gris clair : ce véhicule n’est à personne)');
+  assert.ok(/<td class="j" style="background:#D9D9D9"><div style="font-size:0\.\d+em"><span class="n">901<\/span> Tilleuls<br><span class="n">903<\/span> LES LILAS<\/div><div class="p">N°9 Trafic<\/div><\/td>/.test(h), 'case réduite : seuls les chantiers le sont, pas le véhicule du jour');
+  assert.ok(m.tailles[2][5] < T && m.tailles[2][5] >= 9, 'deux chantiers et le véhicule du jour : un peu plus petit, pour tenir (' + m.tailles[2][5] + ')');
+  egal(R.plRunsAffiche_('901 Tilleuls\nN°9 Trafic', indexA, 8, 9), [{ debut: 0, fin: 3, taille: 8, gras: false }, { debut: 3, fin: 12, gras: true }, { debut: 13, fin: 23, taille: 9, gras: false }], 'le véhicule : petit et maigre');
+  egal(R.plRunsAffiche_('901 Tilleuls\n903 LES LILAS', indexA, 8, 0).length, 4, 'sans véhicule du jour : la dernière ligne est un chantier comme un autre');
+  // 20 poseurs et 7 gars d'atelier : la taille normale de l'atelier ne descend pas sous 9 points
+  const p = { lundi: '2026-11-23', pose: [], atelier: [] };
+  for (let i = 0; i < 20; i++) p.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  for (let i = 0; i < 7; i++) p.atelier.push({ nom: 'Atelier ' + i, jours: ['Huisseries\n901 LES TILLEULS', 'Huisseries', '', '', ''] });
+  const mp = R.plMesuresAffiche_(R.plAffiche_(p, indexA));
+  egal([mp.tailles[23][2], mp.tailles[23][3], mp.chargees], [9, 9, []], 'feuille pleine (taille de base ' + mp.taille + ')');
+});
 console.log('\nPlanning 1.3 — la saisie de plusieurs chantiers, l’atelier à plusieurs tâches, le binôme');
 test('« 901 903 » : deux numéros de la liste séparés par une espace sont deux chantiers ; un texte n’est jamais coupé', () => {
   egal(R.plCompleter_('901 903', index), '901 LES TILLEULS\n903 LES LILAS');
@@ -696,14 +743,18 @@ const feuille = () => [[], [], [],
   ['Fourgon 2', 'Léo M.', '', '', '', '', '', 'P'], ['', '', '', '', '', '', '', 'V'],
   ['', 'Sans Véhicule', '', '', '', '', '', 'P'], ['', '', '', '', '', '', '', 'V'],
   ['', 'Atelier 1', '', '', '', '', '', 'A']];
-test('binôme : ce qui est tapé dans la case d’un gars se recopie chez ses équipiers (même véhicule) si leur case est vide, et seulement les chantiers', () => {
+test('binôme : ce qui est tapé dans la case d’un gars se recopie chez ses équipiers (même véhicule) si leur case est vide : les chantiers et le texte libre, jamais une absence', () => {
   const v = feuille(), etat = {};
   const taper = (l, c, x) => { v[l - 1][c - 1] = x; return R.plBinome_(v, l, c, index, etat).map(x => ({ ligne: x.ligne, colonne: x.colonne, valeur: x.valeur })); };
   egal(taper(4, 3, '901 LES TILLEULS'), [{ ligne: 6, colonne: 3, valeur: '901 LES TILLEULS' }], 'Bruno (Plateau 1) reçoit le chantier ; Léo (Fourgon 2) non');
   egal([v[5][2], v[7][2], v[9][2], v[11][2]], ['901 LES TILLEULS', '', '', ''], 'ni l’autre véhicule, ni un gars sans véhicule, ni l’atelier');
-  // jamais une absence, ni un texte libre ; d'une case mêlée, seuls les chantiers
+  // planning 1.4 : jamais une absence ; le texte libre, lui, est recopié ; d'une case mêlée, tout sauf l'absence
   egal(taper(4, 5, 'Congés'), []);
-  egal(taper(4, 5, 'Mr DUPONT'), []);
+  egal(taper(4, 5, 'Mr DUPONT'), [{ ligne: 6, colonne: 5, valeur: 'Mr DUPONT' }], 'un client (texte libre) est recopié');
+  ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', '½ RTT', 'congés\nFormation'].forEach(x => egal(taper(4, 7, x), [], x));
+  egal(taper(4, 7, 'essai\n½ RTT\nSAV / divers'), [{ ligne: 6, colonne: 7, valeur: 'essai\nSAV / divers' }], 'le texte libre et « SAV / divers », sans l’absence');
+  egal(taper(4, 7, 'Récupération'), [], 'le premier est absent : l’équipier garde ce qu’il a');
+  egal(v[5][6], 'essai\nSAV / divers');
   egal(taper(4, 5, '½ Congés\n903 LES LILAS'), [{ ligne: 6, colonne: 5, valeur: '903 LES LILAS' }]);
   // une case déjà remplie n'est jamais écrasée
   v[5][5] = 'Formation';

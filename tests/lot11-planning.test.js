@@ -93,7 +93,7 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
   assert.ok(p.f.validations.length >= 5 && p.f.validations.every(v => v.v.invalide === true), 'la saisie libre est toujours acceptée');
   // couleurs par véhicule : la ligne de Kévin en Plateau 1, celle de Bruno en Fourgon 2 ; planning 1.3 : le mercredi, Kévin monte
   // dans le Fourgon 2 de Bruno → sa case de ce jour prend la couleur de la ligne de Bruno
-  egal([p.f.fonds['7:1'], p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['7:7'], p.f.fonds['5:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#FFE0B2', '#C8E6C9']);
+  egal([p.f.fonds['7:1'], p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['7:7'], p.f.fonds['5:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#666666', '#C8E6C9']);   // planning 1.4 : le vendredi, « Congés » : gris foncé
   // sa ligne « véhicule du jour » : la même couleur, et la case du mercredi (remplie) de la couleur de ce véhicule
   egal([p.f.fonds['8:2'], p.f.fonds['8:3'], p.f.fonds['8:5']], ['#FFE0B2', '#FFE0B2', '#C8E6C9']);
   // le numéro du chantier est écrit plus petit que son nom ; hauteurs : gars plus hauts, « véhicule du jour » plus fin
@@ -171,10 +171,10 @@ test('saisie : un mot à éviter passe en rouge ; un véhicule du jour choisi do
   egal(p.f.textes['5:3'], '#CC0000');
   egal(p.f.lignes[4][2], 'arrêt maladie', 'jamais refusé ni effacé : seulement signalé');
   p.sh.getRange(6, 4).setValue('Plateau 1'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
-  egal([p.f.fonds['5:4'], p.f.fonds['5:5']], ['#FFE0B2', '#C8E6C9'], 'le mardi, Bruno monte dans le Plateau 1 de Kévin : sa case du mardi prend la couleur de Kévin ; le reste de sa ligne reste en Fourgon 2');
+  egal([p.f.fonds['5:4'], p.f.fonds['5:3']], ['#FFE0B2', '#C8E6C9'], 'le mardi, Bruno monte dans le Plateau 1 de Kévin : sa case du mardi prend la couleur de Kévin ; le reste de sa ligne reste en Fourgon 2');
   egal([p.f.fonds['6:3'], p.f.fonds['6:4']], ['#C8E6C9', '#FFE0B2'], 'la case « véhicule du jour » du mardi aussi');
   p.sh.getRange(6, 4).setValue('Camion de location'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
-  egal([p.f.fonds['5:4'], p.f.fonds['6:4']], ['#B7B7B7', '#B7B7B7'], 'un camion qui n’est le véhicule de la semaine de personne : gris');
+  egal([p.f.fonds['5:4'], p.f.fonds['6:4']], ['#D9D9D9', '#D9D9D9'], 'un camion qui n’est le véhicule de la semaine de personne : gris clair');
   p.sh.getRange(6, 4).setValue(''); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
   egal([p.f.fonds['6:4'], p.f.fonds['5:4']], ['#C8E6C9', '#C8E6C9'], 'vidée, elle reprend la couleur du véhicule');
 });
@@ -485,15 +485,18 @@ test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, ch
   const a = p.g.onglet('PLANNING', 'AFFICHE A3');
   egal(a.lignes[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
   egal(a.lignes.slice(1).map(l => l[1]), ['Nom', '', 'Bruno M.', 'Kévin L.', '', 'Thomas R.']);
-  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls [Fou.]\n903 LES LILAS', 'Absent', 'Congés']);
+  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls\n903 LES LILAS\nFourgon 2', 'Absent', 'Congés']);
+  egal([a.fonds['5:6'], a.fonds['5:7'], a.fonds['4:5'], a.fonds['7:5']], ['#666666', '#666666', '#666666', '#FFFFFF'], 'planning 1.4 : les absences sur fond gris foncé (« Bureau », à l’atelier, n’en est pas une)');
+  egal([a.textes['5:6'], a.textes['5:5']], ['#FFFFFF', '#000000'], 'texte blanc sur le gris foncé');
   egal(a.lignes[6].slice(1, 3), ['Thomas R.', 'Huisseries 901, 903']);
-  egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:5']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#C8E6C9'], 'la ligne a la couleur du véhicule du gars ; le mercredi, Kévin monte dans le Fourgon 2 de Bruno : la case prend sa couleur, et « [Fou.] » le dit');
+  egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#C8E6C9'], 'la ligne a la couleur du véhicule du gars ; le mercredi, Kévin monte dans le Fourgon 2 de Bruno : la case prend sa couleur, et « Fourgon 2 » est écrit en bas de la case');
   egal(a.fusions, ['1:1:1:7'], 'le titre (semaine et dates) est centré sur toute la largeur');
   egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.gras, x.taille ? x.taille < r.taille : null]), [[0, 3, false, true], [3, 12, true, null]], 'le numéro du chantier petit et maigre, son nom en gras');
-  egal(a.riches['5:5'].map(x => [x.debut, x.fin, x.gras]), [[0, 3, false], [3, 20, true], [20, 23, false], [23, 33, true]], 'deux chantiers l’un sous l’autre');
+  egal(a.riches['5:5'].map(x => [x.debut, x.fin, x.gras]), [[0, 3, false], [3, 13, true], [13, 16, false], [16, 26, true], [27, 36, false]], 'deux chantiers l’un sous l’autre, puis le véhicule du jour, maigre');
+  assert.ok(a.riches['5:5'][4].taille < a.tailles['5:5'], 'le véhicule du jour est écrit plus petit que le reste de la case');
   egal([a.gras['5:1'], a.gras['5:2'], a.gras['5:3'], a.gras['7:2'], a.gras['7:3']], ['normal', 'bold', 'bold', 'bold', 'bold'], 'le nom du gars et ses chantiers en gras, à la pose comme à l’atelier');
   egal(a.hauteurs[5], a.hauteurs[4], 'planning 1.3 : la ligne de Kévin (deux chantiers le mercredi) a la même hauteur que celle de Bruno');
-  assert.ok(a.tailles['5:3'] > a.tailles['5:5'] && a.tailles['5:5'] <= r.taille, 'c’est la taille du texte qui change, case par case : un chantier seul ' + a.tailles['5:3'] + ', deux ' + a.tailles['5:5'] + ', base ' + r.taille);
+  assert.ok(a.tailles['5:3'] === r.taille && a.tailles['5:5'] <= r.taille, 'c’est la taille du texte qui change, case par case : un chantier seul ' + a.tailles['5:3'] + ', deux ' + a.tailles['5:5'] + ', base ' + r.taille);
   assert.ok(Math.abs(Object.keys(a.hauteurs).slice(0, 7).reduce((s, l) => s + a.hauteurs[l], 0) - Math.round(281 * 3.7795)) <= 7, 'les sept lignes remplissent la feuille A3');
   assert.ok(r.html.indexOf('<table id="affiche"') === 0 && r.html.indexOf('Kévin L.') > -1, 'la même affiche, en page à imprimer');
   egal(a.riches['2:3'], [], 'les titres des jours ne sont pas touchés');

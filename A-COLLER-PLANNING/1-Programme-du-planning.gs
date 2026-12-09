@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ad244bc174
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 672110c605
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.3';
+const PL_VERSION = 'Planning Loué 1.4';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -49,9 +49,12 @@ const PL_PARTS = { 1: '¼', 2: '½', 3: '¾' };       // en quarts de journée ;
 const PL_LARGEURS = [110, 140, 230, 230, 230, 230, 230];   // largeurs de départ des 7 colonnes (ensuite, celles que Franck règle sont gardées)
 const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que posait le programme 1.0 : un onglet resté ainsi prend les nouvelles
 const PL_TAILLES = { pose: 11, atelier: 10, numero: 8 };   // taille du texte des cases ; le numéro du chantier est écrit plus petit que son nom
-// L'affiche (planning 1.3) : un chantier seul est écrit plus gros (× gros) ; aucune case n'est écrite sous « mini » points ; sous
-// « alerte » points, « Vérifier » dit que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne
-const PL_AFFICHE = { gros: 1.3, mini: 7, alerte: 7, sansCoupe: 9 };
+// L'affiche (planning 1.4) : UNE taille pour toutes les cases normales — à la pose, la taille de base (celle des prénoms : deux
+// chantiers tiennent dans la case) ; à l'atelier, celle qui fait tenir « lignesAtelier » lignes (la tâche et deux chantiers), sans
+// descendre sous « sansCoupe » points. Aucune case n'est écrite sous « mini » points ; sous « alerte » points, « Vérifier » dit
+// que la case est trop chargée ; sous « sansCoupe » points, une ligne trop longue passe à la ligne. « pied » : la taille du
+// véhicule du jour, écrit en bas de la case, par rapport à la taille de base (la même sur toute l'affiche).
+const PL_AFFICHE = { mini: 7, alerte: 7, sansCoupe: 9, lignesAtelier: 3, pied: 0.65 };
 const PL_SEPARATEUR_AFFICHE = ' / ';                // entre deux chantiers écrits sur UNE ligne (historique, messages) ; plus sur l'affiche
 const PL_RECOPIER_CHANTIERS = true;                // « Créer la semaine suivante » recopie les chantiers de chacun (pas les absences)
 
@@ -168,6 +171,10 @@ function plPart_(texte) {
 }
 // Une absence (congés, école, férié…) : la seule ligne qui garde sa part écrite (« ½ Congés » = une demi-journée d'absence)
 function plEstAbsence_(texte) { return PL_CAS_NON_RECOPIES.map(plNorm_).indexOf(plNorm_(texte)) > -1; }
+// Planning 1.4 — une case où le gars n'est PAS LÀ de la journée : elle ne contient que des absences (« Congés », « ½ RTT »…).
+// Elle est écrite sur fond gris foncé, dans le planning et sur l'affiche. Une demi-journée d'absence AVEC un chantier ou un
+// autre texte (« ½ Congés » + « 901 LES TILLEULS ») n'en est pas une : le gars travaille ce jour-là, la case garde sa couleur.
+function plToutAbsence_(valeur) { const m = plMorceaux_(valeur); return m.length > 0 && m.every(x => plEstAbsence_(plPart_(x).texte)); }
 // La part à écrire devant une ligne de case (« ½ »), ou ''. Devant un CHANTIER de la liste, ou un lieu de travail de la liste
 // (« Atelier », « Bureau »…), la part n'est plus écrite (décision de Franck du 08/12/2026) : une part tapée, ou restée d'une
 // ancienne semaine, est retirée. Elle est gardée devant une absence (« ½ Congés » = une demi-journée d'absence) et devant un
@@ -559,9 +566,10 @@ function plVerifier_(s, index) {
 }
 // Planning 1.3 — LE BINÔME : les gars de la pose qui ont le même véhicule forment une équipe. Ce qui vient d'être écrit dans la
 // case d'un gars (ligne, colonne de la feuille) se recopie dans la case du même jour de ses équipiers :
-//   - si leur case est VIDE, et seulement les CHANTIERS (jamais Absent, Congés, École, Formation, Férié, ni un texte libre) ;
-//   - si leur case a été remplie ainsi et n'a pas été changée à la main depuis, elle SUIT : nouveaux chantiers, ou case vidée si
-//     celle du premier est vidée ; si le premier n'a plus de chantier (« Congés »), l'équipier garde les siens.
+//   - si leur case est VIDE ; planning 1.4 : les chantiers ET le texte libre (un client, « SAV », « essai »…), mais JAMAIS une
+//     absence (Absent, Congés, RTT, Récupération, École, Formation, Férié) : celle d'un gars n'est pas celle de son équipier ;
+//   - si leur case a été remplie ainsi et n'a pas été changée à la main depuis, elle SUIT : nouveau texte, ou case vidée si
+//     celle du premier est vidée ; si le premier n'a plus rien à recopier (« Congés »), l'équipier garde ce qu'il a.
 // Le véhicule compté est celui du JOUR quand la ligne « véhicule du jour » en porte un, sinon celui de la semaine.
 // etat = { 'nom|jour': 'nom du premier|empreinte du texte recopié' } : la mémoire de ce qui a été recopié (modifiée ici).
 // valeurs : toutes les lignes de la feuille (modifiées ici). Rend les cases écrites : [{ ligne, colonne, valeur, avant, cle }]
@@ -572,7 +580,7 @@ function plBinome_(valeurs, ligne, colonne, index, etat, gardees) {
   if (plTexte_(r[PL_S.colMarque - 1]) !== PL_M.pose || j < 0 || j > 4) return ecrits;
   const nomDe = l => plNorm_(valeurs[l - 1][PL_S.colNom - 1]);
   const vehiculeDe = l => { const d = valeurs[l] || []; return plNorm_((plTexte_(d[PL_S.colMarque - 1]) === PL_M.vehicule ? plTexte_(d[colonne - 1]) : '') || valeurs[l - 1][PL_S.colVehicule - 1]); };
-  const chantiers = v => plMorceaux_(v).map(x => plPart_(x).texte).filter(x => !!plNumero_(x, index)).join('\n');
+  const chantiers = v => plMorceaux_(v).filter(x => !plEstAbsence_(plPart_(x).texte)).map(x => (plNumero_(plPart_(x).texte, index) ? plPart_(x).texte : x)).join('\n');
   const source = nomDe(ligne), vehicule = vehiculeDe(ligne), cle = n => n + '|' + j;
   if (source) delete etat[cle(source)];                    // tapée à la main : cette case ne suit plus personne
   if (!source || !vehicule) return ecrits;
@@ -645,35 +653,33 @@ function plCondenserAffiche_(a, condenses) {
   faits.forEach(f => { const t = encore[f.ligne + ':' + f.colonne]; if (t !== undefined && t <= f.taille) a.lignes[f.ligne][f.colonne] = f.avant; });   // pas mieux : comme avant
   return a;
 }
-// Marque courte d'un véhicule : « Plateau 2 » → « Pla. » (4 lettres au plus)
-function plMarqueVehicule_(v) { const t = plTexte_(v); return t.length <= 4 ? t : t.slice(0, 3) + '.'; }
 // Le tableau de l'affiche : { titre, lignes: [[véhicule, nom, lundi…vendredi]], sortes: ['entete'|'section'|'pose'|'atelier'],
 //   plusLong: longueur de la plus longue ligne de texte d'une case }. Une case peut avoir plusieurs lignes (séparées par \n).
 //   La couleur d'une ligne de pose est celle du véhicule de la semaine (première colonne) ; un jour où le gars change de
-//   véhicule est marqué « [Pla.] » au bout de la première ligne de sa case, et cette case prend la couleur de ce véhicule
-//   (planning 1.3 : même règle que dans le planning, voir plCouleurJour_).
+//   véhicule, cette case prend la couleur de ce véhicule (même règle que dans le planning, voir plCouleurJour_) et, planning
+//   1.4, le nom de ce véhicule est écrit EN PETIT, SEUL SUR LA DERNIÈRE LIGNE de la case (« pieds » dit quelles cases en ont
+//   un), comme sous la case dans le planning ; « absences » dit quelles cases ne contiennent que des absences (gris foncé).
 function plAffiche_(s, index) {
-  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]], condenses = [[]];
+  const lignes = [plEntetes_(s.lundi)], sortes = ['entete'], duJour = [[]], condenses = [[]], pieds = [[]], absences = [[]];
   let plusLong = 0;
-  const pousser = (l, sorte, autres, serre) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); condenses.push(serre || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
+  const pousser = (l, sorte, autres, serre, bas, absents) => { lignes.push(l); sortes.push(sorte); duJour.push(autres || []); condenses.push(serre || []); pieds.push(bas || []); absences.push(absents || []); l.slice(2).forEach(t => String(t).split('\n').forEach(x => { plusLong = Math.max(plusLong, x.length); })); };
   if (s.pose.length) pousser(['POSE', '', '', '', '', '', ''], 'section');
   s.pose.forEach(g => {
     const ceJour = PL_JOURS.map((x, i) => plTexte_((g.vehiculesJour || [])[i]) || g.vehicule);
-    pousser([g.vehicule, g.nom].concat(g.jours.map((j, i) => {
-      const t = plTexteAffiche_(j, index);
-      if (!t || plNorm_(ceJour[i]) === plNorm_(g.vehicule)) return t;
-      const l = t.split('\n');
-      l[0] += ' [' + plMarqueVehicule_(ceJour[i]) + ']';
-      return l.join('\n');
-    })), 'pose', ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)),
-    ['', ''].concat(g.jours.map((j, i) => { const t = plTexteAfficheCondense_(j, index, false); return t && plNorm_(ceJour[i]) !== plNorm_(g.vehicule) ? t + ' [' + plMarqueVehicule_(ceJour[i]) + ']' : t; })));
+    const absents = g.jours.map(plToutAbsence_);
+    // le véhicule du jour, en bas de la case : seulement s'il y a quelque chose d'écrit, et pas un jour d'absence
+    const bas = g.jours.map((j, i) => !!plTexteAffiche_(j, index) && !absents[i] && plNorm_(ceJour[i]) !== plNorm_(g.vehicule));
+    const avecPied = (t, i) => (bas[i] ? t + '\n' + ceJour[i] : t);
+    pousser([g.vehicule, g.nom].concat(g.jours.map((j, i) => avecPied(plTexteAffiche_(j, index), i))), 'pose',
+      ceJour.map(x => (plNorm_(x) === plNorm_(g.vehicule) ? '' : x)),
+      ['', ''].concat(g.jours.map((j, i) => avecPied(plTexteAfficheCondense_(j, index, false), i))), bas, absents);
   });
   if (s.atelier.length) pousser(['ATELIER', '', '', '', '', '', ''], 'section');
-  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier', null, ['', ''].concat(g.jours.map(j => plTexteAfficheCondense_(j, index, true)))));
+  s.atelier.forEach(g => pousser(['', g.nom].concat(g.jours.map(j => plTexteAfficheAtelier_(j, index))), 'atelier', null, ['', ''].concat(g.jours.map(j => plTexteAfficheCondense_(j, index, true))), null, g.jours.map(plToutAbsence_)));
   // duJour : pour chaque ligne du tableau, les cinq jours ; le véhicule du jour quand il n'est PAS celui de la semaine ('' sinon).
   // deLaSemaine : les véhicules de la semaine des gars (pour la couleur de ces cases, voir plCouleurJour_).
   // … et une case qui ne tiendrait pas à 7 points est condensée sur une ligne (réponse de Franck du 09/12/2026)
-  return plCondenserAffiche_({ titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour,
+  return plCondenserAffiche_({ titre: 'PLANNING LOUÉ — ' + plTitre_(s.lundi), lignes: lignes, sortes: sortes, plusLong: plusLong, duJour: duJour, pieds: pieds, absences: absences,
     deLaSemaine: s.pose.map(g => plNorm_(g.vehicule)).filter(Boolean) }, condenses);
 }
 // Largeur estimée d'un texte en gras (Arial), en nombre de fois la taille du texte : une capitale est plus large qu'une minuscule
@@ -693,8 +699,11 @@ function plLargeurTexte_(t) {
 // LA HAUTEUR NE DÉPEND PLUS DE CE QUI EST ÉCRIT (demande de Franck du 09/12/2026) : toutes les lignes des gars ont la même
 // hauteur, celle de DEUX lignes de texte ; la taille de base est la plus grande qui fait tenir toutes les lignes sur la feuille,
 // et la feuille est toujours remplie exactement. C'est la taille du texte qui s'adapte, CASE PAR CASE (pose et atelier) :
-//   - un chantier seul : gros (jusqu'à 1,3 fois la taille de base) ; deux lignes : la taille de base ; trois ou quatre : plus
-//     petit, dans cette case seulement ;
+//   - planning 1.4 (demande de Franck du 09/12/2026) : UNE taille pour toutes les cases normales. À la pose : la taille de
+//     base (celle des prénoms), pour un chantier comme pour deux. À l'atelier : celle d'une case de trois lignes (la tâche et
+//     deux chantiers), pour une, deux ou trois lignes. Plus petit seulement quand la case ne tient pas, dans cette case seulement ;
+//   - le véhicule du jour (dernière ligne d'une case de « pieds ») est écrit à 0,65 fois la taille de BASE, partout le même :
+//     un chantier et son véhicule du jour tiennent à la taille normale ;
 //   - une ligne trop longue pour sa colonne réduit le texte de SA case ; sous 9 points, elle passe plutôt à la ligne ;
 //   - jamais sous 7 points ; une case qui demanderait moins est d'abord CONDENSÉE sur une ligne (plCondenserAffiche_) ; si cela
 //     ne suffit pas, elle est rendue dans « chargees » (« Vérifier » la signale) et écrite à 7 points.
@@ -720,7 +729,7 @@ function plMesuresAffiche_(a) {
   for (let t = 24; t >= 7; t--) if (somme(hauteurs(t)) <= hauteurUtile) { taille = t; break; }
   const brut = hauteurs(taille), facteur = hauteurUtile / somme(brut), h = brut.map(x => x * facteur), cols = colonnes(taille);
   // La taille du texte de chaque case
-  const tailles = [], chargees = [];
+  const tailles = [], chargees = [], taillePied = Math.max(6, Math.round(taille * PL_AFFICHE.pied));
   let lignesParCase = 1;
   a.lignes.forEach((l, i) => {
     if (!estGars(i)) { tailles.push(l.map(() => taille)); return; }
@@ -728,16 +737,22 @@ function plMesuresAffiche_(a) {
     tailles.push(l.map((t, c) => {
       const lignes = texteDe(t).split('\n').filter(x => plTexte_(x));
       if (c < 2 || !lignes.length) return taille;
-      const place = (cols[c] - 3) / mmParPoint, larges = lignes.map(plLargeurTexte_), k = lignes.length;
+      const place = (cols[c] - 3) / mmParPoint;
+      // le véhicule du jour, sur la dernière ligne : petit, à sa taille à lui ; il prend sa hauteur sur celle de la case
+      const large = lignes.length > 1 && ((a.pieds || [])[i] || [])[c - 2] ? plLargeurTexte_(lignes.pop()) * taillePied : 0;
+      const pied = large ? 1.2 * taillePied * (large <= place ? 1 : Math.ceil(large * 1.15 / place)) : 0;
+      const larges = lignes.map(plLargeurTexte_), k = lignes.length;
       lignesParCase = Math.max(lignesParCase, k);
-      const plafond = k === 1 ? Math.round(taille * PL_AFFICHE.gros) : taille;
+      // la taille normale de la case : à la pose, la taille de base ; à l'atelier, celle qui fait tenir trois lignes
+      const plafond = a.sortes[i] === 'atelier' ? Math.min(taille, Math.max(PL_AFFICHE.sansCoupe, Math.floor(haut / (1.2 * PL_AFFICHE.lignesAtelier)))) : taille;
+      const enLignes = (w, x) => (w * x <= place ? 1 : Math.ceil(w * x * 1.15 / place));
       // 1. sans couper aucune ligne
-      let s = Math.min(plafond, Math.floor(haut / (1.2 * k)), Math.floor(place / Math.max.apply(null, larges.concat([0.01]))));
+      let s = Math.min(plafond, Math.floor((haut - pied) / (1.2 * k)), Math.floor(place / Math.max.apply(null, larges.concat([0.01]))));
       // 2. trop petit : on laisse les lignes trop longues passer à la ligne, et on prend la plus grande taille qui tient
       if (s < PL_AFFICHE.sansCoupe) {
         for (let x = Math.min(plafond, PL_AFFICHE.sansCoupe); x > s; x--) {
-          const n = larges.reduce((nb, w) => nb + (w * x <= place ? 1 : Math.ceil(w * x * 1.15 / place)), 0);
-          if (n * 1.2 * x <= haut) { s = x; break; }
+          const n = larges.reduce((nb, w) => nb + enLignes(w, x), 0);
+          if (n * 1.2 * x + pied <= haut) { s = x; break; }
         }
       }
       if (s < PL_AFFICHE.alerte) chargees.push({ ligne: i, colonne: c, taille: Math.max(0, s) });
@@ -745,12 +760,14 @@ function plMesuresAffiche_(a) {
     }));
   });
   const px = mm => Math.round(mm * 3.7795);                      // 96 points par pouce : ce que comptent les mesures de Google Sheets
-  return { taille: taille, tailles: tailles, chargees: chargees, lignesParCase: lignesParCase, largeurs: cols.map(px), hauteurs: h.map(px), largeursMm: cols, hauteursMm: h };
+  return { taille: taille, tailles: tailles, taillePied: taillePied, chargees: chargees, lignesParCase: lignesParCase, largeurs: cols.map(px), hauteurs: h.map(px), largeursMm: cols, hauteursMm: h };
 }
 // Les morceaux d'une case de l'AFFICHE (voir plRuns_) : tout est en gras, pour se lire de loin, sauf le numéro du chantier,
 // petit et maigre (demande de Franck du 08/12/2026 : les noms des chantiers en gras, le numéro reste petit)
-function plRunsAffiche_(texte, index, petit) {
-  const t = texte === null || texte === undefined ? '' : String(texte), runs = [];
+// Planning 1.4 — taillePied (facultatif) : la DERNIÈRE ligne est le véhicule du jour, écrite maigre, à cette taille.
+function plRunsAffiche_(texte, index, petit, taillePied) {
+  const tout = texte === null || texte === undefined ? '' : String(texte), runs = [];
+  const coupe = taillePied ? tout.lastIndexOf('\n') : -1, t = coupe < 0 ? tout : tout.slice(0, coupe);
   let pos = 0;
   plRuns_(t, index, petit, false, true).sort((x, y) => x.debut - y.debut).forEach(x => {
     if (x.debut < pos) return;
@@ -758,6 +775,7 @@ function plRunsAffiche_(texte, index, petit) {
     runs.push(x); pos = x.fin;
   });
   if (t.length > pos) runs.push({ debut: pos, fin: t.length, gras: true });
+  if (coupe >= 0) runs.push({ debut: coupe + 1, fin: tout.length, taille: taillePied, gras: false });
   return runs;
 }
 
@@ -835,7 +853,10 @@ const PL_L_TITRES = ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie 
   'Autres cas', '', 'Tâches de l’atelier', '', 'Liste des chantiers', 'jamais mise à jour'];
 // L'onglet SALARIÉS : A nom (prénom + initiale), B équipe (Pose / Atelier), C véhicule habituel, D compte de l'appli (verrouillée)
 const PL_SAL_TITRES = ['Nom (prénom et initiale)', 'Équipe (Pose ou Atelier)', 'Véhicule habituel', 'Compte de l’appli (réservé à Franck)'];
-const PL_COULEUR_DEFAUT = '#FFFFFF', PL_COULEUR_SECTION = '#1A4A8A', PL_COULEUR_ENTETE = '#E8EEF7', PL_COULEUR_CHANGEMENT = '#B7B7B7', PL_ROUGE = '#CC0000';
+const PL_COULEUR_DEFAUT = '#FFFFFF', PL_COULEUR_SECTION = '#1A4A8A', PL_COULEUR_ENTETE = '#E8EEF7', PL_ROUGE = '#CC0000';
+// Planning 1.4 — deux gris qui se distinguent d'un coup d'œil, à l'écran et imprimés : GRIS CLAIR, le jour où le gars prend un
+// véhicule qui n'est le véhicule de la semaine de personne ; GRIS FONCÉ (texte blanc), le jour où il n'est pas là (absence).
+const PL_COULEUR_CHANGEMENT = '#D9D9D9', PL_COULEUR_ABSENCE = '#666666', PL_TEXTE_ABSENCE = '#FFFFFF';
 
 // La liste de saisie (colonne D de LISTES) : tous les « N° NOM », puis les autres cas
 function plChoix_(index) { return index.libelles.concat(index.cas); }
@@ -850,7 +871,9 @@ function plCouleurVehicule_(nom, vehicules) {
 //   - planning 1.3 (demande de Franck du 09/12/2026, remplace « la case véhicule du jour remplie est grisée ») : le jour où
 //     « véhicule du jour » porte un AUTRE véhicule que celui de la semaine, la case de ce jour ET la case « véhicule du jour »
 //     du dessous prennent la couleur de CE véhicule s'il est le véhicule de la semaine d'un gars de la semaine (on voit avec
-//     qui il monte) ; s'il n'est le véhicule de la semaine de personne (camion pris ponctuellement), elles sont grises ;
+//     qui il monte) ; s'il n'est le véhicule de la semaine de personne (camion pris ponctuellement), elles sont gris clair ;
+//   - planning 1.4 : une case qui ne contient que des absences (Absent, Congés, RTT, Récupération, École, Formation, Férié) est
+//     gris foncé, texte blanc, à la pose comme à l'atelier, quelle que soit la couleur du véhicule (voir plToutAbsence_) ;
 //   - une case qui contient un mot à éviter est écrite en rouge.
 function plStyles_(valeurs, vehicules, index) {
   const v = valeurs || [], fonds = [], textes = [];
@@ -870,7 +893,8 @@ function plStyles_(valeurs, vehicules, index) {
       for (let c = 0; c < 7; c++) fond[c] = couleurGars;
       for (let j = 0; j < 5; j++) {
         if (joursGars[j]) fond[2 + j] = joursGars[j];
-        if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE;
+        if (plToutAbsence_(r[PL_S.colJour1 - 1 + j])) { fond[2 + j] = PL_COULEUR_ABSENCE; texte[2 + j] = PL_TEXTE_ABSENCE; }
+        else if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE;
       }
     } else if (marque === PL_M.vehicule) {
       for (let c = 0; c < 7; c++) { fond[c] = couleurGars; texte[c] = '#555555'; }
@@ -879,14 +903,19 @@ function plStyles_(valeurs, vehicules, index) {
     } else {
       couleurGars = PL_COULEUR_DEFAUT; joursGars = [];
       if (marque === PL_M.titre) { for (let c = 0; c < 7; c++) { fond[c] = PL_COULEUR_SECTION; texte[c] = '#FFFFFF'; } }
-      else if (marque === PL_M.atelier) { for (let j = 0; j < 5; j++) if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE; }
+      else if (marque === PL_M.atelier) {
+        for (let j = 0; j < 5; j++) {
+          if (plToutAbsence_(r[PL_S.colJour1 - 1 + j])) { fond[2 + j] = PL_COULEUR_ABSENCE; texte[2 + j] = PL_TEXTE_ABSENCE; }
+          else if (plMotAEviter_(r[PL_S.colJour1 - 1 + j], index)) texte[2 + j] = PL_ROUGE;
+        }
+      }
     }
     fonds.push(fond); textes.push(texte);
   }
   return { fonds: fonds, textes: textes };
 }
 // La couleur de la case d'un jour où un gars change de véhicule : celle de ce véhicule s'il est le véhicule de la semaine d'un
-// gars de la semaine (deLaSemaine : leurs noms, sans majuscules ni accents) ; sinon gris (camion pris ponctuellement)
+// gars de la semaine (deLaSemaine : leurs noms, sans majuscules ni accents) ; sinon gris clair (camion pris ponctuellement)
 function plCouleurJour_(vehiculeDuJour, deLaSemaine, vehicules) {
   return (deLaSemaine || []).indexOf(plNorm_(vehiculeDuJour)) > -1 ? plCouleurVehicule_(vehiculeDuJour, vehicules) : PL_COULEUR_CHANGEMENT;
 }
@@ -931,9 +960,17 @@ function plHauteur_(marque, ligne, largeurs) {
   return atelier ? Math.max(62, 10 + 16 * n) : Math.max(52, 12 + 18 * n);
 }
 // ── L'affiche en page à imprimer (planning 1.2) ──
-// Le texte d'une case en HTML : les sauts de ligne gardés, le numéro du chantier dans <span class="n"> (petit et maigre)
-function plHtmlCase_(texte, index) {
-  const t = texte === null || texte === undefined ? '' : String(texte), brut = x => plHtml_(x).replace(/\n/g, '<br>');
+// Le texte d'une case en HTML : les sauts de ligne gardés, le numéro du chantier dans <span class="n"> (petit et maigre).
+// Planning 1.4 — pied (vrai) : la dernière ligne est le véhicule du jour, dans <div class="p"> (petit, maigre, en bas), à la
+// même taille dans toutes les cases : c'est le reste de la case qui porte sa taille à elle (rapport, en « em »).
+function plHtmlCase_(texte, index, pied, rapport) {
+  const tout = texte === null || texte === undefined ? '' : String(texte), brut = x => plHtml_(x).replace(/\n/g, '<br>');
+  const coupe = pied ? tout.lastIndexOf('\n') : -1;
+  if (coupe >= 0) {
+    const corps = plHtmlCase_(tout.slice(0, coupe), index);
+    return (rapport && rapport !== 1 ? '<div style="font-size:' + rapport + 'em">' + corps + '</div>' : corps) + '<div class="p">' + plHtml_(tout.slice(coupe + 1)) + '</div>';
+  }
+  const t = tout;
   let html = '', pos = 0;
   plRuns_(t, index, 1, false, true).sort((x, y) => x.debut - y.debut).forEach(x => {
     if (x.debut < pos) return;
@@ -955,10 +992,12 @@ function plHtmlAffiche_(a, vehicules, index) {
       : l.map((t, c) => {
         const jour = gars && c >= 2, rapport = jour ? Math.round(m.tailles[i][c] / m.taille * 100) / 100 : 1;
         const autre = sorte === 'pose' && jour ? ((a.duJour || [])[i] || [])[c - 2] : '', styles = [];
-        if (rapport !== 1) styles.push('font-size:' + rapport + 'em');
-        if (autre) styles.push('background:' + plCouleurJour_(autre, a.deLaSemaine, vehicules));       // le jour où il change de véhicule
+        const absent = jour && ((a.absences || [])[i] || [])[c - 2], pied = jour && !!((a.pieds || [])[i] || [])[c - 2] && String(t).indexOf('\n') > -1;
+        if (rapport !== 1 && !pied) styles.push('font-size:' + rapport + 'em');
+        if (absent) styles.push('background:' + PL_COULEUR_ABSENCE, 'color:' + PL_TEXTE_ABSENCE);          // il n'est pas là : gris foncé
+        else if (autre) styles.push('background:' + plCouleurJour_(autre, a.deLaSemaine, vehicules));   // le jour où il change de véhicule
         const attributs = gars && c === 0 ? ' class="v"' : (jour ? ' class="j"' + (styles.length ? ' style="' + styles.join(';') + '"' : '') : '');
-        return '<td' + attributs + '>' + (jour ? plHtmlCase_(t, index) : plHtml_(t)) + '</td>';
+        return '<td' + attributs + '>' + (jour ? plHtmlCase_(t, index, pied, rapport) : plHtml_(t)) + '</td>';
       }).join('');
     lignes.push('<tr class="' + sorte + '" style="height:' + mm(m.hauteursMm[i + 1] * reduit) + (fond ? ';background:' + fond : '') + '">' + cases + '</tr>');
   });
@@ -970,7 +1009,7 @@ function plHtmlAffiche_(a, vehicules, index) {
 const PL_STYLE_AFFICHE = '<style>@page{size:A3 landscape;margin:8mm}html,body{margin:0;padding:0}'
   + '#affiche{border-collapse:collapse;table-layout:fixed;width:404mm;font-family:Arial,Helvetica,sans-serif;line-height:1.2;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
   + '#affiche td{border:0.25mm solid #666;padding:0 1.5mm;vertical-align:middle;font-weight:bold;overflow-wrap:anywhere}'
-  + '#affiche td.v{font-weight:normal}#affiche td.j{text-align:center}#affiche .n{font-size:70%;font-weight:normal}'
+  + '#affiche td.v{font-weight:normal}#affiche td.j{text-align:center}#affiche .n{font-size:70%;font-weight:normal;white-space:nowrap}#affiche .p{font-size:65%;font-weight:normal;line-height:1.2}'
   + '#affiche td.t{text-align:center;font-size:1.2em;border:none;border-bottom:0.25mm solid #666}'
   + '#affiche tr.entete td{background:#E8EEF7;text-align:center}#affiche tr.section td{background:#1A4A8A;color:#fff}'
   + '@media screen{#zone{position:absolute;left:-30000px;top:0;width:404mm}}'
@@ -3434,6 +3473,8 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
         if (autre) f = plCouleurJour_(autre, a.deLaSemaine, vehicules);
       }
       else if (sorte === 'atelier') b = 'bold';
+      // planning 1.4 : le jour où le gars n'est pas là (la case ne contient que des absences) : gris foncé, texte blanc
+      if ((sorte === 'pose' || sorte === 'atelier') && c >= 2 && ((a.absences || [])[i - 1] || [])[c - 2]) { f = PL_COULEUR_ABSENCE; t = PL_TEXTE_ABSENCE; }
       fond.push(f); texte.push(t); g.push(b);
     }
     fonds.push(fond); textes.push(texte); gras.push(g);
@@ -3442,8 +3483,8 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
     .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, '#666666', null);
-  // Planning 1.3 : chaque case d'un gars a SA taille de texte (un chantier seul : gros ; trois ou quatre : plus petit, dans cette
-  // case seulement) et son texte est centré ; la hauteur des lignes ne dépend plus de ce qui est écrit
+  // Chaque case d'un gars a SA taille de texte (planning 1.4 : la même pour toutes les cases normales ; plus petit seulement
+  // dans une case qui ne tient pas) et son texte est centré ; la hauteur des lignes ne dépend pas de ce qui est écrit
   if (a.lignes.length) {
     sh.getRange(2, 1, a.lignes.length, nbCol).setFontSizes(m.tailles);
     sh.getRange(2, 3, a.lignes.length, 5).setHorizontalAlignment('center');
@@ -3453,7 +3494,9 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
   // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
     const petit = (i, c) => Math.max(5, Math.round(m.tailles[i][c] * 0.7));          // le numéro : 70 % de la taille de SA case
-    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map((t, c) => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit(i, c + 2)) : []))));
+    // planning 1.4 : le véhicule du jour, sur la dernière ligne de la case, petit et maigre, à la même taille partout
+    const pied = (i, c) => (((a.pieds || [])[i] || [])[c] ? m.taillePied : 0);
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map((t, c) => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit(i, c + 2), pied(i, c)) : []))));
   }
   // 4. Les mesures : tout tient sur la feuille ; toutes les lignes des gars ont la même hauteur (deux lignes de texte)
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
