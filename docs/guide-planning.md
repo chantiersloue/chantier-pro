@@ -1,0 +1,108 @@
+# Planning Loué — mode d'emploi (une page)
+
+Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet par semaine** (« 2026-S48 »).
+
+## Remplir une case (un gars de la pose, un jour)
+
+| Tu veux | Tu tapes | Tu obtiens |
+|---|---|---|
+| un chantier toute la journée | `901` puis Entrée | 901 LES TILLEULS |
+| deux chantiers dans la journée | `901 + 903` | 901 LES TILLEULS, et dessous 903 LES LILAS |
+| trois ou quatre chantiers | `901 + 903 + 920` | les chantiers l'un sous l'autre (4 au plus) |
+| une absence | `abs` | Absent |
+| congés, école, formation, férié | `cong`, `eco`, `for`, `fer` | Congés, École, Formation, Férié |
+| une demi-journée d'absence | `1/2 cong + 901` | ½ Congés, et dessous 901 LES TILLEULS |
+| autre chose (un client, un SAV) | `Mr DUPONT` | accepté tel quel |
+
+- Le **numéro du chantier est écrit plus petit** que son nom : c'est voulu, pour lire le nom de loin.
+- Plus de « ½ » ni de « ¼ » devant les chantiers. La part n'est gardée que devant une **absence** (et devant un texte libre que tu as tapé toi-même, comme « ½ journée chez le client »).
+- Un « + » collé dans un texte n'est pas une coupure : `901 R+1` reste « 901 R+1 ». Pour deux chantiers, mets des espaces (`901 + 903`) ou tape deux numéros (`901+903`).
+- Tu peux aussi choisir dans la liste de la case. Le petit triangle rouge de Google sur une saisie libre ou sur une case à plusieurs lignes est normal : **rien n'est jamais refusé**.
+- **Jamais de mot de santé** (maladie, accident, arrêt…) : écris **Absent**. Une case qui en contient un passe en rouge.
+
+## Le véhicule et les couleurs
+
+- **Colonne A** : le véhicule de la semaine. **Toute la ligne du gars prend la couleur de ce véhicule**, et sa ligne « véhicule du jour » aussi. Deux gars dans le même véhicule ont la même couleur : on voit les équipes d'un coup d'œil.
+- **Ligne « véhicule du jour »**, sous chaque gars : à remplir seulement le jour où il change de véhicule. **La case remplie devient grise.**
+
+## L'atelier
+
+Une case par jour et par gars. Chaque tâche tient sur deux lignes : **la tâche d'abord, le chantier dessous**.
+
+| Tu tapes | Tu obtiens |
+|---|---|
+| `hui 901` | Huisseries, et dessous 901 LES TILLEULS |
+| `hui 901 + prep 903` | Huisseries / 901 LES TILLEULS, puis dessous Préparation / 903 LES LILAS |
+
+- La liste des tâches est dans l'onglet *LISTES*, **colonne K** (Huisseries, Préparation, Gaines techniques, Vantaux GT…). Ajoute les tiennes à la suite : elles sont proposées dès les premières lettres (trois au moins).
+- Une tâche qui n'est pas dans la liste est acceptée telle quelle. Le petit triangle rouge de Google sur une case de l'atelier est normal (la case contient deux lignes, la liste n'en connaît qu'une).
+
+## En haut de la semaine
+
+- Le **numéro de la semaine et ses dates** sont centrés au-dessus des cinq jours.
+- **Case « Vérifier la semaine »** (ligne 2, à droite de « Publier ») : coche-la. Le programme complète ce qui ne l'est pas, remet les couleurs et l'ordre, puis écrit le résultat à côté : « ✅ Rien à signaler (08/12 à 14 h 05) » ou « ⚠ 3 remarques… ». **Passe la souris sur ce résultat** pour lire la liste. La case se décoche toute seule. Elle ne bloque rien.
+
+## Le menu « Planning Loué » (sur PC)
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| **Vérifier la semaine** | la même chose que la case, avec la liste des remarques dans une fenêtre |
+| **Affiche A3 : vérifier, préparer, imprimer** | en un geste : vérifie la semaine, refait l'onglet « AFFICHE A3 », puis ouvre **la fenêtre d'impression du navigateur**, déjà réglée en A3 paysage : il reste à cliquer **Imprimer**. S'il y a des remarques, elles s'affichent d'abord, avec le bouton **Imprimer l'affiche**. **À refaire après chaque changement** |
+| **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences, congés, école, formation et fériés ne sont pas recopiés |
+| **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
+
+### Le raccourci clavier de l'affiche (à régler une fois)
+
+1. **Extensions → Macros → Importer une macro**.
+2. Sur la ligne **menuAffiche**, clique **Ajouter la fonction**, puis ferme.
+3. **Extensions → Macros → Gérer les macros**.
+4. Sur la ligne *menuAffiche*, tape un chiffre (par exemple **1**), puis **Mettre à jour**.
+
+Ensuite : **Ctrl + Alt + Maj + 1** prépare l'affiche et ouvre la fenêtre d'impression. **Sur un clavier français (AZERTY), c'est le 1 du pavé numérique** (à droite du clavier) qui marche, pas celui de la rangée du haut.
+
+### Imprimer l'affiche
+
+- Dans la fenêtre d'impression : choisis l'imprimante, vérifie **A3** et **Paysage** (ils sont demandés par le programme ; l'imprimante doit avoir du papier A3), puis clique **Imprimer**. La petite fenêtre se ferme toute seule.
+- Les couleurs des véhicules ne sortent pas ? Dans la fenêtre d'impression : **Plus de paramètres** → coche **Graphiques d'arrière-plan** (Chrome s'en souvient).
+- Sur l'affiche : les chantiers sont **en gras**, leur numéro en petit ; deux chantiers le même jour sont **l'un sous l'autre** ; à l'atelier, la tâche est **au-dessus** de son chantier, comme dans le planning. Tout tient toujours sur **une** feuille : plus il y a de lignes, plus le texte est petit.
+- **Pour un texte plus gros** : donne un **nom court** aux chantiers dont le nom est long (onglet *LISTES*, colonne C). C'est le nom le plus long de la semaine qui décide de la taille du texte.
+- Rien ne s'ouvre, ou la feuille sort mal ? Dans la petite fenêtre, clique **ouvre le PDF A3** et imprime ce PDF (c'est l'ancienne façon ; elle marche toujours).
+
+La première fois, Google demande une **autorisation de plus** pour ce programme : « afficher du contenu dans des fenêtres ». C'est cette petite fenêtre, rien d'autre : le programme ne touche toujours que ce Sheet.
+
+### Les largeurs de colonnes
+
+Règle-les à la main comme tu veux : **le programme n'y touche plus**, et la semaine suivante les reprend. Les hauteurs de lignes, elles, sont réglées par le programme selon ce qui est écrit dans les cases.
+
+## Publier pour les gars
+
+1. Coche **Publier pour les gars** (case B2, en haut de la semaine).
+2. Dans les 10 minutes : le PDF est dans l'appli (tuile *Planning*), la case se décoche, et à côté tu lis **« Publié le 20/11 à 16 h 10 »**.
+3. Tu modifies la semaine après ? L'état affiche **« ⚠ Modifié depuis la publication… »** : les gars voient encore l'ancienne version. **Recoche Publier.**
+4. Pour annuler avant la publication : décoche.
+
+Publie la semaine en cours et, dès qu'elle est prête, la suivante. Le lundi, le PDF de la semaine finie disparaît tout seul de l'appli.
+
+## Les absences acceptées par la direction (lot 14)
+
+- Une demande d'absence **acceptée** s'inscrit toute seule dans les cases du gars : « Congés », « École », « Formation », sinon « Absent ». Dans la nuit, et toujours juste avant une publication.
+- Une **demi-journée** s'ajoute dans la case (« ½ Congés », en haut pour le matin, en bas pour l'après-midi) **sans rien retirer** : s'il y avait deux chantiers ce jour-là, retire toi-même celui qui saute.
+- L'onglet ***ABSENCES*** en tient le journal : ce qui a été inscrit, ce qui était écrit dans la case avant, et **ce qui reste à inscrire à la main** (gars sans compte de l'appli dans *SALARIÉS*, dates illisibles).
+- Tu peux corriger une case après coup : elle ne sera pas réécrite.
+- Une semaine déjà publiée où une absence vient s'inscrire affiche « ⚠ Modifié depuis la publication » : recoche **Publier**.
+
+## À ne pas faire
+
+- Ne supprime pas la **colonne H** (cachée) : c'est le repère des programmes. Si un onglet devient « illisible » : Fichier → Historique des versions → restaurer.
+- Ne renomme pas un onglet de semaine. N'ajoute pas de ligne à la main : passe par *Ajouter un gars*.
+- Ne modifie pas les onglets *APPLI* et *ABSENCES*, ni les colonnes A à D de *LISTES* : ils sont écrits par le programme.
+
+## Si quelque chose ne va pas
+
+| Tu vois | Ce que ça veut dire |
+|---|---|
+| « ⚠ Pas encore publié (…) : nouvel essai dans 10 minutes » | Google a eu un raté : attends. Au 3e échec la case se décoche : recoche plus tard, ou dépose le PDF à la main dans le dossier *Planning* |
+| « ⚠ Onglet illisible, pas publié : la ligne 14 (« … ») n'est pas une ligne du planning » | quelque chose a été tapé sous le tableau : efface cette ligne. S'il dit que les repères ont été effacés : restaure l'onglet (historique des versions) |
+| « ⚠ Trop tôt » | tu as coché « Publier » sur une semaine à plus de 5 semaines : recoche plus tard |
+| Dans *LISTES*, « ⚠ pas mise à jour le … » | la liste des chantiers n'a pas pu être relue dans l'appli : l'ancienne est gardée ; elle se remettra à jour la nuit suivante, ou coche « Mettre à jour maintenant » |
+| Un chantier manque dans la liste | il n'a pas de numéro dans l'onglet *Chantiers* de l'appli, ou il est « Terminé » |

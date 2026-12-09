@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur ee4d3d8df9 (pages 3d44501e15)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur e6d3d85120 (pages fb6bc8d887)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = 'ee4d3d8df9';
+const EMPREINTE_SERVEUR = 'e6d3d85120';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@ const EMPREINTE_SERVEUR = 'ee4d3d8df9';
 // Loué Menuiserie
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION_API = 'v11.0';   // 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; la v11.1 (lot 8c, points) a été retirée le 19/11/2026 avant toute mise en production ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
+const VERSION_API = 'v11.4';   // 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
 
 // ── CONFIGURATION ──
 const SHEET_CONTACTS      = 'Contacts';
@@ -51,6 +51,9 @@ const SOUS_DOSSIERS_PARTAGES = ['Plans'];
 //   DRIVE_ROOT_ID     : dossier racine "Loué Menuiserie - Chantiers"
 //   DRIVE_PLANNING_ID : dossier Planning
 //   EMAIL_ADMIN       : (facultatif) adresse de Franck ; sinon celle du compte qui a déployé
+//   ADRESSE_APPLI     : (facultatif, lot 14) adresse des pages de l'appli pour les liens du mail d'absence ; sans elle :
+//                       l'appli de production, ou la copie d'essai sur la copie TEST. Les adresses de la direction, elles,
+//                       sont dans l'onglet « Réglages » du Sheet (voir Absences.gs).
 function propriete_(cle) {
   return PropertiesService.getScriptProperties().getProperty(cle) || '';
 }
@@ -407,11 +410,17 @@ function alerte_(texte, sorte) {
       photos : "[Loué App] Trop de photos aujourd'hui",
       dossiers : '[Loué App] dossiers.json illisible',
       rangement: '[Loué App] Document non rangé dans Drive',
+      relevephotos: '[Loué App] Relevé d’huisseries parti sans ses photos (PDF trop lourd)',
+      relevecoupe: '[Loué App] Relevé d’huisseries coupé en route — à vérifier',
       aclasser : '[Loué App] Document à classer (chantier inconnu)',
       connexions: '[Loué App] Beaucoup de connexions ratées',
       transition: '[Loué App] Fin de la période sans compte dans 3 jours',
       demarrage : '[Loué App] Période de transition pas démarrée',
       planning  : '[Loué App] Planning encore lisible par lien',
+      recap     : '[Loué App] Récapitulatif des notes en retard',
+      absence   : '[Loué App] Demande d’absence partie comme avant — adresses de la direction absentes (onglet Réglages)',
+      absenceenvoi: '[Loué App] Demande d’absence pas encore partie vers la direction',
+      absencecorbeille: '[Loué App] Mail d’absence à supprimer à la main dans « Messages envoyés »',
     }[sorte] || "[Loué App] Envoi refusé — voir l'onglet Journal";
     GmailApp.sendEmail(emailAdmin_(), sujet,
       texte + "\n\nLes cas suivants de la journée sont notés dans l'onglet « Journal » du Sheet, sans autre mail.\n\nLoué App",
@@ -815,19 +824,32 @@ function chantierObjet_(r) {
   return { nom: String(r[0] || '').trim(), reference: String(r[1] || ''), statut: String(r[2] || ''), conducteur: String(r[3] || ''),
     numero: String(r[4] || ''), nomCourt: String(r[5] || ''), adresse: String(r[6] || '') };
 }
+// LES DEUX SEULES FONCTIONS qui décident quels chantiers un compte peut voir et lire (documents, notes, carnet,
+// récapitulatif passent tous par elles). Lot 12 : le réglage « Tous les comptes ouvrent tous les chantiers »
+// (Reglages.gs) n'est lu qu'ici. Éteint (ou illisible) : exactement le comportement d'avant le lot 12.
+//   « mien » = le chantier va tout seul dans « Mes chantiers » de l'accueil (une fois : le téléphone tient les étoiles) ;
+//   « planifie » (Planifies.gs) = le gars y est planifié : même effet, à chaque nouvelle série.
 function chantiersVisibles_(compte) {
   const lignes = lignesChantiers_();
   if (compte.tous) {
     const moi = String(compte.nom || '').trim().toLowerCase();
-    return lignes.map(r => Object.assign(chantierObjet_(r), {
-      mien: compte.conducteur ? String(r[3] || '').trim().toLowerCase() === moi : String(r[2] || '').trim() !== 'Terminé' }));
+    return planifMarquer_(compte, lignes.map(r => Object.assign(chantierObjet_(r), {
+      mien: compte.conducteur ? String(r[3] || '').trim().toLowerCase() === moi : String(r[2] || '').trim() !== 'Terminé' })));
   }
   const coches = chantiersCoches_(compte.id);
-  return lignes.filter(r => coches[cleChantier_(r[0])] && String(r[2] || '').trim() !== 'Terminé')
-    .map(r => Object.assign(chantierObjet_(r), { mien: true }));
+  const enCours = r => String(r[2] || '').trim() !== 'Terminé';
+  // Réglage allumé : TOUS les chantiers, « Terminé » compris (décision de Franck du 19/11/2026 : visibles, en bas de la
+  // liste, grisés — c'est la page qui les range). Une case cochée met encore le chantier dans « Mes chantiers ».
+  if (tousChantiersOuverts_()) {
+    return planifMarquer_(compte, lignes.map(r => Object.assign(chantierObjet_(r), { mien: !!coches[cleChantier_(r[0])] && enCours(r) })));
+  }
+  return planifMarquer_(compte, lignes.filter(r => coches[cleChantier_(r[0])] && enCours(r))
+    .map(r => Object.assign(chantierObjet_(r), { mien: true })));
 }
 function peutLireChantier_(compte, nom) {
   if (compte.tous) return true;
+  // Réglage allumé : tout chantier DE LA LISTE (un nom inconnu reste refusé)
+  if (tousChantiersOuverts_()) return !!ligneChantier_(nom);
   return !!chantiersCoches_(compte.id)[cleChantier_(nom)];
 }
 
@@ -840,7 +862,9 @@ function moi_(compte) {
 }
 function listes_(compte) {
   const d = donneesListes_();
-  d.chantiers = chantiersVisibles_(compte);
+  // Les fiches ne proposent pas un chantier « Terminé » à un poseur (comme avant le lot 12) : s'il en tape un, la page
+  // lui demande de confirmer, comme pour tout chantier hors de sa liste
+  d.chantiers = chantiersVisibles_(compte).filter(c => compte.tous || String(c.statut || '').trim() !== 'Terminé');
   d.partiel = !compte.tous;   // la page demande confirmation pour un chantier hors de la liste
   return avecJeton_({ ok: true, code: 'OK', message: 'Listes', data: d }, compte);
 }
@@ -1014,6 +1038,7 @@ function traiterComptes() {
       if (etat !== etatAvant) u.sh.getRange(ligne, COL_U.etat).setValue(cellule_(etat));
     });
     synchroniserAcces_(u);
+    reglagesEtat_();           // lot 12 : ce que l'appli a compris du réglage « tous les chantiers », écrit dans l'onglet Réglages
     recopierCompteursSansCompte_();
     alerteFinTransition_();
     if (transitionOublieeDepuis_()) alerte_('Les comptes Loué App servent depuis le ' + texteDate_(transitionOublieeDepuis_())
@@ -1026,6 +1051,13 @@ function traiterComptes() {
   } finally {
     UTILISATEURS_ = null;
     verrou.releaseLock();
+    // Lot 8d : les récapitulatifs des notes à refaire, APRÈS avoir rendu le verrou (une note peut partir pendant ce temps)
+    recapPassage_();
+    // Lot 12 : les chantiers du planning (éteint tant que la propriété PLANNING_SHEET_ID n'existe pas)
+    REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;
+    planifPassage_();
+    // Lot 14 : un mail « absence acceptée » au conducteur qui n'a pas pu partir (ne fait rien s'il n'y en a pas)
+    absPassage_();
   }
 }
 
@@ -1456,6 +1488,7 @@ function traiterFiche_(brut, contexte) {
 function routerV5_(corps) {
   try {
     UTILISATEURS_ = null;   // l'onglet Utilisateurs est relu à chaque requête (un changement agit tout de suite)
+    REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;   // lot 12 : le réglage « tous les chantiers » et l'onglet Planifiés aussi
     if (corps.action === 'ping') {
       let fin = null;
       try { fin = finTransition_(); } catch (e) {}
@@ -1469,8 +1502,11 @@ function routerV5_(corps) {
     if (corps.action === 'outilTest' && typeof outilTest_ === 'function') return outilTest_(corps);
     if (corps.action === 'connexion')  return connexion_(corps);
     if (corps.action === 'motDePasse') return motDePasse_(corps);
+    // Lot 14 : la réponse de la direction à une demande d'absence. Sans compte : c'est le lien signé du mail qui fait foi.
+    if (corps.action === 'absenceVoir')    return absVoir_(corps);
+    if (corps.action === 'absenceDecider') return absDecider_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
@@ -1507,6 +1543,10 @@ function routerV5_(corps) {
     if (corps.action === 'notesVues')      return marquerNotesVues_(qui.compte, corps);
     // Lot 4 : carnet de chantier (droits vérifiés dans Carnet.gs)
     if (corps.action === 'carnet')       return carnetLister_(qui.compte, corps);
+    // Lot 8d : le récapitulatif des notes de réunion d'un chantier (droits vérifiés dans Recapitulatif.gs)
+    if (corps.action === 'recapNotes')   return recapLire_(qui.compte, corps);
+    // Lot 14 : l'état des demandes d'absence du compte (aucun motif)
+    if (corps.action === 'absencesMiennes') return absMiennes_(qui.compte);
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
   } catch (err) {
     console.error('routerV5_:', err.message);
@@ -1523,6 +1563,25 @@ function idValide_(id) {
 const MAX_PHOTO_OCTETS = 1.5 * 1024 * 1024; // 1,5 Mo par photo (une photo compressée fait 200 à 400 Ko)
 const MAX_PHOTOS_PAR_FICHE = 15;
 const MAX_PHOTOS_PAR_JOUR = 400;            // 600 Mo par jour au pire (temporaires, à la corbeille après usage) : protège les 15 Go
+// Lot 15 (relevé des huisseries : jusqu'à 80 petites photos) : au-delà de 15 photos, une fiche n'en reçoit d'autres
+// que si elle reste LÉGÈRE (8 Mo en tout). Jusqu'à 15 photos, rien ne change.
+const MAX_PHOTOS_FICHE_LEGERE = 80;
+const MAX_OCTETS_FICHE_LEGERE = 8 * 1024 * 1024;
+const PHOTO_PETITE_OCTETS = 300 * 1024;     // une photo de 300 Ko au plus compte pour un quart dans le plafond du jour
+// Nombre et poids des photos déjà reçues pour une fiche. Gardés 6 h en mémoire (cache) : le dossier n'est pas relu à
+// chaque photo ; sans mémoire (ou avant un refus : exact = true), il est recompté.
+function comptePhotos_(dossier, idFiche, exact) {
+  const cache = CacheService.getScriptCache();
+  const m = exact ? null : /^(\d+)\|(\d+)$/.exec(String(cache.get('PHF_' + idFiche) || ''));
+  if (m) return { n: Number(m[1]), octets: Number(m[2]) };
+  let n = 0, octets = 0;
+  const it = dossier.getFiles();
+  while (it.hasNext()) { const f = it.next(); n++; try { octets += Number(f.getSize()) || 0; } catch (e) {} }
+  return { n: n, octets: octets };
+}
+function noterComptePhotos_(idFiche, n, octets) {
+  try { CacheService.getScriptCache().put('PHF_' + idFiche, n + '|' + Math.round(octets), 21600); } catch (e) {}
+}
 // Dossier « _PHOTOS EN COURS » : créé une seule fois (sous verrou), son identifiant est gardé
 function dossierPhotosEnCours_(creer) {
   const props = PropertiesService.getScriptProperties();
@@ -1561,10 +1620,14 @@ function recevoirPhoto_(corps) {
   try {
     dossier = dossierPhotosFiche_(corps.fiche);
     if (dossier.getFilesByName(nom).hasNext()) return { ok: true, code: 'PHOTO_RECUE', message: 'Photo reçue', data: { id: corps.id } };
-    let n = 0;
-    const it = dossier.getFiles();
-    while (it.hasNext()) { it.next(); n++; }
-    if (n >= MAX_PHOTOS_PAR_FICHE) return { ok: false, code: 'LIMITE', message: MAX_PHOTOS_PAR_FICHE + ' photos au maximum par fiche' };
+    const poids = Math.round(b64.length * 0.75);
+    const trop = c => c.n >= MAX_PHOTOS_PAR_FICHE && (c.n >= MAX_PHOTOS_FICHE_LEGERE || c.octets + poids > MAX_OCTETS_FICHE_LEGERE);
+    let compte = comptePhotos_(dossier, corps.fiche, false);
+    if (trop(compte)) compte = comptePhotos_(dossier, corps.fiche, true);   // avant de refuser : le vrai compte, relu dans le dossier
+    if (trop(compte)) {
+      noterComptePhotos_(corps.fiche, compte.n, compte.octets);
+      return { ok: false, code: 'LIMITE', message: (compte.n >= MAX_PHOTOS_FICHE_LEGERE ? MAX_PHOTOS_FICHE_LEGERE : MAX_PHOTOS_PAR_FICHE) + ' photos au maximum par fiche' };
+    }
     const props = PropertiesService.getScriptProperties();
     const cle = 'PHOTOS_' + jour_();
     const jour = Number(props.getProperty(cle) || 0);
@@ -1572,7 +1635,8 @@ function recevoirPhoto_(corps) {
       alerte_('Plafond de ' + MAX_PHOTOS_PAR_JOUR + " photos par jour atteint : photos refusées jusqu'à demain.", 'photos');
       return { ok: false, code: 'SERVEUR_OCCUPE', message: "Trop de photos aujourd'hui, nouvel essai plus tard" };
     }
-    props.setProperty(cle, String(jour + 1));
+    props.setProperty(cle, String(jour + (poids <= PHOTO_PETITE_OCTETS ? 0.25 : 1)));
+    noterComptePhotos_(corps.fiche, compte.n + 1, compte.octets + poids);
   } finally {
     verrou.releaseLock();
   }
@@ -1581,28 +1645,56 @@ function recevoirPhoto_(corps) {
 }
 
 // Remplace chaque { photoRef: 'id', … } des données par la photo elle-même (base64), lue dans Drive
-function joindrePhotos_(valeur, dossier, manquantes) {
-  if (Array.isArray(valeur)) return valeur.map(v => joindrePhotos_(v, dossier, manquantes));
+// Lot 15 : le dossier est lu UNE fois (index), et chaque photo UNE fois, même citée plusieurs fois (un relevé a
+// jusqu'à 80 photos : relire le dossier pour chacune prenait trop de temps).
+function joindrePhotos_(valeur, dossier, manquantes, index) {
+  if (!index) index = { fichiers: null, lues: Object.create(null) };
+  if (Array.isArray(valeur)) return valeur.map(v => joindrePhotos_(v, dossier, manquantes, index));
   if (!valeur || typeof valeur !== 'object') return valeur;
   if (valeur.photoRef) {
     const ref = String(valeur.photoRef);
-    const it = idValide_(ref) && dossier ? dossier.getFiles() : null;
-    let fichier = null;
-    while (it && it.hasNext()) { const f = it.next(); if (f.getName().split('.')[0] === ref) { fichier = f; break; } }
+    if (!index.fichiers) {
+      index.fichiers = Object.create(null);
+      const it = dossier ? dossier.getFiles() : null;
+      while (it && it.hasNext()) { const f = it.next(), cle = f.getName().split('.')[0]; if (!index.fichiers[cle]) index.fichiers[cle] = f; }
+    }
+    const fichier = idValide_(ref) ? index.fichiers[ref] : null;
     if (!fichier) { manquantes.push(ref); return null; }
+    if (!index.lues[ref]) index.lues[ref] = { data: Utilities.base64Encode(fichier.getBlob().getBytes()), mime: fichier.getMimeType() };
     const o = Object.assign({}, valeur);
     delete o.photoRef;
-    o.data = Utilities.base64Encode(fichier.getBlob().getBytes());
-    o.mimeType = o.mime = fichier.getMimeType();
+    o.data = index.lues[ref].data;
+    o.mimeType = o.mime = index.lues[ref].mime;
     return o;
   }
   const o = {};
-  Object.keys(valeur).forEach(k => { o[k] = joindrePhotos_(valeur[k], dossier, manquantes); });
+  Object.keys(valeur).forEach(k => { o[k] = joindrePhotos_(valeur[k], dossier, manquantes, index); });
   return o;
+}
+
+// ── Lot 15 : marques d'étape du relevé des huisseries ──
+// Écrites dans la colonne « Détail » de l'onglet Envois PENDANT le traitement, elles disent au nouvel essai où le
+// précédent s'est arrêté (un statut « en cours » ou « erreur » seul ne le dit pas : une panne de Drive n'est pas un PDF trop lourd).
+const ETAPE_PDF = 'étape : PDF';       // le PDF se fabrique ; coupé là par Google (6 minutes) → il est trop lourd
+const ETAPE_RANGE = 'étape : rangé';   // le PDF est rangé dans Drive ; coupé là → ne RIEN refaire (ni PDF, ni mail en double)
+const PDF_A_REFAIRE = 'PDF du relevé : ';                                   // échec rapide du PDF complet → un essai complet de plus
+const PDF_SANS_PHOTOS = 'PDF du relevé, sans photos au prochain essai : ';   // → le prochain essai part sans les photos
+// Comment s'est fini l'essai précédent d'un relevé : 'sans-photos' (le PDF complet ne passe pas), 'pdf-erreur' (il a
+// échoué une fois, vite : peut-être une panne passagère), '' (rien à en dire : on refait tout normalement)
+function essaiAvant_(statut, detail) {
+  if (statut === 'en cours' && detail.indexOf(ETAPE_PDF) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_SANS_PHOTOS) === 0) return 'sans-photos';
+  if (statut === 'erreur' && detail.indexOf(PDF_A_REFAIRE) === 0) return 'pdf-erreur';
+  return '';
+}
+// Nombre de mails déjà partis (ou mis en attente) pour la fiche en cours de traitement
+function mailsPartis_() {
+  return RAPPORT_ ? (RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length : 0;
 }
 
 // ── Fiche : enregistrée UNE seule fois même si le téléphone la renvoie (numéro unique) ──
 function recevoirFiche_(corps, compte) {
+  const debut = Date.now();
   if (!idValide_(corps.id)) return { ok: false, code: 'DONNEES_INVALIDES', message: 'Numéro de fiche invalide' };
   const donnees = corps.donnees || {};
   if (!Object.prototype.hasOwnProperty.call(TRAITEMENTS, donnees.type)) return { ok: false, code: 'TYPE_INCONNU', message: 'Type de fiche inconnu' };
@@ -1638,24 +1730,42 @@ function recevoirFiche_(corps, compte) {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(15000)) return { ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé, nouvel essai automatique' };
   let ligne;
+  let avant = '';   // lot 15 : comment s'est fini l'essai précédent de CETTE fiche (voir essaiAvant_)
+  let coupe = '';   // lot 15 : l'essai précédent a été coupé APRÈS le rangement du PDF (texte de sa marque d'étape)
   try {
     const sh = feuille_(SHEET_ENVOIS, ['Numéro', 'Reçu le', 'Type', 'Chantier', 'Statut', 'Détail']);
     const trouve = chercherEnvoi_(sh, corps.id);
     if (trouve) {
       const statut = String(sh.getRange(trouve, 5).getValue());
+      const detailAvant = String(sh.getRange(trouve, 6).getValue());   // lu AVANT d'être vidé
+      avant = essaiAvant_(statut, detailAvant);
       const recu = sh.getRange(trouve, 2).getValue();
       if (statut.indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Fiche déjà reçue', data: { id: corps.id } };   // « traité » ou « traité (incomplet) »
       if (statut === 'en cours' && recu instanceof Date && Date.now() - recu.getTime() < 7 * 60 * 1000) {
         return { ok: false, code: 'EN_COURS', message: 'Fiche en cours de traitement, nouvel essai automatique' };
       }
       ligne = trouve;
-      sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      if (statut === 'en cours' && detailAvant.indexOf(ETAPE_RANGE) === 0) {
+        // Lot 15 : Google a coupé l'essai précédent alors que le PDF était DÉJÀ rangé dans Drive (et le mail peut-être
+        // parti). Tout refaire doublerait le PDF et le mail : on ne refait rien, la fiche est close, Franck vérifie.
+        coupe = detailAvant;
+        sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', texteReleveCoupe_(coupe, corps.id)]]);
+      } else {
+        sh.getRange(ligne, 2, 1, 6).setValues([[new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur]].map(r => r.map(cellule_)));
+      }
     } else {
       sh.appendRow([corps.id, new Date(), donnees.type, donnees.chantier || '', 'en cours', '', auteur].map(cellule_));
       ligne = sh.getLastRow();
     }
   } finally {
     verrou.releaseLock();
+  }
+
+  if (coupe) {
+    const texte = texteReleveCoupe_(coupe, corps.id);
+    journal_({ fiche: donnees.type, chantier: donnees.chantier }, '', 'à vérifier', texte);
+    try { alerte_('Relevé d’huisseries du chantier « ' + String(donnees.chantier || '—').slice(0, 80) + ' ». ' + texte, 'relevecoupe'); } catch (e) {}
+    return { ok: true, code: 'ENREGISTRE', message: 'Fiche enregistrée (envoi incomplet : le bureau est prévenu)', data: { incomplet: true } };
   }
 
   // 2. Photos déposées avant la fiche
@@ -1668,7 +1778,16 @@ function recevoirFiche_(corps, compte) {
     while (d && d.hasNext()) { const x = d.next(); if (!x.isTrashed()) { dossierPhotos = x; break; } }
   } catch (e) {}
   const manquantes = [];
-  const brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  let brut;
+  try {
+    brut = joindrePhotos_(donnees, dossierPhotos, manquantes);
+  } catch (err) {
+    // Lot 15 : une panne de Drive pendant la lecture des photos ne laisse plus la fiche « en cours » (elle y restait
+    // 7 minutes, et le relevé d'huisseries y voyait à tort un PDF trop lourd) : c'est une erreur, le téléphone réessaie
+    sh.getRange(ligne, 5, 1, 2).setValues([['erreur', ('Lecture des photos : ' + (err && err.message)).slice(0, 300)]]);
+    alerte_('Une fiche « ' + (donnees.type || '?') + " » n'a pas pu être traitée (lecture des photos : " + (err && err.message) + "). Le téléphone réessaiera ; voir l'onglet Envois.", 'erreur');
+    return { ok: false, code: 'ERREUR', message: "Le serveur n'a pas pu traiter la fiche, nouvel essai automatique" };
+  }
   if (manquantes.length) {
     sh.getRange(ligne, 5, 1, 2).setValues([['en attente de photos', manquantes.length + ' photo(s) manquante(s)']]);
     return { ok: false, code: 'PHOTOS_MANQUANTES', message: manquantes.length + ' photo(s) pas encore reçue(s)', data: { manquantes: manquantes } };
@@ -1676,10 +1795,17 @@ function recevoirFiche_(corps, compte) {
 
   // 3. PDF, classement, mails
   RAPPORT_ = {};
+  // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte).
+  // Lot 15 : essaiAvant (voir essaiAvant_), le dossier des photos, l'heure de départ ; marquer() écrit une marque
+  // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
+  // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
+  // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
+  const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
+    auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
+    essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
+    marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
   try {
-    // Ce que le serveur sait de la fiche : son numéro, et le compte vérifié par le jeton (vide si sans compte)
-    traiterFiche_(brut, { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
-      auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null });
+    traiterFiche_(brut, contexte);
   } catch (err) {
     // Lot 3 (notes) : « occupé » → le téléphone réessaie ; « refus » → définitif. Ni l'un ni l'autre ne prévient Franck
     // par mail (une seule alerte « fiche non traitée » part par jour : elle doit rester pour les vraies fiches).
@@ -1690,9 +1816,9 @@ function recevoirFiche_(corps, compte) {
                         : { ok: false, code: 'DONNEES_INVALIDES', message: err.message };
     }
     // Des mails sont déjà partis : renvoyer la fiche les doublerait. On la note traitée et Franck vérifie.
-    const partis = RAPPORT_ && ((RAPPORT_['envoyé'] || []).length + (RAPPORT_['reporté'] || []).length);
+    const partis = mailsPartis_();
     if (partis) {
-      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300)]]);
+      sh.getRange(ligne, 5, 1, 2).setValues([['traité (incomplet)', String(err.message).slice(0, 300) + (contexte.note ? ' — ' + contexte.note : '')]]);
       RAPPORT_ = null;
       alerte_('Une fiche « ' + (donnees.type || '?') + ' » a été envoyée en partie (' + err.message + '). ' +
         "Ne pas la renvoyer (les premiers destinataires l'ont reçue) : voir l'onglet Envois et le Journal.", 'erreur');
@@ -1709,16 +1835,24 @@ function recevoirFiche_(corps, compte) {
   const n = k => (rapport[k] || []).length;
   const detail = n('envoyé') + ' mail(s) envoyé(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
   if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
-  if (dossierPhotos) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
+  if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
 
   return {
     ok: true, code: 'ENREGISTRE',
     message: 'Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.',
     data: { id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] },
   };
+}
+
+// Lot 15 : ce que Franck doit vérifier quand un relevé d'huisseries a été coupé après le rangement de son PDF
+function texteReleveCoupe_(marque, id) {
+  return 'Traitement coupé par Google juste après le rangement du PDF dans Drive ; rien n’a été refait (pour ne rien doubler). '
+    + 'À vérifier : le mail est-il parti (sinon, le transférer avec le PDF rangé dans Drive) ? La ligne de l’onglet « Réceptions Support » est-elle là ?'
+    + (String(marque).indexOf('sans ses') > -1 ? ' Ce PDF est SANS ses photos : elles sont dans le dossier « _PHOTOS EN COURS » du Drive, sous le numéro '
+      + String(id) + ', à déplacer au plus vite (ce dossier est vidé automatiquement au bout de 7 jours).' : '');
 }
 
 // Ligne d'un numéro dans l'onglet Envois (recherche rapide), ou 0
@@ -2033,7 +2167,14 @@ function getContactsRaw() {
 // ══════════════════════════════════════════════════════════
 // DEMANDE D'ABSENCE
 // ══════════════════════════════════════════════════════════
-function traiterAbsence(data, brut) {
+function traiterAbsence(data, brut, contexte) {
+  // Lot 14 : la ligne « Adresses de la direction » de l'onglet « Réglages » donne 1 à 3 adresses : la demande part à la
+  // direction seule, avec ses deux boutons (Absences.gs). Sinon : tout ce qui suit, exactement comme avant — et si la ligne
+  // existe mais ne donne aucune adresse, Franck est prévenu (une fois par jour au plus). Une panne de lecture : comme avant.
+  let reglage = { installe: false, adresses: [] };
+  try { reglage = absReglage_(); } catch (err) { console.error('Réglage de la direction illisible :', err.message); }
+  if (reglage.adresses.length) return absTraiter_(brut, contexte || {}, reglage.adresses);
+  if (reglage.installe) { try { absAlerterReglage_(reglage); } catch (err) { console.error('Alerte du réglage de la direction :', err.message); } }
   // 1. Sheet « Absences » — mêmes colonnes qu'avant ; protégé contre les erreurs (données brutes, formules neutralisées)
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2077,7 +2218,9 @@ function traiterAbsence(data, brut) {
 // ══════════════════════════════════════════════════════════
 // RÉCEPTION SUPPORT
 // ══════════════════════════════════════════════════════════
-function traiterReceptionSupport(data, brut) {
+function traiterReceptionSupport(data, brut, contexte) {
+  // Lot 15 : le relevé des huisseries banche est une réception support (même dossier, même onglet), avec son propre PDF
+  if (brut.lot === 'huisseries') return traiterReleveHuisseries_(brut, contexte);
   const pts   = Array.isArray(brut.points) ? brut.points.filter(p => p) : [];
   const nbOk  = pts.filter(p=>p.state==='ok').length;
   const nbNok = pts.filter(p=>p.state==='nok').length;
@@ -2118,6 +2261,134 @@ function traiterReceptionSupport(data, brut) {
     sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
     faireBlob: () => blobPDF,
   });
+}
+
+// ══════════════════════════════════════════════════════════
+// RÉCEPTION SUPPORT — RELEVÉ DES HUISSERIES BANCHE (lot 15)
+// Les règles de l'avis (conforme / non conforme) et le PDF sont dans modeles/huisseries.js (copié dans Modeles.gs) :
+// la page et le serveur calculent avec les MÊMES fonctions. Les données du téléphone sont bornées par hb_normaliser.
+// contexte (donné par recevoirFiche_) : essaiAvant ('sans-photos' : le PDF complet ne passe pas → il part SANS ses
+// photos, gardées dans Drive ; 'pdf-erreur' : il a échoué une fois → un essai complet de plus), marquer() (marque
+// d'étape dans l'onglet Envois), dossierPhotos, debut. Le traitement remplit photosGardees et note.
+// ORDRE : PDF → rangement dans Drive → marque « rangé » → mails → ligne du Sheet → photos gardées à part.
+// Rien de définitif (ligne du Sheet, déplacement des photos) n'est fait tant que la fiche peut encore être retraitée.
+// ══════════════════════════════════════════════════════════
+const RELEVE_PDF_LENT_MS = 150000;   // un PDF complet qui échoue après 2 min 30 : pas de second essai complet (limite de Google : 6 min)
+function traiterReleveHuisseries_(brut, contexte) {
+  contexte = contexte || {};
+  const marquer = typeof contexte.marquer === 'function' ? contexte.marquer : () => {};
+  const debut = contexte.debut || Date.now();
+  const d = validerImages_(brut);
+  const b = hb_bilan(d);
+  const LOT = 'Huisseries banche';
+  // En-tête : seuls des textes sont lus (hb_texte : un objet envoyé à la place d'un texte donne un texte vide)
+  const chantier = hb_texte(brut.chantier, 200).trim(), precision = hb_texte(brut.precision, 80).trim();
+  const signataire = hb_texte(brut.signataire, 100).trim(), date = hb_texte(brut.date, 20).trim();
+  const obs = hb_texte(brut.observations, 5000).trim();
+  const nbPhotos = b.n.huisseries.concat(b.n.remarques).reduce((s, x) => s + x.photos.length, 0);
+
+  // 1. PDF d'abord (c'est l'étape lourde : si elle échoue, rien n'est encore écrit, et le nouvel essai ne double rien).
+  // Sans photo : le PDF complet, un échec est renvoyé au téléphone, qui réessaiera (comme les autres fiches).
+  // Avec photos : premier échec → nouvel essai complet (panne passagère ?) ; second échec, échec très long, ou
+  // exécution coupée pendant le PDF → le PDF part SANS ses photos.
+  const nomFichier = nomFichier_('Reception_' + chantier.replace(/ /g, '_') + '_Huisseries_banche.pdf');
+  const faire = o => pdfDuModele_((x, e) => modele_huisseries(x, e, o), d, nomFichier);
+  let blobPDF = null;
+  if (!(nbPhotos && contexte.essaiAvant === 'sans-photos')) {
+    marquer(ETAPE_PDF);
+    try { blobPDF = faire({}); }
+    catch (err) {
+      if (!nbPhotos) throw err;
+      const lent = Date.now() - debut > RELEVE_PDF_LENT_MS, second = contexte.essaiAvant === 'pdf-erreur';
+      if (!second || lent) throw new Error((second || lent ? PDF_SANS_PHOTOS : PDF_A_REFAIRE) + (err && err.message));
+      console.error('Relevé des huisseries : PDF complet impossible une seconde fois (' + err.message + ') → sans les photos');
+    }
+  }
+  const sansPhotos = !blobPDF;
+  if (sansPhotos) {
+    contexte.photosGardees = true;   // les photos ne sont pas dans le PDF : leur dossier ne part jamais à la corbeille
+    blobPDF = faire({ sansPhotos: nbPhotos });
+  }
+
+  // 2. Drive (même dossier que les réceptions support), puis la marque : à partir d'ici, une exécution coupée n'est pas refaite
+  const fichier = classerDocument_('reception-support', blobPDF, chantier, date, 'HUISSERIES BANCHE' + (precision ? ' ' + precision : ''));
+  if (fichier) marquer(ETAPE_RANGE + (sansPhotos ? ' — PDF sans ses ' + nbPhotos + ' photo(s)' : ''));
+
+  // 3. Destinataires choisis dans la page et copie au conducteur du chantier (sinon Franck) — contrôlés par distribuer_
+  // L'objet commence comme celui des autres réceptions support (les purges des mails envoyés le reconnaissent)
+  const sujet = '[Loué App] Réception Support — ' + (chantier || '?') + ' — ' + LOT + (precision ? ' — ' + precision : '');
+  const reprises = b.reprises.map(r => '- ' + r.ou + ' : ' + r.quoi).join('\n');
+  const corps = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des huisseries banche (réception support).\n\n'
+    + 'Chantier : ' + (chantier || '?') + (precision ? '\nLocalisation : ' + precision : '') + '\n'
+    + hb_verdict(b) + '\n' + hb_compte(b) + '\n'
+    + (reprises ? '\nReprises à effectuer :\n' + reprises + '\n' : '')
+    + (sansPhotos ? '\nLes photos n’ont pas pu être mises dans le PDF : elles sont gardées à part dans le Drive.\n' : '')
+    + '\nLoué App';
+  let echec = null;
+  try {
+    distribuer_({
+      fiche: 'reception-support', chantier: chantier,
+      adresses: (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(chantier) || emailAdmin_()]),
+      sujet: sujet, texte: corps, fichier: fichier, nomPDF: nomFichier,
+      faireBlob: () => blobPDF,
+    });
+  } catch (err) { echec = err; }
+  // La fiche est close si tout est parti, ou si une partie des mails est partie (le serveur la note « traité (incomplet) »).
+  // Sinon le téléphone la renverra : rien de définitif n'est fait, et le prochain essai part directement sans photos.
+  const close = !echec || mailsPartis_() > 0;
+  if (!close) {
+    if (sansPhotos && !echec.occupe && !echec.refusDefinitif) throw new Error(PDF_SANS_PHOTOS + echec.message);
+    throw echec;
+  }
+
+  // 4. Sheet — onglet des réceptions support, mêmes colonnes (Nb OK / Nb NOK : huisseries conformes / non conformes)
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const SHEET_REC = 'Réceptions Support';
+    let sheet = ss.getSheetByName(SHEET_REC);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_REC);
+      sheet.appendRow(['Horodatage','Chantier','Précision','Signataire','Date','Lot','Nb OK','Nb NOK','Nb SO','Observations']);
+      sheet.getRange(1,1,1,10).setFontWeight('bold').setBackground('#0D7A6B').setFontColor('white');
+    }
+    sheet.appendRow([new Date(), chantier, precision, signataire, date, LOT, b.ok, b.nok, 0,
+      '[' + hb_compte(b) + ']' + (obs ? ' ' + obs : '')].map(cellule_));
+  } catch (err) { console.error('Sheet relevé des huisseries :', err.message); }
+
+  // 5. Photos gardées à part (PDF parti sans elles) : rangées à côté du PDF, et dit à trois endroits
+  if (sansPhotos) garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos);
+
+  if (echec) throw echec;   // mails partis en partie : recevoirFiche_ note « traité (incomplet) » et prévient Franck
+}
+
+// Le PDF d'un relevé est parti sans ses photos : leur dossier est rangé à côté du PDF (sinon il reste dans
+// « _PHOTOS EN COURS », vidé au bout de 7 jours), et l'endroit est écrit dans l'onglet Envois (contexte.note), dans
+// le Journal et dans un mail d'alerte (un seul par jour : c'est pourquoi l'onglet Envois et le Journal le disent à chaque fois).
+function garderPhotosDuReleve_(contexte, fichier, chantier, nbPhotos) {
+  let deplace = false;
+  try {
+    if (fichier && contexte.dossierPhotos) { contexte.dossierPhotos.moveTo(fichier.getParents().next()); deplace = true; }
+  } catch (err) { console.error('Relevé des huisseries : dossier des photos pas déplacé :', err.message); }
+  let ou;
+  if (deplace) {
+    let nom = String(contexte.id || '');
+    try { nom = 'PHOTOS - ' + fichier.getName().replace(/\.pdf$/i, ''); contexte.dossierPhotos.setName(nom); }
+    catch (err) { try { nom = contexte.dossierPhotos.getName(); } catch (e) {} }
+    ou = 'le dossier « ' + nom + ' », à côté du PDF dans le Drive du chantier';
+  } else if (contexte.dossierPhotos) {
+    // Resté dans « _PHOTOS EN COURS » : ce dossier est nettoyé au bout de 7 jours (corbeille), il faut le dire
+    ou = 'le dossier « _PHOTOS EN COURS » du Drive, sous le numéro ' + String(contexte.id || '?')
+      + ' (à déplacer au plus vite : ce dossier est vidé automatiquement au bout de 7 jours)';
+  } else {
+    ou = 'aucun dossier du Drive : le serveur ne les a pas gardées (les redemander à la personne qui a fait le relevé)';
+  }
+  contexte.note = 'PDF sans ses ' + nbPhotos + ' photo(s) ; elles sont dans ' + ou;
+  journal_({ fiche: 'reception-support', chantier: chantier }, '', 'photos à part', contexte.note);
+  try {
+    alerte_('Le relevé d’huisseries du chantier « ' + chantier.slice(0, 80) + ' » est parti SANS ses ' + nbPhotos
+      + ' photo(s) : Google n’a pas réussi à fabriquer le PDF avec elles. Les photos sont dans ' + ou
+      + '. Pour la suite : moins d’huisseries par relevé.', 'relevephotos');
+  } catch (err) { console.error('Relevé des huisseries : alerte pas partie :', err.message); }
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3143,12 +3414,22 @@ function marquerNotesVues_(compte, corps) {
 
 // ── Lecture ──
 // Ce que l'appli reçoit d'un élément : son numéro, son texte, s'il est fait, s'il est nouveau. Ni auteur, ni date.
-function noteObjet_(r, compte, vues, avecChantier) {
+function noteObjet_(r, compte, vues, avecChantier, avecDate) {
   const o = { id: String(r[COL_N.id - 1]), texte: String(r[COL_N.texte - 1] || ''), fait: noteFaite_(r), nouveau: noteNouvelle_(r, compte, vues) };
   if (avecChantier) o.chantier = String(r[COL_N.chantier - 1] || '');
+  if (avecDate) o.cree = noteMs_(r[COL_N.cree - 1]);   // lot 13 : la date de l'élément, pour « Mes notes »
   return o;
 }
-// corps : { chantier?, recherche?, nouveau?, termines? }.
+// Lot 13 — l'identifiant du compte qui a CRÉÉ l'élément : le serveur écrit « Nom (identifiant) » à la création (noteQui_),
+// l'identifiant est donc toujours la dernière parenthèse. Jamais lu dans ce que dit le téléphone.
+function noteAuteurId_(r) {
+  const m = /\(([^()\s]+)\)\s*$/.exec(String(r[COL_N.creePar - 1] || ''));
+  return m ? normaliserId_(m[1]) : '';
+}
+// corps : { chantier?, recherche?, nouveau?, termines?, miennes? }.
+// Lot 13 — miennes: true (sans chantier) : « Mes notes », pour tout compte : les éléments que CE compte a créés, sur les
+// chantiers qu'il peut encore lire et qui ne sont pas « Terminé », le plus récent en haut, avec le chantier et la date ;
+// les éléments terminés sont rendus aussi.
 // Avec un chantier (accès au chantier) : ses éléments à faire (dans l'ordre où ils ont été ajoutés), puis ses éléments terminés
 // (les derniers cochés en haut). Sans chantier : vue « Tous chantiers », réservée aux conducteurs et à l'admin ;
 // les éléments terminés n'y sont rendus que sur demande (termines: true).
@@ -3160,12 +3441,18 @@ function listerNotes_(compte, corps) {
   if (demande) {
     chantier = noteChantierConnu_(demande);
     if (!chantier || !notePeutLire_(compte, chantier)) return avecJeton_(REFUS, compte);
-  } else if (!noteChef_(compte)) {
+  } else if (corps.miennes !== true && !noteChef_(compte)) {
     return avecJeton_({ ok: false, code: 'INTERDIT', message: 'La vue « Tous chantiers » est réservée aux conducteurs : ouvrez les notes depuis un chantier.' }, compte);
   }
   const minus = v => String(v || '').toLowerCase();
   const recherche = typeof corps.recherche === 'string' ? minus(corps.recherche.trim().slice(0, 100)) : '';
-  const nouveau = corps.nouveau === true, avecTermines = !!demande || corps.termines === true;
+  const miennes = !demande && corps.miennes === true;
+  const nouveau = corps.nouveau === true, avecTermines = !!demande || corps.termines === true || miennes;
+  let lisibles = null;
+  if (miennes) {
+    lisibles = {};
+    chantiersVisibles_(compte).forEach(c => { if (String(c.statut || '').trim() !== 'Terminé') lisibles[cleChantier_(c.nom)] = true; });
+  }
   const heure = Date.now();   // heure du serveur de cette liste : la page la renvoie dans « notesVues »
   const vues = notesVues_(compte.id), lignes = lignesNotes_();
   const maxAFaire = demande ? NOTE_MAX_A_FAIRE : NOTE_MAX_TOUS, aFaire = [], termines = [];
@@ -3173,17 +3460,20 @@ function listerNotes_(compte, corps) {
   for (let i = lignes.length - 1; i >= 0; i--) {   // du plus récent au plus ancien : au-delà du plafond, ce sont les plus anciens qui manquent
     const r = lignes[i];
     if (demande && cleChantier_(r[COL_N.chantier - 1]) !== cleChantier_(chantier)) continue;
+    if (miennes && (noteAuteurId_(r) !== compte.id || !lisibles[cleChantier_(r[COL_N.chantier - 1])])) continue;
     if (recherche && minus(r[COL_N.texte - 1]).indexOf(recherche) < 0 && minus(r[COL_N.chantier - 1]).indexOf(recherche) < 0) continue;
     if (nouveau && !noteNouvelle_(r, compte, vues)) continue;
     if (noteFaite_(r)) { if (avecTermines) termines.push(r); continue; }
-    if (aFaire.length < maxAFaire) aFaire.push(noteObjet_(r, compte, vues, !demande)); else plein = true;
+    if (aFaire.length < maxAFaire) aFaire.push(noteObjet_(r, compte, vues, !demande, miennes)); else plein = true;
   }
-  aFaire.reverse();   // affichés comme une liste dictée : le plus ancien en haut, le dernier ajouté en bas
+  // La liste d'un chantier s'affiche comme une liste dictée : le plus ancien en haut, le dernier ajouté en bas.
+  // « Mes notes » : le plus récent en haut (ce qu'on vient d'écrire est sous les yeux).
+  if (!miennes) aFaire.reverse();
   // Éléments terminés : les derniers cochés en haut ; le nombre total est rendu même au-delà du plafond
   termines.sort((a, b) => noteMs_(b[COL_N.cocheLe - 1]) - noteMs_(a[COL_N.cocheLe - 1]));
   return avecJeton_({ ok: true, code: 'OK', message: aFaire.length + ' élément(s) à faire',
-    data: { aFaire: aFaire, termines: termines.slice(0, NOTE_MAX_TERMINES).map(r => noteObjet_(r, compte, vues, !demande)), nbTermines: termines.length,
-      chantier: chantier, heure: heure, plein: plein } }, compte);
+    data: { aFaire: aFaire, termines: termines.slice(0, NOTE_MAX_TERMINES).map(r => noteObjet_(r, compte, vues, !demande, miennes)), nbTermines: termines.length,
+      chantier: chantier, heure: heure, plein: plein, miennes: miennes } }, compte);
 }
 // Nombre d'éléments nouveaux par chantier visible (chiffres rouges de l'accueil)
 function notesNouvelles_(compte) {
@@ -3356,11 +3646,16 @@ function crEnregistrer_(idFiche, brut, qui) {
     ligne[COL_CR.compte - 1] = String(qui || 'sans compte');
     ligne[COL_CR.recu - 1] = new Date();
     ligne[COL_CR.remarque - 1] = remarque;
+    // Lot 8d : le texte de la note va en colonne K, SI cette colonne est installée (sinon rien ne change : lot 8)
+    const avecTexte = recapAvecTexte_(sh);
+    if (avecTexte) ligne.push(recapTexte_(brut));
     // La ligne entière en une écriture (colonnes de texte en « texte brut » avant d'écrire)
-    noteAjouterLigne_(sh, ligne, CR_COLONNES_TEXTE);
+    noteAjouterLigne_(sh, ligne, avecTexte ? CR_COLONNES_TEXTE.concat([COL_CR_TEXTE]) : CR_COLONNES_TEXTE);
     // Écriture poussée dans le Sheet AVANT de rendre le verrou : la note suivante du même chantier doit lire cette ligne
     // (sans cela, Google peut la garder en attente jusqu'à la fin de la fabrication du PDF)
     SpreadsheetApp.flush();
+    // Lot 8d : le récapitulatif du chantier sera refait au prochain passage de 10 minutes (jamais pendant l'envoi)
+    if (avecTexte) recapDemander_(chantier);
     return { horsListe: !chantier.nom, sansOnglet: false, dejaLa: false };
   } finally { verrou.releaseLock(); }
 }
@@ -3396,6 +3691,1164 @@ function etapesLot8_() {
 function installerLot8_(attendu) { return installer_('Lot 8', attendu, etapesLot8_()).texte; }
 function installerLot8Test() { return installerLot8_('TEST'); }
 function installerLot8Production() { return installerLot8_('PRODUCTION'); }
+
+// ████ Recapitulatif.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 8d — RÉCAPITULATIF DES NOTES DE RÉUNION, par chantier
+//
+// Demande de Franck (19/11/2026) : pour chaque chantier, un seul document qui reprend toutes les notes de réunion,
+// la date et le texte, sans les photos, la plus récente en haut.
+//   - le TEXTE de chaque note est gardé dans l'onglet « Comptes rendus », colonne K « Texte de la note ». Cette colonne
+//     est posée par installerLot8dTest / installerLot8dProduction. TANT QU'ELLE N'EXISTE PAS, RIEN NE CHANGE : le serveur
+//     se comporte comme celui du lot 8 (ni texte gardé, ni récapitulatif) ;
+//   - le fichier « RÉCAPITULATIF DES NOTES - <chantier>.pdf » est REFAIT dans le dossier des notes du chantier
+//     (05 - CHANTIER/COMPTE RENDU), dans les 10 minutes, par le passage qui existe déjà (traiterComptes). L'envoi d'une
+//     note n'est donc jamais ralenti ni bloqué par le récapitulatif ; un échec est retenté au passage suivant ;
+//   - l'ancien fichier part à la corbeille de Drive (il y reste 30 jours) : c'est le seul fichier que le serveur remplace ;
+//   - l'appli lit la même liste par l'action « recapNotes » (réservée aux comptes qui ont accès au chantier).
+// Plan : docs/lot8d-plan.md. Décisions : D8d-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const CR_TITRE_TEXTE = 'Texte de la note';
+const COL_CR_TEXTE = 11;                     // colonne K, juste après les 10 colonnes du lot 8
+const RECAP_TEXTE_MAX = 20000;               // caractères gardés par note dans l'onglet (une cellule en accepte 50 000)
+const RECAP_PROP = 'RECAP_A_REFAIRE';        // propriété du script : les chantiers dont le fichier est à refaire
+const RECAP_PREFIXE = 'RÉCAPITULATIF DES NOTES - ';
+const RECAP_MAX_PAR_PASSAGE = 4;             // fichiers refaits par passage de 10 minutes, au plus
+const RECAP_BUDGET_MS = 60000;               // et jamais plus d'une minute par passage
+const RECAP_ESSAIS_ALERTE = 6;               // un fichier raté 6 fois de suite (une heure) : Franck est prévenu
+const RECAP_ESSAIS_MAX = 30;                 // raté 30 fois : on n'insiste plus (la prochaine note le redemandera)
+const RECAP_NOTES_MAX = 300;                 // notes d'un chantier reprises, au plus (les plus récentes)
+const RECAP_REFUS = 'Ce chantier n’est pas dans votre liste.';
+
+// ── L'onglet a-t-il la colonne du texte ? (non : le lot 8d n'est pas installé, rien ne change) ──
+function recapAvecTexte_(sh) {
+  return !!sh && sh.getLastColumn() >= COL_CR_TEXTE && String(sh.getRange(1, COL_CR_TEXTE).getValue()) === CR_TITRE_TEXTE;
+}
+// Le texte d'une note, tel qu'il est gardé : les retours à la ligne restent, les caractères invisibles partent
+function recapTexte_(brut) {
+  const saisi = typeof brut.remarques === 'string' ? brut.remarques : (typeof brut.commentaires === 'string' ? brut.commentaires : '');
+  const propre = saisi.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
+  return propre.length > RECAP_TEXTE_MAX ? propre.slice(0, RECAP_TEXTE_MAX) + '\n[… texte coupé : la suite est dans le PDF de la note]' : propre;
+}
+
+// ── La liste d'attente : { clé du chantier : { nom, n (nombre de demandes), essais } } ──
+function recapAttente_() {
+  try {
+    const lu = JSON.parse(PropertiesService.getScriptProperties().getProperty(RECAP_PROP) || '{}');
+    return lu && typeof lu === 'object' && !Array.isArray(lu) ? lu : {};
+  } catch (e) { return {}; }
+}
+function recapEcrireAttente_(attente) {
+  const props = PropertiesService.getScriptProperties();
+  if (Object.keys(attente).length) props.setProperty(RECAP_PROP, JSON.stringify(attente));
+  else props.deleteProperty(RECAP_PROP);
+}
+// Le chantier vu par le récapitulatif : { nom, numero, cleNum, cleNom } (nom vide : hors liste).
+// cleNum n'est rempli que si ce N° est porté par UNE SEULE ligne de l'onglet Chantiers. Deux chantiers de même N° (deux
+// lots d'une même opération) ne partagent donc jamais leurs notes : chacun est suivi par son NOM EXACT, celui sur
+// lequel les droits d'accès sont vérifiés (cleChantier_, comme peutLireChantier_). Après relecture indépendante (B1).
+function recapNumeroLigne_(r) { return crCleNumero_(r.length > 4 ? r[4] : ''); }
+function recapChantier_(nom) {
+  const c = crChantier_(nom);
+  if (!c.nom) return { nom: '', numero: '', cleNum: '', cleNom: '' };
+  const num = crCleNumero_(c.numero);
+  const memes = num ? lignesChantiers_().filter(r => recapNumeroLigne_(r) === num).length : 0;
+  return { nom: c.nom, numero: c.numero, cleNum: memes === 1 ? num : '', cleNom: cleChantier_(c.nom) };
+}
+// Le chantier d'une entrée de la liste d'attente : retrouvé par son N° s'il a été renommé entre la note et le passage
+function recapChantierEntree_(entree) {
+  const c = recapChantier_(entree.nom);
+  if (c.nom || !entree.numero) return c;
+  const num = crCleNumero_(entree.numero);
+  const lignes = lignesChantiers_().filter(r => recapNumeroLigne_(r) === num);
+  return lignes.length === 1 ? recapChantier_(String(lignes[0][0]).trim()) : c;
+}
+function recapCle_(chantier) { return chantier.cleNum ? 'n:' + chantier.cleNum : 'c:' + chantier.cleNom; }
+// À appeler SOUS VERROU (crEnregistrer_ le tient) : le fichier de ce chantier sera refait au prochain passage.
+// Ne lève jamais d'erreur : une note ne doit pas échouer à cause du récapitulatif.
+function recapDemander_(chantierNote) {
+  try {
+    const chantier = chantierNote && chantierNote.nom ? recapChantier_(chantierNote.nom) : null;
+    if (!chantier || !chantier.nom) return;
+    const attente = recapAttente_(), cle = recapCle_(chantier), avant = attente[cle] || {};
+    // Les essais ratés ne repartent pas de zéro à chaque note : sinon, sur un chantier actif en panne, l'alerte ne partirait jamais
+    attente[cle] = { nom: chantier.nom.slice(0, 100), numero: chantier.cleNum ? String(chantier.numero).slice(0, 30) : '',
+      n: Number(avant.n || 0) + 1, essais: Number(avant.essais || 0) };
+    // Une propriété du script contient 9 000 caractères au plus : au-delà de 8 000 (des dizaines de chantiers en attente,
+    // jamais vu), ce chantier n'est pas noté ; sa prochaine note le redemandera
+    if (JSON.stringify(attente).length > 8000) return;
+    recapEcrireAttente_(attente);
+  } catch (e) { console.error('recapDemander_ :', e.message); }
+}
+
+// ── Les notes d'un chantier, la plus récente en haut ──
+// Rend [{ date, objet, auteur, texte, sansTexte, pdf }] ; chantier : { nom, numero, cleNum, cleNom } (recapChantier_).
+function recapNotes_(sh, chantier) {
+  const derniere = sh.getLastRow();
+  if (derniere < 2) return [];
+  const avecTexte = recapAvecTexte_(sh);
+  const lignes = sh.getRange(2, 1, derniere - 1, avecTexte ? COL_CR_TEXTE : CR_ENTETES.length).getValues();
+  // (un texte qui commence par « - », « = », « + » ou « @ » est écrit avec une apostrophe devant, pour ne jamais devenir
+  // une formule : cellule_. Sheets ne la rend pas à la lecture ; si elle est là quand même, elle est retirée.)
+  const lu = v => String(v === undefined || v === null ? '' : v).replace(/^'(?=[=+@-])/, '');
+  const notes = [];
+  lignes.forEach((r, i) => {
+    if (!String(r[COL_CR.fiche - 1])) return;
+    const numLigne = crCleNumero_(r[COL_CR.numChantier - 1]);
+    // même N° de chantier quand ce N° est celui d'un seul chantier et que la ligne en porte un ; sinon même nom EXACT
+    const meme = chantier.cleNum && numLigne ? numLigne === chantier.cleNum : cleChantier_(r[COL_CR.chantier - 1]) === chantier.cleNom;
+    if (!meme) return;
+    const texte = avecTexte ? lu(r[COL_CR_TEXTE - 1]) : '';
+    notes.push({ date: String(r[COL_CR.date - 1] || ''), objet: lu(r[COL_CR.objet - 1]), auteur: lu(r[COL_CR.auteur - 1]),
+      texte: texte, sansTexte: !texte, pdf: String(r[COL_CR.pdf - 1] || ''), jour: crJour_(r[COL_CR.date - 1]), recu: crMs_(r[COL_CR.recu - 1]), rang: i });
+  });
+  // date de réunion la plus récente d'abord ; même jour : la dernière arrivée d'abord ; sinon la plus basse de l'onglet
+  notes.sort((a, b) => (b.jour - a.jour) || (b.recu - a.recu) || (b.rang - a.rang));
+  return notes.slice(0, RECAP_NOTES_MAX).map(n => ({ date: n.date, objet: n.objet, auteur: n.auteur, texte: n.texte, sansTexte: n.sansTexte, pdf: n.pdf }));
+}
+
+// ── Le document (tableaux et styles en ligne seulement : le convertisseur PDF de Google ne connaît ni flex ni grid) ──
+function recapNomFichier_(nomChantier) {
+  return nomFichier_((RECAP_PREFIXE + String(nomChantier || '').trim()).replace(/[\\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ')) + '.pdf';
+}
+function recapHtml_(nomChantier, notes, quand) {
+  const TEXTE = 'white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word;';
+  const blocs = notes.map(n => {
+    const titre = 'Réunion du ' + esc_(n.date || '—') + (n.objet ? ' — ' + esc_(n.objet) : '');
+    const corps = n.sansTexte
+      ? '<div style="font-size:10px;color:#6A6460;font-style:italic">Texte dans le PDF de la note' + (n.pdf ? ' (' + esc_(n.pdf) + ')' : '') + '.</div>'
+      : '<div style="font-size:11px;line-height:1.6;' + TEXTE + '">' + esc_(n.texte) + '</div>';
+    return '<div style="margin-bottom:10px;padding:8px 10px;border:1px solid #D8D4CE;border-left:4px solid #0D7A6B;border-radius:4px">'
+      + '<div style="font-size:11.5px;font-weight:800;color:#1A2B4A;' + TEXTE + '">' + titre + '</div>'
+      + (n.auteur ? '<div style="font-size:9px;color:#6A6460;margin-bottom:5px">Rédigé par ' + esc_(n.auteur) + '</div>' : '<div style="margin-bottom:5px"></div>')
+      + corps + '</div>';
+  }).join('');
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:1.5cm}body{font-family:Arial,sans-serif;font-size:10px;margin:0}*{box-sizing:border-box}</style></head><body>'
+    + '<table style="width:100%;border-collapse:collapse;margin-bottom:12px;border-bottom:3px solid #0D7A6B"><tr>'
+    + '<td style="vertical-align:middle;padding:0 0 10px">'
+    + '<div style="font-weight:800;font-size:15px;color:#1A2B4A">' + esc_(NOM_ENTREPRISE) + '</div>'
+    + '<div style="font-weight:800;font-size:14px;color:#0D7A6B;margin-top:4px">RÉCAPITULATIF DES NOTES DE RÉUNION</div>'
+    + '<div style="font-size:12px;font-weight:800;color:#141210;margin-top:4px;' + TEXTE + '">' + esc_(nomChantier) + '</div>'
+    + '<div style="font-size:9px;color:#6A6460;margin-top:4px">' + notes.length + (notes.length > 1 ? ' notes' : ' note') + ', la plus récente en haut — mis à jour le '
+    + esc_(quand) + '. Les photos sont dans le PDF de chaque note.</div>'
+    + '</td></tr></table>'
+    + blocs
+    + '</body></html>';
+}
+
+// ── Refaire le fichier d'un chantier ──
+// entree : { nom, numero } (liste d'attente). Rend 'fait', ou 'rien' (chantier sorti de la liste, aucune note).
+// Lève une erreur si le fichier n'a pas pu être fait.
+function recapRefaire_(entree) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_CR);
+  if (!sh || !crTitresBons_(sh)) throw new Error('onglet « ' + SHEET_CR + ' » illisible');
+  if (!recapAvecTexte_(sh)) return 'rien';
+  const chantier = recapChantierEntree_(entree);
+  if (!chantier.nom) return 'rien';
+  const notes = recapNotes_(sh, chantier);
+  if (!notes.length) return 'rien';
+  const nom = recapNomFichier_(chantier.nom);
+  const quand = Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM/yyyy') + ' à ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'HH:mm').replace(':', ' h ');
+  // Le PDF est fabriqué AVANT de toucher à l'ancien : si la fabrication échoue, l'ancien reste en place
+  const blob = HtmlService.createHtmlOutput(recapHtml_(chantier.nom, notes, quand)).getAs('application/pdf').setName(nom);
+  const dossier = dossierParChemin_(dossierChantier_(chantier.nom, true), dossiers_().documents['note'] || 'Divers', true);
+  // Les anciens récapitulatifs de ce dossier (même nom, ou ancien nom d'un chantier renommé) : reconnus à leur nom, qui
+  // commence par « RÉCAPITULATIF DES NOTES - » et finit par « .pdf ». Aucun autre fichier n'est jamais touché.
+  const anciens = [], it = dossier.getFiles();
+  while (it.hasNext()) {
+    const f = it.next(), n = String(f.getName());
+    if (!f.isTrashed() && n.indexOf(RECAP_PREFIXE) === 0 && /\.pdf$/i.test(n)) anciens.push(f);
+  }
+  // Ancien à la corbeille PUIS nouveau créé : jamais deux fichiers du même nom (Drive pour ordinateur en ferait un « (1) »)
+  anciens.forEach(f => f.setTrashed(true));
+  try {
+    dossier.createFile(blob);
+  } catch (e) {
+    anciens.forEach(f => { try { f.setTrashed(false); } catch (x) {} });   // le nouveau n'est pas là : l'ancien revient
+    throw e;
+  }
+  return 'fait';
+}
+
+// ── Le passage (appelé par traiterComptes toutes les 10 minutes, APRÈS qu'il a rendu son verrou) ──
+// Rend le nombre de chantiers traités. Ne lève jamais d'erreur.
+function recapPassage_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty(RECAP_PROP)) return 0;           // rien en attente : une seule lecture, et c'est tout
+    // Un seul passage à la fois (traiterComptes peut être lancé deux fois de suite : minuterie, et case cochée dans le
+    // Sheet) : sans cela, deux passages feraient deux fichiers du même nom. La marque tombe seule au bout de 6 minutes.
+    const cache = cacheScript_();
+    if (cache.get('recap:passage')) return 0;
+    cache.put('recap:passage', '1', 360);
+    const debut = Date.now();
+    let traites = 0;
+    const cles = Object.keys(recapAttente_());
+    for (let i = 0; i < cles.length; i++) {
+      if (traites >= RECAP_MAX_PAR_PASSAGE || Date.now() - debut > RECAP_BUDGET_MS) break;
+      const entree = recapAttente_()[cles[i]];
+      if (!entree) continue;
+      let erreur = '';
+      try { recapRefaire_(entree); } catch (e) { erreur = String(e && e.message || e); console.error('recapRefaire_ (' + entree.nom + ') :', erreur); }
+      recapSolder_(cles[i], entree, erreur);
+      traites++;
+    }
+    cache.remove('recap:passage');
+    return traites;
+  } catch (e) { console.error('recapPassage_ :', e.message); try { cacheScript_().remove('recap:passage'); } catch (x) {} return 0; }
+}
+// Retire le chantier de la liste d'attente (fichier fait), ou compte un essai raté. Sous verrou, très court.
+function recapSolder_(cle, traitee, erreur) {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(10000)) return;                        // occupé : le chantier reste en attente, il sera refait (sans dommage)
+  try {
+    const attente = recapAttente_(), e = attente[cle];
+    if (!e) return;
+    if (!erreur) {
+      // Une note du même chantier est arrivée pendant la fabrication : le fichier est déjà en retard, on le garde en attente
+      if (Number(e.n) === Number(traitee.n)) delete attente[cle]; else e.essais = 0;
+    } else {
+      e.essais = Number(e.essais || 0) + 1;
+      if (e.essais === RECAP_ESSAIS_ALERTE) {
+        alerte_('Le récapitulatif des notes du chantier « ' + e.nom + ' » n’a pas pu être refait (' + erreur.slice(0, 200) + '). '
+          + 'L’appli réessaie toutes les 10 minutes. Les notes elles-mêmes sont bien envoyées et rangées : seul le fichier « '
+          + RECAP_PREFIXE + '… » du dossier du chantier est en retard.', 'recap');
+      }
+      if (e.essais >= RECAP_ESSAIS_MAX) delete attente[cle];
+    }
+    recapEcrireAttente_(attente);
+  } finally { verrou.releaseLock(); }
+}
+
+// ── Lecture par l'appli (action « recapNotes ») : les notes d'un chantier, pour un compte qui y a accès ──
+// Chantier inconnu et chantier interdit reçoivent la même réponse (on ne dit pas quels chantiers existent).
+function recapLire_(compte, corps) {
+  const demande = typeof corps.chantier === 'string' ? corps.chantier.trim().slice(0, NOTE_MAX_CHANTIER) : '';
+  const nom = demande ? noteChantierConnu_(demande) : '';
+  if (!nom || !notePeutLire_(compte, nom)) return avecJeton_({ ok: false, code: 'INTERDIT', message: RECAP_REFUS }, compte);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_CR);
+  // Onglet absent (aucune note encore) ou titres changés : une liste vide, jamais une erreur pour le poseur
+  const lisible = !!sh && crTitresBons_(sh);
+  const notes = lisible ? recapNotes_(sh, recapChantier_(nom)) : [];
+  return avecJeton_({ ok: true, code: 'OK', message: notes.length + ' note(s)',
+    data: { chantier: nom, notes: notes.map(n => ({ date: n.date, objet: n.objet, auteur: n.auteur, texte: n.texte, sansTexte: n.sansTexte })),
+      heure: Date.now() } }, compte);
+}
+
+// ── Installation du lot 8d (une fonction par environnement ; relançable sans danger) ──
+function etapesLot8d_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return etapesLot8_().concat([{
+    nom: 'Colonne « ' + CR_TITRE_TEXTE + ' » de l’onglet « ' + SHEET_CR + ' »',
+    fait: () => recapAvecTexte_(ss.getSheetByName(SHEET_CR)),
+    action: () => {
+      const sh = ss.getSheetByName(SHEET_CR);
+      if (!sh || !crTitresBons_(sh)) throw new Error('l’onglet « ' + SHEET_CR + ' » n’a pas les titres du lot 8 : corriger d’abord');
+      // Jamais rien réécrire par-dessus des données : la colonne K doit être libre (ou déjà à nous)
+      if (sh.getMaxColumns && sh.getMaxColumns() < COL_CR_TEXTE) sh.insertColumnsAfter(sh.getMaxColumns(), COL_CR_TEXTE - sh.getMaxColumns());
+      const lignes = Math.max(1, sh.getLastRow());
+      const occupee = sh.getLastColumn() >= COL_CR_TEXTE
+        && sh.getRange(1, COL_CR_TEXTE, lignes, 1).getValues().some(r => String(r[0]).trim() !== '');
+      if (occupee) throw new Error('la colonne K de l’onglet « ' + SHEET_CR + ' » contient déjà autre chose : la vider ou la déplacer, puis relancer');
+      sh.getRange(1, COL_CR_TEXTE).setValue(CR_TITRE_TEXTE).setFontWeight('bold');
+      sh.getRange(2, COL_CR_TEXTE, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@');
+      // Un long texte ne doit pas faire des lignes de 40 cm de haut dans le Sheet : il est coupé à l'affichage, pas dans la cellule
+      try { sh.getRange(1, COL_CR_TEXTE, sh.getMaxRows(), 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP); } catch (e) {}
+      return 'colonne ajoutée';
+    } }]);
+}
+function installerLot8d_(attendu) { return installer_('Lot 8d', attendu, etapesLot8d_()).texte; }
+function installerLot8dTest() { return installerLot8d_('TEST'); }
+function installerLot8dProduction() { return installerLot8d_('PRODUCTION'); }
+
+// ████ Reglages.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 12a — RÉGLAGES : « Tous les comptes ouvrent tous les chantiers »
+//
+// Décision de Franck (19/11/2026) : tout gars qui a un compte peut ouvrir tous les chantiers (carnet, documents, notes,
+// récapitulatif, fiches). Sans compte : rien, comme avant. C'est un RÉGLAGE allumé / éteint, pour pouvoir revenir en arrière.
+//   - le réglage est UNE CASE À COCHER de l'onglet « Réglages » (posé par installerLot12Test / installerLot12Production) ;
+//   - il est LIVRÉ ÉTEINT : sans onglet, sans la ligne, ou case décochée, tout se passe exactement comme avant ce lot ;
+//   - il est lu à chaque requête : cocher ou décocher agit tout de suite, sans rien redéployer ;
+//   - tout ce qui n'est pas « une seule ligne à ce nom, case cochée » vaut ÉTEINT (un texte « oui », deux lignes, un
+//     onglet absent) : dans le doute, l'appli reste fermée. À savoir : Google Sheets transforme « VRAI » ou « TRUE »
+//     tapés à la main en case cochée : cela allume le réglage, comme cocher la case (qui peut écrire dans le Sheet
+//     peut de toute façon cocher) ;
+//   - il n'est lu qu'à DEUX endroits : chantiersVisibles_ et peutLireChantier_ (Comptes.gs). Toutes les lectures par
+//     chantier (documents, notes, carnet, récapitulatif) passent par ces deux fonctions ;
+//   - les cases de l'onglet « Accès chantiers » sont GARDÉES : éteindre le réglage leur rend leur effet, telles quelles.
+// Ce que le réglage ne change pas : conducteurs et admin (tout, comme avant), comptes inactifs et sans compte (rien),
+// signalements (droits par rôle, pas par chantier).
+// Plan : docs/lot12-plan.md. Décisions : D12-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const SHEET_REGLAGES = 'Réglages';
+const REGLAGES_ENTETES = ['Réglage', 'Allumé', 'État (écrit par l’appli)'];
+const REGLAGE_TOUS = 'Tous les comptes ouvrent tous les chantiers';
+const REGLAGE_PROP_VU = 'REGLAGE_TOUS_VU';     // ce que le dernier passage a vu : « 1|<heure> » ou « 0|<heure> »
+const ACCES_TITRE_REMARQUE = 'Remarque (appli)';
+const ACCES_SANS_EFFET = ACCES_TITRE_REMARQUE + ' — CASES SANS EFFET SUR LES ACCÈS : le réglage « ' + REGLAGE_TOUS + ' » est allumé (onglet ' + SHEET_REGLAGES + ')';
+
+let REGLAGE_TOUS_LU_ = null;   // lu une fois par requête (remis à zéro par routerV5_ et par traiterComptes)
+
+// La ligne du réglage dans l'onglet : { sh, ligne (numéro), coche (vrai seulement si la case est cochée) }, ou null
+function reglageLigne_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const lignes = sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues();
+  const trouvees = [];
+  lignes.forEach((r, i) => { if (String(r[0]).trim() === REGLAGE_TOUS) trouvees.push({ sh: sh, ligne: i + 2, coche: r[1] === true }); });
+  return trouvees.length === 1 ? trouvees[0] : null;
+}
+// Vrai si le réglage est allumé. Un contenu douteux (texte, ligne en double, onglet absent) vaut ÉTEINT.
+// Une PANNE de lecture du Sheet, elle, n'est pas avalée : elle remonte, et le téléphone reçoit « erreur du serveur »
+// (toujours fermé) au lieu de « ce chantier n'est pas à vous » — sur ce refus-là, il effacerait les plans et les
+// listes qu'il garde pour le hors réseau (après relecture indépendante, I5).
+function tousChantiersOuverts_() {
+  if (REGLAGE_TOUS_LU_ !== null) return REGLAGE_TOUS_LU_;
+  const l = reglageLigne_();
+  REGLAGE_TOUS_LU_ = !!l && l.coche === true;
+  return REGLAGE_TOUS_LU_;
+}
+
+// ── Le passage de 10 minutes écrit ce que l'appli a compris, pour que Franck le voie (appelé par traiterComptes, sous son verrou) ──
+function reglagesEtat_() {
+  try {
+    REGLAGE_TOUS_LU_ = null;
+    const l = reglageLigne_();
+    if (!l) return;
+    const allume = l.coche === true;
+    const props = PropertiesService.getScriptProperties();
+    const vu = String(props.getProperty(REGLAGE_PROP_VU) || '').split('|');
+    if (vu[0] === (allume ? '1' : '0')) return;                       // rien n'a changé : rien n'est écrit
+    const quand = maintenant_();
+    props.setProperty(REGLAGE_PROP_VU, (allume ? '1' : '0') + '|' + quand);
+    l.sh.getRange(l.ligne, 3).setValue(allume
+      ? 'Allumé depuis le ' + texteDate_(quand) + ' : tout compte actif ouvre tous les chantiers'
+      : (vu[0] === '1' ? 'Éteint depuis le ' + texteDate_(quand) : 'Éteint') + ' : chacun voit les chantiers cochés dans « ' + SHEET_ACCES + ' »');
+    // Dans l'onglet des cases : dire qu'elles sont sans effet, pour que Franck ne coche pas pour rien
+    const acces = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ACCES);
+    if (acces && acces.getLastColumn() >= 2) acces.getRange(1, 2).setValue(allume ? ACCES_SANS_EFFET : ACCES_TITRE_REMARQUE);
+  } catch (e) { console.error('reglagesEtat_ :', e.message); }
+}
+
+// ── Installation du lot 12 (une fonction par environnement ; relançable sans danger) ──
+function etapesLot12_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return [{
+    nom: 'Onglet « ' + SHEET_REGLAGES + ' » et sa ligne « ' + REGLAGE_TOUS + ' » (case décochée)',
+    fait: () => !!reglageLigne_(),
+    action: () => {
+      const existait = !!ss.getSheetByName(SHEET_REGLAGES);
+      const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES);
+      // Jamais deux lignes du même réglage : une ligne en double vaut « éteint », elle est signalée, pas corrigée
+      if (sh.getLastRow() >= 2 && sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().some(r => String(r[0]).trim() === REGLAGE_TOUS)) {
+        throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + REGLAGE_TOUS + ' » : n’en garder qu’une');
+      }
+      const ligne = sh.getLastRow() + 1;
+      sh.getRange(ligne, 1).setValue(REGLAGE_TOUS);
+      sh.getRange(ligne, 2).insertCheckboxes();
+      sh.getRange(ligne, 3).setValue('Éteint');
+      try { sh.setColumnWidth(1, 380); sh.setColumnWidth(3, 520); } catch (e) {}
+      return existait ? 'ligne ajoutée (éteinte)' : 'onglet créé, réglage éteint';
+    } }];
+}
+function installerLot12_(attendu) { return installer_('Lot 12', attendu, etapesLot12_()).texte; }
+function installerLot12Test() { return installerLot12_('TEST'); }
+function installerLot12Production() { return installerLot12_('PRODUCTION'); }
+
+// ████ Absences.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════
+// LOT 14 — LA DEMANDE D'ABSENCE : RÉPONSE DE LA DIRECTION, ÉTAT POUR LE POSEUR, LIEN AVEC LE PLANNING
+//
+// Règles de Franck (19/11/2026) : le mail part UNIQUEMENT à la direction, avec deux boutons « Accepter » et « Refuser » ;
+// un clic ouvre une page de confirmation (absence-reponse.html), on y confirme : deux clics en tout. Lien unique, à usage
+// unique, valable quelques jours, sans connexion à l'appli. ACCEPTÉE : un mail au conducteur de travaux pour information, et
+// l'absence s'inscrit toute seule dans le planning (lu ici par le programme de publication du planning, lot 11) avec son
+// appellation — sauf maladie et accident : « Absent ». REFUSÉE : rien. Le poseur voit l'état de sa demande dans l'appli.
+// LE MOTIF N'EST VISIBLE QUE PAR LA DIRECTION.
+//
+//   - les adresses de la direction (1 à 3) sont dans l'onglet « Réglages » du Sheet, ligne « Adresses de la direction »
+//     (décision de Franck du 20/11/2026), posée par installerLot14Test / installerLot14Production. Sans cette ligne : tout
+//     comme avant, sans rien dire. Ligne présente mais case vide (ou illisible) : la demande part COMME AVANT (elle n'est
+//     jamais bloquée) et Franck reçoit une alerte, une fois par jour au plus ;
+//   - le motif et les précisions ne sont écrits NULLE PART ailleurs que dans le mail à la direction et son PDF : ni dans le
+//     Sheet, ni dans Drive, ni dans l'onglet « Mails en attente », ni dans le Journal, ni dans une alerte ;
+//   - si le mail à la direction ne peut pas partir, la demande n'est PAS reçue : le téléphone la garde et la renvoie
+//     (même numéro : aucun doublon). Tant que ce mail n'est pas parti (colonne « Mail à la direction » vide), le poseur ne
+//     voit pas la demande « En attente » ; une fois parti, il ne repart jamais une seconde fois ;
+//   - le mail envoyé à la direction est MIS À LA CORBEILLE de Gmail juste après l'envoi (décision de Franck du 20/11/2026),
+//     pour que le motif ne reste pas lisible dans « Messages envoyés » du compte de Loué. Google vide la corbeille au bout de
+//     30 jours. Le mail part par un brouillon envoyé aussitôt : Gmail rend LE message envoyé, et c'est exactement celui-là qui
+//     est jeté (par son identifiant) — aucune recherche, donc jamais un mail reçu ni un autre mail. Un message qui est aussi
+//     dans la boîte de réception (la direction = le compte lui-même) est gardé. Si le jeter échoue, nouvel essai à chaque
+//     passage de 10 minutes ; au bout de 24 h, Franck est prévenu ;
+//   - le lien est SIGNÉ avec la clé secrète du serveur (numéro de la demande + date limite) : rien de secret n'est écrit dans
+//     le Sheet, lire le Sheet ne permet pas de fabriquer un lien. Usage unique : dès qu'une réponse est enregistrée, le lien
+//     ne fait plus que la redire ;
+//   - l'onglet « Absences suivi » (aucun motif) tient l'état de chaque demande ; c'est lui que le planning vient LIRE.
+// Plan : docs/lot14-plan.md. Décisions : D14-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════
+const SHEET_ABS_SUIVI = 'Absences suivi';
+const ABS_ENTETES = ['Numéro', 'Reçue le', 'Compte', 'Demandeur', 'Date d’absence', 'Du', 'Au', 'Durée', 'Appellation (planning)', 'État', 'Décidée le', 'Mail au conducteur', 'Mail à la direction', 'Copie dans Gmail'];
+const COL_AB = { numero: 1, recue: 2, compte: 3, demandeur: 4, texte: 5, du: 6, au: 7, duree: 8, libelle: 9, etat: 10, decidee: 11, mail: 12, direction: 13, corbeille: 14 };
+const ABS_REGLAGE = 'Adresses de la direction (demandes d’absence)';   // une ligne de l'onglet « Réglages » (lot 12)
+const ABS_CORBEILLE_A_FAIRE = 'à mettre à la corbeille ';           // suivi de « <heure de l'envoi (ms)> <identifiants Gmail, séparés par des virgules> »
+const ABS_CORBEILLE_DELAI_MS = 24 * 3600 * 1000;                    // après 24 h sans y arriver, Franck est prévenu
+const ABS_MAX_PAR_JOUR = 5;                        // demandes par compte et par jour (chacune envoie 1 à 3 mails avec un PDF)
+const ABS_MAIL_EN_COURS = 'envoi en cours ';       // suivi de l'heure (ms) : un mail au conducteur est en train de partir
+const ABS_PROP_ADRESSE = 'ADRESSE_APPLI';           // (facultatif) adresse des pages de l'appli, pour les liens du mail
+const ABS_ADRESSE_DEFAUT = 'https://chantiersloue.github.io/chantier-pro/';
+const ABS_ADRESSE_TEST = 'https://loue-essai.github.io/chantier-pro/';   // la copie d'essai (copie TEST), sans réglage
+const ABS_LIEN_JOURS = 7;                           // durée de vie d'un lien
+const ABS_DIRECTION_MAX = 3;
+const ABS_ETATS = { attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée', sansReponse: 'Sans réponse' };
+const ABS_RESERVE = '(réservé à la direction)';
+const ABS_MAIL_A_ENVOYER = 'à envoyer';
+// Les appellations écrites dans le planning (décision de Franck du 20/11/2026) ; tout le reste est « Absent »
+const ABS_APPELLATIONS = ['Absent', 'Congés', 'École', 'Formation', 'RTT', 'Récupération'];
+// Mots de santé : l'appellation est toujours « Absent », quoi qu'il soit coché par ailleurs
+// Comparés par le DÉBUT du mot, sans accents : « accident » vaut pour « accidenté », « malad » pour « maladie(s) », « hospit » pour « hospitalisé »…
+const ABS_SANTE = ['medic', 'medec', 'malad', 'accident', 'arret', 'hopit', 'hospit', 'operat', 'opere', 'chirurg', 'sante', 'soin', 'bless',
+  'depress', 'grossess', 'enceinte', 'maternit', 'covid', 'grippe', 'cancer', 'handicap', 'psy', 'kine', 'dentist', 'infirmi', 'urgence', 'convalescen', 'therap', 'traitement'];
+// … et ces sigles, comparés en entier : accident du travail, maladie professionnelle, affection de longue durée
+const ABS_SANTE_SIGLES = ['at', 'mp', 'ald'];
+
+// ── Le réglage : la ligne « Adresses de la direction » de l'onglet « Réglages » ──
+// { installe, adresses (1 à 3), ignorees (textes qui ne sont pas des adresses, ou au-delà de 3), probleme, sh, ligne }
+//   installe = la ligne existe (lot 14 installé). Deux lignes de ce nom : aucune adresse (on ne devine pas), problème dit.
+function absReglage_() {
+  const r = { installe: false, adresses: [], ignorees: 0, probleme: '', sh: null, ligne: 0 };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES);
+  if (!sh || sh.getLastRow() < 2) return r;
+  const lignes = sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues(), trouvees = [];
+  const nomNet = t => absNorm_(String(t).replace(/[’‘`´]/g, "'"));
+  lignes.forEach((l, i) => { if (nomNet(l[0]).indexOf('adresses de la direction') === 0) trouvees.push(i); });
+  if (!trouvees.length) return r;
+  r.installe = true; r.sh = sh; r.ligne = trouvees[0] + 2;
+  if (trouvees.length > 1) { r.probleme = 'la ligne « ' + ABS_REGLAGE + ' » est écrite deux fois'; return r; }
+  const morceaux = String(lignes[trouvees[0]][1] === null || lignes[trouvees[0]][1] === undefined ? '' : lignes[trouvees[0]][1]).split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  const vues = {};
+  morceaux.forEach(a => {
+    if (!estEmail_(a)) { r.ignorees++; return; }
+    const c = a.toLowerCase();
+    if (vues[c]) return;
+    vues[c] = true;
+    if (r.adresses.length < ABS_DIRECTION_MAX) r.adresses.push(a); else r.ignorees++;
+  });
+  if (!r.adresses.length) r.probleme = morceaux.length ? 'aucune adresse lisible dans la case' : 'la case est vide';
+  return r;
+}
+function absDirection_() { return absReglage_().adresses; }
+// Ce que l'appli a compris, écrit en colonne C de la ligne (par le passage de 10 minutes, seulement quand ça change)
+function absTexteReglage_(r) {
+  if (r.adresses.length) return 'Allumé : ' + r.adresses.length + ' adresse(s) lue(s)' + (r.ignorees ? ' (' + r.ignorees + ' texte(s) ignoré(s))' : '')
+    + ' — la direction reçoit seule les demandes d’absence, avec les boutons Accepter / Refuser';
+  return 'Éteint (' + (r.probleme || 'case vide') + ') : les demandes d’absence partent comme avant, et Franck reçoit une alerte';
+}
+function absEtatReglage_() {
+  try {
+    const r = absReglage_();
+    if (!r.installe) return;
+    const texte = absTexteReglage_(r), c = r.sh.getRange(r.ligne, 3);
+    if (String(c.getValue()) !== texte) c.setValue(texte);
+  } catch (e) { console.error('absEtatReglage_ :', e.message); }
+}
+function absAdresseAppli_() {
+  const p = String(propriete_(ABS_PROP_ADRESSE)).trim();
+  if (/^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._~\/-]*$/.test(p)) return p.slice(-1) === '/' ? p : p + '/';
+  let test = false;
+  try { test = environnementReel_().env === 'TEST'; } catch (e) {}
+  return test ? ABS_ADRESSE_TEST : ABS_ADRESSE_DEFAUT;
+}
+// La ligne de l'onglet « Réglages » est vide (ou illisible) : la demande part comme avant, Franck est prévenu (sans détail)
+function absAlerterReglage_(r) {
+  alerte_('Une demande d’absence vient de partir COMME AVANT le lot 14 (aux personnes prévenues des absences, motif compris) : '
+    + 'dans l’onglet « ' + SHEET_REGLAGES + ' », la ligne « ' + ABS_REGLAGE + ' » ne donne aucune adresse (' + r.probleme + '). '
+    + 'Écrire 1 à ' + ABS_DIRECTION_MAX + ' adresses en colonne B, séparées par une virgule, pour que la direction reçoive seule les demandes.', 'absence');
+}
+
+// ── Textes et dates ──
+function absNorm_(v) { return String(v === undefined || v === null ? '' : v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+// L'appellation écrite dans le planning et dans le mail au conducteur. Dans le doute : « Absent ».
+function absLibelle_(motif, imputation) {
+  const m = absNorm_(motif), mots = m.split(/[^a-z0-9]+/).filter(Boolean);
+  if (mots.some(x => ABS_SANTE_SIGLES.indexOf(x) > -1 || ABS_SANTE.some(p => x.indexOf(p) === 0))) return 'Absent';
+  if (mots.indexOf('ecole') > -1) return 'École';
+  if (mots.indexOf('formation') > -1) return 'Formation';
+  if (mots.indexOf('rtt') > -1) return 'RTT';
+  if (mots.some(x => x === 'recuperation' || x === 'recup')) return 'Récupération';
+  if (mots.some(x => x === 'conge' || x === 'conges')) return 'Congés';
+  // le motif ne dit rien : les heures imputées (Congés payés d'abord, puis Repos compensateur)
+  const i = absNorm_(imputation);
+  if (i.indexOf('conges payes') > -1) return 'Congés';
+  if (i.indexOf('repos compensateur') > -1) return 'Récupération';
+  return 'Absent';
+}
+// « 30/11/2026 », « Du 30/11/2026 au 04/12/2026 », « Semaine 49 (du lundi 30/11/2026 au vendredi 04/12/2026) » → { du, au } en
+// AAAA-MM-JJ ; { du: '', au: '' } si ce n'est pas lisible (l'absence sera à inscrire à la main dans le planning)
+function absDates_(texte) {
+  const trouvees = [];
+  String(texte || '').replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (tout, j, m, a) => {
+    const d = new Date(Date.UTC(+a, +m - 1, +j));
+    trouvees.push(d.getUTCFullYear() === +a && d.getUTCMonth() === +m - 1 && d.getUTCDate() === +j ? d.toISOString().slice(0, 10) : null);
+    return tout;
+  });
+  if (!trouvees.length || trouvees.length > 2 || trouvees.indexOf(null) > -1) return { du: '', au: '' };
+  const du = trouvees[0], au = trouvees[trouvees.length - 1];
+  if (au < du || (new Date(au) - new Date(du)) / 86400000 > 366) return { du: '', au: '' };
+  return { du: du, au: au };
+}
+function absIso_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return Utilities.formatDate(v, 'Europe/Paris', 'yyyy-MM-dd');
+  const t = String(v === undefined || v === null ? '' : v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : '';
+}
+function absMs_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.getTime() : (Number(v) || 0); }
+function absQuand_(ms) { return ms ? Utilities.formatDate(new Date(ms), 'Europe/Paris', 'dd/MM/yyyy') + ' à ' + Utilities.formatDate(new Date(ms), 'Europe/Paris', 'HH:mm') : ''; }
+
+// ── L'onglet de suivi ──
+function absFeuille_() {
+  const sh = feuille_(SHEET_ABS_SUIVI, ABS_ENTETES);
+  return sh;
+}
+// Ligne d'une demande (par son numéro), ou 0
+function absChercher_(sh, id) {
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  const v = sh.getRange(2, COL_AB.numero, n, 1).getValues();
+  for (let i = v.length - 1; i >= 0; i--) if (String(v[i][0]) === String(id)) return i + 2;
+  return 0;
+}
+
+// ── Le lien signé ──
+function absSignature_(id, limite) { return signer_('absence|' + id + '|' + limite); }
+function absLien_(id, limite, choix) {
+  let test = false;
+  try { test = environnementReel_().env === 'TEST'; } catch (e) {}
+  return absAdresseAppli_() + 'absence-reponse.html?n=' + encodeURIComponent(id) + '&e=' + limite + '&s=' + absSignature_(id, limite)
+    + '&c=' + (choix === 'refuser' ? 'refuser' : 'accepter') + '&env1=' + (test ? 'test' : 'prod');   // le serveur de cette page seulement (commun/config.js)
+}
+// { ok, id, expire } : la signature est vérifiée AVANT toute lecture du Sheet
+function absVerifierLien_(corps) {
+  const id = String(corps && corps.n || ''), limite = String(corps && corps.e || ''), s = String(corps && corps.s || '');
+  if (!idValide_(id) || !/^\d{12,14}$/.test(limite) || s.length < 20 || s.length > 80) return { ok: false };
+  if (!egaux_(s, absSignature_(id, limite))) return { ok: false };
+  return { ok: true, id: id, expire: maintenant_() > Number(limite) };
+}
+
+// ══════════════════════════════════════════════════════════
+// LA DEMANDE ARRIVE (appelée par traiterAbsence quand la ligne « Adresses de la direction » donne au moins une adresse)
+// ══════════════════════════════════════════════════════════
+function absTraiter_(brut, contexte, direction) {
+  // Une fiche de l'ancien format (sans numéro, pendant la période de transition) reçoit un numéro du serveur
+  const id = contexte && idValide_(contexte.id) ? String(contexte.id) : 'abs-' + Utilities.getUuid();
+  const dates = absDates_(brut.dateAbsence), libelle = absLibelle_(brut.motif, brut.imputation);
+  const compte = contexte && contexte.auteurId ? String(contexte.auteurId) : '';
+  // Colonnes C à I. Écrites en « texte brut » : « 30/11/2026 » ne devient pas une date de tableur, le compte « 007 » reste « 007 ».
+  const contenu = [compte, brut.nom || '', brut.dateAbsence || '', dates.du, dates.au, brut.duree || '', libelle].map(cellule_);
+
+  // 1. La ligne de suivi (aucun motif), sous verrou. Retrouvée par son numéro si le téléphone renvoie la demande.
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(10000)) absReessayer_('le serveur est occupé', true);
+  let sh, ligne;
+  try {
+    sh = absFeuille_();
+    ligne = absChercher_(sh, id);
+    if (ligne) {
+      const r = sh.getRange(ligne, 1, 1, ABS_ENTETES.length).getValues()[0];
+      if (String(r[COL_AB.etat - 1]) !== ABS_ETATS.attente) return;      // déjà décidée : rien à refaire, la demande est « reçue »
+      if (String(r[COL_AB.direction - 1])) return;                       // le mail à la direction est déjà parti : jamais deux fois
+      // Le mail n'est pas encore parti : la ligne reprend le contenu reçu maintenant (elle dira ce que dira le mail)
+      absEcrireTexte_(sh, ligne, COL_AB.compte, contenu);
+    } else {
+      if (compte && absDuJour_(sh, compte) >= ABS_MAX_PAR_JOUR) {
+        const e = new Error('Déjà ' + ABS_MAX_PAR_JOUR + ' demandes d’absence aujourd’hui : voyez avec le bureau.'); e.refusDefinitif = true; throw e;
+      }
+      ligne = sh.getLastRow() + 1;
+      if (sh.getMaxRows() < ligne) sh.insertRowsAfter(sh.getMaxRows(), 50);
+      absEcrireTexte_(sh, ligne, COL_AB.numero, [id]);
+      sh.getRange(ligne, COL_AB.recue).setValue(new Date(maintenant_()));
+      absEcrireTexte_(sh, ligne, COL_AB.compte, contenu.concat([ABS_ETATS.attente]));
+      // L'onglet « Absences » d'avant, sans le motif, les précisions ni l'imputation (écrit ici, une seule fois par demande)
+      try {
+        const ancien = feuille_(SHEET_ABSENCES, ['Horodatage', 'Demandeur', 'Date dépôt', 'Date absence', 'Durée', 'Imputation', 'Motif', 'Précisions', 'Email perso']);
+        const l = ancien.getLastRow() + 1;
+        if (ancien.getMaxRows() < l) ancien.insertRowsAfter(ancien.getMaxRows(), 50);
+        ancien.getRange(l, 1).setValue(new Date(maintenant_()));
+        absEcrireTexte_(ancien, l, 2, [brut.nom || '', brut.dateDepot || '', brut.dateAbsence || '', brut.duree || '', ABS_RESERVE, ABS_RESERVE, ABS_RESERVE, ''].map(cellule_));
+      } catch (err) { console.error('Sheet absences:', err.message); }
+    }
+  } finally { verrou.releaseLock(); }
+
+  // 2. Le PDF (avec le motif) : fabriqué une fois, joint au mail. Il n'est PAS rangé dans Drive.
+  const htmlPDF = modele_absence(validerImages_(brut), esc_);
+  const nomFichier = nomFichier_('Absence_' + String(brut.nom || '').replace(/ /g, '_') + '_' + String(brut.dateAbsence || '').replace(/\//g, '-') + '.pdf');
+  const pdf = HtmlService.createHtmlOutput(htmlPDF).getAs('application/pdf').setName(nomFichier);
+
+  // 3. Le mail à la direction, et à elle seule. S'il ne peut pas partir du tout, la demande reste dans le téléphone.
+  let quota = 0;
+  try { quota = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  if (quota < direction.length) absReessayer_('le quota de mails du jour est atteint');
+  const limite = maintenant_() + ABS_LIEN_JOURS * 86400000;
+  const m = absMailDirection_(brut, absLien_(id, limite, 'accepter'), absLien_(id, limite, 'refuser'), limite);
+  let partis = 0, erreur = '';
+  const envoyes = [];
+  direction.forEach(adresse => {
+    let brouillon = null;
+    try {
+      // Un brouillon envoyé aussitôt : Gmail rend LE message envoyé (son identifiant sert à le mettre à la corbeille, lui seul)
+      brouillon = GmailApp.createDraft(adresse, m.sujet, m.texte, { htmlBody: m.html, attachments: [pdf.copyBlob().setName(nomFichier)], name: NOM_ENTREPRISE });
+      const message = brouillon.send();
+      brouillon = null;
+      partis++; noter_('envoyé', adresse);
+      try { envoyes.push(String(message.getId())); } catch (e) { envoyes.push(''); }
+    } catch (err) {
+      erreur = err.message; console.error('Mail à la direction échoué :', err.message);
+      // le brouillon (qui contient le motif) ne reste jamais dans « Brouillons »
+      if (brouillon) { try { brouillon.deleteDraft(); } catch (e) { console.error('Brouillon non supprimé :', e.message); } }
+    }
+  });
+  if (!partis) absReessayer_('le mail à la direction n’a pas pu partir (' + erreur + ')');
+  // Noté AUSSITÔT : à partir d'ici le poseur voit « En attente », et ce mail ne repartira jamais (même si le téléphone renvoie la demande)
+  sh.getRange(ligne, COL_AB.direction).setNumberFormat('@').setValue('envoyé le ' + absQuand_(maintenant_()));
+  // Le mail envoyé (avec le motif) sort de « Messages envoyés » : à la corbeille de Gmail, tout de suite si Gmail le trouve déjà,
+  // sinon au passage de 10 minutes (la date limite du lien sert à recalculer sa signature, qui n'est jamais écrite dans le Sheet)
+  sh.getRange(ligne, COL_AB.corbeille).setNumberFormat('@').setValue(ABS_CORBEILLE_A_FAIRE + maintenant_() + ' ' + envoyes.join(','));
+  try { absCorbeille_(sh, ligne); } catch (err) { console.error('Corbeille Gmail :', err.message); }
+  // Une adresse sur plusieurs a échoué : la direction est prévenue par l'autre ; Franck l'apprend, sans aucun détail de la demande
+  if (partis < direction.length) alerte_('Une demande d’absence est partie à ' + partis + ' adresse(s) de la direction sur ' + direction.length + ' (' + erreur + '). Vérifier la ligne « ' + ABS_REGLAGE + ' » de l’onglet « ' + SHEET_REGLAGES + ' ».', 'absenceenvoi');
+}
+function absEcrireTexte_(sh, ligne, colonne, valeurs) { sh.getRange(ligne, colonne, 1, valeurs.length).setNumberFormat('@').setValues([valeurs]); }
+// Combien de demandes ce compte a déjà faites aujourd'hui
+function absDuJour_(sh, compte) {
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  const jour = t => Utilities.formatDate(new Date(t), 'Europe/Paris', 'yyyy-MM-dd'), aujourdhui = jour(maintenant_());
+  return sh.getRange(2, 1, n, COL_AB.compte).getValues().filter(r => String(r[COL_AB.compte - 1]) === compte && absMs_(r[COL_AB.recue - 1]) && jour(absMs_(r[COL_AB.recue - 1])) === aujourdhui).length;
+}
+// « Le téléphone réessaiera » : la fiche reste dans la file du téléphone. Franck est prévenu (une alerte par jour au plus, sans
+// aucun détail de la demande), sauf pour un simple « serveur occupé ».
+function absReessayer_(raison, sansAlerte) {
+  if (!sansAlerte) alerte_('Une demande d’absence n’a pas pu partir vers la direction (' + raison + '). Elle est gardée dans le téléphone du salarié et repartira toute seule ; '
+    + 'si cela dure, vérifier le quota de mails du jour et la ligne « ' + ABS_REGLAGE + ' » de l’onglet « ' + SHEET_REGLAGES + ' ».', 'absenceenvoi');
+  const e = new Error('Demande gardée dans le téléphone : ' + raison + '. Nouvel essai automatique.'); e.occupe = true; throw e;
+}
+
+// Le mail à la direction : texte brut (liens écrits en entier) et version mise en forme avec deux gros boutons, faits en
+// tableau (la seule façon d'avoir de vrais boutons dans Outlook)
+function absMailDirection_(brut, lienOui, lienNon, limite) {
+  const nom = brut.nom || '?', jusquau = Utilities.formatDate(new Date(limite), 'Europe/Paris', 'dd/MM/yyyy');
+  const lignes = [['Salarié', nom], ['Date', brut.dateAbsence || '?'], ['Durée', brut.duree || '?'], ['Heures imputées sur', brut.imputation || '—'],
+    ['Motif', brut.motif || '?'], ['Précisions', brut.precisions || '—'], ['Demande déposée le', brut.dateDepot || '?']];
+  const sujet = '[Loué App] Demande d\'absence — ' + nom + ' — ' + (brut.dateAbsence || '?');
+  const texte = 'Bonjour,\n\nDemande d\'absence de ' + nom + '.\n\n' + lignes.slice(1).map(l => l[0] + ' : ' + l[1]).join('\n')
+    + '\n\nPour ACCEPTER, ouvrez ce lien puis confirmez :\n' + lienOui + '\n\nPour REFUSER, ouvrez ce lien puis confirmez :\n' + lienNon
+    + '\n\nLiens valables jusqu\'au ' + jusquau + ', pour une seule réponse. La demande signée est en pièce jointe.\n\nLoué App';
+  const bouton = (lien, libelle, couleur) => '<td bgcolor="' + couleur + '" style="background:' + couleur + ';padding:16px 30px;border-radius:8px">'
+    + '<a href="' + esc_(lien) + '" style="font-family:Arial,Helvetica,sans-serif;font-size:19px;font-weight:bold;color:#ffffff;text-decoration:none">' + libelle + '</a></td>';
+  const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1A2B4A;line-height:1.5">'
+    + '<p>Bonjour,</p><p>Demande d\'absence de <b>' + esc_(nom) + '</b>.</p>'
+    + '<table cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px">'
+    + lignes.slice(1).map(l => '<tr><td style="padding:3px 16px 3px 0;color:#555555;vertical-align:top">' + esc_(l[0]) + '</td><td style="padding:3px 0"><b>' + esc_(l[1]).replace(/\n/g, '<br>') + '</b></td></tr>').join('')
+    + '</table>'
+    + '<table cellpadding="0" cellspacing="0" border="0"><tr>' + bouton(lienOui, '✅ Accepter', '#1E7B34') + '<td width="18">&nbsp;</td>' + bouton(lienNon, '❌ Refuser', '#B3261E') + '</tr></table>'
+    + '<p style="font-size:13px;color:#555555;margin-top:18px">Un clic ouvre une page qui rappelle la demande : vous y confirmez votre réponse. '
+    + 'Liens valables jusqu\'au ' + jusquau + ', pour une seule réponse. La demande signée est en pièce jointe.</p>'
+    + '<p style="font-size:12px;color:#777777">Si les boutons ne s\'affichent pas — Accepter : <a href="' + esc_(lienOui) + '">' + esc_(lienOui) + '</a><br>Refuser : <a href="' + esc_(lienNon) + '">' + esc_(lienNon) + '</a></p>'
+    + '<p>Loué App</p></div>';
+  return { sujet: sujet, texte: texte, html: html };
+}
+
+// ══════════════════════════════════════════════════════════
+// LA DIRECTION RÉPOND (page absence-reponse.html — sans compte : c'est le lien signé qui fait foi)
+// ══════════════════════════════════════════════════════════
+const ABS_REFUS_LIEN = { ok: false, code: 'LIEN_INVALIDE', message: 'Ce lien n’est pas valable. Ouvrez-le depuis le mail de la demande.' };
+function absResume_(r, expire) {
+  const etat = String(r[COL_AB.etat - 1]);
+  return { demandeur: String(r[COL_AB.demandeur - 1]), dateAbsence: String(r[COL_AB.texte - 1]), duree: String(r[COL_AB.duree - 1]),
+    etat: etat, decideeLe: absQuand_(absMs_(r[COL_AB.decidee - 1])), expire: etat === ABS_ETATS.attente && !!expire };
+}
+// Rappelle la demande (qui, quelles dates, quelle durée) : jamais le motif. Ne modifie rien.
+function absVoir_(corps) {
+  const lien = absVerifierLien_(corps);
+  if (!lien.ok) return ABS_REFUS_LIEN;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS_SUIVI), ligne = sh ? absChercher_(sh, lien.id) : 0;
+  if (!ligne) return ABS_REFUS_LIEN;
+  return { ok: true, code: 'OK', message: '', data: absResume_(sh.getRange(ligne, 1, 1, ABS_ENTETES.length).getValues()[0], lien.expire) };
+}
+// Enregistre la réponse. Usage unique : une demande déjà décidée ne change plus ; on redit seulement la réponse donnée.
+function absDecider_(corps) {
+  const lien = absVerifierLien_(corps);
+  if (!lien.ok) return ABS_REFUS_LIEN;
+  const choix = corps.choix === 'accepter' ? ABS_ETATS.acceptee : corps.choix === 'refuser' ? ABS_ETATS.refusee : '';
+  if (!choix) return { ok: false, code: 'DONNEES_INVALIDES', message: 'Réponse inconnue.' };
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(10000)) return { ok: false, code: 'SERVEUR_OCCUPE', message: 'Le serveur est occupé : appuyez de nouveau dans un instant.' };
+  let sh, ligne, r;
+  try {
+    sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS_SUIVI);
+    ligne = sh ? absChercher_(sh, lien.id) : 0;
+    if (!ligne) return ABS_REFUS_LIEN;
+    r = sh.getRange(ligne, 1, 1, ABS_ENTETES.length).getValues()[0];
+    if (String(r[COL_AB.etat - 1]) !== ABS_ETATS.attente) return { ok: true, code: 'DEJA_DECIDE', message: 'Une réponse a déjà été donnée.', data: absResume_(r, false) };
+    if (lien.expire) return { ok: false, code: 'LIEN_EXPIRE', message: 'Ce lien a expiré (' + ABS_LIEN_JOURS + ' jours). Le salarié doit refaire sa demande.', data: absResume_(r, true) };
+    const quand = new Date(maintenant_());
+    r[COL_AB.etat - 1] = choix; r[COL_AB.decidee - 1] = quand; r[COL_AB.mail - 1] = choix === ABS_ETATS.acceptee ? ABS_MAIL_A_ENVOYER : '';
+    sh.getRange(ligne, COL_AB.etat, 1, 3).setValues([[choix, quand, r[COL_AB.mail - 1]]]);
+    SpreadsheetApp.flush();
+  } finally { verrou.releaseLock(); }
+  // Acceptée : le conducteur est prévenu (hors du verrou ; s'il ne part pas, le passage de 10 minutes le renverra)
+  if (choix === ABS_ETATS.acceptee) { try { absMailConducteur_(sh, ligne); } catch (err) { console.error('Mail au conducteur :', err.message); } }
+  return { ok: true, code: 'OK', message: 'Réponse enregistrée.', data: absResume_(r, false) };
+}
+
+// ── Le mail au conducteur de travaux (pour information) : qui, quand, quelle durée, l'appellation du planning. JAMAIS le motif. ──
+function absConducteurs_() {
+  const vues = {}, liste = [];
+  getContactsRaw().filter(r => String(r[5]).toUpperCase() === 'O').forEach(r => decouperAdresses_(r[2]).forEach(a => { if (!vues[a.toLowerCase()]) { vues[a.toLowerCase()] = true; liste.push(a); } }));
+  if (!liste.length) decouperAdresses_(emailAdmin_()).forEach(a => liste.push(a));
+  return liste;
+}
+// Rend true si le mail est parti (ou n'a plus à partir). Jamais deux fois : avant d'envoyer, la ligne est marquée « envoi en
+// cours » sous le verrou ; un second passage qui arrive pendant l'envoi ne fait rien.
+function absMailConducteur_(sh, ligne) {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(5000)) return false;
+  let r, a;
+  try {
+    r = sh.getRange(ligne, 1, 1, ABS_ENTETES.length).getValues()[0];
+    const marque = String(r[COL_AB.mail - 1]), enCours = marque.indexOf(ABS_MAIL_EN_COURS) === 0;
+    if (String(r[COL_AB.etat - 1]) !== ABS_ETATS.acceptee) return true;
+    if (enCours && maintenant_() - (Number(marque.slice(ABS_MAIL_EN_COURS.length)) || 0) < 15 * 60000) return false;   // un autre passage l'envoie
+    if (!enCours && marque !== ABS_MAIL_A_ENVOYER) return true;
+    a = absConducteurs_();
+    if (!a.length) { sh.getRange(ligne, COL_AB.mail).setValue('aucune adresse de conducteur'); return true; }
+    let quota = 0;
+    try { quota = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    if (quota < a.length) { if (enCours) sh.getRange(ligne, COL_AB.mail).setValue(ABS_MAIL_A_ENVOYER); return false; }
+    sh.getRange(ligne, COL_AB.mail).setValue(ABS_MAIL_EN_COURS + maintenant_());
+    SpreadsheetApp.flush();
+  } finally { verrou.releaseLock(); }
+  const nom = String(r[COL_AB.demandeur - 1]) || '?', quand = String(r[COL_AB.texte - 1]) || '?';
+  try {
+    GmailApp.sendEmail(a.join(', '), '[Loué App] Absence acceptée — ' + nom + ' — ' + quand,
+      'Bonjour,\n\nLa direction a accepté une demande d\'absence.\n\nSalarié : ' + nom + '\nDate : ' + quand + '\nDurée : ' + (String(r[COL_AB.duree - 1]) || '?')
+      + '\nDans le planning : ' + String(r[COL_AB.libelle - 1]) + '\n\nElle s\'inscrit toute seule dans le planning (dans la nuit, ou à la prochaine publication).\n\nLoué App',
+      { name: NOM_ENTREPRISE });
+  } catch (err) { sh.getRange(ligne, COL_AB.mail).setValue(ABS_MAIL_A_ENVOYER); throw err; }
+  sh.getRange(ligne, COL_AB.mail).setValue('envoyé le ' + absQuand_(maintenant_()));
+  return true;
+}
+// Toutes les 10 minutes (traiterComptes) : les mails au conducteur qui n'ont pas pu partir. Ne lève jamais d'erreur.
+function absPassage_() {
+  absEtatReglage_();
+  try { absPassageCorbeille_(); } catch (e) { console.error('absPassageCorbeille_ :', e.message); }
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS_SUIVI);
+    const n = sh ? sh.getLastRow() - 1 : 0;
+    let restent = 0, partis = 0;
+    if (n > 0) sh.getRange(2, COL_AB.mail, n, 1).getValues().forEach((l, i) => {
+      if (String(l[0]) !== ABS_MAIL_A_ENVOYER && String(l[0]).indexOf(ABS_MAIL_EN_COURS) !== 0) return;
+      let fait = false;
+      if (partis < 5) { try { fait = absMailConducteur_(sh, i + 2); } catch (err) { console.error('absPassage_ :', err.message); } }
+      if (fait) partis++; else restent++;
+    });
+    return partis + ' parti(s), ' + restent + ' en attente';
+  } catch (e) { console.error('absPassage_ :', e.message); return 'erreur : ' + e.message; }
+}
+
+// ══════════════════════════════════════════════════════════
+// LE POSEUR VOIT L'ÉTAT DE SES DEMANDES (action « absencesMiennes », avec son compte)
+// ══════════════════════════════════════════════════════════
+function absMiennes_(compte) {
+  // direction : le réglage est allumé (la page cache alors le champ « e-mail personnel ») ; suivi : il y a quelque chose à
+  // montrer (réglage allumé, ou demandes déjà faites avant qu'il soit retiré : leurs liens marchent encore)
+  const direction = absReglage_().adresses.length > 0;
+  const rep = demandes => ({ ok: true, code: 'OK', message: '', data: { suivi: direction || demandes.length > 0, direction: direction, demandes: demandes, jours: ABS_LIEN_JOURS } });
+  if (!compte || !compte.id) return rep([]);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS_SUIVI), n = sh ? sh.getLastRow() - 1 : 0;
+  if (n < 1) return rep([]);
+  const moi = String(compte.id), limite = maintenant_() - ABS_LIEN_JOURS * 86400000;
+  // Une demande dont le mail à la direction n'est pas encore parti n'est pas montrée : le téléphone l'affiche lui-même (« ⏳ »)
+  const demandes = sh.getRange(2, 1, n, ABS_ENTETES.length).getValues().filter(r => String(r[COL_AB.compte - 1]) === moi && String(r[COL_AB.direction - 1])).map(r => {
+    const recue = absMs_(r[COL_AB.recue - 1]);
+    let etat = String(r[COL_AB.etat - 1]);
+    if (etat === ABS_ETATS.attente && recue && recue < limite) etat = ABS_ETATS.sansReponse;      // le lien de la direction a expiré
+    if ([ABS_ETATS.attente, ABS_ETATS.acceptee, ABS_ETATS.refusee, ABS_ETATS.sansReponse].indexOf(etat) < 0) etat = ABS_ETATS.attente;
+    return { id: String(r[COL_AB.numero - 1]), recueLe: recue, dateAbsence: String(r[COL_AB.texte - 1]), duree: String(r[COL_AB.duree - 1]), etat: etat,
+      decideeLe: absQuand_(absMs_(r[COL_AB.decidee - 1])) };
+  });
+  return rep(demandes.sort((a, b) => b.recueLe - a.recueLe).slice(0, 15));
+}
+
+// ══════════════════════════════════════════════════════════
+// LE MAIL DE LA DIRECTION À LA CORBEILLE DE GMAIL (décision de Franck du 20/11/2026)
+// ══════════════════════════════════════════════════════════
+// Rend true quand il n'y a plus rien à faire pour cette ligne. Ne touche QUE les messages dont l'identifiant a été rendu par
+// Gmail à l'envoi (colonne N) : jamais un mail reçu, jamais un autre mail. Garde un message qui est aussi dans la boîte de
+// réception (adresse de la direction = celle du compte : le jeter le supprimerait de la boîte de la direction).
+function absCorbeille_(sh, ligne) {
+  const r = sh.getRange(ligne, 1, 1, ABS_ENTETES.length).getValues()[0];
+  const marque = String(r[COL_AB.corbeille - 1]);
+  if (marque.indexOf(ABS_CORBEILLE_A_FAIRE) !== 0) return true;
+  const p = marque.slice(ABS_CORBEILLE_A_FAIRE.length).trim().split(' ');
+  const envoye = Number(p[0]) || 0, ids = String(p[1] || '').split(',').filter(Boolean), id = String(r[COL_AB.numero - 1]);
+  const quand = absQuand_(maintenant_());
+  const ecrire = t => sh.getRange(ligne, COL_AB.corbeille).setNumberFormat('@').setValue(t);
+  if (!envoye || !ids.length || ids.length !== String(p[1] || '').split(',').length) {
+    ecrire('identifiant du mail inconnu : à supprimer à la main dans « Messages envoyés » (le ' + quand + ')');
+    alerte_(absTexteCorbeille_(id), 'absencecorbeille');
+    return true;
+  }
+  let jetes = 0, gardes = 0;
+  const restent = [];
+  ids.forEach(mid => {
+    try {
+      const m = GmailApp.getMessageById(mid);
+      if (m.isInTrash()) { jetes++; return; }
+      if (m.isInInbox()) { gardes++; return; }
+      m.moveToTrash(); jetes++;
+    } catch (err) { console.error('Corbeille Gmail :', err.message); restent.push(mid); }
+  });
+  if (!restent.length) {
+    ecrire(jetes ? 'à la corbeille le ' + quand + (gardes ? ' (' + gardes + ' gardé(s) : aussi dans la boîte de réception du compte)' : '')
+      : 'gardé : ce mail est aussi dans la boîte de réception du compte (le ' + quand + ')');
+    return true;
+  }
+  // Pas (tout) fait : nouvel essai au passage suivant ; 24 h après l'envoi, on abandonne et Franck est prévenu (sans détail)
+  if (maintenant_() - envoye > ABS_CORBEILLE_DELAI_MS) {
+    ecrire('pas mis à la corbeille : à supprimer à la main dans « Messages envoyés » (le ' + quand + ')');
+    alerte_(absTexteCorbeille_(id), 'absencecorbeille');
+    return true;
+  }
+  if (restent.length !== ids.length) ecrire(ABS_CORBEILLE_A_FAIRE + envoye + ' ' + restent.join(','));
+  return false;
+}
+function absTexteCorbeille_(id) {
+  return 'Le mail envoyé à la direction pour une demande d’absence n’a pas pu être mis à la corbeille. Ouvrir Gmail avec le compte de Loué, '
+    + '« Messages envoyés », et supprimer le mail « [Loué App] Demande d’absence — … » (numéro ' + id + ' dans l’onglet « ' + SHEET_ABS_SUIVI + ' »).';
+}
+// Toutes les 10 minutes : relit la colonne N (une lecture) ; au plus 10 lignes traitées par passage
+function absPassageCorbeille_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS_SUIVI), n = sh ? sh.getLastRow() - 1 : 0;
+  if (n < 1 || sh.getLastColumn() < COL_AB.corbeille) return 'rien';
+  let restent = 0, faits = 0;
+  sh.getRange(2, COL_AB.corbeille, n, 1).getValues().forEach((l, i) => {
+    if (String(l[0]).indexOf(ABS_CORBEILLE_A_FAIRE) !== 0) return;
+    let fait = false;
+    if (faits + restent < 10) { try { fait = absCorbeille_(sh, i + 2); } catch (err) { console.error('absPassageCorbeille_ :', err.message); } }
+    if (fait) faits++; else restent++;
+  });
+  return faits + ' fait(s), ' + restent + ' en attente';
+}
+
+// ══════════════════════════════════════════════════════════
+// INSTALLATION DU LOT 14 (une fonction par environnement ; relançable sans danger)
+// ══════════════════════════════════════════════════════════
+// La ligne « Adresses de la direction » de l'onglet « Réglages ». En PRODUCTION la case est laissée VIDE : Franck y écrit les
+// vraies adresses lui-même avant d'allumer. Sur la copie TEST, elle reçoit l'adresse de Franck (celle des alertes), pour
+// les essais : aucune adresse n'est jamais écrite dans le programme.
+function etapesLot14_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return [{
+    nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + ABS_REGLAGE + ' »',
+    fait: () => absReglage_().installe,
+    action: () => {
+      const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES);
+      let test = false;
+      try { test = environnementReel_().env === 'TEST'; } catch (e) {}
+      const ligne = sh.getLastRow() + 1;
+      sh.getRange(ligne, 1).setValue(ABS_REGLAGE);
+      sh.getRange(ligne, 2).setNumberFormat('@').setValue(test ? String(emailAdmin_() || '') : '');
+      sh.getRange(ligne, 3).setValue(absTexteReglage_(absReglage_()));
+      let compte = '';
+      try { compte = String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) {}
+      const memeAdresse = test && String(emailAdmin_() || '').toLowerCase() === compte;
+      return !test ? 'ligne ajoutée, case VIDE : y écrire les adresses de la direction avant d’allumer'
+        : 'ligne ajoutée, avec l’adresse de Franck (copie TEST : essais)' + (memeAdresse
+          ? ' — ⚠ c’est l’adresse du compte lui-même : le mail serait gardé, la corbeille ne serait pas essayée. Ajouter dans la case, après une virgule, une autre adresse à Franck (Outlook)' : '');
+    } }];
+}
+function installerLot14_(attendu) { return installer_('Lot 14', attendu, etapesLot14_()).texte; }
+function installerLot14Test() { return installerLot14_('TEST'); }
+function installerLot14Production() { return installerLot14_('PRODUCTION'); }
+
+// ████ Planifies.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 12 (plan : lot 11.1d) — LES CHANTIERS DU PLANNING, MIS TOUT SEULS EN FAVORIS
+//
+// Règles de Franck (19/11/2026) : un chantier où un gars est planifié arrive tout seul dans « Mes chantiers » de son
+// appli. Le planning ne donne AUCUN accès et ne retire jamais rien. Un favori retiré par le gars ne revient qu'après une
+// coupure (une semaine publiée sans lui sur ce chantier, puis une nouvelle planification). Plafond : 4 favoris nouveaux
+// au plus par gars et par semaine ; au-delà, rien n'est ajouté pour ce gars et Franck reçoit un mail.
+//
+//   - ÉTEINT tant que la propriété du script PLANNING_SHEET_ID n'existe pas (le Sheet « Planning Loué » est le lot 11.1) :
+//     sans elle, ce fichier ne lit rien, n'écrit rien, et ne coûte rien ;
+//   - SENS UNIQUE : le serveur de l'appli LIT le planning ; il n'y écrit jamais (une seule fonction l'ouvre : planifLire_,
+//     et elle ne fait que lire ; un test le vérifie). Le planning n'écrit jamais dans le Sheet de l'appli ;
+//   - ce qu'il lit : l'onglet « APPLI » du planning, tenu par le programme de publication du planning (compte de Loué) :
+//     une ligne « SEMAINE » par semaine publiée, une ligne « PLANIFIE » par gars et par chantier de cette semaine ;
+//   - il ne s'y fie pas : le compte doit exister et être actif dans l'onglet Utilisateurs, le numéro doit être celui d'UN
+//     SEUL chantier non « Terminé » de l'onglet Chantiers (comparé en entier : « 90 » ne vaut pas pour « 901 ») ;
+//   - ce qu'il écrit : l'onglet « Planifiés » du Sheet de l'appli (une ligne par gars et par chantier : début de la série,
+//     dernière semaine planifiée), et en colonne H ce que Franck doit regarder (« à voir ») ;
+//   - quand : toutes les 30 minutes au plus (dans le passage de 10 minutes qui existe déjà), en quelques secondes ; si le
+//     planning n'a pas changé depuis la dernière lecture, une seule cellule est lue. Une fois par jour, tout est relu ;
+//   - le téléphone reçoit, avec la liste des chantiers, « planifie : <lundi du début de la série> ». C'est lui qui tient
+//     les étoiles (commun/favoris.js) : une série qu'il ne connaît pas encore met une étoile, une fois.
+// Plan : docs/lot11-1-plan.md (chapitre 13) et docs/lot12-plan.md. Décisions : D12-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const SHEET_PLANIFIES = 'Planifiés';
+const PLANIF_ENTETES = ['Compte', 'N° du chantier', 'Chantier', 'Série commencée le (lundi)', 'Dernière semaine planifiée (lundi)', 'Mis à jour le',
+  '', 'À voir (écrit par l’appli)'];
+const COL_PL = { compte: 1, numero: 2, chantier: 3, debut: 4, derniere: 5, maj: 6, aVoir: 8 };
+const PLANIF_PROP_ID = 'PLANNING_SHEET_ID';     // identifiant du Sheet « Planning Loué » (jamais dans le dépôt)
+const PLANIF_PROP_ETAT = 'PLANIF_ETAT';         // { dernier, jour, marque, semaines: { lundi: publié le }, alertes: { compte|lundi: 1 } }
+const PLANIF_ONGLET = 'APPLI';                  // l'onglet du planning lu par l'appli
+const PLANIF_INTERVALLE_MS = 30 * 60 * 1000;    // une lecture du planning toutes les 30 minutes au plus
+const PLANIF_PLAFOND = 4;                       // favoris nouveaux par gars et par semaine
+const PLANIF_LIGNES_MAX = 3000;                 // lignes lues dans l'onglet du planning, au plus
+// Semaines traitées : de la semaine passée à 4 semaines devant. Les semaines plus anciennes ne donnent plus de favori (à la mise
+// en service, tout l'historique du planning ne tombe pas d'un coup dans les téléphones) ; elles servent encore à reconnaître
+// une coupure.
+const PLANIF_SEMAINES_AVANT = 1, PLANIF_SEMAINES_APRES = 4;
+const PLANIF_VISIBLE_JOURS = 56;                // une série terminée depuis plus de 8 semaines n'est plus envoyée au téléphone
+const PLANIF_A_VOIR_MAX = 100;
+
+let PLANIFIES_LUS_ = null;   // onglet Planifiés lu une fois par requête (remis à zéro par routerV5_ et par traiterComptes)
+
+// ── Dates : un lundi s'écrit « AAAA-MM-JJ » (comparable comme un texte, sans problème au passage d'année) ──
+function planifIso_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return Utilities.formatDate(v, 'Europe/Paris', 'yyyy-MM-dd');
+  const t = String(v === undefined || v === null ? '' : v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : '';
+}
+function planifDecaler_(iso, jours) {
+  const p = iso.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2] + jours)).toISOString().slice(0, 10);
+}
+function planifAujourdhui_() { return Utilities.formatDate(new Date(maintenant_()), 'Europe/Paris', 'yyyy-MM-dd'); }
+function planifEnCours_(r) { return String(r[2] || '').trim() !== 'Terminé'; }
+
+// ── L'état gardé d'un passage à l'autre ──
+function planifEtat_() {
+  let e = {};
+  try { e = JSON.parse(PropertiesService.getScriptProperties().getProperty(PLANIF_PROP_ETAT) || '{}') || {}; } catch (x) { e = {}; }
+  if (typeof e !== 'object' || Array.isArray(e)) e = {};
+  if (!e.semaines || typeof e.semaines !== 'object') e.semaines = {};
+  if (!e.alertes || typeof e.alertes !== 'object') e.alertes = {};
+  return e;
+}
+function planifEcrireEtat_(e) {
+  // On ne garde que les semaines et les alertes des 12 dernières semaines (la propriété reste petite)
+  const limite = planifDecaler_(planifAujourdhui_(), -84);
+  Object.keys(e.semaines).forEach(l => { if (l < limite) delete e.semaines[l]; });
+  Object.keys(e.alertes).forEach(k => { if (String(k).split('|')[1] < limite) delete e.alertes[k]; });
+  PropertiesService.getScriptProperties().setProperty(PLANIF_PROP_ETAT, JSON.stringify(e));
+}
+
+// ── LA SEULE FONCTION QUI OUVRE LE PLANNING. Elle ne fait que lire. ──
+// Rend null si le planning n'a pas changé depuis « marqueConnue » (une seule cellule lue), sinon { marque, lignes }.
+function planifLire_(id, marqueConnue) {
+  const sh = SpreadsheetApp.openById(id).getSheetByName(PLANIF_ONGLET);
+  if (!sh) throw new Error('onglet « ' + PLANIF_ONGLET + ' » absent du planning');
+  const marque = String(sh.getRange(1, 8).getValue());           // H1 : changée par le planning à chaque publication
+  if (marque && marqueConnue && marque === marqueConnue) return null;
+  const n = Math.min(PLANIF_LIGNES_MAX, sh.getLastRow() - 1);
+  return { marque: marque, lignes: n > 0 ? sh.getRange(2, 1, n, 5).getValues() : [] };
+}
+
+// ── Le passage (appelé par traiterComptes toutes les 10 minutes, APRÈS qu'il a rendu son verrou). Ne lève jamais d'erreur. ──
+function planifPassage_() {
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty(PLANIF_PROP_ID);
+    if (!id) return 'éteint';
+    const tropTot = (e, m) => !!e.dernier && m >= e.dernier && m - e.dernier < PLANIF_INTERVALLE_MS;
+    if (tropTot(planifEtat_(), maintenant_())) return 'trop tôt';   // regard rapide, sans verrou
+    const verrou = LockService.getScriptLock();
+    if (!verrou.tryLock(5000)) return 'occupé';
+    try {
+      // L'état est RELU sous le verrou : deux passages rapprochés (minuterie, et case cochée dans le Sheet) ne traitent
+      // jamais deux fois la même chose, et n'envoient jamais le mail d'alerte en double
+      const etat = planifEtat_(), m = maintenant_();
+      if (tropTot(etat, m)) return 'trop tôt';
+      return planifTraiter_(String(id), etat, m);
+    } finally { verrou.releaseLock(); }
+  } catch (e) { console.error('planifPassage_ :', e.message); return 'erreur : ' + e.message; }
+}
+
+function planifTraiter_(id, etat, m) {
+  const aujourdhui = planifAujourdhui_();
+  const force = etat.jour !== aujourdhui;                         // une fois par jour : tout est relu, même si rien n'a changé
+  etat.dernier = m;
+  let lu;
+  try { lu = planifLire_(id, force ? '' : etat.marque); }
+  catch (e) { planifEcrireEtat_(etat); console.error('planifLire_ :', e.message); return 'planning illisible : ' + e.message; }
+  if (!lu) { planifEcrireEtat_(etat); return 'inchangé'; }
+  // À partir d'ici, une panne (Sheet de l'appli indisponible) ne doit pas faire relire le planning toutes les 10 minutes :
+  // l'heure de ce passage est enregistrée tout de suite ; ce qui a été lu (semaines, marque) ne l'est qu'une fois TOUT écrit.
+  planifEcrireEtat_(etat);
+
+  // 1. Ce que dit le planning : semaines publiées, et qui est planifié où
+  const publiees = {}, planifs = {};
+  lu.lignes.forEach(r => {
+    const sorte = String(r[0] || '').trim().toUpperCase(), lundi = planifIso_(r[1]);
+    if (!lundi) return;
+    // « Publié le » : seulement comparé à lui-même d'une lecture à l'autre (une date de Sheets est prise à la milliseconde)
+    if (sorte === 'SEMAINE') {
+      publiees[lundi] = Object.prototype.toString.call(r[4]) === '[object Date]' ? String(r[4].getTime()) : String(r[4] === undefined || r[4] === null ? '' : r[4]);
+      return;
+    }
+    if (sorte !== 'PLANIFIE') return;
+    const compte = normaliserId_(r[2]), numero = crCleNumero_(r[3]);
+    if (!compte || !numero) return;
+    planifs[lundi] = planifs[lundi] || {};
+    planifs[lundi][compte] = planifs[lundi][compte] || {};
+    planifs[lundi][compte][numero] = true;
+  });
+  const debutFenetre = planifDecaler_(aujourdhui, -7 * PLANIF_SEMAINES_AVANT - 6), finFenetre = planifDecaler_(aujourdhui, 7 * PLANIF_SEMAINES_APRES);
+  const aTraiter = Object.keys(publiees).filter(l => l >= debutFenetre && l <= finFenetre && (force || etat.semaines[l] !== publiees[l])).sort();
+  // Toutes les semaines publiées connues (déjà lues, ou dans le planning) : elles servent à reconnaître une coupure
+  const connues = {};
+  Object.keys(etat.semaines).forEach(l => { connues[l] = true; });
+  Object.keys(publiees).forEach(l => { connues[l] = true; });
+  const coupure = (derniere, lundi) => Object.keys(connues).some(x => x > derniere && x < lundi);
+
+  // 2. Ce que le bureau sait : chantiers (un numéro = un seul chantier NON TERMINÉ) et comptes actifs
+  const parNumero = {};
+  lignesChantiers_().forEach(r => { const n = crCleNumero_(r.length > 4 ? r[4] : ''); if (n && planifEnCours_(r)) (parNumero[n] = parNumero[n] || []).push(r); });
+  const chantierDe = n => { const l = parNumero[n]; return l && l.length === 1 ? String(l[0][0]).trim() : ''; };
+  UTILISATEURS_ = null;
+  const u = utilisateurs_();
+
+  // 3. L'onglet Planifiés tel qu'il est
+  const sh = feuille_(SHEET_PLANIFIES, PLANIF_ENTETES);
+  const derniereLigne = sh.getLastRow();
+  const existantes = derniereLigne > 1 ? sh.getRange(2, 1, derniereLigne - 1, COL_PL.derniere).getValues() : [];
+  const entrees = {};
+  let derniereSerie = 1;                                           // dernière ligne qui porte une série (la colonne H, « à voir », ne compte pas)
+  existantes.forEach((r, i) => {
+    const compte = normaliserId_(r[COL_PL.compte - 1]), numero = crCleNumero_(r[COL_PL.numero - 1]);
+    if (String(r[COL_PL.compte - 1] || '').trim() !== '' || String(r[COL_PL.numero - 1] || '').trim() !== '') derniereSerie = i + 2;
+    if (compte && numero) entrees[compte + '|' + numero] = { ligne: i + 2, debut: planifIso_(r[COL_PL.debut - 1]), derniere: planifIso_(r[COL_PL.derniere - 1]) };
+  });
+
+  // 4. Semaine par semaine, de la plus ancienne à la plus récente
+  const aVoir = [], modifiees = {}, nouvelles = [], depassements = [], semainesLues = {};
+  const voir = t => { if (aVoir.indexOf(t) < 0 && aVoir.length < PLANIF_A_VOIR_MAX) aVoir.push(t); };
+  aTraiter.forEach(lundi => {
+    const comptes = planifs[lundi] || {};
+    Object.keys(comptes).sort().forEach(compte => {
+      if (!compteUtilisable_(u, compte)) { voir('Semaine du ' + lundi + ' : le compte « ' + compte + ' » est inconnu ou inactif dans l’onglet Utilisateurs (ignoré)'); return; }
+      const nouveaux = [];
+      Object.keys(comptes[compte]).sort().forEach(numero => {
+        if (!chantierDe(numero)) { voir('Semaine du ' + lundi + ' : le numéro « ' + numero + ' » n’est pas celui d’un seul chantier en cours (ignoré)'); return; }
+        const cle = compte + '|' + numero, e = entrees[cle];
+        if (!e || !e.derniere) { nouveaux.push(numero); return; }
+        if (lundi <= e.derniere) return;                             // semaine déjà comptée
+        if (coupure(e.derniere, lundi)) { nouveaux.push(numero); return; }
+        e.derniere = lundi; modifiees[cle] = true;                   // la série continue
+      });
+      if (nouveaux.length > PLANIF_PLAFOND) {
+        // Trop de chantiers nouveaux d'un coup (collage raté, mauvaise ligne) : rien n'est ajouté pour ce gars cette semaine-là
+        voir('Semaine du ' + lundi + ' : ' + nouveaux.length + ' chantiers nouveaux pour « ' + compte + ' » (plus de ' + PLANIF_PLAFOND + ') : aucun n’est ajouté');
+        if (!etat.alertes[compte + '|' + lundi]) depassements.push({ marque: compte + '|' + lundi, nom: u.parId[compte].nom || compte, lundi: lundi, nombre: nouveaux.length });
+        return;
+      }
+      nouveaux.forEach(numero => {
+        const cle = compte + '|' + numero;
+        if (entrees[cle]) { entrees[cle].debut = lundi; entrees[cle].derniere = lundi; modifiees[cle] = true; }
+        else { entrees[cle] = { ligne: 0, debut: lundi, derniere: lundi }; nouvelles.push(cle); }
+      });
+    });
+    semainesLues[lundi] = publiees[lundi];
+  });
+
+  // 5. Écritures : les lignes changées, les lignes nouvelles (à la suite des séries, sans trou), la liste « à voir »
+  const quand = new Date(m);
+  Object.keys(modifiees).forEach(cle => {
+    const e = entrees[cle];
+    if (!e.ligne) return;                                            // créée pendant ce passage : écrite avec les nouvelles
+    sh.getRange(e.ligne, COL_PL.debut, 1, 2).setNumberFormat('@');
+    sh.getRange(e.ligne, COL_PL.debut, 1, 3).setValues([[e.debut, e.derniere, quand]]);
+  });
+  if (nouvelles.length) {
+    const premiere = derniereSerie + 1, besoin = premiere + nouvelles.length - 1;
+    if (sh.getMaxRows() < besoin) sh.insertRowsAfter(sh.getMaxRows(), besoin - sh.getMaxRows());
+    sh.getRange(premiere, COL_PL.compte, nouvelles.length, COL_PL.derniere).setNumberFormat('@');
+    sh.getRange(premiere, COL_PL.compte, nouvelles.length, COL_PL.maj).setValues(nouvelles.map(cle => {
+      const p = cle.split('|'), e = entrees[cle];
+      return [p[0], p[1], chantierDe(p[1]), e.debut, e.derniere, quand].map(cellule_);
+    }));
+  }
+  const hauteur = Math.max(1, sh.getLastRow() - 1, PLANIF_A_VOIR_MAX);
+  if (sh.getMaxRows() < hauteur + 1) sh.insertRowsAfter(sh.getMaxRows(), hauteur + 1 - sh.getMaxRows());
+  sh.getRange(2, COL_PL.aVoir, hauteur, 1).clearContent();
+  if (aVoir.length) sh.getRange(2, COL_PL.aVoir, aVoir.length, 1).setValues(aVoir.map(t => [cellule_(t)]));
+
+  // 6. Tout est écrit : UN SEUL mail d'alerte pour tous les dépassements de ce passage (jamais un mail par gars et par
+  //    semaine d'un coup : un collage raté viderait le quota de mails de la journée), puis l'état
+  if (depassements.length && planifAlerter_(depassements)) depassements.forEach(d => { etat.alertes[d.marque] = 1; });
+  Object.keys(semainesLues).forEach(l => { etat.semaines[l] = semainesLues[l]; });
+  etat.marque = lu.marque; etat.jour = aujourdhui;
+  planifEcrireEtat_(etat);
+  PLANIFIES_LUS_ = null;
+  return 'lu : ' + aTraiter.length + ' semaine(s), ' + nouvelles.length + ' nouvelle(s) série(s), ' + Object.keys(modifiees).length + ' prolongée(s)';
+}
+
+// Le mail d'alerte du plafond, à Franck seul : un seul mail, qui liste les dépassements (20 lignes au plus ; le reste est en
+// colonne H). Rend vrai s'il est parti (sinon il sera retenté au prochain passage complet).
+function planifAlerter_(depassements) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return false;
+    const lignes = depassements.slice(0, 20).map(d => '- semaine du ' + d.lundi.split('-').reverse().join('/') + ' : ' + d.nom + ', ' + d.nombre + ' chantiers nouveaux');
+    const sujet = depassements.length === 1 ? '[Loué App] Planning : trop de chantiers nouveaux pour ' + depassements[0].nom
+      : '[Loué App] Planning : trop de chantiers nouveaux (' + depassements.length + ' cas)';
+    GmailApp.sendEmail(emailAdmin_(), sujet,
+      'Dans le planning, ces personnes sont planifiées sur plus de ' + PLANIF_PLAFOND + ' chantiers nouveaux pour elles dans la même semaine :\n\n'
+      + lignes.join('\n') + (depassements.length > 20 ? '\n… et ' + (depassements.length - 20) + ' autre(s)' : '') + '\n\n'
+      + 'Aucun de ces chantiers n’a été ajouté à leur « Mes chantiers » pour ces semaines-là (collage raté ? mauvaise ligne ?).\n'
+      + 'S’il s’agit d’une erreur : corrige le planning et publie-le de nouveau. Sinon : chacun peut mettre lui-même ses étoiles dans l’appli (« Tous les chantiers »).\n'
+      + 'Ce mail n’est envoyé qu’une fois par personne et par semaine. Le détail est en colonne H de l’onglet « ' + SHEET_PLANIFIES + ' ».\n\nLoué App',
+      { name: NOM_ENTREPRISE });
+    return true;
+  } catch (e) { console.error('planifAlerter_ :', e.message); return false; }
+}
+
+// ── Pour le téléphone : les séries du compte, { numéro du chantier : lundi du début de la série } ──
+// Éteint (pas de propriété) ou onglet absent : {} sans rien lire de plus.
+function planifiesDuCompte_(id) {
+  try {
+    if (PLANIFIES_LUS_ === null) {
+      PLANIFIES_LUS_ = [];
+      if (PropertiesService.getScriptProperties().getProperty(PLANIF_PROP_ID)) {
+        const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PLANIFIES);
+        if (sh && sh.getLastRow() > 1) PLANIFIES_LUS_ = sh.getRange(2, 1, sh.getLastRow() - 1, COL_PL.derniere).getValues();
+      }
+    }
+    const limite = planifDecaler_(planifAujourdhui_(), -PLANIF_VISIBLE_JOURS), res = {};
+    PLANIFIES_LUS_.forEach(r => {
+      if (normaliserId_(r[COL_PL.compte - 1]) !== id) return;
+      const numero = crCleNumero_(r[COL_PL.numero - 1]), debut = planifIso_(r[COL_PL.debut - 1]), derniere = planifIso_(r[COL_PL.derniere - 1]);
+      if (numero && debut && derniere >= limite) res[numero] = debut;
+    });
+    return res;
+  } catch (e) { console.error('planifiesDuCompte_ :', e.message); return {}; }
+}
+// Ajoute « planifie » aux chantiers rendus à un compte (objets de chantierObjet_) : au seul chantier NON TERMINÉ qui porte ce
+// numéro. Un numéro porté par deux chantiers en cours ne désigne personne : rien n'est ajouté.
+function planifMarquer_(compte, chantiers) {
+  if (!compte || !compte.id || !chantiers.length) return chantiers;
+  const series = planifiesDuCompte_(compte.id);
+  if (!Object.keys(series).length) return chantiers;
+  const enCours = c => String(c.statut || '').trim() !== 'Terminé';
+  const vus = {};
+  chantiers.forEach(c => { const n = crCleNumero_(c.numero); if (n && enCours(c)) vus[n] = (vus[n] || 0) + 1; });
+  chantiers.forEach(c => { const n = crCleNumero_(c.numero); if (n && enCours(c) && vus[n] === 1 && series[n]) c.planifie = series[n]; });
+  return chantiers;
+}
+
+// ── Installation (lot 12) : l'onglet Planifiés est créé par le premier passage ; rien à installer tant que le planning n'existe pas ──
 
 // ████ Carnet.gs ████
 // ═══════════════════════════════════════════════════════════════════════════
@@ -5491,6 +6944,12 @@ function verifierConfig() {
   const restes = presents.filter(d => /^outilTest/.test(d));
   if (restes.length) ok(false, 'Déclencheur d’essai resté en place (' + restes.join(', ') + ') : le supprimer (éditeur → icône réveil « Déclencheurs » → ⋮ → Supprimer)');
   if (ou.env === 'TEST' && (porte || cleOutils)) lignes.push('Outils d’essai (copie TEST) : porte ' + (porte ? 'présente' : 'absente') + ', clé ' + (cleOutils ? 'présente' : 'absente'));
+  // Lot 14 : les demandes d'absence (ligne « Adresses de la direction » de l'onglet Réglages). Les adresses ne sont pas affichées.
+  const absR = absReglage_();
+  if (!absR.installe) lignes.push('• Absences (lot 14) : pas installé — les demandes partent comme avant');
+  else if (!absR.adresses.length) ok(false, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : éteint, ' + absR.probleme + ' — les demandes partent comme avant, avec une alerte à Franck');
+  else ok(true, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : allumé — ' + absR.adresses.length + ' adresse(s) de la direction'
+    + (absR.ignorees ? ', ' + absR.ignorees + ' texte(s) ignoré(s)' : '') + ' ; boutons du mail vers ' + absAdresseAppli_());
   lignes.push("Mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
   Logger.log(lignes.join('\n'));
   return lignes.join('\n');
@@ -6460,6 +7919,386 @@ function modele_fabrication(d, esc) {
 
   return '<html><head><meta charset="utf-8"><style>@page{size:landscape;margin:1cm}body{font-family:Arial,sans-serif;font-size:10px;margin:0}*{box-sizing:border-box}</style></head><body>'
     + enTete + blocsHtml + commentaireSection + photosSection
+    + '</body></html>';
+}
+
+// ── modeles/huisseries.js ──
+// ═══════════════════════════════════════════════════════════════
+// MODÈLE UNIQUE du PDF « Réception support — relevé des huisseries banche » (lot 15)
+// ET RÈGLES DE L'AVIS (conforme / non conforme), écrites une seule fois.
+// Utilisé tel quel par la page (avis en direct, aperçu, impression) ET par le serveur (PDF, mail, Sheet) :
+// apps-script/Modeles.gs est une COPIE générée par « node outils/construire.js » — ne jamais la modifier à la main.
+// Règles : tableaux et styles en ligne seulement (le convertisseur PDF de Google ne connaît ni flex ni grid),
+// pas de backticks imbriqués, tout texte saisi passe par esc().
+// Toutes les cotes sont des millimètres entiers.
+// ═══════════════════════════════════════════════════════════════
+var HB_MAX_HUISSERIES = 25;   // huisseries par relevé
+var HB_MAX_REMARQUES = 10;    // remarques libres par relevé
+var HB_MAX_PORTES = 6;        // types de porte par relevé
+var HB_MAX_PHOTOS = 3;        // photos par huisserie et par remarque
+var HB_PHOTO_L_MM = 56;       // boîte d'une photo dans le PDF
+var HB_PHOTO_H_MM = 62;
+
+// Une cote saisie → millimètres entiers, ou null. « 934 », « 934,4 » → 934 ; une cote tapée en mètres comme l'affiche
+// le télémètre (« 0,934 », « 2.045 ») → 934, 2045.
+function hb_nombre(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  var s = String(v).replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  var n = Number(s);
+  if (s.indexOf('.') > -1 && n < 20) n = n * 1000;
+  n = Math.round(n);
+  return n > 0 && n <= 99999 ? n : null;
+}
+// Un faux aplomb en mm (une décimale au plus), ou null
+function hb_ecartMm(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  var s = String(v).replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  var n = Math.round(Number(s) * 10) / 10;
+  return n >= 0 && n <= 500 ? n : null;
+}
+// Un texte saisi : seuls une chaîne ou un nombre sont lus (un objet envoyé à la place d'un texte donne un texte vide)
+function hb_texte(v, max) {
+  return (typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : '').slice(0, max);
+}
+function hb_objets(v, max) {
+  return (Array.isArray(v) ? v : []).filter(function (x) { return x && typeof x === 'object'; }).slice(0, max);
+}
+
+// Données d'un relevé, bornées et mises en forme : ni la page ni le serveur ne lisent autre chose
+// apercu (page seulement) : une photo peut être donnée par son adresse « blob: » au lieu de son contenu
+function hb_normaliser(d, apercu) {
+  d = d || {};
+  var photos = function (l) {
+    return hb_objets(l, 50).filter(function (p) {
+      return (typeof p.data === 'string' && p.data) || (apercu && typeof p.url === 'string' && p.url.indexOf('blob:') === 0);
+    }).slice(0, HB_MAX_PHOTOS);
+  };
+  var portes = hb_objets(d.portes, HB_MAX_PORTES).map(function (p, i) {
+    return { id: hb_texte(p.id, 20) || 'p' + (i + 1), nom: hb_texte(p.nom, 60).trim(),
+      theo: hb_nombre(p.theo), min: hb_nombre(p.min), max: hb_nombre(p.max),
+      hTheo: hb_nombre(p.hTheo), hMin: hb_nombre(p.hMin), hMax: hb_nombre(p.hMax) };
+  });
+  var huisseries = hb_objets(d.huisseries, HB_MAX_HUISSERIES).map(function (h) {
+    // largeur, hauteurAvis (saisie rapide) : ce que celui qui mesure a jugé sur place, sans forcément taper de cote
+    return { repere: hb_texte(h.repere, 60).trim(), porte: hb_texte(h.porte, 20),
+      largeur: h.largeur === 'ok' || h.largeur === 'nok' ? h.largeur : '',
+      hauteurAvis: h.hauteurAvis === 'ok' || h.hauteurAvis === 'nok' ? h.hauteurAvis : '',
+      haut: hb_nombre(h.haut), milieu: hb_nombre(h.milieu), pied: hb_nombre(h.pied), hauteur: hb_nombre(h.hauteur),
+      aplomb: h.aplomb === 'ok' || h.aplomb === 'nok' ? h.aplomb : '',
+      aplombMm: hb_ecartMm(h.aplombMm), aplombNote: hb_texte(h.aplombNote, 200).trim(),
+      force: h.force === 'ok' || h.force === 'nok' ? h.force : '', note: hb_texte(h.note, 500).trim(),
+      photos: photos(h.photos) };
+  });
+  var remarques = hb_objets(d.remarques, HB_MAX_REMARQUES).map(function (r) {
+    return { lieu: hb_texte(r.lieu, 100).trim(), texte: hb_texte(r.texte, 1500).trim(), reserve: r.reserve !== false, photos: photos(r.photos) };
+  }).filter(function (r) { return r.lieu || r.texte || r.photos.length; });
+  return { portes: portes, huisseries: huisseries, remarques: remarques };
+}
+
+// Le type de porte d'une huisserie (le premier si le sien n'existe plus ; un type vide s'il n'y en a aucun)
+function hb_porte(portes, id) {
+  for (var i = 0; i < portes.length; i++) if (portes[i].id === id) return portes[i];
+  return portes[0] || { id: '', nom: '', theo: null, min: null, max: null, hTheo: null, hMin: null, hMax: null };
+}
+function hb_liste(a) {
+  return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1];
+}
+function hb_fr(n) { return String(n).replace('.', ','); }
+function hb_signe(n) { return (n > 0 ? '+' : '') + n; }
+
+// L'avis d'une huisserie (h et p déjà passés par hb_normaliser) :
+// { etat: 'ok' | 'nok' | '', auto (l'état calculé), corrige (l'état a été forcé à l'inverse du calcul),
+//   motifs: [textes], ecarts: [haut, milieu, pied] par rapport à la cote théorique (null si inconnue),
+//   ecartH, hors: { haut, milieu, pied, hauteur } }
+function hb_evaluer(h, p) {
+  var est = function (x) { return typeof x === 'number'; };
+  var motifs = [], ecarts = [], hors = { haut: false, milieu: false, pied: false, hauteur: false };
+  var trop = [], pasAssez = [], donnees = [];
+  [['haut', 'en haut'], ['milieu', 'au milieu'], ['pied', 'en pied']].forEach(function (c) {
+    var v = h[c[0]];
+    ecarts.push(est(v) && est(p.theo) ? v - p.theo : null);
+    if (!est(v)) return;
+    donnees.push([c[0], c[1] + ' (' + v + ')']);
+    if (est(p.max) && v > p.max) { hors[c[0]] = true; trop.push(c[1] + ' (' + v + ')'); }
+    else if (est(p.min) && v < p.min) { hors[c[0]] = true; pasAssez.push(c[1] + ' (' + v + ')'); }
+  });
+  if (trop.length) motifs.push('trop de jeu ' + hb_liste(trop));
+  if (pasAssez.length) motifs.push('pas assez de jeu ' + hb_liste(pasAssez));
+  // Saisie rapide : largeur jugée « non conforme » sur place. Si une cote hors plage le dit déjà, rien à ajouter ;
+  // sinon (pas de plage saisie, ou cote dans la plage) l'avis de celui qui a mesuré l'emporte, avec la cote donnée
+  if (h.largeur === 'nok' && !trop.length && !pasAssez.length) {
+    donnees.forEach(function (x) { hors[x[0]] = true; });
+    motifs.push('largeur non conforme ' + (donnees.length ? hb_liste(donnees.map(function (x) { return x[1]; })) : '(cote non précisée)'));
+  }
+  if (est(h.hauteur)) {
+    if (est(p.hMax) && h.hauteur > p.hMax) { hors.hauteur = true; motifs.push('traverse trop haute (' + h.hauteur + ')'); }
+    else if (est(p.hMin) && h.hauteur < p.hMin) { hors.hauteur = true; motifs.push('traverse trop basse (' + h.hauteur + ')'); }
+  }
+  if (h.hauteurAvis === 'nok' && !hors.hauteur) {
+    if (est(h.hauteur)) hors.hauteur = true;
+    motifs.push('hauteur non conforme (' + (est(h.hauteur) ? h.hauteur : 'cote non précisée') + ')');
+  }
+  if (h.aplomb === 'nok') {
+    motifs.push('faux aplomb' + (est(h.aplombMm) && h.aplombMm > 0 ? ' de ' + hb_fr(h.aplombMm) + ' mm' : '') + (h.aplombNote ? ' (' + h.aplombNote + ')' : ''));
+  }
+  // « Conforme » ne se dit JAMAIS par défaut. Pour le dire, il faut la LARGEUR : soit jugée « conforme » sur place
+  // (saisie rapide, sans cote), soit les TROIS largeurs relevées avec une plage admise complète (le mini ET le maxi).
+  // Et, si une plage de hauteur est saisie pour ce type de porte, la HAUTEUR : jugée « conforme » sur place, ou relevée
+  // (avec son mini ET son maxi). L'aplomb n'est pas exigé (règle confirmée par Franck le 04/12/2026) : « Bon » ne suffit
+  // jamais à lui seul, « Pas bon » rend non conforme. Une cote hors plage ou un « non conforme » jugé sur place rend
+  // non conforme même si le reste manque. Sinon : « non évaluée », avec ce qui manque.
+  var nbLargeurs = (est(h.haut) ? 1 : 0) + (est(h.milieu) ? 1 : 0) + (est(h.pied) ? 1 : 0);
+  var plageH = est(p.hMin) || est(p.hMax);
+  var manque = h.largeur === 'ok' ? ''
+    : !nbLargeurs ? 'largeur non contrôlée'
+    : nbLargeurs < 3 ? 'cotes de largeur incomplètes'
+    : !est(p.min) && !est(p.max) ? 'aucune plage admise saisie pour ce type de porte'
+    : !(est(p.min) && est(p.max)) ? 'plage admise incomplète : il faut le mini et le maxi'
+    : '';
+  if (!manque && plageH && h.hauteurAvis !== 'ok') {
+    manque = !est(h.hauteur) ? 'hauteur non contrôlée'
+      : !(est(p.hMin) && est(p.hMax)) ? 'plage de hauteur incomplète : il faut le mini et le maxi' : '';
+  }
+  var auto = motifs.length ? 'nok' : manque ? '' : 'ok';
+  var etat = h.force || auto;
+  return { etat: etat, auto: auto, corrige: !!h.force && h.force !== auto, motifs: motifs, ecarts: ecarts,
+    manque: etat ? '' : manque, ecartH: est(h.hauteur) && est(p.hTheo) ? h.hauteur - p.hTheo : null, hors: hors };
+}
+// L'avis en une phrase (tableau du PDF, carte de la page)
+function hb_avis(h, e) {
+  var t = e.etat === 'ok' ? 'Conforme' : e.etat === 'nok' ? 'Non conforme' : 'Non évaluée' + (e.manque ? ' (' + e.manque + ')' : '');
+  if (e.etat === 'nok' && e.motifs.length) t += ' : ' + e.motifs.join(' ; ');
+  if (e.etat === 'ok' && e.motifs.length) t += ' malgré : ' + e.motifs.join(' ; ');
+  if (e.corrige) t += ' (avis corrigé à la main)';
+  if (h.note) t += ' — ' + h.note;
+  return t;
+}
+// Le nom d'une huisserie : son repère (ou son rang) et son type de porte
+function hb_nom(h, i, p) {
+  return (h.repere || 'Huisserie ' + (i + 1)) + (p.nom ? ' — ' + p.nom : '');
+}
+function hb_cotes(h) {
+  var c = function (v) { return typeof v === 'number' ? String(v) : '—'; };
+  return typeof h.haut === 'number' || typeof h.milieu === 'number' || typeof h.pied === 'number' ? c(h.haut) + ' / ' + c(h.milieu) + ' / ' + c(h.pied) : '';
+}
+// La reprise à demander pour une huisserie non conforme (texte prêt à recopier dans le formulaire du gros œuvre)
+function hb_reprise(h, p, e) {
+  var est = function (x) { return typeof x === 'number'; };
+  var t = [];
+  var cotes = hb_cotes(h);
+  // Les trois cotes : « 934 / 940 / 936 mm (haut / milieu / pied) » ; une ou deux seulement : « 940 mm au milieu »
+  var donnees = [['haut', 'en haut'], ['milieu', 'au milieu'], ['pied', 'en pied']].filter(function (c) { return est(h[c[0]]); });
+  if (cotes) {
+    t.push('Fond de feuillure ' + (donnees.length === 3 ? cotes + ' mm (haut / milieu / pied)'
+      : hb_liste(donnees.map(function (c) { return h[c[0]] + ' mm ' + c[1]; })))
+      + (est(p.min) && est(p.max) ? ', admis de ' + p.min + ' à ' + p.max + ' mm' : est(p.max) ? ', admis jusqu’à ' + p.max + ' mm' : est(p.min) ? ', admis à partir de ' + p.min + ' mm' : ''));
+  }
+  if (est(h.hauteur) && e.hors.hauteur) {
+    t.push('Hauteur sous traverse ' + h.hauteur + ' mm au-dessus du trait de niveau'
+      + (est(p.hMin) && est(p.hMax) ? ', admis de ' + p.hMin + ' à ' + p.hMax + ' mm' : ''));
+  }
+  var texte = t.join('. ');
+  if (e.motifs.length) texte += (texte ? ' : ' : '') + e.motifs.join(' ; ');
+  if (h.note) texte += (texte ? '. ' : '') + h.note;
+  return texte || 'Non conforme';
+}
+
+// Le bilan d'un relevé : { n (données normalisées), lignes: [{ h, p, e, nom }], ok, nok, non, reserves,
+//   verdict: 'avec' | 'sans' | 'incomplet' | 'remarques' (aucune huisserie, des remarques sans réserve) | 'vide',
+//   reprises: [{ ou, quoi }] }
+function hb_bilan(d, apercu) {
+  var n = hb_normaliser(d, apercu);
+  var lignes = n.huisseries.map(function (h, i) {
+    var p = hb_porte(n.portes, h.porte);
+    return { h: h, p: p, e: hb_evaluer(h, p), nom: hb_nom(h, i, p) };
+  });
+  var compte = function (s) { return lignes.filter(function (l) { return l.e.etat === s; }).length; };
+  var reserves = n.remarques.filter(function (r) { return r.reserve; });
+  var reprises = lignes.filter(function (l) { return l.e.etat === 'nok'; }).map(function (l) { return { ou: l.nom, quoi: hb_reprise(l.h, l.p, l.e) }; })
+    .concat(reserves.map(function (r) { return { ou: r.lieu || 'Général', quoi: r.texte || 'Voir photos' }; }));
+  var nok = compte('nok'), non = compte('');
+  return { n: n, lignes: lignes, ok: compte('ok'), nok: nok, non: non, reserves: reserves.length, reprises: reprises,
+    verdict: nok || reserves.length ? 'avec' : !lignes.length ? (n.remarques.length ? 'remarques' : 'vide') : non ? 'incomplet' : 'sans' };
+}
+function hb_verdict(b) {
+  return b.verdict === 'avec' ? 'SUPPORTS RÉCEPTIONNÉS AVEC RÉSERVES' : b.verdict === 'sans' ? 'SUPPORTS RÉCEPTIONNÉS SANS RÉSERVE'
+    : b.verdict === 'incomplet' ? 'RELEVÉ INCOMPLET : PAS DE RÉSERVE SUR CE QUI A ÉTÉ RELEVÉ'
+    : b.verdict === 'remarques' ? 'AUCUNE HUISSERIE RELEVÉE : REMARQUES SEULEMENT' : 'AUCUN RELEVÉ';
+}
+function hb_compte(b) {
+  return b.lignes.length + ' huisserie(s) : ' + b.ok + ' conforme(s) · ' + b.nok + ' non conforme(s)'
+    + (b.non ? ' · ' + b.non + ' non évaluée(s)' : '') + (b.reserves ? ' · ' + b.reserves + ' autre(s) réserve(s)' : '');
+}
+// Les plages d'un type de porte, en une phrase (PDF)
+function hb_plages(p) {
+  var est = function (x) { return typeof x === 'number'; };
+  var t = [];
+  if (est(p.theo) || est(p.min) || est(p.max)) {
+    t.push('fond de feuillure' + (est(p.theo) ? ' théorique ' + p.theo + ' mm' : '')
+      + (est(p.min) && est(p.max) ? ', admis de ' + p.min + ' à ' + p.max + ' mm' : est(p.max) ? ', admis jusqu’à ' + p.max + ' mm' : est(p.min) ? ', admis à partir de ' + p.min + ' mm' : ''));
+  }
+  if (est(p.hTheo) || est(p.hMin) || est(p.hMax)) {
+    t.push('hauteur sous traverse' + (est(p.hTheo) ? ' théorique ' + p.hTheo + ' mm' : '')
+      + (est(p.hMin) && est(p.hMax) ? ', admis de ' + p.hMin + ' à ' + p.hMax + ' mm' : est(p.hMax) ? ', admis jusqu’à ' + p.hMax + ' mm' : est(p.hMin) ? ', admis à partir de ' + p.hMin + ' mm' : ''));
+  }
+  return t.join(' ; ');
+}
+
+// d : données de la fiche (textes bruts ; images déjà contrôlées) ; esc : fonction d'échappement ;
+// o (facultatif) : { apercu: true } → aperçu de la page (photos par leur adresse « blob: », sans les recopier en mémoire) ;
+//                  { sansPhotos: N } → le serveur n'a pas pu fabriquer le PDF avec ses N photos : il le dit à leur place
+function modele_huisseries(d, esc, o) {
+  d = d || {}; o = o || {};
+  // En-tête : seuls une chaîne ou un nombre sont lus (jamais un objet envoyé à la place d'un texte)
+  var T = { chantier: hb_texte(d.chantier, 200).trim(), precision: hb_texte(d.precision, 80).trim(), signataire: hb_texte(d.signataire, 100).trim(),
+    date: hb_texte(d.date, 20).trim(), observations: hb_texte(d.observations, 5000).trim(), signature: typeof d.signature === 'string' ? d.signature : '' };
+  var b = hb_bilan(d, !!o.apercu), n = b.n;
+  var est = function (x) { return typeof x === 'number'; };
+  var ROUGE = '#B32E2E', VERT = '#196B3B', GRIS = '#6A6460';
+  var CASE = 'padding:4px 5px;border:1px solid #D8D4CE;';
+  var ETIQ = 'padding:6px 8px;border:1px solid #D8D4CE;background:#FAFAF8;font-size:9px;color:#6A6460;font-weight:700;text-transform:uppercase;width:28%';
+  var TEXTE = 'white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word;';
+  var TH = 'padding:5px;background:#1A2B4A;color:white;font-size:8px;text-align:center;';
+  var avecPorte = n.portes.length > 1;
+  var avecEcarts = b.lignes.some(function (l) { return l.e.ecarts.some(est); });
+  var aCotes = function (h) { return est(h.haut) || est(h.milieu) || est(h.pied); };
+  var avecCotes = b.lignes.some(function (l) { return aCotes(l.h); });
+  var avecHauteur = b.lignes.some(function (l) { return est(l.h.hauteur) || l.h.hauteurAvis; });
+  var avecAplomb = b.lignes.some(function (l) { return l.h.aplomb; });
+
+  var cote = function (v, hors) {
+    return '<td style="' + CASE + 'font-size:10px;text-align:center' + (hors ? ';color:' + ROUGE + ';font-weight:700' : '') + '">' + (est(v) ? v : '—') + '</td>';
+  };
+  // Un avis donné sur place, sans cote (saisie rapide) : jamais de cote inventée, le mot seulement
+  var juge = function (avis, colonnes) {
+    return '<td' + (colonnes > 1 ? ' colspan="' + colonnes + '"' : '') + ' style="' + CASE + 'font-size:9px;text-align:center'
+      + (avis === 'ok' ? ';color:' + VERT + ';font-weight:700' : avis === 'nok' ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
+      + (avis === 'ok' ? 'Conforme' : avis === 'nok' ? 'Non conforme' : '—') + '</td>';
+  };
+  var lignes = b.lignes.map(function (l, i) {
+    var h = l.h, e = l.e;
+    var couleur = e.etat === 'ok' ? VERT : e.etat === 'nok' ? ROUGE : '#888888';
+    return '<tr style="background:' + (i % 2 === 0 ? 'white' : '#FAFAF8') + '">'
+      + '<td style="' + CASE + 'font-size:9px;text-align:center;color:' + GRIS + '">' + (i + 1) + '</td>'
+      + '<td style="' + CASE + 'font-size:10px;font-weight:700;' + TEXTE + '">' + esc(h.repere || '—') + '</td>'
+      + (avecPorte ? '<td style="' + CASE + 'font-size:9px;' + TEXTE + '">' + esc(l.p.nom || '—') + '</td>' : '')
+      + (aCotes(h) ? cote(h.haut, e.hors.haut) + cote(h.milieu, e.hors.milieu) + cote(h.pied, e.hors.pied) : juge(h.largeur, avecCotes ? 3 : 1))
+      + (avecEcarts ? '<td style="' + CASE + 'font-size:9px;text-align:center;color:' + GRIS + '">'
+        + (e.ecarts.some(est) ? e.ecarts.map(function (x) { return est(x) ? hb_signe(x) : '—'; }).join(' &nbsp;') : '—') + '</td>' : '')
+      + (!avecHauteur ? '' : !est(h.hauteur) ? juge(h.hauteurAvis, 1)
+        : '<td style="' + CASE + 'font-size:10px;text-align:center' + (e.hors.hauteur ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
+        + h.hauteur + (est(e.ecartH) ? ' <span style="font-size:8px;font-weight:400;color:' + GRIS + '">(' + hb_signe(e.ecartH) + ')</span>' : '') + '</td>')
+      + (avecAplomb ? '<td style="' + CASE + 'font-size:9px;text-align:center' + (h.aplomb === 'nok' ? ';color:' + ROUGE + ';font-weight:700' : '') + '">'
+        + (h.aplomb === 'ok' ? 'Bon' : h.aplomb === 'nok' ? 'Pas bon' + (est(h.aplombMm) && h.aplombMm > 0 ? '<br>' + esc(hb_fr(h.aplombMm)) + ' mm' : '') : '—') + '</td>' : '')
+      + '<td style="' + CASE + 'font-size:9px;font-weight:700;color:' + couleur + ';' + TEXTE + '">' + esc(hb_avis(h, e)) + '</td></tr>';
+  }).join('');
+
+  var types = n.portes.map(function (p) {
+    var plages = hb_plages(p);
+    return p.nom || plages ? '<div style="margin-bottom:2px"><strong>' + esc(p.nom || 'Porte') + '</strong>' + (plages ? ' : ' + esc(plages) + '.' : '') + '</div>' : '';
+  }).join('');
+
+  var reprises = b.reprises.map(function (r, i) {
+    return '<tr style="background:' + (i % 2 === 0 ? 'white' : '#FAFAF8') + '">'
+      + '<td style="' + CASE + 'font-size:10px;font-weight:700;width:28%;' + TEXTE + '">' + esc(r.ou) + '</td>'
+      + '<td style="' + CASE + 'font-size:10px;' + TEXTE + '">' + esc(r.quoi) + '</td></tr>';
+  }).join('');
+  var simples = n.remarques.filter(function (r) { return !r.reserve && (r.lieu || r.texte); }).map(function (r) {
+    return '<tr><td style="' + CASE + 'font-size:10px;font-weight:700;width:28%;' + TEXTE + '">' + esc(r.lieu || 'Général') + '</td>'
+      + '<td style="' + CASE + 'font-size:10px;' + TEXTE + '">' + esc(r.texte) + '</td></tr>';
+  }).join('');
+
+  // Photos : un bloc insécable par huisserie ou par remarque, jusqu'à 3 photos côte à côte
+  var image = function (p) {
+    var t = mep_ajuster(p, HB_PHOTO_L_MM, HB_PHOTO_H_MM);
+    var style = t ? 'width:' + t.l + 'mm;max-width:100%;height:auto' : 'max-width:100%;max-height:' + HB_PHOTO_H_MM + 'mm;width:auto;height:auto';
+    var m = p.mimeType || p.mime, mime = typeof m === 'string' && /^image\/(jpeg|png|webp|gif)$/.test(m) ? m : 'image/jpeg';
+    var src = typeof p.data === 'string' && p.data ? 'data:' + mime + ';base64,' + p.data : esc(p.url);
+    return '<img src="' + src + '" style="' + style + ';display:block;margin:0 auto;border:1px solid #ddd">';
+  };
+  var bloc = function (titre, photos) {
+    if (!photos.length) return '';
+    var cellules = '';
+    for (var i = 0; i < HB_MAX_PHOTOS; i++) {
+      cellules += '<td style="width:33.33%;vertical-align:top;text-align:center;padding:1mm">' + (photos[i] ? image(photos[i]) : '') + '</td>';
+    }
+    return '<table data-hb="photos" style="width:100%;border-collapse:collapse;page-break-inside:avoid;margin-top:4mm">'
+      + '<tr><td colspan="3" style="font-size:10px;font-weight:700;color:#1A2B4A;border-bottom:1px solid #D8D4CE;padding:0 0 2px 0">' + titre + '</td></tr>'
+      + '<tr>' + cellules + '</tr></table>';
+  };
+  var photosHtml = '';
+  if (o.sansPhotos) {
+    photosHtml = '<div data-hb="sans-photos" style="margin-top:8mm;padding:7px 10px;background:#FFF6E0;border:1px solid #C98A00;border-radius:4px;font-size:10px">'
+      + '<strong>Photos non jointes.</strong> Les ' + Number(o.sansPhotos) + ' photo(s) de ce relevé n’ont pas pu être mises dans ce document (trop lourd à fabriquer). '
+      + 'Elles sont gardées à part dans le Drive de Loué Menuiserie : demandez-les au conducteur de travaux.</div>';
+  } else {
+    var photosHuisseries = b.lignes.map(function (l) {
+      var cotes = hb_cotes(l.h);
+      var titre = esc(l.nom) + (cotes ? ' : ' + cotes + ' mm' : '')
+        + (est(l.h.hauteur) ? ' · hauteur ' + l.h.hauteur : '') + (l.h.aplomb === 'nok' ? ' · faux aplomb' : '');
+      return bloc(titre, l.h.photos);
+    }).join('');
+    var photosRemarques = n.remarques.map(function (r) {
+      var court = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
+      return bloc(esc(r.lieu || 'Remarque') + (court ? ' : ' + esc(court) : ''), r.photos);
+    }).join('');
+    if (photosHuisseries || photosRemarques) {
+      photosHtml = '<div style="font-weight:800;font-size:12px;color:#0D7A6B;border-bottom:2px solid #0D7A6B;padding-bottom:3px;margin-top:8mm">Photos justificatives</div>'
+        + photosHuisseries + photosRemarques;
+    }
+  }
+
+  var couleurBilan = b.verdict === 'avec' ? ROUGE : b.verdict === 'sans' ? VERT : GRIS;
+  var fondBilan = b.verdict === 'avec' ? '#FAE8E8' : b.verdict === 'sans' ? '#E1F2E9' : '#F7F5F1';
+
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:1.5cm}body{font-family:Arial,sans-serif;font-size:10px;margin:0}*{box-sizing:border-box}</style></head><body>'
+    + '<table style="width:100%;border-collapse:collapse;margin-bottom:12px;border-bottom:3px solid #0D7A6B"><tr>'
+    + '<td style="vertical-align:middle;width:34%;padding-bottom:10px"><div style="font-weight:800;font-size:16px;color:#1A2B4A">Loué Menuiserie</div>'
+    + '<div style="font-size:9px;color:#6A6460">Menuiserie · Charpente · Agencement</div></td>'
+    + '<td style="text-align:center;vertical-align:middle;padding-bottom:10px"><div style="font-weight:800;font-size:14px;color:#0D7A6B">RÉCEPTION SUPPORT</div>'
+    + '<div style="font-size:11px;font-weight:700;color:#1A2B4A;margin-top:2px">Relevé des huisseries banche</div></td>'
+    + '<td style="text-align:right;vertical-align:middle;font-size:10px;color:#6A6460;padding-bottom:10px;width:24%">'
+    + '<div>' + esc(T.date || '—') + '</div><div style="font-weight:700">' + esc(T.signataire || '—') + '</div></td>'
+    + '</tr></table>'
+    + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px">'
+    + '<tr><td style="' + ETIQ + '">Chantier</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.chantier || '—') + '</td></tr>'
+    + (T.precision ? '<tr><td style="' + ETIQ + '">Localisation</td><td style="padding:6px 8px;border:1px solid #D8D4CE;font-weight:700">' + esc(T.precision) + '</td></tr>' : '')
+    + '<tr><td style="' + ETIQ + '">Relevé</td><td style="padding:6px 8px;border:1px solid #D8D4CE">le ' + esc(T.date || '—') + ' par ' + esc(T.signataire || '—') + ' (Loué Menuiserie)</td></tr>'
+    + '</table>'
+    + (types ? '<div style="font-size:10px;margin-bottom:4px">' + types + '</div>' : '')
+    + (b.lignes.length ? '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Contrôle : largeur entre montants en fond de feuillure, en haut, au milieu et en pied'
+      + (avecHauteur ? ' ; hauteur du trait de niveau au dessous de la traverse haute' : '') + '. « Conforme » : dans les cotes admises pour le type de porte'
+      + (avecCotes || b.lignes.some(function (l) { return est(l.h.hauteur); }) ? ' ; les cotes relevées sont écrites, en mm' : '')
+      + (avecEcarts ? ' ; écarts par rapport à la cote théorique' : '') + '.</div>'
+      + '<table data-hb="tableau" style="width:100%;border-collapse:collapse;margin-bottom:8px"><thead><tr>'
+      + '<th style="' + TH + 'width:5%">N°</th><th style="' + TH + 'text-align:left;width:14%">Localisation</th>'
+      + (avecPorte ? '<th style="' + TH + 'text-align:left;width:13%">Porte</th>' : '')
+      + (avecCotes ? '<th style="' + TH + 'width:7%">Haut</th><th style="' + TH + 'width:7%">Milieu</th><th style="' + TH + 'width:7%">Pied</th>'
+        : '<th style="' + TH + 'width:14%">Largeur</th>')
+      + (avecEcarts ? '<th style="' + TH + 'width:11%">Écarts</th>' : '')
+      + (avecHauteur ? '<th style="' + TH + 'width:10%">Hauteur</th>' : '')
+      + (avecAplomb ? '<th style="' + TH + 'width:9%">Aplomb</th>' : '')
+      + '<th style="' + TH + 'text-align:left">Avis</th>'
+      + '</tr></thead><tbody>' + lignes + '</tbody></table>' : '')
+    + '<div data-hb="bilan" style="padding:7px 10px;background:' + fondBilan + ';border:1px solid ' + couleurBilan + ';border-radius:4px;font-size:10px;color:' + couleurBilan + ';font-weight:700;margin-bottom:8px">'
+    + hb_verdict(b) + '<div style="font-weight:400;margin-top:2px">' + hb_compte(b) + '</div></div>'
+    + (reprises ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + ROUGE + ';margin-bottom:3px">Reprises à effectuer</div>'
+      + '<table data-hb="reprises" style="width:100%;border-collapse:collapse;margin-bottom:8px"><thead><tr>'
+      + '<th style="' + TH + 'text-align:left;width:28%">Repère / emplacement</th><th style="' + TH + 'text-align:left">Reprise à effectuer</th>'
+      + '</tr></thead><tbody>' + reprises + '</tbody></table>' : '')
+    + (simples ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + GRIS + ';margin-bottom:3px">Remarques</div>'
+      + '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tbody>' + simples + '</tbody></table>' : '')
+    + (T.observations ? '<div style="padding:7px 10px;background:#F7F5F1;border:1px solid #D8D4CE;border-radius:4px;font-size:10px;margin-bottom:8px;' + TEXTE + '"><strong>Observations :</strong> ' + esc(T.observations) + '</div>' : '')
+    + '<table style="width:100%;border-collapse:collapse;page-break-inside:avoid"><tr>'
+    + '<td style="width:50%;padding-right:8px;vertical-align:top">'
+    + '<div style="font-size:9px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:4px">Signature</div>'
+    + '<div style="border:1px solid #D8D4CE;border-radius:4px;height:80px;background:#FAFAF8;text-align:center;padding:4px">'
+    + (T.signature ? '<img src="' + T.signature + '" style="max-width:100%;max-height:72px;">' : '') + '</div>'
+    + '<div style="font-size:9px;color:#6A6460;margin-top:3px">' + esc(T.signataire || '') + ' — ' + esc(T.date || '') + '</div>'
+    + '</td><td style="width:50%"></td></tr></table>'
+    + photosHtml
     + '</body></html>';
 }
 

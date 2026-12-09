@@ -1,0 +1,578 @@
+// Tests du lot 11.1 — les RÈGLES du planning (planning/Regles.gs), sans aucun Google : node tests/lot11-regles.test.js
+// Tous les noms sont inventés.
+'use strict';
+const assert = require('assert');
+const { creerFaux, charger } = require('./faux-google-planning');
+
+const R = charger(creerFaux(), ['Regles.gs']);
+const j = x => JSON.stringify(x);
+const egal = (a, b, m) => assert.strictEqual(j(a), j(b), m);
+let reussis = 0;
+function test(nom, fn) {
+  try { fn(); reussis++; console.log('  ✓ ' + nom); }
+  catch (e) { console.log('  ✗ ' + nom + '\n    ' + String(e.stack || e.message).split('\n').slice(0, 7).join('\n    ')); process.exitCode = 1; }
+}
+const CHANTIERS = [{ numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls' }, { numero: '903', nom: 'LES LILAS', court: '' }, { numero: '90', nom: 'ÉCOLE DU BOURG', court: '' },
+  { numero: '912', nom: 'RÉSIDENCE DE L’HÔPITAL', court: 'Rés. Hôpital' }, { numero: '920', nom: 'MAIRIE', court: '' }, { numero: '921', nom: 'MAISON DUPONT', court: '' }];
+const index = R.plIndex_(CHANTIERS, R.lire('PL_CAS'));
+
+console.log('Lot 11.1 — les semaines');
+test('lundi d’un jour, décalage, passage de mois et d’année', () => {
+  egal(R.plLundi_('2026-11-19'), '2026-11-16');
+  egal(R.plLundi_('2026-11-16'), '2026-11-16');
+  egal(R.plLundi_('2026-11-22'), '2026-11-16', 'un dimanche appartient à la semaine qui finit');
+  egal(R.plDecaler_('2026-12-28', 7), '2027-01-04');
+  egal(R.plDecaler_('2028-02-28', 1), '2028-02-29', 'année bissextile');
+});
+test('numéro de semaine ISO : 2026 a 53 semaines, puis 2027-S01', () => {
+  egal(R.plSemaine_('2026-11-19'), { annee: 2026, semaine: 47 });
+  egal(R.plSemaine_('2026-12-28'), { annee: 2026, semaine: 53 });
+  egal(R.plSemaine_('2027-01-01'), { annee: 2026, semaine: 53 }, 'le 1er janvier 2027 est encore dans la semaine 53 de 2026');
+  egal(R.plSemaine_('2027-01-04'), { annee: 2027, semaine: 1 });
+  egal(R.plSemaine_('2025-12-29'), { annee: 2026, semaine: 1 }, 'le 29/12/2025 est déjà dans la semaine 1 de 2026');
+  egal(R.plSemaine_('2024-12-30'), { annee: 2025, semaine: 1 });
+});
+test('nom de l’onglet et retour : « 2026-S48 » ↔ lundi ; un nom qui n’est pas une vraie semaine est refusé', () => {
+  egal(R.plNomOnglet_('2026-11-23'), '2026-S48');
+  egal(R.plLundiDeNom_('2026-S48'), '2026-11-23');
+  egal(R.plNomOnglet_('2026-12-28'), '2026-S53');
+  egal(R.plLundiDeNom_('2026-S53'), '2026-12-28');
+  egal(R.plLundiDeNom_('2027-S01'), '2027-01-04');
+  egal(R.plLundiDeNom_('2025-S53'), '', '2025 n’a pas de semaine 53');
+  ['LISTES', 'AFFICHE A3', '2026-S00', '2026-S54', '2026-S4', 'S48', '2026-s48 '].forEach(n => egal(R.plLundiDeNom_(n), '', n));
+  // toutes les semaines de 2024 à 2032 : aller et retour
+  for (let l = '2024-01-01'; l < '2033-01-01'; l = R.plDecaler_(l, 7)) egal(R.plLundiDeNom_(R.plNomOnglet_(l)), l, l);
+});
+test('la semaine suivante de S53 est 2027-S01', () => {
+  egal(R.plNomOnglet_(R.plDecaler_(R.plLundiDeNom_('2026-S53'), 7)), '2027-S01');
+  egal(R.plNomOnglet_(R.plDecaler_(R.plLundiDeNom_('2027-S52'), 7)), '2028-S01', '2027 n’a que 52 semaines');
+});
+test('titres, en-têtes et nom du PDF, y compris à cheval sur deux mois ou deux années', () => {
+  egal(R.plTitre_('2026-11-23'), 'Semaine 48 — du 23 au 27/11/2026');
+  egal(R.plTitre_('2026-11-30'), 'Semaine 49 — du 30/11 au 04/12/2026');
+  egal(R.plTitre_('2026-12-28'), 'Semaine 53 — du 28/12/2026 au 01/01/2027');
+  egal(R.plNomFichier_('2026-11-23'), 'Planning S48 du 23 au 27-11');
+  egal(R.plNomFichier_('2026-11-30'), 'Planning S49 du 30-11 au 04-12');
+  egal(R.plNomFichier_('2026-12-28'), 'Planning S53 du 28-12 au 01-01');
+  assert.ok(!/[\/\\:*?"<>|]/.test(R.plNomFichier_('2026-12-28')), 'aucun caractère interdit dans un nom de fichier');
+  egal(R.plEntetes_('2026-11-30'), ['Véhicule', 'Nom', 'Lundi 30/11', 'Mardi 01/12', 'Mercredi 02/12', 'Jeudi 03/12', 'Vendredi 04/12']);
+});
+
+console.log('Lot 11.1 — la saisie');
+test('« 901 » + Entrée → « 901 LES TILLEULS » ; le numéro exact d’abord (« 90 » n’est pas « 901 »)', () => {
+  egal(R.plCompleter_('901', index), '901 LES TILLEULS');
+  egal(R.plCompleter_(901, index), '901 LES TILLEULS', 'un nombre tapé dans une case non « texte »');
+  egal(R.plCompleter_('90', index), '90 ÉCOLE DU BOURG');
+  egal(R.plCompleter_(' 901  les  til ', index), '901 LES TILLEULS');
+  egal(R.plCompleter_('901 LES TILLEULS', index), '901 LES TILLEULS', 'déjà complet : inchangé');
+  egal(R.plCompleter_('901 pose des plinthes', index), '901 pose des plinthes', 'un texte après le numéro est gardé');
+});
+test('le début d’un nom de chantier complète s’il n’y en a qu’un ; sinon rien n’est deviné', () => {
+  egal(R.plCompleter_('91', index), '912 RÉSIDENCE DE L’HÔPITAL', 'un seul chantier commence par 91');
+  egal(R.plCompleter_('92', index), '92', 'deux chantiers commencent par 92 : on ne devine pas');
+  egal(R.plCompleter_('9', index), '9', 'un seul caractère : rien');
+});
+test('saisie libre : acceptée telle quelle, jamais refusée', () => {
+  egal(R.plCompleter_('Mr DUPONT', index), 'Mr DUPONT');
+  egal(R.plCompleter_('12 rue des Lilas', index), '12 rue des Lilas');
+  egal(R.plCompleter_('', index), '');
+  egal(R.plCompleter_(null, index), '');
+  egal(R.plCompleter_('   ', index), '');
+});
+test('les autres cas : en entier ou par leur début, sans accents ni majuscules', () => {
+  egal(R.plCompleter_('absent', index), 'Absent');
+  egal(R.plCompleter_('abs', index), 'Absent');
+  egal(R.plCompleter_('CONGES', index), 'Congés');
+  egal(R.plCompleter_('cong', index), 'Congés');
+  egal(R.plCompleter_('ecole', index), 'École');
+  egal(R.plCompleter_('for', index), 'Formation');
+  egal(R.plCompleter_('sav', index), 'SAV / divers');
+  egal(R.plCompleter_('fe', index), 'fe', 'deux lettres : trop court');
+  egal(R.plCompleter_('rtt', index), 'RTT');
+  egal(R.plCompleter_('recup', index), 'Récupération');
+});
+test('plusieurs chantiers dans la journée : « 901 + 903 » → les chantiers l’un sous l’autre, SANS part devant (jusqu’à 4)', () => {
+  egal(R.plCompleter_('901 + 903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('901 ; 903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('901;903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('901+903', index), '901 LES TILLEULS\n903 LES LILAS', 'sans espaces autour du +');
+  egal(R.plCompleter_('901\n903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('901 + 903 + 920', index), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  egal(R.plCompleter_('901 + 903 + 920 + abs', index), '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\nAbsent');
+});
+test('une part (« ½ », « 1/4 ») devant un chantier est retirée ; devant une absence elle est gardée (demi-journée d’absence)', () => {
+  egal(R.plCompleter_('1/4 901 + 903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('3/4 901 + 1/4 903', index), '901 LES TILLEULS\n903 LES LILAS');
+  egal(R.plCompleter_('1/2 901', index), '901 LES TILLEULS');
+  egal(R.plCompleter_('½ 901 LES TILLEULS\n½ 903 LES LILAS', index), '901 LES TILLEULS\n903 LES LILAS', 'une case d’une ancienne semaine est nettoyée');
+  egal(R.plCompleter_('1/2 cong + 901', index), '½ Congés\n901 LES TILLEULS');
+  egal(R.plCompleter_('½ Congés\n901 LES TILLEULS', index), '½ Congés\n901 LES TILLEULS', 'ce que le programme des absences écrit n’est pas touché');
+  egal(R.plCompleter_('901 + 1/2 abs', index), '901 LES TILLEULS\n½ Absent');
+  egal(R.plCompleter_('½ Bureau', index), 'Bureau', '« Bureau » n’est pas une absence');
+  egal([R.plEstAbsence_('congés'), R.plEstAbsence_('Atelier'), R.plEstAbsence_('901 LES TILLEULS')], [true, false, false]);
+});
+test('un « + » dans un texte n’est PAS une coupure : « 901 R+1 », un chantier « RÉSIDENCE A+B », une tâche d’atelier', () => {
+  const avecPlus = R.plIndex_(CHANTIERS.concat([{ numero: '905', nom: 'RÉSIDENCE A+B', court: '' }, { numero: '906', nom: 'LOT 1 ; LOT 2', court: '' }]), R.lire('PL_CAS'));
+  egal(R.plCompleter_('901 R+1', avecPlus), '901 R+1');
+  egal(R.plCompleter_('901 LES TILLEULS R+2', avecPlus), '901 LES TILLEULS R+2');
+  egal(R.plCompleter_('Mr DUPONT R+1', avecPlus), 'Mr DUPONT R+1');
+  egal(R.plCompleter_('905', avecPlus), '905 RÉSIDENCE A+B');
+  egal(R.plCompleter_('905 RÉSIDENCE A+B', avecPlus), '905 RÉSIDENCE A+B', 'choisi dans la liste : jamais coupé');
+  egal(R.plCompleter_('906 LOT 1 ; LOT 2', avecPlus), '906 LOT 1 ; LOT 2');
+  egal(R.plCompleter_('905 + 901', avecPlus), '905 RÉSIDENCE A+B\n901 LES TILLEULS');
+  egal(R.plCompleter_('905+901', avecPlus), '905 RÉSIDENCE A+B\n901 LES TILLEULS', 'collé : coupé seulement si chaque morceau est un numéro connu');
+  egal(R.plCompleter_('901+R', avecPlus), '901+R');
+  // … et relu, rangé, vérifié, affiché : toujours le même texte
+  ['901 R+1', '905 RÉSIDENCE A+B\n901 LES TILLEULS', '906 LOT 1 ; LOT 2'].forEach(t => {
+    egal(R.plCompleter_(R.plCompleter_(t, avecPlus), avecPlus), t, t);
+    egal(R.plLireCase_(t, avecPlus).morceaux.length, t.split('\n').length, t);
+  });
+  egal(R.plTexteAffiche_('905 RÉSIDENCE A+B\n901 LES TILLEULS', avecPlus), '905 RÉSIDENCE A+B\n901 Tilleuls');
+  egal(R.plTexteAffiche_('½ 905 RÉSIDENCE A+B\n½ Congés', avecPlus), '905 RÉSIDENCE A+B\n½ Congés', 'ancienne case : la part du chantier n’est plus affichée, celle de l’absence oui');
+  const s = { lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Thomas R.', jours: ['Débit R+1', '', '', '', ''] }] };
+  egal(R.plVerifier_(s, avecPlus).semaine.atelier[0].jours[0], 'Débit R+1');
+});
+test('compléter deux fois ne change plus rien (aucune boucle possible)', () => {
+  ['901', '901 + 903', '1/4 901 + 903', 'abs', 'Mr DUPONT + 901', '901 + 903 + 920 + 921 + 90', '¾ 901 + 903 + 920'].forEach(t => {
+    const une = R.plCompleter_(t, index);
+    egal(R.plCompleter_(une, index), une, t);
+  });
+});
+test('lire une case : morceaux, numéros ; une part d’une ancienne semaine est lue et mise de côté ; plus de 4 chantiers : c’est dit, jamais refusé', () => {
+  egal(R.plLireCase_('901 LES TILLEULS', index), { morceaux: [{ quarts: 0, texte: '901 LES TILLEULS', numero: '901' }], probleme: '' });
+  egal(R.plLireCase_('½ 901 LES TILLEULS\n½ Mr DUPONT', index).morceaux.map(m => [m.quarts, m.texte, m.numero]), [[2, '901 LES TILLEULS', '901'], [2, 'Mr DUPONT', '']]);
+  egal(R.plLireCase_('¾ 901\n¾ 903', index).probleme, '', 'les parts ne sont plus comptées');
+  egal(R.plLireCase_('901\n903\n920\n921', index).probleme, '');
+  egal(R.plLireCase_('901\n903\n920\n921\n90', index).probleme, 'plus de 4 chantiers dans la journée');
+  egal(R.plLireCase_('', index), { morceaux: [], probleme: '' });
+});
+test('le numéro d’une ligne : le PREMIER mot, exact ; une adresse ne devient pas un chantier', () => {
+  egal(R.plNumero_('901 LES TILLEULS', index), '901');
+  egal(R.plNumero_('9010 autre chose', index), '');
+  egal(R.plNumero_('12 rue des Lilas', index), '');
+  egal(R.plNumero_('rue 901', index), '');
+  egal(R.plNumero_('90 ÉCOLE DU BOURG', index), '90');
+});
+test('un numéro en double dans la liste ne sert ni à compléter ni à reconnaître un chantier', () => {
+  const double = R.plIndex_(CHANTIERS.concat([{ numero: '901', nom: 'UN AUTRE', court: '' }]), R.lire('PL_CAS'));
+  egal(R.plNumero_('901 LES TILLEULS', double), '');
+  egal(R.plCompleter_('901', double), '901');
+  egal(R.plCompleter_('903', double), '903 LES LILAS');
+});
+test('mots à éviter (santé) : trouvés en mot entier, sans accents ; pas dans le nom d’un chantier de la liste', () => {
+  egal(R.plMotAEviter_('Arrêt maladie', index), 'arret');
+  egal(R.plMotAEviter_('½ 901 LES TILLEULS\n½ malade', index), 'malade');
+  egal(R.plMotAEviter_('HOPITAL', index), 'hopital');
+  egal(R.plMotAEviter_('accident de trajet', index), 'accident');
+  egal(R.plMotAEviter_('AT', index), 'at');
+  egal(R.plMotAEviter_('912 RÉSIDENCE DE L’HÔPITAL', index), '', 'le nom d’un chantier de la liste');
+  egal(R.plMotAEviter_('Atelier', index), '', '« at » n’est pas trouvé dans « Atelier »');
+  egal(R.plMotAEviter_('Absent', index), '');
+  egal(R.plMotAEviter_('Formation', index), '');
+  egal(R.plMotAEviter_('', index), '');
+});
+
+console.log('Lot 11.1 — le modèle d’une semaine');
+const semaine = () => ({ lundi: '2026-11-23', publier: false, etat: '',
+  pose: [{ nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', 'Absent', 'Congés'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] },
+    { nom: 'Bruno M.', vehicule: 'Fourgon 2', jours: ['903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié'], vehiculesJour: ['', '', '', '', ''] }],
+  atelier: [{ nom: 'Thomas R.', jours: ['Huisseries 901, 903\nPlacards 920', '', 'Bureau', '', 'Congés'] }] });
+test('grille écrite puis relue : la même semaine (aller et retour)', () => {
+  const s = semaine(), grille = R.plGrilleSemaine_(s);
+  egal(grille[0][7], '2026-11-23');
+  egal(grille[0].slice(0, 3), ['PLANNING LOUÉ', '', 'Semaine 48 — du 23 au 27/11/2026'], 'le titre de la semaine est en C1 : il sera centré au-dessus des cinq jours');
+  egal(grille[1].slice(0, 7), ['Publier pour les gars', false, 'Pas encore publié', '', 'Vérifier la semaine ➜', false, ''], 'ligne 2 : la case « Publier » et la case « Vérifier »');
+  egal(grille.map(l => l[7]).slice(2), ['', 'T', 'P', 'V', 'P', 'V', 'T', 'A']);
+  assert.ok(grille.every(l => l.length === 8), 'toujours 8 colonnes');
+  const relue = R.plLireSemaine_(grille);
+  egal([relue.lundi, relue.pose, relue.atelier], [s.lundi, s.pose, s.atelier]);
+});
+test('onglet illisible (colonne H effacée, date fausse, lundi qui n’en est pas un) : rendu « null », jamais deviné', () => {
+  const g = R.plGrilleSemaine_(semaine());
+  egal(R.plLireSemaine_(g.map(l => l.slice(0, 7))), null);
+  const faux = g.map(l => l.slice()); faux[0][7] = '2026-11-24';
+  egal(R.plLireSemaine_(faux), null, 'un mardi');
+  const sansReperes = g.map((l, i) => { const c = l.slice(); if (i > 1) c[7] = ''; return c; });
+  egal(R.plLireSemaine_(sansReperes), null, 'les repères des lignes effacés (la date est encore là) : illisible, pas « une semaine vide »');
+  const ligneEnTrop = g.map(l => l.slice()); ligneEnTrop.push(['', 'Ajouté à la main', '901', '', '', '', '', '']);
+  egal(R.plLireSemaine_(ligneEnTrop), null, 'une ligne ajoutée à la main sous le tableau, sans repère');
+  assert.ok(/repères des lignes .* ont été effacés/.test(R.plPourquoiIllisible_(sansReperes)), R.plPourquoiIllisible_(sansReperes));
+  assert.ok(/^la ligne 11 \(« Ajouté à la main »\) n’est pas une ligne du planning/.test(R.plPourquoiIllisible_(ligneEnTrop)), R.plPourquoiIllisible_(ligneEnTrop));
+  assert.ok(/date de la semaine/.test(R.plPourquoiIllisible_(faux)));
+  egal(R.plPourquoiIllisible_(g), '', 'un onglet lisible : rien à dire');
+  egal(R.plLireSemaine_([]), null);
+  egal(R.plLireSemaine_(null), null);
+});
+test('semaine suivante : mêmes gars et véhicules, chantiers recopiés ; absences, congés, école, formation, fériés et véhicule du jour NON recopiés', () => {
+  const s = R.plSemaineSuivante_(semaine(), index);
+  egal(s.lundi, '2026-11-30');
+  egal([s.publier, s.etat], [false, '']);
+  egal(s.pose[0].jours, ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', '', '']);
+  egal(s.pose[0].vehiculesJour, ['', '', '', '', '']);
+  egal(s.pose[0].vehicule, 'Plateau 1');
+  egal(s.pose[1].jours, ['903 LES LILAS', 'Mr DUPONT', '', '', '']);
+  egal(s.atelier[0].jours, ['Huisseries\n901, 903\nPlacards 920', '', 'Bureau', '', ''], 'la tâche de la liste passe sur sa ligne, le reste est gardé tel quel');
+});
+test('… depuis une semaine écrite par la version 1.0 : les « ½ » devant les chantiers ne sont pas recopiés, l’atelier est rangé', () => {
+  const vieille = semaine();
+  vieille.pose[0].jours = ['½ 901 LES TILLEULS\n½ 903 LES LILAS', '¼ 901 LES TILLEULS\n¾ Mr DUPONT', '901', '', ''];
+  vieille.atelier[0].jours = ['hui 901', '', '', '', ''];
+  const s = R.plSemaineSuivante_(vieille, R.plIndex_(CHANTIERS, R.lire('PL_CAS'), ['Huisseries']));
+  egal(s.pose[0].jours, ['901 LES TILLEULS\n903 LES LILAS', '901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS', '', '']);
+  egal(s.atelier[0].jours[0], 'Huisseries\n901 LES TILLEULS');
+});
+test('… une demi-journée d’absence vide toute la journée (à ressaisir) plutôt que de recopier une moitié fausse', () => {
+  const s = semaine(); s.pose[0].jours[0] = '½ 901 LES TILLEULS\n½ Absent';
+  egal(R.plSemaineSuivante_(s, index).pose[0].jours[0], '');
+});
+test('ajouter un gars : à sa place dans l’ordre alphabétique (accents ignorés) ; doublon, nom vide et trop-plein refusés avec un message', () => {
+  let r = R.plAjouterGars_(semaine(), 'Éric A.', 'pose', 'Plateau 1');
+  assert.ok(r.ok);
+  egal(r.semaine.pose.map(g => g.nom), ['Bruno M.', 'Éric A.', 'Kévin L.']);
+  egal(r.semaine.pose[1], { nom: 'Éric A.', vehicule: 'Plateau 1', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  r = R.plAjouterGars_(semaine(), 'Alain Z.', 'atelier', '');
+  egal(r.semaine.atelier.map(g => g.nom), ['Alain Z.', 'Thomas R.']);
+  assert.ok(!R.plAjouterGars_(semaine(), 'kevin l.', 'pose', '').ok, 'déjà là (majuscules et accents ignorés)');
+  assert.ok(!R.plAjouterGars_(semaine(), 'Thomas R.', 'pose', '').ok, 'déjà à l’atelier');
+  assert.ok(!R.plAjouterGars_(semaine(), '  ', 'pose', '').ok);
+  const plein = semaine(); for (let i = plein.pose.length; i < 20; i++) plein.pose.push({ nom: 'Gars ' + i, vehicule: '', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  assert.ok(/Déjà 20 gars/.test(R.plAjouterGars_(plein, 'Un de trop', 'pose', '').message));
+});
+test('retirer un gars : dit s’il avait des saisies ; inconnu = message, rien ne change', () => {
+  const r = R.plRetirerGars_(semaine(), 'KÉVIN L.');
+  assert.ok(r.ok && r.avaitDesSaisies === true);
+  egal(r.semaine.pose.map(g => g.nom), ['Bruno M.']);
+  const s = semaine(), inconnu = R.plRetirerGars_(s, 'Personne');
+  assert.ok(!inconnu.ok); egal(s.pose.length, 2);
+});
+test('vérifier la semaine : saisies complétées, gars triés, remarques (hors liste, mot à éviter, trop de chantiers, doublon)', () => {
+  const s = semaine();
+  s.pose[0].jours = ['901', '901 + 903', 'arrêt maladie', '901\n903\n920\n921\n90', 'Mr DUPONT'];
+  s.pose.push({ nom: 'bruno m.', vehicule: '', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const r = R.plVerifier_(s, index);
+  egal(r.semaine.pose.map(g => g.nom), ['Bruno M.', 'bruno m.', 'Kévin L.']);
+  egal(r.semaine.pose[2].jours.slice(0, 2), ['901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS']);
+  const tout = r.remarques.join(' | ');
+  assert.ok(/Kévin L\., mercredi : le mot « arret » ne doit pas être écrit/.test(tout), tout);
+  assert.ok(/Kévin L\., jeudi : plus de 4 chantiers dans la journée/.test(tout), tout);
+  assert.ok(/Kévin L\., vendredi : « Mr DUPONT » n’est pas dans la liste \(accepté tel quel\)/.test(tout), tout);
+  assert.ok(/« bruno m\. » est écrit deux fois/.test(tout), tout);
+  assert.ok(!/part/.test(tout), 'plus aucune remarque sur les parts : ' + tout);
+  const r2 = R.plVerifier_(semaine(), index);
+  assert.ok(!/n’est pas dans la liste/.test(r2.remarques.filter(x => !/Mr DUPONT/.test(x)).join(' | ')), 'Absent, Congés, École… ne sont pas des remarques : ' + r2.remarques.join(' | '));
+  // le résumé écrit à côté de la case « Vérifier » : court (il tient dans la case) ; la liste est dans la note de la case
+  egal(R.plResumeVerif_([], '08/12 à 14 h 05'), '✅ Rien à signaler (08/12 à 14 h 05)');
+  egal(R.plResumeVerif_(['a'], '08/12 à 14 h 05'), '⚠ 1 remarque (08/12 à 14 h 05) : passe la souris ici pour la lire');
+  egal(R.plResumeVerif_(['a', 'b', 'c'], '08/12 à 14 h 05'), '⚠ 3 remarques (08/12 à 14 h 05) : passe la souris ici pour les lire');
+});
+
+console.log('Lot 11.1 (planning 1.1) — l’atelier : la tâche, et dessous son chantier');
+const TACHES = ['Huisseries', 'Préparation', 'Gaines techniques', 'Vantaux GT', 'Vantaux'];
+const indexA = R.plIndex_(CHANTIERS, R.lire('PL_CAS'), TACHES);
+test('« hui 901 » → « Huisseries » et, dessous, « 901 LES TILLEULS » ; la tâche est reconnue en entier ou par son début (3 lettres, une seule possible)', () => {
+  egal(R.plCompleterAtelier_('hui 901', indexA), 'Huisseries\n901 LES TILLEULS');
+  egal(R.plCompleterAtelier_('Huisseries 901', indexA), 'Huisseries\n901 LES TILLEULS');
+  egal(R.plCompleterAtelier_('prépa 903', indexA), 'Préparation\n903 LES LILAS', 'sans se soucier des accents');
+  egal(R.plCompleterAtelier_('gaines tech 920', indexA), 'Gaines techniques\n920 MAIRIE', 'une tâche en deux mots');
+  egal(R.plCompleterAtelier_('vantaux gt 901', indexA), 'Vantaux GT\n901 LES TILLEULS');
+  egal(R.plCompleterAtelier_('vantaux 901', indexA), 'Vantaux\n901 LES TILLEULS', 'écrite en entier, elle gagne sur « Vantaux GT »');
+  egal(R.plCompleterAtelier_('van 901', indexA), 'van 901', '« van » peut être deux tâches : on ne devine pas');
+  egal(R.plCompleterAtelier_('hu 901', indexA), 'hu 901', 'deux lettres : trop court');
+  egal(R.plCompleterAtelier_('hui', indexA), 'Huisseries', 'une tâche sans chantier');
+  egal(R.plCompleterAtelier_('901', indexA), '901 LES TILLEULS', 'un chantier sans tâche');
+  egal(R.plCompleterAtelier_('Huisseries rangement', indexA), 'Huisseries\nrangement', 'la tâche écrite en entier, suivie d’un texte libre : gardé tel quel, dessous');
+  egal(R.plCompleterAtelier_('hui rangement', indexA), 'hui rangement', 'une tâche ABRÉGÉE suivie d’autre chose qu’un chantier : on ne devine pas, le texte reste tel quel');
+  egal(R.plCompleterAtelier_('pré du haut', indexA), 'pré du haut', '« pré » est aussi un mot : jamais coupé');
+  egal(R.plCompleterAtelier_('hui 901+903', indexA), 'Huisseries\n901 LES TILLEULS\n903 LES LILAS', 'deux chantiers collés après la tâche : rangés du premier coup');
+  egal(R.plCompleterAtelier_(R.plCompleterAtelier_('hui 901+903', indexA), indexA), R.plCompleterAtelier_('hui 901+903', indexA));
+  egal(R.plCompleterAtelier_('Débit R+1', indexA), 'Débit R+1', 'un texte libre reste tel quel');
+  egal(R.plCompleterAtelier_('cong', indexA), 'Congés');
+  egal(R.plCompleterAtelier_('1/2 cong + hui 901', indexA), '½ Congés\nHuisseries\n901 LES TILLEULS');
+  egal(R.plCompleterAtelier_('', indexA), '');
+  egal(R.plTacheEnTete_('hui 901', TACHES), { tache: 'Huisseries', reste: '901', exacte: false });
+  egal(R.plTacheEnTete_('Huisseries 901', TACHES), { tache: 'Huisseries', reste: '901', exacte: true });
+  egal(R.plTacheEnTete_('rangement', TACHES), null);
+});
+test('plusieurs tâches : « hui 901 + prep 903 » → les blocs tâche + chantier l’un sous l’autre ; une case déjà rangée ne change plus', () => {
+  const rangee = 'Huisseries\n901 LES TILLEULS\nPréparation\n903 LES LILAS';
+  egal(R.plCompleterAtelier_('hui 901 + prep 903', indexA), rangee);
+  egal(R.plCompleterAtelier_('hui 901 ; prep 903', indexA), rangee);
+  egal(R.plCompleterAtelier_('hui 901\nprep 903', indexA), rangee);
+  ['hui 901 + prep 903', 'hui', '901', 'hui rangement', 'Huisseries rangement', 'hui 901+903', 'Débit R+1', 'van 901', '1/2 cong + hui 901', 'gaines tech 920 + vantaux gt 901 + hui 903 + prep 90'].forEach(t => {
+    const une = R.plCompleterAtelier_(t, indexA);
+    egal(R.plCompleterAtelier_(une, indexA), une, 'compléter deux fois : ' + t);
+  });
+  egal(R.plBlocsAtelier_(rangee, indexA), [{ tache: 'Huisseries', chantier: '901 LES TILLEULS' }, { tache: 'Préparation', chantier: '903 LES LILAS' }]);
+  egal(R.plBlocsAtelier_('Huisseries\nrangement\n901 LES TILLEULS', indexA), [{ tache: 'Huisseries', chantier: 'rangement' }, { tache: '', chantier: '901 LES TILLEULS' }], 'un texte sous une tâche lui appartient ; le chantier qui suit est seul');
+  egal(R.plBlocsAtelier_('½ Congés\n901 LES TILLEULS', indexA), [{ tache: '½ Congés', chantier: '' }, { tache: '', chantier: '901 LES TILLEULS' }], 'une absence ne prend pas de chantier');
+  egal(R.plBlocsAtelier_('Rangement\nNettoyage', indexA).length, 2, 'deux textes libres : deux blocs');
+  egal(R.plBlocsAtelier_('', indexA), []);
+});
+test('vérifier la semaine à l’atelier : cases complétées ; plus de 4 tâches dans la journée : c’est dit', () => {
+  const s = { lundi: '2026-11-23', publier: false, etat: '', pose: [], atelier: [{ nom: 'Thomas R.', jours: ['hui 901', 'hui 901 + prep 903 + gaines 920 + vantaux gt 921', 'hui 901 + prep 903 + gaines 920 + vantaux gt 921 + hui 90', '', 'cong'] }] };
+  const r = R.plVerifier_(s, indexA);
+  egal(r.semaine.atelier[0].jours[0], 'Huisseries\n901 LES TILLEULS');
+  egal(r.semaine.atelier[0].jours[1].split('\n').length, 8, '4 tâches = 8 lignes');
+  egal(r.semaine.atelier[0].jours[4], 'Congés');
+  egal(r.remarques, ['Thomas R., mercredi : plus de 4 tâches dans la journée.']);
+  // sans liste de tâches dans LISTES (colonne K vide) : la liste par défaut sert
+  egal(index.taches, R.lire('PL_TACHES'));
+  egal(R.plIndex_(CHANTIERS, null, ['Huisseries', ' huisseries ', '', 'Pose']).taches, ['Huisseries', 'Pose'], 'sans doublon ni vide');
+});
+test('la semaine suivante recopie les tâches de l’atelier, pas les absences', () => {
+  const s = { lundi: '2026-11-23', publier: false, etat: '', pose: [], atelier: [{ nom: 'Thomas R.', jours: ['Huisseries\n901 LES TILLEULS', '½ Congés\nHuisseries\n901 LES TILLEULS', 'Congés', '', ''] }] };
+  egal(R.plSemaineSuivante_(s, indexA).atelier[0].jours, ['Huisseries\n901 LES TILLEULS', '', '', '', '']);
+});
+
+test('une tâche de la liste qui contient « + » ou « ; » n’est jamais coupée, et la case ne grossit pas à chaque vérification', () => {
+  const ix = R.plIndex_(CHANTIERS, R.lire('PL_CAS'), ['Portes + bâtis', 'Débit ; usinage', 'Huisseries']);
+  egal(R.plCompleterAtelier_('Portes + bâtis', ix), 'Portes + bâtis');
+  egal(R.plCompleterAtelier_('Portes + bâtis 901', ix), 'Portes + bâtis\n901 LES TILLEULS');
+  egal(R.plCompleterAtelier_('Débit ; usinage\n903 LES LILAS', ix), 'Débit ; usinage\n903 LES LILAS');
+  let v = 'Portes + bâtis\n901 LES TILLEULS\nHuisseries\n903 LES LILAS';
+  for (let i = 0; i < 3; i++) { egal(R.plCompleterAtelier_(v, ix), v, 'passage ' + i); v = R.plCompleterAtelier_(v, ix); }
+  egal(R.plBlocsAtelier_(v, ix), [{ tache: 'Portes + bâtis', chantier: '901 LES TILLEULS' }, { tache: 'Huisseries', chantier: '903 LES LILAS' }]);
+});
+test('un « autre cas » écrit en entier gagne sur un début de tâche (« Formation », « SAV / divers »)', () => {
+  const ix = R.plIndex_(CHANTIERS, R.lire('PL_CAS'), ['Formation interne', 'SAV', 'Huisseries']);
+  egal(R.plCompleterAtelier_('Formation', ix), 'Formation');
+  egal(R.plCompleterAtelier_('SAV / divers', ix), 'SAV / divers');
+  egal(R.plCompleterAtelier_('for', ix), 'Formation interne', 'l’abréviation, elle, désigne la tâche');
+  egal(R.plCompleterAtelier_('SAV 901', ix), 'SAV\n901 LES TILLEULS');
+});
+test('une part écrite devant un TEXTE LIBRE est gardée (jamais un morceau de texte retiré) ; devant un chantier ou « Atelier », « Bureau » : retirée', () => {
+  egal(R.plCompleter_('1/2 journée chez le client', index), '½ journée chez le client');
+  egal(R.plCompleter_('3/4 h de trajet', index), '¾ h de trajet');
+  egal(R.plCompleter_('½ Mr DUPONT\n½ 901 LES TILLEULS', index), '½ Mr DUPONT\n901 LES TILLEULS');
+  egal(R.plCompleter_('½ Atelier\n½ 901', index), 'Atelier\n901 LES TILLEULS');
+  egal(R.plCompleter_('1/2 Bureau', index), 'Bureau');
+  egal(R.plCompleter_('½ 901 pose des plinthes', index), '901 pose des plinthes', 'une ligne qui commence par un chantier de la liste');
+  egal(R.plCompleterAtelier_('1/2 journée de rangement', indexA), '½ journée de rangement');
+  egal(R.plTexteAffiche_('½ journée chez le client\n½ 901 LES TILLEULS', index), '½ journée chez le client\n901 Tilleuls');
+  ['1/2 journée chez le client', '½ Mr DUPONT + 901', '3/4 h de trajet'].forEach(x => egal(R.plCompleter_(R.plCompleter_(x, index), index), R.plCompleter_(x, index), 'stable : ' + x));
+});
+
+console.log('Lot 11.1 — l’affiche compacte');
+test('une ligne par gars ; nom court ; plusieurs chantiers dans la même case : l’un SOUS l’autre, sans part ; marque du véhicule du jour quand il diffère', () => {
+  const a = R.plAffiche_(semaine(), index);
+  egal(a.titre, 'PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026');
+  egal(a.sortes, ['entete', 'section', 'pose', 'pose', 'section', 'atelier']);
+  egal(a.lignes[2], ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls [Fou.]\n903 LES LILAS', 'Absent', 'Congés']);
+  egal(a.lignes[3], ['Fourgon 2', 'Bruno M.', '903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié']);
+  egal(a.lignes[5], ['', 'Thomas R.', 'Huisseries 901, 903\nPlacards 920', '', 'Bureau', '', 'Congés']);
+  assert.ok(a.lignes.every(l => l.length === 7));
+  // l'atelier (planning 1.2) : la tâche AU-DESSUS de son chantier, comme dans le planning ; les blocs l'un sous l'autre
+  egal(R.plTexteAfficheAtelier_('Huisseries\n901 LES TILLEULS\nPréparation\n903 LES LILAS', indexA), 'Huisseries\n901 Tilleuls\nPréparation\n903 LES LILAS');
+  egal(R.plTexteAfficheAtelier_('½ Congés\nHuisseries\n901 LES TILLEULS', indexA), '½ Congés\nHuisseries\n901 Tilleuls');
+  egal(a.plusLong, '901 Tilleuls [Fou.]'.length, 'la plus longue LIGNE de texte, pas la case entière');
+});
+test('taille du texte : environ 16 points pour 12 poseurs et 4 gars d’atelier, plus petit mais lisible pour 20 + 7', () => {
+  const faire = (np, na) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '903 LES LILAS', '903 LES LILAS', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
+    for (let i = 0; i < na; i++) s.atelier.push({ nom: 'Atelier ' + i, jours: ['Huisseries 901', '', '', '', ''] });
+    return R.plMesuresAffiche_(R.plAffiche_(s, index)); };
+  const ordinaire = faire(12, 4), pire = faire(20, 7);
+  assert.ok(ordinaire.taille >= 14 && ordinaire.taille <= 24, 'ordinaire : ' + ordinaire.taille);
+  assert.ok(pire.taille >= 9 && pire.taille <= ordinaire.taille, 'pire cas : ' + pire.taille);
+  // tout tient sur la feuille A3 paysage : 404 mm × 281 mm utiles, à 96 points par pouce
+  [ordinaire, pire].forEach(m => {
+    assert.ok(m.largeurs.reduce((s, x) => s + x, 0) <= Math.round(404 * 3.7795) + 7, 'largeur');
+    assert.strictEqual(m.largeurs.length, 7);
+    assert.ok(Math.abs(m.largeursMm.reduce((s, x) => s + x, 0) - 404) < 0.01, 'les sept colonnes font la largeur de la feuille');
+    egal(m.lignesParCase, 1, 'ni le véhicule, ni le nom, ni un chantier ne passe à la ligne');
+  });
+  // les colonnes « Véhicule » et « Nom » prennent la largeur de leur texte : un nom long élargit sa colonne, dans une limite
+  const noms = nom => R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: nom, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }] }, index));
+  assert.ok(noms('Jean-Baptiste L.').largeursMm[1] > noms('Léo M.').largeursMm[1]);
+  assert.ok(noms('Un nom beaucoup trop long pour une affiche').largeursMm[1] <= 60);
+  [ordinaire, pire].forEach(m => {
+    const total = m.hauteurs.reduce((s, x) => s + x, 0);
+    assert.ok(Math.abs(total - Math.round(281 * 3.7795)) <= m.hauteurs.length, 'la feuille est remplie, sans dépasser : ' + total);
+    assert.ok(Math.abs(m.hauteursMm.reduce((s, x) => s + x, 0) - 281) < 0.01);
+  });
+  egal(pire.hauteurs.length, 1 + 3 + 20 + 7, 'une hauteur par ligne : le titre, les jours, POSE, ATELIER et les gars');
+});
+test('planning 1.2 — deux chantiers l’un sous l’autre : la ligne du gars est plus haute, et le texte rétrécit s’il le faut pour tenir sur la feuille', () => {
+  const faire = (np, jour) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: [i === 0 ? jour : '901 LES TILLEULS', '901 LES TILLEULS', '903 LES LILAS', '903 LES LILAS', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
+    return R.plMesuresAffiche_(R.plAffiche_(s, index)); };
+  const simple = faire(12, '901 LES TILLEULS'), double = faire(12, '901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE');
+  // les lignes : 0 titre, 1 jours, 2 POSE, 3 le premier gars, 4 le suivant
+  assert.ok(Math.abs(simple.hauteurs[3] - simple.hauteurs[4]) <= 1, 'un chantier par jour : toutes les lignes ont la même hauteur');
+  assert.ok(double.hauteurs[3] > 2 * double.hauteurs[4], 'trois chantiers : ' + double.hauteurs[3] + ' contre ' + double.hauteurs[4]);
+  egal([simple.lignesParCase, double.lignesParCase], [1, 3]);
+  // 20 gars avec, chacun, trois chantiers par jour : le texte est réduit, mais tout tient
+  const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+  for (let i = 0; i < 20; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const plein = R.plMesuresAffiche_(R.plAffiche_(s, index));
+  assert.ok(plein.taille >= 7 && plein.taille < simple.taille, 'texte réduit : ' + plein.taille + ' contre ' + simple.taille);
+  assert.ok(plein.hauteursMm.reduce((x, y) => x + y, 0) <= 281.01, 'tout tient sur la feuille');
+  // un nom de chantier très long : au-dessus de 11 points on réduit le texte plutôt que de le couper ; il n'est jamais perdu
+  const longNom = R.plMesuresAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: 'Poseur', vehicule: 'Plateau 1', vehiculesJour: ['', '', '', '', ''],
+    jours: ['Un texte libre vraiment très long qui ne tient pas dans la colonne', '', '', '', ''] }] }, index));
+  assert.ok(longNom.taille >= 7 && longNom.taille <= 24);
+});
+test('planning 1.2 — sur l’affiche tout est en gras (les noms des chantiers se lisent de loin), sauf le numéro, petit et maigre', () => {
+  egal(R.plRunsAffiche_('901 Tilleuls\n903 LES LILAS', index, 8), [{ debut: 0, fin: 3, taille: 8, gras: false }, { debut: 3, fin: 13, gras: true }, { debut: 13, fin: 16, taille: 8, gras: false }, { debut: 16, fin: 26, gras: true }]);
+  egal(R.plRunsAffiche_('Huisseries\n901 Tilleuls', indexA, 8), [{ debut: 0, fin: 11, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }, { debut: 14, fin: 23, gras: true }], 'la tâche et le nom du chantier en gras');
+  egal(R.plRunsAffiche_('Congés', index, 8), [{ debut: 0, fin: 6, gras: true }]);
+  egal(R.plRunsAffiche_('', index, 8), []);
+});
+test('planning 1.2 — l’affiche en page à imprimer : une feuille A3 en paysage, mêmes lignes et mêmes couleurs, chantiers l’un sous l’autre, rien de tapé ne casse la page', () => {
+  const a = R.plAffiche_(semaine(), index);
+  const html = R.plHtmlAffiche_(a, [{ nom: 'Plateau 1', couleur: '#FFE0B2' }, { nom: 'Fourgon 2', couleur: 'rouge' }], index);
+  assert.ok(/^<table id="affiche" style="font-size:\d+pt"><colgroup>(<col style="width:[\d.]+mm">){7}<\/colgroup>/.test(html), html.slice(0, 300));
+  egal((html.match(/<tr /g) || []).length, a.lignes.length + 1, 'le titre, puis une ligne par ligne de l’affiche');
+  assert.ok(html.indexOf('<td colspan="7" class="t">PLANNING LOUÉ — Semaine 48 — du 23 au 27/11/2026</td>') > -1);
+  assert.ok(html.indexOf('<span class="n">901</span> Tilleuls [Fou.]<br><span class="n">903</span> LES LILAS') > -1, 'deux chantiers : l’un sous l’autre, le numéro en petit');
+  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFE0B2"><td class="v">Plateau 1<\/td><td>Kévin L\.<\/td>/.test(html), 'la ligne a la couleur du véhicule');
+  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFFFFF"><td class="v">Fourgon 2/.test(html), 'une couleur mal écrite dans LISTES n’entre pas dans la page');
+  assert.ok(html.indexOf('<tr class="section" style="height:') > -1 && html.indexOf('<td colspan="7">ATELIER</td>') > -1);
+  const somme = (html.match(/<tr [^>]*height:([\d.]+)mm/g) || []).map(x => Number(/height:([\d.]+)mm/.exec(x)[1])).reduce((s, x) => s + x, 0);
+  assert.ok(somme > 270 && somme <= 277.5, 'les hauteurs remplissent la feuille en laissant la place des traits : ' + somme);
+  // une affiche trop chargée pour la taille mini (20 gars, 4 chantiers par jour) : les hauteurs tiennent quand même sur une feuille
+  const plein = { lundi: '2026-11-23', atelier: [], pose: [] };
+  for (let i = 0; i < 20; i++) plein.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', vehiculesJour: ['', '', '', '', ''], jours: ['901 LES TILLEULS\n903 LES LILAS\n920 MAIRIE\n921 MAISON DUPONT', '', '', '', ''] });
+  const charge = R.plHtmlAffiche_(R.plAffiche_(plein, index), [], index);
+  const sommeCharge = (charge.match(/<tr [^>]*height:([\d.]+)mm/g) || []).map(x => Number(/height:([\d.]+)mm/.exec(x)[1])).reduce((s, x) => s + x, 0);
+  assert.ok(sommeCharge > 270 && sommeCharge <= 277.5, 'affiche très chargée : ' + sommeCharge);
+  const mechant = R.plHtmlAffiche_(R.plAffiche_({ lundi: '2026-11-23', atelier: [], pose: [{ nom: '<b>x</b>', vehicule: '"><script>', vehiculesJour: ['', '', '', '', ''], jours: ['</td><script>alert(1)</script>', '', '', '', ''] }] }, index), [], index);
+  assert.ok(mechant.indexOf('<script') < 0 && mechant.indexOf('<b>') < 0 && mechant.indexOf('&lt;script&gt;alert(1)') > -1, mechant);
+});
+
+console.log('Lot 11.1 — ce que lit l’appli (onglet APPLI)');
+test('une ligne SEMAINE, puis une ligne PLANIFIE par gars de la pose et par chantier ; l’atelier, les saisies libres et les gars sans compte sont ignorés', () => {
+  const comptes = R.plComptes_([['Kévin L.', 'Pose', 'Plateau 1', 'poseur01'], ['Bruno M.', 'Pose', '', ''], ['Thomas R.', 'Atelier', '', 'atelier01']]);
+  egal(comptes.problemes, []);
+  const l = R.plLignesAppli_([{ semaine: semaine(), publieLe: '20/11 à 16 h 10' }], comptes.comptes, index);
+  egal(l, [['SEMAINE', '2026-11-23', '', '', '20/11 à 16 h 10'], ['PLANIFIE', '2026-11-23', 'poseur01', '901', '20/11 à 16 h 10'], ['PLANIFIE', '2026-11-23', 'poseur01', '903', '20/11 à 16 h 10']]);
+});
+test('une semaine publiée sans personne de planifié donne quand même sa ligne SEMAINE (c’est elle qui fait une coupure)', () => {
+  const vide = { lundi: '2026-11-30', pose: [{ nom: 'Kévin L.', vehicule: '', jours: ['Congés', 'Congés', '', '', ''], vehiculesJour: ['', '', '', '', ''] }], atelier: [] };
+  egal(R.plLignesAppli_([{ semaine: vide, publieLe: 'x' }], { 'kevin l.': 'poseur01' }, index), [['SEMAINE', '2026-11-30', '', '', 'x']]);
+});
+test('un compte donné à deux gars, ou deux lignes du même nom : ignorés tous les deux, et signalés', () => {
+  const c = R.plComptes_([['Kévin L.', 'Pose', '', 'poseur01'], ['Bruno M.', 'Pose', '', 'POSEUR01'], ['Éric A.', 'Pose', '', 'poseur03'], ['eric a.', 'Pose', '', 'poseur04'], ['Seul S.', 'Pose', '', 'poseur05']]);
+  egal(c.comptes['kevin l.'], ''); egal(c.comptes['bruno m.'], ''); egal(c.comptes['eric a.'], '');
+  egal(c.comptes['seul s.'], 'poseur05');
+  egal(c.problemes.length, 2);
+});
+test('« 90 » ne vaut pas pour « 901 » ; un numéro tapé dans une adresse ne compte pas', () => {
+  const s = { lundi: '2026-11-23', pose: [{ nom: 'Kévin L.', vehicule: '', jours: ['90 ÉCOLE DU BOURG', '9010 inconnu', '12 rue des Lilas', 'voir 901', ''], vehiculesJour: ['', '', '', '', ''] }], atelier: [] };
+  egal(R.plLignesAppli_([{ semaine: s, publieLe: '' }], { 'kevin l.': 'poseur01' }, index).filter(l => l[0] === 'PLANIFIE').map(l => l[3]), ['90']);
+});
+test('empreinte du contenu : change quand une case change, pas quand on coche « Publier » ou que l’état change', () => {
+  const a = semaine(), b = semaine(); b.publier = true; b.etat = 'Publié le 20/11 à 16 h 10';
+  egal(R.plEmpreinte_(R.plContenu_(a)), R.plEmpreinte_(R.plContenu_(b)));
+  b.pose[0].jours[1] = '903 LES LILAS';
+  assert.notStrictEqual(R.plEmpreinte_(R.plContenu_(a)), R.plEmpreinte_(R.plContenu_(b)));
+});
+
+console.log('Lot 11.1 — les listes, l’historique, les couleurs');
+test('liste des chantiers recopiée de l’appli : non « Terminé », avec numéro, triée par numéro ; le nom court tapé dans le planning est gardé', () => {
+  const lignes = [['LES TILLEULS', 'LIEU', 'En cours', 'Franck', '901', 'Tilleuls (appli)'], ['VIEUX CHANTIER', '', 'Terminé', '', '850', ''], ['SANS NUMÉRO', '', 'En cours', '', '', ''],
+    ['LES LILAS', '', 'En cours', '', '903', ''], ['ÉCOLE DU BOURG', '', 'En attente', '', 90, 'École'], ['DOUBLON', '', 'En cours', '', '903', ''], ['', '', '', '', '', '']];
+  const l = R.plListeChantiers_(lignes, [{ numero: '901', court: 'Tilleuls' }, { numero: '850', court: 'Vieux' }]);
+  egal(l, [{ numero: '90', nom: 'ÉCOLE DU BOURG', court: 'École' }, { numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls' }, { numero: '903', nom: 'LES LILAS', court: '' }]);
+});
+test('la liste de saisie : tous les « N° NOM », puis les autres cas', () => {
+  const choix = R.plChoix_(index);
+  egal(choix.slice(0, 2), ['901 LES TILLEULS', '903 LES LILAS']);
+  egal(choix.slice(-R.lire('PL_CAS').length), R.lire('PL_CAS'));
+});
+test('historique : une ligne par gars, journée coupée sur une ligne', () => {
+  const l = R.plLignesHistorique_(semaine());
+  egal(l.length, 3);
+  egal(l[0], ['2026-11-23', 'Pose', 'Kévin L.', '901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS / 903 LES LILAS', 'Absent', 'Congés']);
+  egal(l[2].slice(0, 4), ['2026-11-23', 'Atelier', 'Thomas R.', 'Huisseries 901, 903 / Placards 920']);
+});
+test('couleurs PAR VÉHICULE (l’équipe), pas par chantier : toute la ligne du gars et sa ligne « véhicule du jour » ; case du véhicule du jour remplie = grisée', () => {
+  const vehicules = [{ nom: 'Plateau 1', couleur: '#ffe0b2' }, { nom: 'Fourgon 2', couleur: '#C8E6C9' }, { nom: 'Sans couleur', couleur: 'vert' }];
+  const s = semaine(); s.pose[1].jours[1] = 'arrêt maladie'; s.pose[1].vehicule = 'Inconnu';
+  s.pose.push({ nom: 'Yann P.', vehicule: 'plateau 1', jours: ['920 MAIRIE', '921 MAISON DUPONT', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const st = R.plStyles_(R.plGrilleSemaine_(s), vehicules, index);
+  egal(st.fonds.length, 9); egal(st.fonds[0][0], '#1A4A8A', 'ligne POSE');
+  egal(st.fonds[1], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2'], 'Kévin : toute sa ligne en Plateau 1, quels que soient les chantiers et le véhicule du jour');
+  egal(st.fonds[2], ['#FFE0B2', '#FFE0B2', '#FFE0B2', '#FFE0B2', '#B7B7B7', '#FFE0B2', '#FFE0B2'], 'sa ligne « véhicule du jour » : même couleur, le mercredi (Fourgon 2 choisi) grisé');
+  egal(st.textes[2][4], '#000000');
+  egal(st.fonds[3], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'véhicule inconnu : blanc');
+  egal(st.fonds[4], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF']);
+  egal(st.fonds[5], st.fonds[1], 'deux gars du même véhicule (écrit autrement) : la même couleur, sur d’autres chantiers');
+  egal(st.fonds[8], ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'], 'l’atelier n’a pas de véhicule');
+  egal(st.textes[3][3], '#CC0000', 'mot à éviter en rouge');
+  egal(st.textes[1][2], '#000000');
+  egal(R.plCouleurVehicule_('sans couleur', vehicules), '#FFFFFF', 'un code de couleur mal écrit est ignoré');
+});
+
+console.log('Lot 11.1 (planning 1.1) — la lisibilité, les hauteurs, la fenêtre de l’affiche');
+test('le numéro du chantier est écrit plus petit que son nom : positions dans le texte, ligne par ligne ; à l’atelier la tâche est en gras', () => {
+  egal(R.plRuns_('901 LES TILLEULS', index, 8, false), [{ debut: 0, fin: 3, taille: 8, gras: false }]);
+  egal(R.plRuns_('901 LES TILLEULS\n903 LES LILAS', index, 8, false), [{ debut: 0, fin: 3, taille: 8, gras: false }, { debut: 17, fin: 20, taille: 8, gras: false }]);
+  egal(R.plRuns_('½ Congés\n901 LES TILLEULS', index, 8, false), [{ debut: 9, fin: 12, taille: 8, gras: false }]);
+  egal(R.plRuns_('Absent', index, 8, false), []);
+  egal(R.plRuns_('Mr DUPONT', index, 8, false), [], 'pas de numéro connu : rien de petit');
+  egal(R.plRuns_('9010 autre', index, 8, false), [], '« 9010 » n’est pas le chantier 901');
+  egal(R.plRuns_('', index, 8, false), []); egal(R.plRuns_(null, index, 8, false), []);
+  // l'affiche : les morceaux sont séparés par « / », le numéro peut suivre la tâche
+  egal(R.plRuns_('901 Tilleuls / 903 LES LILAS [Fou.]', index, 11, false, true).map(r => [r.debut, r.fin, r.taille]), [[0, 3, 11], [15, 18, 11]]);
+  egal(R.plRuns_('Huisseries 901 Tilleuls', indexA, 11, false, true).map(r => [r.debut, r.fin]), [[11, 14]]);
+  // dans le planning, seul le PREMIER mot de la ligne peut être un numéro : un nombre dans un texte libre n'est pas un chantier
+  egal(R.plRuns_('Livraison 901 portes', index, 8, false), [], '« 901 » au milieu d’un texte libre : pas un chantier');
+  egal(R.plRuns_('½ 901 LES TILLEULS', index, 8, false).map(r => [r.debut, r.fin]), [[2, 5]], 'après une part (ancienne case)');
+  egal(R.plRuns_('constructor toString', index, 8, false), [], 'un mot qui porte le nom d’une fonction de JavaScript n’est pas un chantier');
+  egal(R.plRuns_('constructor 12', index, 8, false, true), []);
+  egal(R.plNumero_('constructor', index), '');
+  // l'atelier dans le planning : la tâche en gras, le numéro du chantier en petit, une absence ni l'un ni l'autre
+  egal(R.plRuns_('Huisseries\n901 LES TILLEULS\n½ Congés\nrangement', indexA, 8, true), [{ debut: 0, fin: 10, gras: true }, { debut: 11, fin: 14, taille: 8, gras: false }]);
+  const t = 'Gaines techniques\n920 MAIRIE';
+  R.plRuns_(t, indexA, 8, true).forEach(r => assert.ok(r.debut >= 0 && r.fin <= t.length && r.fin > r.debut));
+});
+test('hauteur des lignes : « véhicule du jour » plus fine, lignes des gars plus hautes, et qui grandissent avec le nombre de lignes de la case', () => {
+  const l = jours => ['', '', jours[0] || '', jours[1] || '', '', '', '', ''];
+  egal(R.plHauteur_('V', l([])), 18);
+  egal(R.plHauteur_('T', l([])), 24);
+  egal(R.plHauteur_('P', l(['901 LES TILLEULS'])), 52);
+  egal(R.plHauteur_('P', l(['901 LES TILLEULS\n903 LES LILAS'])), 52);
+  egal(R.plHauteur_('P', l(['a', '901\n903\n920\n921'])), 84, 'la case la plus remplie décide');
+  egal(R.plHauteur_('A', l(['Huisseries\n901 LES TILLEULS'])), 62, 'l’atelier ne descend pas sous sa hauteur d’avant');
+  egal(R.plHauteur_('A', l(['a\nb\nc\nd'])), 74);
+  // dans une colonne étroite (largeur réglée à la main, ou ancien onglet), un texte prend plus de lignes : la ligne est plus haute
+  const long = l(['905 UN NOM DE CHANTIER ASSEZ LONG\n901 LES TILLEULS\n903 LES LILAS']);
+  egal(R.plHauteur_('P', long, [230, 230, 230, 230, 230]), R.plHauteur_('P', long));
+  assert.ok(R.plHauteur_('P', long, [120, 230, 230, 230, 230]) > R.plHauteur_('P', long), 'colonne étroite : plus haut');
+  egal(R.plHauteur_('P', long, [0, null, 'x']), R.plHauteur_('P', long), 'largeurs illisibles : celles de départ');
+  egal(R.plHauteur_('A', l(['a\nb\nc\nd\ne\nf\ng\nh'])), 138, '4 tâches sur deux lignes');
+  assert.ok(R.plHauteur_('P', l(['905 UN NOM DE CHANTIER VRAIMENT TRÈS LONG QUI PASSE À LA LIGNE\n901\n903'])) > R.plHauteur_('P', l(['905 COURT\n901\n903'])), 'un nom très long compte pour deux lignes');
+});
+test('la fenêtre de « Affiche A3 » : sans remarque le PDF s’ouvre seul ; avec des remarques elles sont montrées, et rien ne s’ouvre seul ; un texte tapé ne peut pas casser la fenêtre', () => {
+  const adresse = 'https://docs.google.com/spreadsheets/d/ID/export?format=pdf&gid=1&range=A1:G9';
+  const sans = R.plFenetreAffiche_('2026-S48', adresse, []);
+  assert.ok(sans.indexOf('rien à signaler') > -1 && sans.indexOf('window.open("' + adresse + '","_blank")') > -1, sans);
+  assert.ok(sans.indexOf('href="https://docs.google.com/spreadsheets/d/ID/export?format=pdf&amp;gid=1&amp;range=A1:G9" target="_blank"') > -1, 'le bouton reste là si le navigateur bloque l’ouverture');
+  const avec = R.plFenetreAffiche_('2026-S48', adresse, ['Kévin L., lundi : « <b>x</b> & "y" » n’est pas dans la liste']);
+  assert.ok(avec.indexOf('window.open') < 0, 'avec des remarques, le PDF ne s’ouvre pas tout seul');
+  assert.ok(avec.indexOf('&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;') > -1 && avec.indexOf('<b>x</b>') < 0, avec);
+  assert.ok(avec.indexOf('Ouvrir le PDF A3') > -1);
+  assert.ok(R.plFenetreAffiche_('2026-S48', 'https://x/</script><b>', []).indexOf('</script><b>') < 0, 'une adresse ne peut pas fermer la balise du script');
+  const beaucoup = R.plFenetreAffiche_('2026-S48', adresse, Array.from({ length: 30 }, (_, i) => 'remarque ' + i));
+  assert.ok(beaucoup.indexOf('remarque 24') > -1 && beaucoup.indexOf('remarque 25') < 0 && beaucoup.indexOf('et 5 autre(s)') > -1);
+});
+test('planning 1.2 — la fenêtre avec l’affiche : sans remarque la fenêtre d’impression s’ouvre seule (A3 paysage) ; avec des remarques, un bouton « Imprimer » ; le PDF reste en secours', () => {
+  const adresse = 'https://docs.google.com/spreadsheets/d/ID/export?format=pdf&gid=1&range=A1:G9';
+  const affiche = R.plHtmlAffiche_(R.plAffiche_(semaine(), index), [], index);
+  const sans = R.plFenetreAffiche_('2026-S48', adresse, [], affiche);
+  assert.ok(sans.indexOf('@page{size:A3 landscape;margin:8mm}') > -1, 'la feuille demandée au navigateur : A3 en paysage');
+  assert.ok(sans.indexOf('@media print{.ecran{display:none!important}') > -1 && sans.indexOf('<div id="zone"><table id="affiche"') > -1, 'à l’impression, on ne voit que l’affiche');
+  assert.ok(/setTimeout\(imprimer,400\);<\/script>$/.test(sans) && sans.indexOf('window.print()') > -1, 'la fenêtre d’impression s’ouvre toute seule');
+  assert.ok(sans.indexOf('window.open') < 0, 'le PDF ne s’ouvre plus tout seul');
+  assert.ok(sans.indexOf('onclick="imprimer()"') > -1 && sans.indexOf('Imprimer l’affiche (A3 paysage)') > -1);
+  assert.ok(sans.indexOf('href="https://docs.google.com/spreadsheets/d/ID/export?format=pdf&amp;gid=1&amp;range=A1:G9" target="_blank"') > -1 && sans.indexOf('ouvre le PDF A3') > -1, 'le PDF reste en secours');
+  assert.ok(sans.indexOf('window.onafterprint') > -1 && sans.indexOf('google.script.host.close()') > -1, 'la fenêtre se ferme après l’impression');
+  const avec = R.plFenetreAffiche_('2026-S48', adresse, ['Kévin L., lundi : « <b>x</b> » n’est pas dans la liste'], affiche);
+  assert.ok(avec.indexOf('setTimeout(imprimer') < 0, 'avec des remarques, rien ne s’ouvre tout seul');
+  assert.ok(avec.indexOf('onclick="imprimer()"') > -1 && avec.indexOf('&lt;b&gt;x&lt;/b&gt;') > -1 && avec.indexOf('<b>x</b>') < 0, avec.slice(0, 900));
+  // les balises sont équilibrées : la fenêtre ne peut pas être cassée par l'affiche
+  ['table', 'tr', 'td', 'div', 'span', 'script', 'style'].forEach(b => egal((sans.match(new RegExp('<' + b + '[ >]', 'g')) || []).length, (sans.match(new RegExp('</' + b + '>', 'g')) || []).length, b));
+});
+
+console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
