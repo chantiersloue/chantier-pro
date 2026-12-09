@@ -20,6 +20,8 @@
 //   - lot 17 : le lundi à 7 h, il envoie UN mail, le « point atelier » (Point.gs), à UNE seule adresse — celle du réglage
 //     POINT_ATELIER_MAIL — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
 //     de ce programme : aucun autre destinataire, aucune pièce jointe.
+//   - lot 16 C3 : toutes les 10 minutes aussi, il lit la « boîte des commandes » (Boite.gs) : les fichiers déposés par le
+//     programme du PC y deviennent des lignes de l'onglet COMMANDES, puis sont rangés dans « traités » (corbeille à 12 mois).
 //
 // Réglages (Propriétés du script, jamais dans le dépôt) :
 //   PLANNING_ID          : identifiant du Sheet « Planning Loué »
@@ -27,6 +29,8 @@
 //   DOSSIER_PLANNING_ID  : identifiant du dossier Drive « Planning » de l'appli (où vont les PDF)
 //   DOSSIER_SAUVEGARDE_ID: (facultatif) un AUTRE dossier, où une copie de chaque PDF publié est gardée
 //   POINT_ATELIER_MAIL   : (facultatif) l'adresse qui reçoit le point atelier du lundi ; sans elle, rien n'est envoyé
+//   BOITE_COMMANDES_ID   : (facultatif, lot 16 C3) le dossier « boîte » où le programme du PC dépose les fichiers « commande » et « arc »
+//   BOITE_TRAITES_ID     : (facultatif, lot 16 C3) le dossier où ces fichiers sont rangés une fois lus. Les DEUX vides : la boîte est éteinte
 // Les règles (calculs) sont dans Regles.gs ; l'écriture de l'affiche dans Affiche.gs.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PUB_PROP = { planning: 'PLANNING_ID', appli: 'APPLI_SHEET_ID', dossier: 'DOSSIER_PLANNING_ID', sauvegarde: 'DOSSIER_SAUVEGARDE_ID', etat: 'PUB_ETAT' };
@@ -139,6 +143,10 @@ function pubPassage_() {
     bilan.push('liste : ' + r);
     li.sh.getRange(PL_L.lig1, PL_L.colEtat).setValue(false);
   }
+  // Lot 16 C3 : la boîte des commandes (Boite.gs), éteinte tant que ses deux propriétés sont vides. Une panne de la boîte ne
+  // touche pas à la publication : elle est seulement dite dans le bilan du passage.
+  try { const b = typeof btgPassage_ === 'function' ? btgPassage_(ss, pubAujourdhui_(), pubMaintenant_()) : ''; if (b) bilan.push('boîte : ' + b); }
+  catch (err) { console.error('Boîte des commandes :', pubMessage_(err)); bilan.push('boîte : ⚠ ' + pubMessage_(err)); }
   pubGarderEtat_(etat);
   // Lot 17 : le point atelier du lundi. Une étape À PART, après que l'état des publications est gardé : elle ne peut ni
   // empêcher une publication, ni la faire oublier.
@@ -449,6 +457,7 @@ function verifierPublication() {
   if (!sauv) lignes.push('• Copie de sauvegarde (' + PUB_PROP.sauvegarde + ') : pas réglée (facultatif)');
   else if (sauv === pubProp_(PUB_PROP.dossier)) lignes.push('❌ Copie de sauvegarde : c’est le même dossier que « Planning » (les copies seraient montrées aux gars) : elle n’est pas faite');
   else voir('Copie de sauvegarde (' + PUB_PROP.sauvegarde + ')', () => '« ' + DriveApp.getFolderById(sauv).getName() + ' »');
+  try { if (typeof btgVerifier_ === 'function') lignes.push(btgVerifier_(() => SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)))); } catch (err) { lignes.push('❌ Boîte des commandes : ' + pubMessage_(err)); }
   const poses = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
   ['passagePublication', 'passageDeNuit'].forEach(f => lignes.push((poses.indexOf(f) > -1 ? '✅' : '❌') + ' Minuterie ' + f + (poses.indexOf(f) > -1 ? ' : posée' : ' : absente (lance installerPublication)')));
   // Lot 17 : le point atelier du lundi (l'adresse n'est jamais affichée)

@@ -159,13 +159,26 @@ function creerFaux(options = {}) {
   // ── Drive ──
   const fichierApi = f => ({ getId: () => f.id, getName: () => f.nom, setName: n => { f.nom = n; return fichierApi(f); },
     isTrashed: () => f.corbeille, setTrashed: v => { if (g.avantCorbeille) g.avantCorbeille(f); f.corbeille = !!v; return fichierApi(f); },
-    getBlob: () => blob(f.contenu, f.nom, f.mime), getAs: mime => blob('PDF officiel de ' + f.nom, f.nom + '.pdf', mime) });
+    getBlob: () => blob(f.contenu, f.nom, f.mime), getAs: mime => blob('PDF officiel de ' + f.nom, f.nom + '.pdf', mime),
+    // Lot 16 C3 (la boîte des commandes) : taille, dates, déplacement, réécriture. g.avantDeplacement(f) peut lever une panne.
+    getSize: () => Buffer.byteLength(String(f.contenu)), getLastUpdated: () => new Date(f.modifie === undefined ? g.maintenant : f.modifie),
+    getDateCreated: () => new Date(f.cree === undefined ? g.maintenant : f.cree),
+    moveTo: d => { if (g.avantDeplacement) g.avantDeplacement(f); const id = d.getId(); if (!g.dossiers[id]) throw new Error('Dossier introuvable'); f.dossier = id; return fichierApi(f); },
+    setContent: t => { f.contenu = String(t); f.modifie = g.maintenant; return fichierApi(f); } });
+  const iterateur = liste => { let i = 0; return { hasNext: () => i < liste.length, next: () => { if (i >= liste.length) throw new Error('Cannot retrieve the next object: iterator has reached the end.'); return fichierApi(liste[i++]); } }; };
+  // Dépose un fichier dans un dossier (pour préparer un test) : g.deposer('BOITE', 'nom.json', 'texte', { modifie: instant })
+  g.deposer = (idDossier, nom, contenu, plus) => { const f = Object.assign({ id: 'fichier' + (++compteur), nom: nom, contenu: String(contenu), mime: 'application/json', corbeille: false, dossier: idDossier, modifie: g.maintenant, cree: g.maintenant }, plus || {}); g.fichiers[f.id] = f; return f; };
   Object.entries(options.dossiers || {}).forEach(([id, nom]) => { g.dossiers[id] = { id: id, nom: nom, enPanne: false }; });
   g.fichiersDe = idDossier => Object.values(g.fichiers).filter(f => f.dossier === idDossier && !f.corbeille);
   const DriveApp = {
     getFolderById: id => { const d = g.dossiers[id]; if (!d || d.enPanne) throw new Error('Dossier introuvable'); return {
       getId: () => d.id, getName: () => d.nom,
-      createFile: b => { if (g.avantCreation) g.avantCreation(d, b); const f = { id: 'fichier' + (++compteur), nom: b.getName(), contenu: b.getDataAsString(), mime: b.getContentType(), corbeille: false, dossier: d.id }; g.fichiers[f.id] = f; return fichierApi(f); } }; },
+      // createFile(blob), ou createFile(nom, contenu, mime) comme le vrai Drive
+      createFile: (b, contenu, mime) => { if (typeof b === 'string') b = blob(contenu, b, mime || 'text/plain'); if (g.avantCreation) g.avantCreation(d, b);
+        const f = { id: 'fichier' + (++compteur), nom: b.getName(), contenu: b.getDataAsString(), mime: b.getContentType(), corbeille: false, dossier: d.id, modifie: g.maintenant, cree: g.maintenant }; g.fichiers[f.id] = f; return fichierApi(f); },
+      // Les fichiers d'un dossier (ceux de la corbeille compris, comme le vrai Drive : isTrashed() le dit)
+      getFiles: () => iterateur(Object.values(g.fichiers).filter(f => f.dossier === d.id)),
+      getFilesByName: nom => iterateur(Object.values(g.fichiers).filter(f => f.dossier === d.id && f.nom === nom)) }; },
     getFileById: id => { const f = g.fichiers[id]; if (!f) throw new Error('Fichier introuvable'); return fichierApi(f); },
   };
 
