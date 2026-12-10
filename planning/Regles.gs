@@ -18,7 +18,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.5';
+const PL_VERSION = 'Planning Loué 1.6';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -835,7 +835,8 @@ function plListeChantiers_(lignes, anciens) {
     const nom = plTexte_(r[0]), statut = plTexte_(r[2]), numero = plTexte_(r[4]);
     if (!nom || !numero || statut === 'Terminé' || vus[plNorm_(numero)]) return;
     vus[plNorm_(numero)] = true;
-    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]) });
+    // planning 1.6 : le conducteur du chantier (colonne D de l'appli), pour l'onglet PRÉVISION ATELIER
+    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]), conducteur: plTexte_(r[3]) });
   });
   const cle = c => { const n = parseFloat(c.numero.replace(',', '.')); return isNaN(n) ? Infinity : n; };
   return liste.sort((a, b) => cle(a) - cle(b) || a.numero.localeCompare(b.numero));
@@ -848,7 +849,8 @@ function plListeChantiers_(lignes, anciens) {
 //   I       : les autres cas ; K : les tâches de l'atelier (Huisseries, Préparation…), proposées dans les cases de l'atelier
 //   M, N    : M1 « Liste des chantiers », N1 = son état (« à jour du … ») ; M2 « Mettre à jour maintenant », N2 = case à cocher
 const PL_L = { lig1: 2, colNumero: 1, colNom: 2, colCourt: 3, colChoix: 4, colVehicule: 6, colCouleur: 7, colCas: 9, colTache: 11,
-  colLibelle: 13, colEtat: 14, nbCol: 14, max: 600 };
+  colLibelle: 13, colEtat: 14, nbCol: 14, max: 600,
+  colConducteur: 16 };      // planning 1.6 : colonne P, écrite À PART par le programme de publication (elle n'est pas dans nbCol)
 const PL_L_TITRES = ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie (ne pas modifier)', '', 'Véhicule', 'Couleur (#RRGGBB)', '',
   'Autres cas', '', 'Tâches de l’atelier', '', 'Liste des chantiers', 'jamais mise à jour'];
 // L'onglet SALARIÉS : A nom (prénom + initiale), B équipe (Pose / Atelier), C véhicule habituel, D compte de l'appli (verrouillée)

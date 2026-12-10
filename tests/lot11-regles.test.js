@@ -517,11 +517,11 @@ test('empreinte du contenu : change quand une case change, pas quand on coche «
 });
 
 console.log('Lot 11.1 — les listes, l’historique, les couleurs');
-test('liste des chantiers recopiée de l’appli : non « Terminé », avec numéro, triée par numéro ; le nom court tapé dans le planning est gardé', () => {
+test('liste des chantiers recopiée de l’appli : non « Terminé », avec numéro, triée par numéro ; le nom court tapé dans le planning est gardé ; planning 1.6 : le conducteur (colonne D de l’appli) suit chaque chantier', () => {
   const lignes = [['LES TILLEULS', 'LIEU', 'En cours', 'Franck', '901', 'Tilleuls (appli)'], ['VIEUX CHANTIER', '', 'Terminé', '', '850', ''], ['SANS NUMÉRO', '', 'En cours', '', '', ''],
-    ['LES LILAS', '', 'En cours', '', '903', ''], ['ÉCOLE DU BOURG', '', 'En attente', '', 90, 'École'], ['DOUBLON', '', 'En cours', '', '903', ''], ['', '', '', '', '', '']];
+    ['LES LILAS', '', 'En cours', '', '903', ''], ['ÉCOLE DU BOURG', '', 'En attente', ' Élise ', 90, 'École'], ['DOUBLON', '', 'En cours', '', '903', ''], ['', '', '', '', '', '']];
   const l = R.plListeChantiers_(lignes, [{ numero: '901', court: 'Tilleuls' }, { numero: '850', court: 'Vieux' }]);
-  egal(l, [{ numero: '90', nom: 'ÉCOLE DU BOURG', court: 'École' }, { numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls' }, { numero: '903', nom: 'LES LILAS', court: '' }]);
+  egal(l, [{ numero: '90', nom: 'ÉCOLE DU BOURG', court: 'École', conducteur: 'Élise' }, { numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls', conducteur: 'Franck' }, { numero: '903', nom: 'LES LILAS', court: '', conducteur: '' }]);
 });
 test('la liste de saisie : tous les « N° NOM », puis les autres cas', () => {
   const choix = R.plChoix_(index);

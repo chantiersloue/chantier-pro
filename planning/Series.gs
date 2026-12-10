@@ -48,6 +48,7 @@ const SR_TYPES_DEFAUT = [['Huisseries', 'Huiss.'], ['Mobilier', 'Mob.'], ['Porte
   ['Portes vitrées', 'P. vitr.'], ['Châssis vitrés', 'Châssis'], ['Gaines techniques', 'Gaines'], ['Ébrasements', 'Ébras.'],
   ['Plinthes', 'Plinthes'], ['Étagères', 'Étag.'], ['Aménagement de placard', 'Placard'], ['Socles', 'Socles'],
   ['Habillages / tablettes', 'Habill.'], ['Trappes', 'Trappes'], ['Menuiseries extérieures', 'Men. ext.'], ['Divers atelier', 'Divers']];
+// JUSQU'À LA VERSION 1.5 (planning 1.6 : ces zones sont RETIRÉES par pagNettoyerSemaine_, tout est dans l'onglet PRÉVISION ATELIER).
 // Dans un onglet de semaine : J1 = titre, J2:O2 = en-têtes, J3 et N3 = les deux formules « À planifier » (4 colonnes + heures et jours) ;
 // Q1, Q2:V2, Q3 = « Séries de la semaine » (6 colonnes) ; W et X = les deux cases de commande (lot 16 C) ; Z à AD = la charge de
 // l'atelier (lot 17, écrite par le programme). Les colonnes I, P et Y restent vides. Les lignes 1 à 3 ne sont jamais supprimées.
@@ -181,25 +182,12 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
   });
   return { ecritures: ecritures, remarques: remarques, masquer: masquer };
 }
-// Les deux formules d'un onglet de semaine (« 2026-S48 »). Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose
-// avec « , » si le Sheet est réglé sur une langue qui le demande.
+// La formule de l'onglet SÉRIES FAITES. Écrite avec « ; » (Sheet en français) ; srgFormule_ la repose avec « , » si le Sheet est
+// réglé sur une langue qui le demande. (Jusqu'à la version 1.5, cette fonction donnait aussi les formules des zones à droite
+// des semaines ; le paramètre est gardé pour les appels existants.)
 function srFormules_(nomOnglet) {
   const s = "'" + SR_ONGLETS.series + "'!", col = n => String.fromCharCode(64 + n), plage = (a, b) => s + col(a) + '2:' + col(b);
-  // « à planifier », OU placée EN PARTIE (« planifiée » ou « en cours », avec des jours prévus pas encore tous placés : Franck, 09/12/2026) ;
-  // souhaitée pour cette semaine ou avant. Écrit sans nombre à virgule (« *100>1 ») : la formule vaut dans toutes les langues du Sheet.
-  const etat = v => '(' + plage(SR_C.etat, SR_C.etat) + '="' + v + '")';
-  const enPartie = '(' + etat(SR_ETATS.planifiee) + '+' + etat(SR_ETATS.enCours) + ')*((' + plage(SR_P.jours, SR_P.jours) + '-' + plage(SR_P.places, SR_P.places) + ')*100>1)';
-  const cond = '(' + etat(SR_ETATS.aPlanifier) + '+' + enPartie + ')>0;' + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '"';
-  const filtre = (a, b) => 'FILTER(' + plage(a, b) + ';' + cond + ')';
   return {
-    // les séries validées, pas encore placées, souhaitées pour cette semaine OU AVANT (un retard reste visible), les plus anciennes en haut ;
-    // à semaine égale, dans l'ordre des numéros (les deux formules trient de la même façon : leurs lignes restent face à face)
-    aPlanifier: '=IFNA(SORT(' + filtre(SR_C.numero, SR_C.semaine) + ';' + SR_C.semaine + ';TRUE;' + SR_C.numero + ';TRUE);"(aucune)")',
-    // lot 17 : leurs heures prévues ; lot 19 : leur RESTE à placer, en jours (colonnes écrites par le programme), dans le même ordre
-    aPlanifierHeures: '=IFNA(SORT(' + filtre(SR_P.heures, SR_P.heures) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
-    aPlanifierReste: '=IFNA(SORT(' + filtre(SR_P.reste, SR_P.reste) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
-    // les séries placées dans cette semaine (colonne technique « Semaines prévues »), avec leur état
-    semaine: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.prevu) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + plage(SR_C.semaines, SR_C.semaines) + ')));"(aucune)")',
     faites: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.remarque) + ';' + plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.faite + '";'
       + plage(SR_C.faiteLe, SR_C.faiteLe) + '<>"";' + plage(SR_C.faiteLe, SR_C.faiteLe) + '<=TODAY()-' + SR_MASQUER_JOURS + ');"(aucune série faite depuis plus de ' + SR_MASQUER_JOURS + ' jours)")',
   };
@@ -253,14 +241,8 @@ function srgSemaines_(ss, aujourdhui, remarques) {
     const lundi = plLundiDeNom_(sh.getName());
     if (!lundi || lundi < depuis) return;
     const nb = sh.getLastRow();
-    // lot 17 : la zone de charge (à droite) est lue du même coup, pour n'être réécrite que si elle change
-    const fin = SR_S.colCharge + SR_S.nbCharge - 1, large = Math.max(PL_S.nbCol, Math.min(fin, sh.getMaxColumns()));
-    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, large).getValues() : null;
+    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null;
     const s = valeurs ? plLireSemaine_(valeurs) : null;
-    if (s) {
-      Object.defineProperty(s, 'feuille', { value: sh, enumerable: false });
-      Object.defineProperty(s, 'zoneCharge', { value: large >= fin ? valeurs.map(r => r.slice(SR_S.colCharge - 1, fin)) : null, enumerable: false });
-    }
     if (!s) { if (remarques) remarques.push('L’onglet « ' + sh.getName() + ' » n’est pas lisible : ses séries ne sont pas comptées (menu → Vérifier la semaine).'); return; }
     semaines.push(s);
   });
@@ -269,10 +251,30 @@ function srgSemaines_(ss, aujourdhui, remarques) {
 // Le calcul des états, écrit dans SÉRIES. options.masquer : masque aussi les lignes faites depuis 7 jours (commande et passage de nuit).
 // Rend { ecrites, remarques }, ou null si le lot n'est pas installé. N'écrit que les cellules qui changent.
 function srgCalculer_(ss, aujourdhui, options) {
+  const remarques = [];
+  // Planning 1.6 : les placements gardés dont la semaine vient d'être créée y sont versés D'ABORD (programme du planning seulement :
+  // le programme de publication n'écrit jamais dans les cases d'une semaine)
+  let verses = 0;
+  // options.sansAtelier : le verrou du document n'a pas pu être pris (une saisie est en cours dans PRÉVISION ATELIER) : les états
+  // sont calculés, mais rien n'est versé, PLACEMENTS À VENIR n'est pas réécrit et la grille n'est pas redessinée ici (elle est
+  // marquée « à redessiner en entier » : le dessin suivant le fera).
+  const sansAtelier = !!(options && options.sansAtelier);
+  if (typeof pagVerser_ === 'function' && !sansAtelier) {
+    try { verses = pagVerser_(ss, aujourdhui).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
+    catch (err) { console.error('placements à venir, versement :', err && err.message); remarques.push('Les placements gardés n’ont pas pu être écrits dans leur semaine (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
   const reg = srgRegistre_(ss);
   if (!reg) return null;
-  const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques);
+  const lues = srgSemaines_(ss, aujourdhui, remarques);
+  // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
+  let aVenir = null;
+  if (typeof pagAVenir_ === 'function') {
+    try { aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques, sansAtelier); }
+    catch (err) { console.error('placements à venir :', err && err.message); remarques.push('Les placements des semaines à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ') : ils ne sont pas comptés cette fois.'); }
+  }
   const placements = srPlacements_(lues.semaines, reg.parNumero);
+  // Planning 1.6 : une série annulée ou faite encore écrite dans une case à venir est signalée (témoin de PRÉVISION ATELIER, « Vérifier l'atelier »)
+  if (aVenir && typeof paFermeesPlacees_ === 'function') paFermeesPlacees_(reg.lignes, placements, aujourdhui).forEach(x => { aVenir.ecarts.push(x); remarques.push(x + '.'); });
   const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere);
   let ecrites = 0;
   if (r.ecritures.length) {
@@ -297,7 +299,16 @@ function srgCalculer_(ss, aujourdhui, options) {
     reg.sh.showRows(2, reg.lignes.length);
     srGroupes_(r.masquer).forEach(g => reg.sh.hideRows(g[0], g[1]));
   }
-  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision };
+  // Planning 1.6 : l'onglet PRÉVISION ATELIER est redessiné EN DERNIER, d'après ce qui vient d'être lu et calculé. Une panne est notée.
+  let dessin = null;
+  if (aVenir && sansAtelier) {
+    try { aVenir.mem.sh.getRange(1, PA_M.colAttente).setNumberFormat('@').setValue('1'); } catch (err) { console.error('prévision atelier, marque :', err && err.message); }
+  } else if (aVenir && prevision && typeof pagDessiner_ === 'function') {
+    try { dessin = pagDessiner_(ss, aujourdhui, { reg: reg, lues: lues, prevision: prevision, aVenir: aVenir }, options); }
+    catch (err) { console.error('prévision atelier, dessin :', err && err.message); remarques.push('L’onglet ' + PA_ONGLETS.prevision + ' n’a pas pu être redessiné (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision, verses: verses,
+    ecarts: aVenir ? aVenir.ecarts : [], dessin: dessin ? dessin.ecrit : null };
 }
 // Écrire une formule. Un Sheet réglé sur une langue à virgule décimale attend « ; » entre les valeurs d'une formule (cas de
 // Loué) ; sinon la cellule affiche « #ERROR! » : la formule est alors reposée avec « , ».
@@ -307,50 +318,6 @@ function srgFormule_(cellule, formule) {
     SpreadsheetApp.flush();
     if (String(cellule.getDisplayValues()[0][0]) === '#ERROR!') cellule.setFormula(formule.replace(/;/g, ','));
   } catch (err) { console.error('srgFormule_ :', err && err.message); }
-}
-// Les deux zones « À planifier » et « Séries de la semaine » d'un onglet de semaine. Posées si elles manquent ou si elles ont été
-// abîmées ; jamais dans les 8 premières colonnes (le planning). Rend true si quelque chose a été (re)posé.
-function srgPoserSemaine_(ss, sh) {
-  if (!ss.getSheetByName(SR_ONGLETS.series)) return false;
-  const nom = sh.getName();
-  if (!plLundiDeNom_(nom)) return false;
-  // Lot 16 C : à droite de « Séries de la semaine », les deux cases de commande (seulement si les commandes d'atelier sont installées)
-  let commandes = false;
-  try { commandes = cdgPoserSemaine_(ss, sh); } catch (err) { console.error('srgPoserSemaine_, commandes :', err && err.message); }
-  const f = srFormules_(nom), a = SR_S.colAPlanifier, b = SR_S.colSemaine;
-  const attendu = [[a, f.aPlanifier], [a + 4, f.aPlanifierHeures], [a + 5, f.aPlanifierReste], [b, f.semaine]];
-  const normal = t => String(t).replace(/[;,]/g, ';');
-  const enPlace = attendu.every(x => normal(sh.getRange(SR_S.ligFormule, x[0]).getFormula()) === normal(x[1]));
-  if (enPlace) return commandes;
-  const premiere = !sh.getRange(SR_S.ligEntetes, a).getValue();
-  sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER, en entier ou pour leur reste (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Reste (j)']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  sh.getRange(SR_S.ligTitre, b).setValue('SÉRIES DE LA SEMAINE (en gris : faite)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, b, 1, SR_S.nbSemaine).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'État', 'Prévu']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a), f.aPlanifier);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a + 4), f.aPlanifierHeures);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a + 5), f.aPlanifierReste);
-  srgFormule_(sh.getRange(SR_S.ligFormule, b), f.semaine);
-  if (premiere) {
-    try {
-      [a, a + 3, b, b + 3, b + 4].forEach(c => sh.setColumnWidth(c, 90));
-      [a + 1, a + 2, b + 1, b + 2].forEach(c => sh.setColumnWidth(c, 170));
-      [a + 4, a + 5].forEach(c => sh.setColumnWidth(c, 70));
-      sh.setColumnWidth(b + 5, 260); sh.setColumnWidth(a - 1, 30); sh.setColumnWidth(b - 1, 30);
-      const n = SR_S.lignesMiseEnForme, col = c => String.fromCharCode(64 + c);
-      const zoneA = sh.getRange(SR_S.ligFormule, a, n, SR_S.nbAPlanifier), zoneB = sh.getRange(SR_S.ligFormule, b, n, SR_S.nbSemaine);
-      zoneA.setWrap(false); zoneB.setWrap(false);
-      // Mises en forme écrites sans séparateur de valeurs (« * » = ET) : elles valent dans toutes les langues du Sheet
-      const retard = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=($' + col(a + 3) + SR_S.ligFormule + '<>"")*($' + col(a + 3) + SR_S.ligFormule + '<"' + nom + '")')
-        .setFontColor(PL_ROUGE).setBold(true).setRanges([zoneA]).build();
-      const faite = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$' + col(b + 4) + SR_S.ligFormule + '="' + SR_ETATS.faite + '"')
-        .setFontColor(SR_GRIS).setRanges([zoneB]).build();
-      sh.setConditionalFormatRules(sh.getConditionalFormatRules().concat([retard, faite]));
-      // Avertissement seulement : personne n'est bloqué, mais Google prévient avant d'écrire sur les formules
-      sh.getRange(SR_S.ligTitre, a, SR_S.ligFormule, b + SR_S.nbSemaine - a).protect().setDescription('Séries d’atelier : zone remplie par formule').setWarningOnly(true);
-    } catch (err) { console.error('srgPoserSemaine_, présentation :', err && err.message); }
-  }
-  return true;
 }
 // Installer les séries (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe. Rend les lignes du bilan.
 function srgInstaller_(ss) {
@@ -411,10 +378,11 @@ function srgInstaller_(ss) {
     try { [[1, 150], [2, 330], [3, 300], [SR_R.colType, 260], [SR_R.colAbrev, 170]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
     faits.push('✅ Onglet ' + SR_ONGLETS.reglages + ' créé : environnement « ' + env + ' » (d’après le nom du Sheet), numéros « ' + SR_PREFIXE + '0001 » et suivants, ' + SR_TYPES_DEFAUT.length + ' types à relire.');
   } else faits.push('• Onglet ' + SR_ONGLETS.reglages + ' : il existait déjà, pas touché.');
-  // Les deux zones de chaque semaine déjà créée
-  let posees = 0;
-  ss.getSheets().forEach(sh => { if (plLundiDeNom_(sh.getName()) && srgPoserSemaine_(ss, sh)) posees++; });
-  faits.push(posees ? '✅ « À planifier » et « Séries de la semaine » posées à droite de ' + posees + ' semaine(s).' : '• Les semaines ont déjà leurs deux zones (ou il n’y a pas encore de semaine).');
+  // Planning 1.6 : les zones à droite des semaines (versions 1.0 à 1.5) sont retirées ; l'onglet PRÉVISION ATELIER les remplace
+  let nettoyees = 0;
+  if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) nettoyees++; } catch (err) { console.error('srgInstaller_, zones :', err && err.message); } });
+  if (nettoyees) faits.push('✅ Les anciennes zones à droite du planning sont retirées de ' + nettoyees + ' semaine(s) : tout est dans l’onglet PRÉVISION ATELIER.');
+  if (typeof pagInstaller_ === 'function') pagInstaller_(ss).forEach(x => faits.push(x));
   // Lot 17 : les colonnes et les réglages de la prévision de charge (ajoutés s'ils manquent, jamais remplacés)
   if (typeof pvgInstaller_ === 'function') pvgInstaller_(ss).forEach(x => faits.push(x));
   if (!ss.getSheetByName(SR_ONGLETS.anciennes)) faits.push('• Onglet ' + SR_ONGLETS.anciennes + ' : pas encore là (l’historique s’importe à la main, voir la procédure).');

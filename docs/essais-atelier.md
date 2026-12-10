@@ -1,7 +1,7 @@
 # Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.5, groupe B et mail unique
 
 > Pour Franck. **Une seule séance sur TEST**, puis la production marche par marche.
-> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.7**, **appli 10.8**, **Planning Loué 1.5** (les deux programmes de `A-COLLER-PLANNING/`).
+> Livraison : dossier `chantier-pro-lot16`, branche `lot-17` — **serveur v11.8**, **appli 10.9**, **Planning Loué 1.5** (les deux programmes de `A-COLLER-PLANNING/`).
 > Elle contient tout ce qui n'est pas encore en production : groupe B (« À commander », point du vendredi), mail unique, lot 16 (séries d'atelier), lot 16 C (commandes, fournisseurs, boîte des commandes), lot 17 (prévision de charge, délais, point du lundi, vue « Atelier »), planning 1.3.
 > **État au 09/12/2026** : construit et testé contre le faux serveur, le faux Google et dans Chrome. **Rien n'a tourné chez Google.** Tout ce qui est nouveau arrive **éteint**.
 > **Ne passe à la marche suivante que si la précédente est verte.** Sinon : arrête-toi et envoie-moi une capture.
@@ -22,12 +22,13 @@ Rien de la marche 3 à 6 sans ton « essais faits » et mon accord.
 
 ## Marche 1 — installer sur TEST
 
-1. Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` (le serveur de TEST ; « À propos » doit dire **v11.7** et **10.8**).
-2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST ; **s'il n'existe pas encore, crée-le : encadré juste dessous**). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.3 ».
+1. Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` (le serveur de TEST ; « À propos » doit dire **v11.8** et **10.9**).
+2. **Planning TEST** : colle `A-COLLER-PLANNING/1-Programme-du-planning.gs` (dans le Sheet : *Extensions → Apps Script*, Ctrl+A, coller, Ctrl+S) et `2-Programme-de-publication.gs` (dans le projet de publication de TEST ; **s'il n'existe pas encore, crée-le : encadré juste dessous**). Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué 1.6 ».
 3. **Une autorisation de plus, une seule** : le programme de **publication** demande maintenant le droit d'**envoyer des mails** (pour le point atelier du lundi, aux adresses que tu écris toi-même dans RÉGLAGES ATELIER, éteint par défaut). Dans le projet de publication, lance **`verifierPublication`** à la main (liste en haut → ▶) et accepte. **Aucune autre autorisation nouvelle** ne doit apparaître, ni dans le planning, ni dans l'appli : si c'est le cas, n'accepte pas et dis-le-moi.
 4. Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)** (détail et réponses aux questions : `docs/lot16-procedure.md`, étape A, et `docs/lot16c-procedure.md`, étapes 0 et A).
-5. Tu me dis « envoi fait ». Je pose les déclencheurs de TEST, je lance l'installation côté appli et mes essais automatiques, puis je te dis « à toi ».
-6. Tu coches la case **Séries d'atelier** dans l'onglet *Réglages* du Sheet TEST.
+5. **La propriété `PLANNING_SHEET_ID` du projet ChantierPro TEST** (c'est elle qui branche l'appli sur le planning ; sans elle, la case « Séries d'atelier » a beau être cochée, les séries restent éteintes et l'onglet *Réglages* écrit « Case cochée, MAIS le planning n'est pas réglé »). Dans l'éditeur Apps Script du projet de l'appli **de TEST** : ⚙ *Paramètres du projet* → *Propriétés du script* → *Modifier les propriétés du script* → *Ajouter une propriété* : nom `PLANNING_SHEET_ID`, valeur = **la même que `PLANNING_ID` du projet de publication de TEST** (l'identifiant du Sheet « Planning Loué TEST ») → *Enregistrer*. Puis lance **`verifierConfig`** (liste en haut → ▶) : tu dois lire une ligne **« ✅ Séries d'atelier (…) : propriété PLANNING_SHEET_ID présente, planning ouvrable, onglets SÉRIES et RÉGLAGES ATELIER présents, marqué « TEST » comme ce serveur »**. Une ligne ❌ (ou ➖ tant que la case est décochée) dit ce qui manque et quoi faire.
+6. Tu me dis « envoi fait ». Je pose les déclencheurs de TEST, je lance l'installation côté appli (relancée sur une copie déjà installée, elle corrige le libellé du réglage « Le chef d'atelier reçoit les fiches de fabrication » et marque « NE SERT PLUS » l'ancienne ligne « Compte du chef d'atelier qui valide lui-même ») et mes essais automatiques, puis je te dis « à toi ».
+7. Tu coches la case **Séries d'atelier** dans l'onglet *Réglages* du Sheet TEST.
 
 ### Si le projet de publication de TEST n'existe pas encore (15 minutes, une seule fois)
 
@@ -117,25 +118,30 @@ Recolle d'abord `A-COLLER-PLANNING/1-Programme-du-planning.gs` dans le Planning 
 
 ### B. Séries d'atelier (20 minutes)
 
-Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B0001**, **B0002**…). En plus :
+**Il n'y a plus de validation** (ta décision du 09/12) : toute fiche de fabrication envoyée par un compte de l'appli reçoit son numéro tout de suite ; le conducteur du chantier en reçoit une copie pour la vérifier, et peut annuler la série. Les 10 gestes du tableau de `docs/lot16-procedure.md`, étape B (numéros **B0001**, **B0002**…). En plus :
 
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
-| 11 | Sur une fiche de fabrication, bloc « Huisserie seule » : deux lignes avec leur **type de support** et son épaisseur (Cloison 72, puis Feuillure), leur quantité, et le temps prévu ; valide | la case **« Section (Pd) »** de chaque ligne montre en gris le Pd calculé (90, puis 68) ; dans SÉRIES, la colonne des quantités porte « 3x68 + 5x90 » (tes chiffres), la colonne « Heures prévues » ton temps. Une case « Section » remplie à la main l'emporte |
+| 11 | Sur une fiche de fabrication, bloc « Huisserie seule » : deux lignes avec leur **type de support** et son épaisseur (Cloison 72, puis Feuillure), leur quantité, et le temps prévu (avec **ton** compte : un poseur n'a pas cette case) ; envoie | la case **« Section (Pd) »** de chaque ligne montre en gris le Pd calculé (90, puis 68) ; dans SÉRIES, la colonne des quantités porte « 3x68 + 5x90 » (tes chiffres), la colonne « Heures prévues » ton temps. Une case « Section » remplie à la main l'emporte |
 | 12 | Onglet RÉGLAGES ATELIER, table des temps par épaisseur (colonnes R et S) : tape tes temps (fichier `_prive\jour1-atelier\temps-par-epaisseur-a-coller.txt`), puis menu **Vérifier l'atelier** | la prévision de charge de la série se calcule ; une série dont une épaisseur manque (« 3x? ») est dite « à vérifier », jamais comptée à moitié |
 | 13 | Avec un compte de poseur, dans un chantier qui a une série : tuile **Atelier** | les séries du chantier : numéro, type, état, semaines prévues. **Ni opérateur, ni temps, ni montant** |
 | 14 | Menu **Point atelier : aperçu** | le texte du point du lundi s'affiche ; **aucun mail ne part** |
 | 15 | Fiche de fabrication : ajoute un bloc **« Châssis »** (1 châssis, **3 vitrages**) ; sur une porte, nature **Vitrée** et **2 vitrages** ; envoie | dans SÉRIES, les quantités finissent par « 5v » (5 vitrages). Sans le nombre de vitrages : « ?v », et la série est dite « sans heures » |
 | 16 | RÉGLAGES ATELIER, table des temps (colonnes R et S) : sur la ligne **« vitrage »**, tape tes heures par vitrage ; menu **Vérifier l'atelier** | les heures de la série = huisseries par Pd **+** vitrages × ta valeur |
-| 17 | Avec un compte de poseur, envoie une fiche avec un temps prévu. Avec ton compte, page **Séries** → « à valider » : **corrige les heures et les quantités**, valide | dans SÉRIES, les deux cases portent **tes** corrections. Refais l'essai en tapant d'abord une valeur à la main dans la case du registre : elle n'est **pas** remplacée |
+| 17 | Avec **ton** compte, envoie une fiche avec un temps prévu. Puis, dans SÉRIES, tape une autre valeur à la main dans la case « Heures prévues » de cette série | la case garde **ta** valeur : l'appli ne la remplace jamais. Pour la fiche d'un poseur, la case « Heures prévues » arrive **vide** (voir geste 26) : c'est toi qui la remplis dans le registre, si tu veux un temps plutôt que le calcul par épaisseur |
 | 18 | RÉGLAGES ATELIER : case **« Point atelier du lundi : adresses qui le reçoivent »** : tape ton adresse (plusieurs : séparées par des virgules, 5 au plus). Dans le projet de publication, lance `verifierPublication` | « adresses : 1 réglée(s) ». Case vide : « AUCUNE lisible : rien ne partira » |
 | 19 | **Placer une série** : une série de 3 jours prévus (dernière colonne de SÉRIES : reste 3). Dans la semaine prochaine, tape « Congés » le mercredi d'un gars de l'atelier. Clique sur la ligne de la série dans SÉRIES, puis menu **Placer une série…** : jour = le mardi (« jj/mm »), gars = le début de son nom | une fenêtre montre **mardi, jeudi, vendredi** et « Absence(s) sautée(s) : mer. » ; après OK, les trois cases portent la tâche et la série (« Huisseries » / « B00xx Huiss. … ») ; dans SÉRIES : jours placés 3, reste 0 |
 | 20 | Même commande, en cliquant d'abord sur **la case du jeudi** d'un gars (série de 3 jours), alors que la semaine d'après **n'existe pas** | une seule question (la série) ; jeudi et vendredi sont écrits ; le message dit que la semaine suivante n'existe pas et qu'il reste 1 jour ; à droite de la semaine, la zone de charge dit « … dont 1 placée(s) en partie : B00xx reste 1 j ». Crée la semaine, relance : le lundi est écrit |
 | 21 | Même commande sur un jour où la case du gars porte déjà un chantier | **une** fenêtre avec les deux solutions : **Oui** = sauter la case, **Non** = ajouter la série dans la case (au-dessus du chantier ; la journée compte alors pour moitié) ; **Annuler** n'écrit rien. Essaie aussi un jour passé (refusé) et une série « faite » (refusée) |
 | 22 | Après le geste 20 (série placée en partie) : regarde, à droite de la semaine, la liste **« SÉRIES À PLANIFIER »** | la série y est **toujours**, avec son **reste** dans la colonne « Reste (j) » ; une fois le dernier jour placé, elle en sort. **Si la liste affiche une erreur (#ERROR!, #VALUE!…), dis-le-moi : cette formule ne s'essaie que chez Google** |
-| 23 | Fiche de fab : une porte de nature **« À oculus »**, **sans** nombre dans la case « Vitrages ou oculus » ; valide ; menu **Vérifier l'atelier** | dans SÉRIES, les quantités finissent par « ?o » ; « Vérifier l'atelier » dit « Série B00xx : sans heures prévues (nombre d'oculus manquant…) ». Avec le nombre (2) et tes heures sur la ligne **« oculus »** de la table des temps : les heures se comptent |
+| 23 | Fiche de fab : une porte de nature **« À oculus »**, **sans** nombre dans la case « Vitrages ou oculus » ; envoie ; menu **Vérifier l'atelier** | dans SÉRIES, les quantités finissent par « ?o » ; « Vérifier l'atelier » dit « Série B00xx : sans heures prévues (nombre d'oculus manquant…) ». Avec le nombre (2) et tes heures sur la ligne **« oculus »** de la table des temps : les heures se comptent |
 | 24 | Fiche de fab, huisserie : dans « Section (Pd) », écris **57x90** | dans SÉRIES, la quantité est comptée en **x90** |
 | 25 | RÉGLAGES ATELIER : la case **« Lundi de Pentecôte travaillé »** | elle est là, à « non » (le lundi de Pentecôte est sauté par « Placer une série ») ; « oui » le rend travaillé |
+| 26 | **Plus de validation.** Avec un compte de **poseur** : ouvre la fiche de fabrication | la case **« Temps prévu »** n'est **pas** là (elle y est avec ton compte) ; « Type de série » et les quantités sont là ; sous le bouton d'envoi : « Le numéro de série est donné à l'envoi. La fiche part au conducteur du chantier, qui la vérifie. » |
+| 27 | Toujours en poseur : envoie la fiche (chantier dont **tu** es le conducteur dans l'onglet *Chantiers*, colonne D) | le poseur lit tout de suite **« Série B00xx : fiche enregistrée. »** ; tuile **Séries d'atelier** → « Mes fiches de fabrication » : la fiche avec son numéro et « Voir le PDF » |
+| 28 | Ta boîte mail | **un seul** mail « Fiche fabrication — Série B00xx — … » avec le PDF **définitif** (pas de bandeau), et la phrase « Fiche envoyée par … : son numéro de série a été donné automatiquement. Conducteur du chantier : merci de la vérifier ». **Aucun** mail « À VALIDER ». Dans SÉRIES : la ligne est « à planifier », « Validée par » est vide, « Heures prévues » est vide, les quantités sont écrites |
+| 29 | Avec ton compte : accueil, puis tuile **Séries d'atelier** → « Dernières séries » → **Annuler la série…** sur la série du geste 27 : écris un motif, **Annuler cette série** | la tuile n'a **plus de chiffre rouge** ; sans motif, c'est refusé ; avec : « Série B00xx annulée. Pensez à prévenir… » ; dans SÉRIES la ligne passe **« annulée »**, la remarque dit « Annulée : ton motif », le lien du PDF est retiré ; le poseur lit « Annulée » et le motif dans « Mes fiches de fabrication ». La fiche suivante prend le numéro **suivant** (un numéro annulé n'est jamais redonné) |
+| 30 | S'il reste des fiches « à valider » de tes essais d'avant : la page **Séries d'atelier** les montre à part, dans **« Anciennes fiches « à valider » »** | elles n'ont pas de numéro et n'en auront pas ; **Annuler la fiche…** (un motif) les fait disparaître une par une ; rien d'autre n'est cassé. « Nouvelle série » donne toujours son numéro en gros, avec **« Copier le numéro »** |
 
 ### C. Commandes (10 minutes)
 
@@ -143,7 +149,33 @@ Les 11 gestes du tableau de `docs/lot16c-procedure.md`, étape B. La boîte des 
 
 ### D. Groupe B et mail unique
 
-Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-procedure.md` (mail unique, réglage `MAIL_UNIQUE`). Une vérification de plus si tu allumes `MAIL_UNIQUE` sur TEST : valide une fiche de fabrication → **un seul mail**, les destinataires en copie cachée.
+Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-procedure.md` (mail unique, réglage `MAIL_UNIQUE`). Une vérification de plus si tu allumes `MAIL_UNIQUE` sur TEST : envoie une fiche de fabrication avec un compte de poseur → **un seul mail**, adressé au conducteur du chantier (réglage `conducteur`), les autres destinataires en copie cachée.
+
+### E. PRÉVISION ATELIER — planning 1.6 (20 minutes, au PC)
+
+Avant : recolle **les deux** programmes 1.6 (planning de TEST **et** projet de publication de TEST), puis menu **Vérifier l'atelier**, puis, dans le projet de publication, lance **`verifierPublication`** (il signe sa version dans le planning ; sans cela, le témoin de la grille dira dès le lendemain que le programme de publication n'est pas passé). **Si tu as écrit des notes à droite d'une semaine, dans les colonnes J à AD, déplace-les avant** : ces colonnes sont vidées. Lis d'abord `docs/prevision-atelier-plan.md` (l'image). Il te faut deux séries ouvertes avec des heures prévues (celles du bloc B conviennent), et deux gars dans l'atelier.
+
+| N° | Tu fais | Tu dois voir |
+|---|---|---|
+| E1 | Menu **Vérifier l'atelier** | deux onglets neufs : **PRÉVISION ATELIER** (en tête) et PLACEMENTS À VENIR (caché) ; le message dit « anciennes zones retirées de n semaine(s) » ; **à droite des semaines, il n'y a plus rien** (ni listes, ni charge, plus de décalage au défilement) |
+| E2 | Onglet PRÉVISION ATELIER | une ligne par série ouverte, triée par délai ; 16 semaines de jours ; la semaine en cours en bleu foncé ; en haut, une ligne par gars avec son initiale, sa couleur et « 0/5 » ; le prénom du conducteur dans « Cdt » (vide jusqu'au premier passage de nuit du programme de publication 1.6, ou jusqu'à « Mettre à jour maintenant » dans LISTES) |
+| E3 | Sur la ligne d'une série, dans la case d'un jour de la **semaine suivante (déjà créée)** : tape l'initiale d'un gars, en minuscule | en 1 à 3 secondes : la case passe en majuscule sur la couleur du gars ; dans l'onglet de la semaine, la case de ce gars ce jour-là porte la tâche puis « B00xx … » ; dans SÉRIES, l'état est « planifiée » ; la charge du gars passe à « 1/5 » |
+| E4 | Tire la poignée de cette case sur les deux jours suivants | les trois jours sont placés ; « Reste (j) » de la série baisse d'autant |
+| E5 | Efface une de ces cases | la série est retirée de la case du gars dans la semaine ; le reste remonte |
+| E6 | Dans une case, tape les deux initiales (« b+t ») | la case montre « +B+T » ; la série est écrite chez les deux gars |
+| E7 | **Dans l'autre sens** : dans l'onglet de la semaine, tape « hui b00xx » dans une case vide d'un gars de l'atelier, puis efface une case placée à l'étape E3 | PRÉVISION ATELIER montre l'initiale au nouveau jour, et plus rien au jour effacé |
+| E8 | Une case d'un jour dans **une semaine pas encore créée** (dans 3 semaines) : tape une initiale | la case prend la couleur ; l'état de la série est « planifiée » ; rien n'a changé dans les onglets de semaine ; l'onglet caché PLACEMENTS À VENIR a une ligne (menu « Afficher les onglets cachés » pour le voir) |
+| E9 | Place ainsi deux jours dans la semaine qui suit la dernière semaine créée, puis menu **Créer la semaine suivante** | le message dit « 2 placement(s) prévu(s) dans l'onglet PRÉVISION ATELIER ont été écrits » ; les cases des gars de la nouvelle semaine portent la série ; PLACEMENTS À VENIR n'a plus ces lignes |
+| E10 | Tape une initiale un jour **passé**, puis un **jour férié** (le 25/12), puis une lettre qui n'est l'initiale de personne | chaque fois : un message en bas à droite (« Pas pris : … »), et la case redevient vide |
+| E11 | Dans une semaine créée, tape « Congés » dans la case d'un gars, puis dans PRÉVISION ATELIER son initiale ce jour-là | refusé : « … est absent ce jour-là » ; sa charge de la semaine passe à « …/4 » |
+| E12 | Curseur sur la ligne d'une série, colonne d'un jour ; menu **Placer une série…** ; donne le gars | la fenêtre montre les jours ; après « OK », les cases sont remplies, y compris dans les semaines pas encore créées (« n jour(s) gardé(s) ») |
+| E13 | Sélectionne 4 cases de jours sur la ligne d'une série ; menu **Placer une série…** ; donne le gars | ces 4 jours sont placés pour ce gars (un jour férié ou d'absence est sauté et dit) |
+| E14 | Place une série **après la semaine de son délai** | l'initiale est en rouge gras ; la colonne Alerte dit « ⚠ après délai » ; la semaine du délai a un fond jaune clair |
+| E15 | Dans l'appli (page Séries), **annule** une série qui est placée dans une case à venir ; puis menu **Vérifier l'atelier** | la série quitte PRÉVISION ATELIER ; le témoin en haut dit « ⚠ 1 écart(s) : B00xx est annulée mais encore écrite dans … » ; efface la case dans la semaine : le témoin revient à « Rien à signaler. » |
+| E16 | Onglet neuf nommé REPRISE : ligne 1 des titres, puis 3 lignes « B00xx », le nom d'un gars, une date (14/01/2027) ; menu **Reprendre une liste de placements…** | « 3 ligne(s) lue(s), 3 jour(s) placé(s) » ; relancée : « 0 jour(s) placé(s) » |
+| E17 | Le lendemain matin (après le passage de nuit du programme de publication 1.6) : menu **Vérifier l'atelier** | le message ne parle pas du programme de publication (il est bien en 1.6) ; la colonne « Cdt » est remplie |
+| E18 | Tape une initiale dans une case, puis **glisse** cette case sur le jour d'à côté (ou coupe-la et colle-la) | dis-moi ce que tu vois. Attendu : la série est écrite au jour d'arrivée ; au jour de départ, la case reste vide un moment, le témoin dit « ⏳ 1 case(s) en attente », puis l'initiale y revient (la série est donc sur les deux jours : efface celui que tu ne veux pas) |
+| E19 | Tape vite quatre initiales à la suite sur quatre jours | les quatre prennent leur couleur. Si une reste sans couleur : note combien de secondes il a fallu pour les autres, et retape-la |
 
 ### Ce que seul Google peut dire (regarde-le pendant ces essais)
 
@@ -153,13 +185,20 @@ Leurs essais sont dans `docs/essais-groupes.md` (groupe B) et `docs/lot5b-proced
 - la mémoire du binôme : une petite note sur la case H1 de la semaine (colonne cachée) — n'y touche pas ;
 - les formules des listes (SÉRIES, COMMANDES), déjà listées dans les procédures des lots 16 et 16 C ;
 - le temps d'une frappe quand deux personnes écrivent en même temps.
+- **PRÉVISION ATELIER** (bloc E) : le temps entre ta frappe et la couleur (dis-moi s'il dépasse 5 secondes) ; ce que fait Sheets quand tu tapes « b+t » (s'il propose autre chose, décoche Outils → Saisie semi-automatique et dis-le-moi) ; la poignée de recopie sur plusieurs jours ; l'onglet avec 80 colonnes de jours (lisible ? trop large ?) ; le retrait des anciennes zones à droite des semaines (rien d'autre n'a disparu).
 - **Placer une série** (gestes B19 à B21) : les fenêtres de question s'ouvrent bien l'une après l'autre, le texte des fenêtres tient à l'écran, et la case écrite a la même présentation (gras, couleur) que si tu avais tapé « b12 ».
 
 À la fin : tu me dis « essais faits » (ou ce qui ne va pas). **Je retire les déclencheurs de TEST.**
 
+## Marches 3 à 6 — la production
+
+**La liste à cocher complète, avec le retour arrière de chaque marche, est dans `docs/production-atelier.md`.** Ce qui suit en est le résumé.
+
 ## Marche 3 — production : serveur et appli
 
-Comme pour le groupe A (`docs/essais-groupes.md`, « Production du groupe A »), avec le `Code.gs` du dossier `chantier-pro-lot16` (**v11.7**) : coller, lancer les installations que je te listerai ce jour-là, **Nouveau déploiement**, me donner l'adresse ; je la mets dans `commun/config.js` et je te donne le lien de fusion. « À propos » : **10.8**.
+Comme pour le groupe A (`docs/essais-groupes.md`, « Production du groupe A »), avec le `Code.gs` du dossier `chantier-pro-lot16` (**v11.8**) : coller, lancer les installations que je te listerai ce jour-là, **Nouveau déploiement**, me donner l'adresse ; je la mets dans `commun/config.js` et je te donne le lien de fusion. « À propos » : **10.9**.
+
+**Avant de cocher la case « Séries d'atelier » en production** : dans les *Propriétés du script* du serveur de production (⚙ *Paramètres du projet*), la propriété **`PLANNING_SHEET_ID`** doit valoir l'identifiant du **vrai** Sheet « Planning Loué » (la même valeur que `PLANNING_ID` du projet de publication de production ; le lot 12 s'en sert déjà : elle y est peut-être). Lance **`verifierConfig`** : la ligne « Séries d'atelier » doit être **✅ … marqué « PRODUCTION » comme ce serveur**. Sans cette propriété, la case cochée ne suffit pas : les séries restent éteintes.
 
 ## Marche 4 — production : le planning
 
@@ -177,14 +216,14 @@ L'ordre :
 2. **Les fournisseurs** : `fournisseurs-depart.xlsx` → onglet FOURNISSEURS, puis tes délais habituels.
 3. **Les commandes en cours** : l'onglet **COMMANDES EN COURS** de **`import-depuis-planning-S50.xlsx`** (préparé depuis ton Excel de planning : il a le n° de commande, la semaine de livraison, le BL et le reliquat) → onglet COMMANDES du planning, colonnes A à U, sans la ligne de titres, à la première ligne libre, Ctrl+Maj+V. **Il remplace l'onglet COMMANDES de `commandes-en-cours.xlsx` : ne colle pas les deux**, les commandes seraient en double. Puis menu **Vérifier l'atelier** : une livraison annoncée dans une semaine passée donne « en retard » (coche « Reçu » pour ce qui est arrivé), une ligne sans semaine donne « ARC manquant ».
 4. **L'historique** : `anciennes-series.xlsx` → *Fichier → Importer* (il ne se colle pas).
-5. **Les séries et leurs jours** : les onglets SÉRIES À PLANIFIER et PLACEMENTS ATELIER du fichier d'import **ne se collent pas**. Chaque série se recrée dans l'appli (elle reçoit son numéro B…), puis se place avec le menu **Placer une série…** (le premier jour et le gars sont dans le fichier). Taper seulement la tâche et le chantier dans les cases remplirait la semaine, mais sans numéro de série : le planning ne saurait pas que la série est placée. « Placer une série » n'écrit que dans les semaines déjà créées : commence par les deux semaines qui viennent.
+5. **Les séries et leurs jours** : les onglets SÉRIES À PLANIFIER et PLACEMENTS ATELIER du fichier d'import **ne se collent pas**. Chaque série se recrée par le lien **Nouvelle série** (elle reçoit son numéro B…). Les jours déjà placés dans ton Excel se reprennent d'un coup avec **`reprise-placements.xlsx`** : tu notes le nouveau numéro B de chaque série dans son onglet CORRESPONDANCE, tu colles son onglet REPRISE dans un onglet REPRISE du planning, puis menu **Reprendre une liste de placements…** (les jours des semaines pas encore créées sont gardés et s'écriront à la création de la semaine). Le détail est dans le `LISEZ-MOI.txt`, chapitre 9.
 
 ## Marche 6 — ce que tu allumes toi-même, un par un
 
 | Quoi | Où | Éteint tant que |
 |---|---|---|
 | Séries d'atelier | case de l'onglet *Réglages* (Sheet de l'appli) | la case est décochée |
-| Le chef d'atelier reçoit les fiches validées | même onglet | la case est décochée |
+| Le chef d'atelier reçoit les fiches de fabrication | même onglet | la case est décochée |
 | Point atelier du lundi | onglet RÉGLAGES ATELIER : la case « oui » **et** au moins une adresse dans la case « adresses qui le reçoivent » | l'un des deux manque |
 | Mail unique | propriété `MAIL_UNIQUE` du serveur | elle vaut `non` ou n'existe pas |
 | Boîte des commandes | propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` du projet de publication | les deux sont vides |

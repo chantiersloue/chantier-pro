@@ -391,7 +391,6 @@ function cdFormules_() {
     // la liste de choix des chantiers (« N° NOM »), dans RÉGLAGES ATELIER : les chantiers de l'onglet LISTES
     chantiers: '=IFNA(FILTER(' + li(PL_L.colNumero) + '&" "&' + li(PL_L.colNom) + ';' + li(PL_L.colNumero) + '<>"";' + li(PL_L.colNom) + '<>"");"")',
     // dans un onglet de semaine, à droite de « Séries de la semaine » : les deux cases de commande des mêmes séries, dans le même ordre
-    semaine: nomOnglet => '=IFERROR(FILTER(' + s(SR_C.cdePortes, SR_C.cdeVitrage) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + s(SR_C.semaines) + ')));"")',
   };
 }
 // Les onglets de listes : où est chaque formule, avec son titre et ses en-têtes. dates = les colonnes (dans la liste) qui sont
@@ -514,6 +513,8 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
     sh.showRows(2, lignes.length);
     srGroupes_(r.masquer).forEach(g => sh.hideRows(g[0], g[1]));
   }
+  // Planning 1.6 : le signal « matériel » de l'onglet PRÉVISION ATELIER suit les deux cases de commande qui viennent d'être écrites
+  if (typeof pagAlertes_ === 'function') { try { pagAlertes_(ss); } catch (err) { console.error('cdgCalculer_, prévision atelier :', err && err.message); } }
   return { ecrites: ecrites, sautees: sautees, masquees: sautees ? 0 : r.masquer.length, remarques: remarques, aCommander: r.aCommander, bilan: r.bilan, listes: listes };
 }
 // Une frappe dans COMMANDES. Le décochage DIRECT de « Reçu » — UNE seule case, qui était cochée juste avant (ancien = la valeur
@@ -576,29 +577,6 @@ function cdgFormuleRegle_(regle) {
     const c = regle.getBooleanCondition();
     return c ? String(c.getCriteriaValues()[0] || '') : '';
   } catch (err) { return ''; }
-}
-// Dans un onglet de semaine : les deux colonnes « Cde portes / Cde vitrage », à droite de « Séries de la semaine ».
-// Posées si elles manquent ou ont été abîmées, et seulement si les commandes sont installées. Rend true si quelque chose a été posé.
-function cdgPoserSemaine_(ss, sh) {
-  const nom = sh.getName();
-  if (!plLundiDeNom_(nom) || !cdgOnglet_(ss)) return false;
-  const col = SR_S.colSemaine + SR_S.nbSemaine, voulue = cdFormules_().semaine(nom), normal = cdgFormuleNormale_;
-  if (normal(sh.getRange(SR_S.ligFormule, col).getFormula()) === normal(voulue)) return false;
-  const premiere = !sh.getRange(SR_S.ligEntetes, col).getValue();
-  sh.getRange(SR_S.ligEntetes, col, 1, 2).setValues([['Cde portes', 'Cde vitrage']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  srgFormule_(sh.getRange(SR_S.ligFormule, col), voulue);
-  if (premiere) {
-    try {
-      const zone = sh.getRange(SR_S.ligFormule, col, SR_S.lignesMiseEnForme, 2);
-      sh.setColumnWidth(col, 150); sh.setColumnWidth(col + 1, 150);
-      zone.setWrap(false);
-      // « ⚠ » en tête : en rouge. Écrite sans séparateur de valeurs : elle vaut dans toutes les langues du Sheet.
-      const alerte = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=LEFT(' + String.fromCharCode(64 + col) + SR_S.ligFormule + ')="' + CD_ALERTE + '"')
-        .setFontColor(PL_ROUGE).setBold(true).setRanges([zone]).build();
-      sh.setConditionalFormatRules(sh.getConditionalFormatRules().concat([alerte]));
-    } catch (err) { console.error('cdgPoserSemaine_, présentation :', err && err.message); }
-  }
-  return true;
 }
 // Un onglet de listes : créé s'il manque (titres, formules, mises en forme). Un onglet qui existe n'est jamais touché ici.
 function cdgCreerListes_(ss, o, index) {
@@ -718,9 +696,6 @@ function cdgInstaller_(ss, aujourdhui) {
     }
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la couleur du « ⚠ » n’a pas pu être posée (' + err.message + ').'); }
   // 7. Les semaines déjà créées, puis un premier calcul
-  let posees = 0;
-  ss.getSheets().forEach(sh => { try { if (cdgPoserSemaine_(ss, sh)) posees++; } catch (err) { console.error('cdgInstaller_, semaine :', err && err.message); } });
-  if (posees) faits.push('✅ « Cde portes » et « Cde vitrage » posées à droite de ' + posees + ' semaine(s).');
   const r = cdgCalculer_(ss, aujourdhui);
   if (r) faits.push('• Premier calcul fait : à commander — ' + cdResume_(r.aCommander) + '.');
   // 8. L'installation est allée au bout : c'est noté (la relance ne repose plus rien, et ne repose plus la question du premier jour)
@@ -760,8 +735,6 @@ function cdgVerifier_(ss, aujourdhui) {
     return restes.length ? { ecrites: 0, masquees: 0, resume: '', remarques: [fautif || 'Onglet ' + CD_ONGLETS.commandes + ' introuvable : les commandes d’atelier ne sont plus calculées. '
       + 'Menu Planning Loué → Installer les commandes d’atelier.'] } : null;
   }
-  let posees = 0;
-  ss.getSheets().forEach(sh => { try { if (cdgPoserSemaine_(ss, sh)) posees++; } catch (err) { console.error('cdgVerifier_, semaine :', err && err.message); } });
   const r = cdgCalculer_(ss, aujourdhui, { masquer: true });
   if (!r) return null;
   const remarques = r.remarques.slice(), normal = cdgFormuleNormale_, A = CD_ALERTES, b = r.bilan;
@@ -816,6 +789,6 @@ function cdgVerifier_(ss, aujourdhui) {
       if (vues.filter(v => v !== '(aucune)').sort().join('|') !== voulues.join('|')) remarques.push(nom + ' n’affiche pas la même liste que le calcul. D’après le calcul, à commander : ' + (voulues.join(', ') || 'aucune') + '.');
     });
   });
-  return { ecrites: r.ecrites, masquees: r.masquees, posees: posees, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
+  return { ecrites: r.ecrites, masquees: r.masquees, posees: 0, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
     + ' ligne(s) ancienne(s) masquée(s). À commander — ' + cdResume_(r.aCommander) + ' ; bons prêts, pas partis : ' + b.bons + '.' };
 }

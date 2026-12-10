@@ -73,6 +73,8 @@ function creerFaux(options = {}) {
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
         getFormula: () => (cel(r, c) === f.formules[r + ':' + c] ? f.formules[r + ':' + c] : ''),   // lot 16 : une valeur écrite par-dessus efface la formule
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
+        // Lot 20 : effacer une plage, valeurs ET mises en forme (comme Range.clear() chez Google)
+        clear: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); const c = l + ':' + k; delete f.formules[c]; delete f.fonds[c]; delete f.textes[c]; delete f.tailles[c]; delete f.riches[c]; if (f.gras) delete f.gras[c]; }); return p; },
         insertCheckboxes: () => { chaque((l, k) => { f.cases[l + ':' + k] = true; if (typeof cel(l, k) !== 'boolean') ecrire(l, k, false); }); return p; },
         setDataValidation: v => { f.validations.push({ r, c, nr, nc, v }); return p; },
         clearDataValidations: () => { f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
@@ -84,7 +86,8 @@ function creerFaux(options = {}) {
         setFontSizes: m => { matrice(m, 'setFontSizes'); chaque((l, k, i, j) => { f.tailles[l + ':' + k] = m[i][j]; }); return p; },
         protect: () => { const pr = { description: '', editeurs: ['franck@loue.test', 'chef@loue.test'], domaine: true, r, c, nr, nc };
           pr.api = { setDescription: d => { pr.description = d; return pr.api; }, getEditors: () => pr.editeurs.slice(), removeEditors: l => { pr.editeurs = pr.editeurs.filter(e => l.indexOf(e) < 0); return pr.api; },
-            canDomainEdit: () => pr.domaine, setDomainEdit: b => { pr.domaine = b; return pr.api; }, setWarningOnly: () => pr.api };
+            canDomainEdit: () => pr.domaine, setDomainEdit: b => { pr.domaine = b; return pr.api; }, setWarningOnly: () => pr.api,
+            getDescription: () => pr.description, remove: () => { f.protections = f.protections.filter(x => x !== pr); } };
           f.protections.push(pr); return pr.api; },
         getRow: () => r, getColumn: () => c, getNumRows: () => nr, getNumColumns: () => nc, getSheet: () => f.api,
       }, 'Range');
@@ -119,6 +122,10 @@ function creerFaux(options = {}) {
       showSheet: () => { f.cache = false; return f.api; },
       isSheetHidden: () => !!f.cache,
       getActiveCell: () => f.api.getRange(f.curseur ? f.curseur[0] : 1, f.curseur ? f.curseur[1] : 1),
+      // Lot 20 : la sélection (f.selection = [ligne, colonne, lignes, colonnes] ; sinon la case du curseur), les lignes figées, les protections de plage
+      getActiveRange: () => (f.selection ? f.api.getRange(f.selection[0], f.selection[1], f.selection[2], f.selection[3]) : f.api.getActiveCell()),
+      getFrozenRows: () => f.figees || 0, setFrozenRows: n => { f.figees = n; return f.api; },
+      getProtections: () => f.protections.map(pr => pr.api),
       setTabColor: c => { f.couleur = c || null; f.colorations = (f.colorations || 0) + 1; return f.api; },
       getTabColor: () => f.couleur || null,
       getTabColorObject: () => (f.couleur ? { asRgbColor: () => ({ asHexString: () => String(f.couleur).toLowerCase() }) } : null),
@@ -217,7 +224,10 @@ function creerFaux(options = {}) {
         g.fichiers[id] = { id: id, nom: nom, contenu: '', mime: 'application/vnd.google-apps.spreadsheet', corbeille: false, dossier: '' }; return c.api; },
       flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation, newRichTextValue: richTexte, newTextStyle: styleTexte,
       // Lot 16 : une règle de mise en forme conditionnelle (la formule et les plages sont gardées pour les tests)
-      newConditionalFormatRule: () => { const r = { formule: '', plages: [] }; const api = tolerant({ whenFormulaSatisfied: t => { r.formule = t; return api; }, build: () => r }, 'ConditionalFormatRuleBuilder');
+      BorderStyle: { SOLID: 'SOLID' }, ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
+      newConditionalFormatRule: () => { const r = { formule: '', plages: [] };
+        Object.defineProperty(r, 'getRanges', { value: () => r.plages.map(x => ({ getRow: () => x[0], getColumn: () => x[1], getNumRows: () => x[2], getNumColumns: () => x[3] })), enumerable: false });
+        const api = tolerant({ whenFormulaSatisfied: t => { r.formule = t; return api; }, build: () => r }, 'ConditionalFormatRuleBuilder');
         api.setRanges = l => { r.plages = l.map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]); return api; }; return api; },
     },
     DriveApp: DriveApp,

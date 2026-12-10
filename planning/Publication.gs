@@ -391,6 +391,14 @@ function pubListe_(ss) {
     if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colNumero, PL_L.max - liste.length, 3).clearContent();
     if (choix.length) li.getRange(PL_L.lig1, PL_L.colChoix, choix.length, 1).setValues(choix.map(c => [c]));
     if (choix.length < PL_L.max) li.getRange(PL_L.lig1 + choix.length, PL_L.colChoix, PL_L.max - choix.length, 1).clearContent();
+    // Planning 1.6 : le conducteur de chaque chantier (colonne P), pour l'onglet PRÉVISION ATELIER. Écrit À PART : une panne ici ne
+    // touche pas la liste.
+    try {
+      if (li.getMaxColumns() < PL_L.colConducteur) li.insertColumnsAfter(li.getMaxColumns(), PL_L.colConducteur - li.getMaxColumns());
+      li.getRange(1, PL_L.colConducteur).setValue('Conducteur (écrit par le programme)');
+      if (liste.length) li.getRange(PL_L.lig1, PL_L.colConducteur, liste.length, 1).setValues(liste.map(c => [c.conducteur]));
+      if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colConducteur, PL_L.max - liste.length, 1).clearContent();
+    } catch (err) { console.error('liste des chantiers, conducteurs :', pubMessage_(err)); }
     dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)');
     return liste.length + ' chantiers';
   } catch (err) {
@@ -456,12 +464,15 @@ function redemanderAutorisations() {
   ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   return 'Autorisations Google : toutes données';
 }
-// Vérifie les réglages SANS rien modifier, et dit ce qui manque
+// Vérifie les réglages et dit ce qui manque. Ne modifie rien, sauf UNE case technique du planning : la version de ce programme
+// (planning 1.6 : le programme du planning sait ainsi, sans attendre la nuit, que les deux programmes ont été recollés).
 function verifierPublication() {
   const droits = redemanderAutorisations();   // d'abord : un droit manquant (envoyer des mails…) fait revenir l'écran de Google
   const lignes = [PL_VERSION + ' — programme de publication', '✅ ' + droits];
   const voir = (nom, f) => { try { lignes.push('✅ ' + nom + ' : ' + f()); } catch (err) { lignes.push('❌ ' + nom + ' : ' + pubMessage_(err)); } };
   voir('Planning (' + PUB_PROP.planning + ')', () => { const ss = SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)); return '« ' + ss.getName() + ' », ' + pubOngletsSemaine_(ss).length + ' semaine(s)'; });
+  voir('Version signée dans le planning', () => (pagSigner_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)), pubAujourdhui_()) ? '« ' + PL_VERSION + ' »'
+    : 'pas encore possible : l’onglet ' + PA_ONGLETS.memoire + ' n’existe pas. Dans le planning, menu « Vérifier l’atelier », puis relance ce contrôle'));
   voir('Sheet de l’appli (' + PUB_PROP.appli + '), lu seulement', () => pubLireChantiersAppli_().length + ' ligne(s) dans l’onglet Chantiers');
   voir('Dossier « Planning » de l’appli (' + PUB_PROP.dossier + ')', () => '« ' + DriveApp.getFolderById(pubProp_(PUB_PROP.dossier)).getName() + ' »');
   const sauv = pubProp_(PUB_PROP.sauvegarde);

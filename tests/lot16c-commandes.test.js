@@ -21,6 +21,15 @@ const AUJ = '2026-11-19';   // « aujourd'hui » du faux Google : jeudi 19/11/20
 const C = { cmd: 1, four: 2, fam: 3, chantier: 4, series: 5, resume: 6, devis: 7, num: 8, arc: 9, liv: 10, besoin: 11, etat: 12, alerte: 13, recu: 14, recueLe: 15, bl: 16,
   reliquat: 17, bon: 18, annulee: 19, remarque: 20, ref: 21, cles: 22, signal: 23 };
 const v = (ligne, noms) => noms.split(' ').map(n => { const x = ligne[C[n] - 1]; return x === undefined || x === null ? '' : x; });
+// Planning 1.6 : plus rien n'est posé à droite du planning d'une semaine (« Cde portes / Cde vitrage » compris). Ce qu'un onglet de
+// semaine porte au-delà de la colonne H (cases « ligne:colonne=valeur », formules) et, pour tout l'onglet, ses mises en forme et protections.
+const aDroite = f => ({
+  cases: [].concat(...f.lignes.map((l, i) => (l || []).map((x, k) => (k >= 8 && x !== '' && x !== undefined && x !== null ? (i + 1) + ':' + (k + 1) + '=' + x : null)).filter(Boolean))),
+  formules: Object.keys(f.formules).filter(k => Number(k.split(':')[1]) > 8).sort(),
+  regles: f.regles.map(x => x.formule),
+  protections: f.protections.map(x => x.description),
+});
+const RIEN_A_DROITE = { cases: [], formules: [], regles: [], protections: [] };
 const LISTES = () => [
   ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie', '', 'Véhicule', 'Couleur', '', 'Autres cas', '', 'Tâches', '', 'Liste des chantiers', 'jamais mise à jour'],
   ['901', 'LES TILLEULS', 'Tilleuls', '', '', 'Plateau 1', '#FFE0B2', '', 'Absent', '', 'Huisseries', '', 'Mettre à jour maintenant', false],
@@ -226,7 +235,7 @@ test('le rappel court d’une série : la commande la plus inquiétante, « ⚠ 
   egal([R.cdEstAffichage_('▸ reçue'), R.cdEstAffichage_('⚠ ARC manquant'), R.cdEstAffichage_('sans'), R.cdEstAffichage_('reçue'), R.cdEstAffichage_('')], [true, true, false, false, false],
     'un mot tapé par Franck, même « reçue », n’est pas un texte du programme');
 });
-test('les formules : IFNA et non IFERROR, ni { } ni QUERY ; une série sort de « à commander » seulement pour une commande réellement partie', () => {
+test('les formules : IFNA et non IFERROR, ni { } ni QUERY ; une série sort de « à commander » seulement pour une commande réellement partie ; planning 1.6 : plus de formule pour les semaines', () => {
   const f = R.cdFormules_();
   [f.portes, f.vitrage, f.bons, f.recevoir, f.recues, f.chantiers].forEach(t => { assert.ok(/^=IFNA\(/.test(t) && !/[{}]|QUERY|IFERROR/.test(t), t); });
   assert.ok(f.portes.indexOf("COUNTIFS('COMMANDES'!$V$2:$V;\"*|\"&'SÉRIES'!A2:A&\"|*\";'COMMANDES'!$C$2:$C;\"Portes\";'COMMANDES'!$L$2:$L;\"<>annulée\";'COMMANDES'!$L$2:$L;\"<>à commander\")=0") > -1, f.portes);
@@ -239,7 +248,7 @@ test('les formules : IFNA et non IFERROR, ni { } ni QUERY ; une série sort de �
   assert.ok(/="reçue"\);15;FALSE\);15;2;3;4;5;6;8;1;16;18;20\)/.test(f.recues), f.recues);
   egal(f.calcul, '="Dernier calcul des états : "&\'COMMANDES\'!Z1');
   egal(f.chantiers, "=IFNA(FILTER('LISTES'!A2:A&\" \"&'LISTES'!B2:B;'LISTES'!A2:A<>\"\";'LISTES'!B2:B<>\"\");\"\")");
-  egal(f.semaine('2026-S48'), '=IFERROR(FILTER(\'SÉRIES\'!J2:K;ISNUMBER(SEARCH("|2026-S48|";\'SÉRIES\'!R2:R)));"")');
+  egal(Object.keys(f).sort(), ['bons', 'calcul', 'chantiers', 'portes', 'recevoir', 'recues', 'vitrage'], 'la formule « Cde portes / Cde vitrage » des semaines n’existe plus');
 });
 test('FOURNISSEURS, les règles : familles séparées par une virgule, un nom écrit deux fois, une famille ou un mode inconnus, une adresse mal écrite', () => {
   egal(R.frFamilles_('Panneaux et chants, Bois massif ; Portes'), ['Panneaux et chants', 'Bois massif', 'Portes'], '« et » ne sépare pas');
@@ -262,7 +271,7 @@ test('FOURNISSEURS, les règles : familles séparées par une virgule, un nom é
 });
 
 console.log('Lot 16 C — l’installation');
-test('cinq onglets créés (À COMMANDER juste avant COMMANDES), les réglages, les listes de choix, les semaines complétées', () => {
+test('cinq onglets créés (À COMMANDER juste avant COMMANDES), les réglages, les listes de choix ; les semaines ne reçoivent plus rien à droite (planning 1.6)', () => {
   const p = planning();
   egal(p.g.noms('PLANNING').slice(-5), ['À COMMANDER', 'COMMANDES', 'CDE À RECEVOIR', 'CDE REÇUES', 'FOURNISSEURS']);
   egal(p.cde.lignes[0].slice(0, 23), p.ctx.lire('CD_TITRES'));
@@ -287,9 +296,9 @@ test('cinq onglets créés (À COMMANDER juste avant COMMANDES), les réglages, 
   egal(p.g.onglet('PLANNING', 'CDE REÇUES').formules['4:1'], f.recues);
   egal(p.four.lignes[0], p.ctx.lire('FR_TITRES'));
   egal([p.four.cases['2:8'], p.four.validations.map(x => x.c), p.four.validations[0].v.liste], [true, [6], ['bon joint', 'texte du mail', 'site', 'devis signé']]);
-  egal(p.sem('2026-S48').lignes[1].slice(22, 24), ['Cde portes', 'Cde vitrage']);
-  egal(p.sem('2026-S48').formules['3:23'], f.semaine('2026-S48'));
-  egal(p.sem('2026-S48').formules['3:17'], p.ctx.srFormules_('2026-S48').semaine, 'la zone des séries n’a pas bougé');
+  // planning 1.6 : ni « Cde portes / Cde vitrage » ni aucune autre zone à droite des semaines (le signal « matériel » est dans PRÉVISION ATELIER)
+  ['2026-S47', '2026-S48'].forEach(nom => egal(aDroite(p.sem(nom)), RIEN_A_DROITE, nom + ' : rien au-delà de la colonne H'));
+  assert.ok(!/posées à droite|semaine\(s\)/.test(p.bilan.faits.join('\n')), 'le bilan ne parle plus des semaines : ' + p.bilan.faits.join('\n'));
   assert.ok(p.series.regles.some(r => r.formule === '=LEFT(J2)="⚠"'), j(p.series.regles.map(r => r.formule)));
   egal([p.bilan.cree, p.bilan.aCommander], [true, { Portes: ['B0012', 'B0013', 'B0103'], Vitrage: ['B0103'] }]);
   assert.ok(/Premier calcul fait : à commander — portes : B0012, B0013, B0103 ; vitrages : B0103\./.test(p.bilan.faits.join('\n')), p.bilan.faits.join('\n'));
@@ -700,16 +709,15 @@ test('l’onglet approche de sa limite (4 000 lignes sur 5 000 lues) : « Vérif
   assert.ok(/COMMANDES approche de sa limite \(4000 lignes sur 5000 lues\) : fais l’archive de l’année/.test(t), t);
   egal(v(p.cde.lignes[4000], 'four etat'), ['FOURNISSEUR C', 'reçue'], 'aucune ligne supprimée');
 });
-test('une nouvelle semaine reçoit aussi ses deux colonnes de commande ; une formule abîmée est reposée par « Vérifier l’atelier »', () => {
+test('une nouvelle semaine ne reçoit plus les deux colonnes de commande (planning 1.6) ; « Vérifier l’atelier » n’y pose rien et ne touche pas à ce qui y est tapé', () => {
   const p = planning();
   const sh = p.ss.insertSheet('2026-S49', 0);
   p.ctx.plgEcrireSemaine_(p.ss, sh, semaine('2026-11-30'), p.ctx.plgListes_(p.ss));
-  const f = p.ctx.cdFormules_();
-  egal([p.sem('2026-S49').formules['3:23'], p.sem('2026-S49').lignes[1][22]], [f.semaine('2026-S49'), 'Cde portes']);
-  const regles = p.sem('2026-S49').regles.length;
-  p.ss.getSheetByName('2026-S49').getRange(3, 23).setValue('effacé par erreur');
-  p.ctx.plgVerifierAtelier_(p.ss);
-  egal([p.sem('2026-S49').lignes[2][22], p.sem('2026-S49').regles.length], [f.semaine('2026-S49'), regles]);
+  egal([aDroite(p.sem('2026-S49')), p.sem('2026-S49').maxColonnes], [RIEN_A_DROITE, 26], 'ni « Cde portes », ni formule, ni mise en forme, ni colonne ajoutée');
+  p.ss.getSheetByName('2026-S49').getRange(3, 23).setValue('tapé par Franck');
+  const r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([r.posees, aDroite(p.sem('2026-S49'))], [0, Object.assign({}, RIEN_A_DROITE, { cases: ['3:23=tapé par Franck'] })], 'rien n’est reposé, rien n’est effacé');
+  egal(['2026-S47', '2026-S48'].map(nom => aDroite(p.sem(nom))), [RIEN_A_DROITE, RIEN_A_DROITE]);
 });
 
 console.log('Lot 16 C — la nuit, et les garde-fous');

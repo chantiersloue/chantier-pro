@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 647f510698
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte bd3b1baeec
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.5';
+const PL_VERSION = 'Planning Loué 1.6';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -842,7 +842,8 @@ function plListeChantiers_(lignes, anciens) {
     const nom = plTexte_(r[0]), statut = plTexte_(r[2]), numero = plTexte_(r[4]);
     if (!nom || !numero || statut === 'Terminé' || vus[plNorm_(numero)]) return;
     vus[plNorm_(numero)] = true;
-    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]) });
+    // planning 1.6 : le conducteur du chantier (colonne D de l'appli), pour l'onglet PRÉVISION ATELIER
+    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]), conducteur: plTexte_(r[3]) });
   });
   const cle = c => { const n = parseFloat(c.numero.replace(',', '.')); return isNaN(n) ? Infinity : n; };
   return liste.sort((a, b) => cle(a) - cle(b) || a.numero.localeCompare(b.numero));
@@ -855,7 +856,8 @@ function plListeChantiers_(lignes, anciens) {
 //   I       : les autres cas ; K : les tâches de l'atelier (Huisseries, Préparation…), proposées dans les cases de l'atelier
 //   M, N    : M1 « Liste des chantiers », N1 = son état (« à jour du … ») ; M2 « Mettre à jour maintenant », N2 = case à cocher
 const PL_L = { lig1: 2, colNumero: 1, colNom: 2, colCourt: 3, colChoix: 4, colVehicule: 6, colCouleur: 7, colCas: 9, colTache: 11,
-  colLibelle: 13, colEtat: 14, nbCol: 14, max: 600 };
+  colLibelle: 13, colEtat: 14, nbCol: 14, max: 600,
+  colConducteur: 16 };      // planning 1.6 : colonne P, écrite À PART par le programme de publication (elle n'est pas dans nbCol)
 const PL_L_TITRES = ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie (ne pas modifier)', '', 'Véhicule', 'Couleur (#RRGGBB)', '',
   'Autres cas', '', 'Tâches de l’atelier', '', 'Liste des chantiers', 'jamais mise à jour'];
 // L'onglet SALARIÉS : A nom (prénom + initiale), B équipe (Pose / Atelier), C véhicule habituel, D compte de l'appli (verrouillée)
@@ -1151,6 +1153,7 @@ const SR_TYPES_DEFAUT = [['Huisseries', 'Huiss.'], ['Mobilier', 'Mob.'], ['Porte
   ['Portes vitrées', 'P. vitr.'], ['Châssis vitrés', 'Châssis'], ['Gaines techniques', 'Gaines'], ['Ébrasements', 'Ébras.'],
   ['Plinthes', 'Plinthes'], ['Étagères', 'Étag.'], ['Aménagement de placard', 'Placard'], ['Socles', 'Socles'],
   ['Habillages / tablettes', 'Habill.'], ['Trappes', 'Trappes'], ['Menuiseries extérieures', 'Men. ext.'], ['Divers atelier', 'Divers']];
+// JUSQU'À LA VERSION 1.5 (planning 1.6 : ces zones sont RETIRÉES par pagNettoyerSemaine_, tout est dans l'onglet PRÉVISION ATELIER).
 // Dans un onglet de semaine : J1 = titre, J2:O2 = en-têtes, J3 et N3 = les deux formules « À planifier » (4 colonnes + heures et jours) ;
 // Q1, Q2:V2, Q3 = « Séries de la semaine » (6 colonnes) ; W et X = les deux cases de commande (lot 16 C) ; Z à AD = la charge de
 // l'atelier (lot 17, écrite par le programme). Les colonnes I, P et Y restent vides. Les lignes 1 à 3 ne sont jamais supprimées.
@@ -1284,25 +1287,12 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
   });
   return { ecritures: ecritures, remarques: remarques, masquer: masquer };
 }
-// Les deux formules d'un onglet de semaine (« 2026-S48 »). Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose
-// avec « , » si le Sheet est réglé sur une langue qui le demande.
+// La formule de l'onglet SÉRIES FAITES. Écrite avec « ; » (Sheet en français) ; srgFormule_ la repose avec « , » si le Sheet est
+// réglé sur une langue qui le demande. (Jusqu'à la version 1.5, cette fonction donnait aussi les formules des zones à droite
+// des semaines ; le paramètre est gardé pour les appels existants.)
 function srFormules_(nomOnglet) {
   const s = "'" + SR_ONGLETS.series + "'!", col = n => String.fromCharCode(64 + n), plage = (a, b) => s + col(a) + '2:' + col(b);
-  // « à planifier », OU placée EN PARTIE (« planifiée » ou « en cours », avec des jours prévus pas encore tous placés : Franck, 09/12/2026) ;
-  // souhaitée pour cette semaine ou avant. Écrit sans nombre à virgule (« *100>1 ») : la formule vaut dans toutes les langues du Sheet.
-  const etat = v => '(' + plage(SR_C.etat, SR_C.etat) + '="' + v + '")';
-  const enPartie = '(' + etat(SR_ETATS.planifiee) + '+' + etat(SR_ETATS.enCours) + ')*((' + plage(SR_P.jours, SR_P.jours) + '-' + plage(SR_P.places, SR_P.places) + ')*100>1)';
-  const cond = '(' + etat(SR_ETATS.aPlanifier) + '+' + enPartie + ')>0;' + plage(SR_C.semaine, SR_C.semaine) + '<="' + nomOnglet + '"';
-  const filtre = (a, b) => 'FILTER(' + plage(a, b) + ';' + cond + ')';
   return {
-    // les séries validées, pas encore placées, souhaitées pour cette semaine OU AVANT (un retard reste visible), les plus anciennes en haut ;
-    // à semaine égale, dans l'ordre des numéros (les deux formules trient de la même façon : leurs lignes restent face à face)
-    aPlanifier: '=IFNA(SORT(' + filtre(SR_C.numero, SR_C.semaine) + ';' + SR_C.semaine + ';TRUE;' + SR_C.numero + ';TRUE);"(aucune)")',
-    // lot 17 : leurs heures prévues ; lot 19 : leur RESTE à placer, en jours (colonnes écrites par le programme), dans le même ordre
-    aPlanifierHeures: '=IFNA(SORT(' + filtre(SR_P.heures, SR_P.heures) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
-    aPlanifierReste: '=IFNA(SORT(' + filtre(SR_P.reste, SR_P.reste) + ';' + filtre(SR_C.semaine, SR_C.semaine) + ';TRUE;' + filtre(SR_C.numero, SR_C.numero) + ';TRUE);"")',
-    // les séries placées dans cette semaine (colonne technique « Semaines prévues »), avec leur état
-    semaine: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.prevu) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + plage(SR_C.semaines, SR_C.semaines) + ')));"(aucune)")',
     faites: '=IFERROR(FILTER(' + plage(SR_C.numero, SR_C.remarque) + ';' + plage(SR_C.etat, SR_C.etat) + '="' + SR_ETATS.faite + '";'
       + plage(SR_C.faiteLe, SR_C.faiteLe) + '<>"";' + plage(SR_C.faiteLe, SR_C.faiteLe) + '<=TODAY()-' + SR_MASQUER_JOURS + ');"(aucune série faite depuis plus de ' + SR_MASQUER_JOURS + ' jours)")',
   };
@@ -1356,14 +1346,8 @@ function srgSemaines_(ss, aujourdhui, remarques) {
     const lundi = plLundiDeNom_(sh.getName());
     if (!lundi || lundi < depuis) return;
     const nb = sh.getLastRow();
-    // lot 17 : la zone de charge (à droite) est lue du même coup, pour n'être réécrite que si elle change
-    const fin = SR_S.colCharge + SR_S.nbCharge - 1, large = Math.max(PL_S.nbCol, Math.min(fin, sh.getMaxColumns()));
-    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, large).getValues() : null;
+    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null;
     const s = valeurs ? plLireSemaine_(valeurs) : null;
-    if (s) {
-      Object.defineProperty(s, 'feuille', { value: sh, enumerable: false });
-      Object.defineProperty(s, 'zoneCharge', { value: large >= fin ? valeurs.map(r => r.slice(SR_S.colCharge - 1, fin)) : null, enumerable: false });
-    }
     if (!s) { if (remarques) remarques.push('L’onglet « ' + sh.getName() + ' » n’est pas lisible : ses séries ne sont pas comptées (menu → Vérifier la semaine).'); return; }
     semaines.push(s);
   });
@@ -1372,10 +1356,30 @@ function srgSemaines_(ss, aujourdhui, remarques) {
 // Le calcul des états, écrit dans SÉRIES. options.masquer : masque aussi les lignes faites depuis 7 jours (commande et passage de nuit).
 // Rend { ecrites, remarques }, ou null si le lot n'est pas installé. N'écrit que les cellules qui changent.
 function srgCalculer_(ss, aujourdhui, options) {
+  const remarques = [];
+  // Planning 1.6 : les placements gardés dont la semaine vient d'être créée y sont versés D'ABORD (programme du planning seulement :
+  // le programme de publication n'écrit jamais dans les cases d'une semaine)
+  let verses = 0;
+  // options.sansAtelier : le verrou du document n'a pas pu être pris (une saisie est en cours dans PRÉVISION ATELIER) : les états
+  // sont calculés, mais rien n'est versé, PLACEMENTS À VENIR n'est pas réécrit et la grille n'est pas redessinée ici (elle est
+  // marquée « à redessiner en entier » : le dessin suivant le fera).
+  const sansAtelier = !!(options && options.sansAtelier);
+  if (typeof pagVerser_ === 'function' && !sansAtelier) {
+    try { verses = pagVerser_(ss, aujourdhui).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
+    catch (err) { console.error('placements à venir, versement :', err && err.message); remarques.push('Les placements gardés n’ont pas pu être écrits dans leur semaine (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
   const reg = srgRegistre_(ss);
   if (!reg) return null;
-  const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques);
+  const lues = srgSemaines_(ss, aujourdhui, remarques);
+  // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
+  let aVenir = null;
+  if (typeof pagAVenir_ === 'function') {
+    try { aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques, sansAtelier); }
+    catch (err) { console.error('placements à venir :', err && err.message); remarques.push('Les placements des semaines à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ') : ils ne sont pas comptés cette fois.'); }
+  }
   const placements = srPlacements_(lues.semaines, reg.parNumero);
+  // Planning 1.6 : une série annulée ou faite encore écrite dans une case à venir est signalée (témoin de PRÉVISION ATELIER, « Vérifier l'atelier »)
+  if (aVenir && typeof paFermeesPlacees_ === 'function') paFermeesPlacees_(reg.lignes, placements, aujourdhui).forEach(x => { aVenir.ecarts.push(x); remarques.push(x + '.'); });
   const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere);
   let ecrites = 0;
   if (r.ecritures.length) {
@@ -1400,7 +1404,16 @@ function srgCalculer_(ss, aujourdhui, options) {
     reg.sh.showRows(2, reg.lignes.length);
     srGroupes_(r.masquer).forEach(g => reg.sh.hideRows(g[0], g[1]));
   }
-  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision };
+  // Planning 1.6 : l'onglet PRÉVISION ATELIER est redessiné EN DERNIER, d'après ce qui vient d'être lu et calculé. Une panne est notée.
+  let dessin = null;
+  if (aVenir && sansAtelier) {
+    try { aVenir.mem.sh.getRange(1, PA_M.colAttente).setNumberFormat('@').setValue('1'); } catch (err) { console.error('prévision atelier, marque :', err && err.message); }
+  } else if (aVenir && prevision && typeof pagDessiner_ === 'function') {
+    try { dessin = pagDessiner_(ss, aujourdhui, { reg: reg, lues: lues, prevision: prevision, aVenir: aVenir }, options); }
+    catch (err) { console.error('prévision atelier, dessin :', err && err.message); remarques.push('L’onglet ' + PA_ONGLETS.prevision + ' n’a pas pu être redessiné (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision, verses: verses,
+    ecarts: aVenir ? aVenir.ecarts : [], dessin: dessin ? dessin.ecrit : null };
 }
 // Écrire une formule. Un Sheet réglé sur une langue à virgule décimale attend « ; » entre les valeurs d'une formule (cas de
 // Loué) ; sinon la cellule affiche « #ERROR! » : la formule est alors reposée avec « , ».
@@ -1410,50 +1423,6 @@ function srgFormule_(cellule, formule) {
     SpreadsheetApp.flush();
     if (String(cellule.getDisplayValues()[0][0]) === '#ERROR!') cellule.setFormula(formule.replace(/;/g, ','));
   } catch (err) { console.error('srgFormule_ :', err && err.message); }
-}
-// Les deux zones « À planifier » et « Séries de la semaine » d'un onglet de semaine. Posées si elles manquent ou si elles ont été
-// abîmées ; jamais dans les 8 premières colonnes (le planning). Rend true si quelque chose a été (re)posé.
-function srgPoserSemaine_(ss, sh) {
-  if (!ss.getSheetByName(SR_ONGLETS.series)) return false;
-  const nom = sh.getName();
-  if (!plLundiDeNom_(nom)) return false;
-  // Lot 16 C : à droite de « Séries de la semaine », les deux cases de commande (seulement si les commandes d'atelier sont installées)
-  let commandes = false;
-  try { commandes = cdgPoserSemaine_(ss, sh); } catch (err) { console.error('srgPoserSemaine_, commandes :', err && err.message); }
-  const f = srFormules_(nom), a = SR_S.colAPlanifier, b = SR_S.colSemaine;
-  const attendu = [[a, f.aPlanifier], [a + 4, f.aPlanifierHeures], [a + 5, f.aPlanifierReste], [b, f.semaine]];
-  const normal = t => String(t).replace(/[;,]/g, ';');
-  const enPlace = attendu.every(x => normal(sh.getRange(SR_S.ligFormule, x[0]).getFormula()) === normal(x[1]));
-  if (enPlace) return commandes;
-  const premiere = !sh.getRange(SR_S.ligEntetes, a).getValue();
-  sh.getRange(SR_S.ligTitre, a).setValue('SÉRIES À PLANIFIER, en entier ou pour leur reste (souhaitées pour cette semaine ou avant — en rouge : en retard)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, a, 1, SR_S.nbAPlanifier).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'Heures', 'Reste (j)']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  sh.getRange(SR_S.ligTitre, b).setValue('SÉRIES DE LA SEMAINE (en gris : faite)').setFontWeight('bold');
-  sh.getRange(SR_S.ligEntetes, b, 1, SR_S.nbSemaine).setValues([['N°', 'Chantier', 'Type', 'Souhaitée', 'État', 'Prévu']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a), f.aPlanifier);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a + 4), f.aPlanifierHeures);
-  srgFormule_(sh.getRange(SR_S.ligFormule, a + 5), f.aPlanifierReste);
-  srgFormule_(sh.getRange(SR_S.ligFormule, b), f.semaine);
-  if (premiere) {
-    try {
-      [a, a + 3, b, b + 3, b + 4].forEach(c => sh.setColumnWidth(c, 90));
-      [a + 1, a + 2, b + 1, b + 2].forEach(c => sh.setColumnWidth(c, 170));
-      [a + 4, a + 5].forEach(c => sh.setColumnWidth(c, 70));
-      sh.setColumnWidth(b + 5, 260); sh.setColumnWidth(a - 1, 30); sh.setColumnWidth(b - 1, 30);
-      const n = SR_S.lignesMiseEnForme, col = c => String.fromCharCode(64 + c);
-      const zoneA = sh.getRange(SR_S.ligFormule, a, n, SR_S.nbAPlanifier), zoneB = sh.getRange(SR_S.ligFormule, b, n, SR_S.nbSemaine);
-      zoneA.setWrap(false); zoneB.setWrap(false);
-      // Mises en forme écrites sans séparateur de valeurs (« * » = ET) : elles valent dans toutes les langues du Sheet
-      const retard = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=($' + col(a + 3) + SR_S.ligFormule + '<>"")*($' + col(a + 3) + SR_S.ligFormule + '<"' + nom + '")')
-        .setFontColor(PL_ROUGE).setBold(true).setRanges([zoneA]).build();
-      const faite = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$' + col(b + 4) + SR_S.ligFormule + '="' + SR_ETATS.faite + '"')
-        .setFontColor(SR_GRIS).setRanges([zoneB]).build();
-      sh.setConditionalFormatRules(sh.getConditionalFormatRules().concat([retard, faite]));
-      // Avertissement seulement : personne n'est bloqué, mais Google prévient avant d'écrire sur les formules
-      sh.getRange(SR_S.ligTitre, a, SR_S.ligFormule, b + SR_S.nbSemaine - a).protect().setDescription('Séries d’atelier : zone remplie par formule').setWarningOnly(true);
-    } catch (err) { console.error('srgPoserSemaine_, présentation :', err && err.message); }
-  }
-  return true;
 }
 // Installer les séries (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe. Rend les lignes du bilan.
 function srgInstaller_(ss) {
@@ -1514,10 +1483,11 @@ function srgInstaller_(ss) {
     try { [[1, 150], [2, 330], [3, 300], [SR_R.colType, 260], [SR_R.colAbrev, 170]].forEach(x => re.setColumnWidth(x[0], x[1])); } catch (err) {}
     faits.push('✅ Onglet ' + SR_ONGLETS.reglages + ' créé : environnement « ' + env + ' » (d’après le nom du Sheet), numéros « ' + SR_PREFIXE + '0001 » et suivants, ' + SR_TYPES_DEFAUT.length + ' types à relire.');
   } else faits.push('• Onglet ' + SR_ONGLETS.reglages + ' : il existait déjà, pas touché.');
-  // Les deux zones de chaque semaine déjà créée
-  let posees = 0;
-  ss.getSheets().forEach(sh => { if (plLundiDeNom_(sh.getName()) && srgPoserSemaine_(ss, sh)) posees++; });
-  faits.push(posees ? '✅ « À planifier » et « Séries de la semaine » posées à droite de ' + posees + ' semaine(s).' : '• Les semaines ont déjà leurs deux zones (ou il n’y a pas encore de semaine).');
+  // Planning 1.6 : les zones à droite des semaines (versions 1.0 à 1.5) sont retirées ; l'onglet PRÉVISION ATELIER les remplace
+  let nettoyees = 0;
+  if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) nettoyees++; } catch (err) { console.error('srgInstaller_, zones :', err && err.message); } });
+  if (nettoyees) faits.push('✅ Les anciennes zones à droite du planning sont retirées de ' + nettoyees + ' semaine(s) : tout est dans l’onglet PRÉVISION ATELIER.');
+  if (typeof pagInstaller_ === 'function') pagInstaller_(ss).forEach(x => faits.push(x));
   // Lot 17 : les colonnes et les réglages de la prévision de charge (ajoutés s'ils manquent, jamais remplacés)
   if (typeof pvgInstaller_ === 'function') pvgInstaller_(ss).forEach(x => faits.push(x));
   if (!ss.getSheetByName(SR_ONGLETS.anciennes)) faits.push('• Onglet ' + SR_ONGLETS.anciennes + ' : pas encore là (l’historique s’importe à la main, voir la procédure).');
@@ -1918,7 +1888,6 @@ function cdFormules_() {
     // la liste de choix des chantiers (« N° NOM »), dans RÉGLAGES ATELIER : les chantiers de l'onglet LISTES
     chantiers: '=IFNA(FILTER(' + li(PL_L.colNumero) + '&" "&' + li(PL_L.colNom) + ';' + li(PL_L.colNumero) + '<>"";' + li(PL_L.colNom) + '<>"");"")',
     // dans un onglet de semaine, à droite de « Séries de la semaine » : les deux cases de commande des mêmes séries, dans le même ordre
-    semaine: nomOnglet => '=IFERROR(FILTER(' + s(SR_C.cdePortes, SR_C.cdeVitrage) + ';ISNUMBER(SEARCH("|' + nomOnglet + '|";' + s(SR_C.semaines) + ')));"")',
   };
 }
 // Les onglets de listes : où est chaque formule, avec son titre et ses en-têtes. dates = les colonnes (dans la liste) qui sont
@@ -2041,6 +2010,8 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
     sh.showRows(2, lignes.length);
     srGroupes_(r.masquer).forEach(g => sh.hideRows(g[0], g[1]));
   }
+  // Planning 1.6 : le signal « matériel » de l'onglet PRÉVISION ATELIER suit les deux cases de commande qui viennent d'être écrites
+  if (typeof pagAlertes_ === 'function') { try { pagAlertes_(ss); } catch (err) { console.error('cdgCalculer_, prévision atelier :', err && err.message); } }
   return { ecrites: ecrites, sautees: sautees, masquees: sautees ? 0 : r.masquer.length, remarques: remarques, aCommander: r.aCommander, bilan: r.bilan, listes: listes };
 }
 // Une frappe dans COMMANDES. Le décochage DIRECT de « Reçu » — UNE seule case, qui était cochée juste avant (ancien = la valeur
@@ -2103,29 +2074,6 @@ function cdgFormuleRegle_(regle) {
     const c = regle.getBooleanCondition();
     return c ? String(c.getCriteriaValues()[0] || '') : '';
   } catch (err) { return ''; }
-}
-// Dans un onglet de semaine : les deux colonnes « Cde portes / Cde vitrage », à droite de « Séries de la semaine ».
-// Posées si elles manquent ou ont été abîmées, et seulement si les commandes sont installées. Rend true si quelque chose a été posé.
-function cdgPoserSemaine_(ss, sh) {
-  const nom = sh.getName();
-  if (!plLundiDeNom_(nom) || !cdgOnglet_(ss)) return false;
-  const col = SR_S.colSemaine + SR_S.nbSemaine, voulue = cdFormules_().semaine(nom), normal = cdgFormuleNormale_;
-  if (normal(sh.getRange(SR_S.ligFormule, col).getFormula()) === normal(voulue)) return false;
-  const premiere = !sh.getRange(SR_S.ligEntetes, col).getValue();
-  sh.getRange(SR_S.ligEntetes, col, 1, 2).setValues([['Cde portes', 'Cde vitrage']]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-  srgFormule_(sh.getRange(SR_S.ligFormule, col), voulue);
-  if (premiere) {
-    try {
-      const zone = sh.getRange(SR_S.ligFormule, col, SR_S.lignesMiseEnForme, 2);
-      sh.setColumnWidth(col, 150); sh.setColumnWidth(col + 1, 150);
-      zone.setWrap(false);
-      // « ⚠ » en tête : en rouge. Écrite sans séparateur de valeurs : elle vaut dans toutes les langues du Sheet.
-      const alerte = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=LEFT(' + String.fromCharCode(64 + col) + SR_S.ligFormule + ')="' + CD_ALERTE + '"')
-        .setFontColor(PL_ROUGE).setBold(true).setRanges([zone]).build();
-      sh.setConditionalFormatRules(sh.getConditionalFormatRules().concat([alerte]));
-    } catch (err) { console.error('cdgPoserSemaine_, présentation :', err && err.message); }
-  }
-  return true;
 }
 // Un onglet de listes : créé s'il manque (titres, formules, mises en forme). Un onglet qui existe n'est jamais touché ici.
 function cdgCreerListes_(ss, o, index) {
@@ -2245,9 +2193,6 @@ function cdgInstaller_(ss, aujourdhui) {
     }
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la couleur du « ⚠ » n’a pas pu être posée (' + err.message + ').'); }
   // 7. Les semaines déjà créées, puis un premier calcul
-  let posees = 0;
-  ss.getSheets().forEach(sh => { try { if (cdgPoserSemaine_(ss, sh)) posees++; } catch (err) { console.error('cdgInstaller_, semaine :', err && err.message); } });
-  if (posees) faits.push('✅ « Cde portes » et « Cde vitrage » posées à droite de ' + posees + ' semaine(s).');
   const r = cdgCalculer_(ss, aujourdhui);
   if (r) faits.push('• Premier calcul fait : à commander — ' + cdResume_(r.aCommander) + '.');
   // 8. L'installation est allée au bout : c'est noté (la relance ne repose plus rien, et ne repose plus la question du premier jour)
@@ -2287,8 +2232,6 @@ function cdgVerifier_(ss, aujourdhui) {
     return restes.length ? { ecrites: 0, masquees: 0, resume: '', remarques: [fautif || 'Onglet ' + CD_ONGLETS.commandes + ' introuvable : les commandes d’atelier ne sont plus calculées. '
       + 'Menu Planning Loué → Installer les commandes d’atelier.'] } : null;
   }
-  let posees = 0;
-  ss.getSheets().forEach(sh => { try { if (cdgPoserSemaine_(ss, sh)) posees++; } catch (err) { console.error('cdgVerifier_, semaine :', err && err.message); } });
   const r = cdgCalculer_(ss, aujourdhui, { masquer: true });
   if (!r) return null;
   const remarques = r.remarques.slice(), normal = cdgFormuleNormale_, A = CD_ALERTES, b = r.bilan;
@@ -2343,7 +2286,7 @@ function cdgVerifier_(ss, aujourdhui) {
       if (vues.filter(v => v !== '(aucune)').sort().join('|') !== voulues.join('|')) remarques.push(nom + ' n’affiche pas la même liste que le calcul. D’après le calcul, à commander : ' + (voulues.join(', ') || 'aucune') + '.');
     });
   });
-  return { ecrites: r.ecrites, masquees: r.masquees, posees: posees, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
+  return { ecrites: r.ecrites, masquees: r.masquees, posees: 0, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
     + ' ligne(s) ancienne(s) masquée(s). À commander — ' + cdResume_(r.aCommander) + ' ; bons prêts, pas partis : ' + b.bons + '.' };
 }
 
@@ -2508,7 +2451,6 @@ const PV_FORFAITS_TITRES = ['Épaisseur de l’huisserie (Pd) : jusqu’à … m
 const PV_AU_DELA = 'et plus', PV_VITRAGE = 'vitrage', PV_OCULUS = 'oculus';
 const PV_FORFAITS_DEFAUT = [['75', ''], ['98', ''], ['128', ''], [PV_AU_DELA, ''], [PV_VITRAGE, ''], [PV_OCULUS, '']];
 const PV_MODES = { fiche: 'fiche', forfait: 'forfait' };
-const PV_CHARGE_TITRES = ['Gars', 'Prévu (h)', 'Prévu (j)', 'Disponible (j)', 'Reste (j)'];
 const PV_ANCIENNES_MAX = 8;                // semaines plus anciennes relues, au plus (séries commencées depuis longtemps)
 
 // ══════════════════════════════════════════════════════════
@@ -2627,6 +2569,27 @@ function pvHeures_(s, forfaits) {
   if (mode) return rien('calcul « ' + plTexte_(s.calcul).slice(0, 15) + ' » inconnu (fiche ou forfait)');
   return rien(aQuantites ? b.pourquoi : (aFiche ? a.pourquoi : ''));
 }
+// ── Les jours (planning 1.6 : venus de Placer.gs, pour servir aux deux programmes) ──
+const PS_JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+function psJourSemaine_(iso) { return (plDate_(iso).getUTCDay() + 6) % 7; }                 // 0 = lundi
+function psJour_(iso) { return PS_JOURS[psJourSemaine_(iso)] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
+// Le dimanche de Pâques d'une année (calcul de Meeus, calendrier grégorien)
+function psPaques_(annee) {
+  const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
+  return annee + '-' + plDeux_(mois) + '-' + plDeux_(jour);
+}
+// Le nom du jour férié (France métropolitaine), ou ''. o.pentecoteTravaille (réglage de Franck) : le lundi de Pentecôte n'est pas férié.
+function psFerie_(iso, o) {
+  const annee = Number(iso.slice(0, 4)), paques = psPaques_(annee), f = {};
+  [['01-01', 'Jour de l’an'], ['05-01', 'Fête du travail'], ['05-08', '8 mai'], ['07-14', '14 juillet'], ['08-15', 'Assomption'],
+    ['11-01', 'Toussaint'], ['11-11', '11 novembre'], ['12-25', 'Noël']].forEach(x => { f[annee + '-' + x[0]] = x[1]; });
+  f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension';
+  if (!(o && o.pentecoteTravaille === true)) f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
+  return f[iso] || '';
+}
 // Des heures → des jours, au demi-jour supérieur (16 h à 7 h par jour → 2,5 j)
 function pvJours_(heures, heuresJour) { return Math.ceil(heures / heuresJour * 2 - 1e-9) / 2; }
 // Ce que contient UNE case de l'atelier : { absence: part de la journée (0 à 1), series: [numéros], autre: vrai s'il y a autre chose }
@@ -2652,12 +2615,19 @@ function pvCase_(valeur, registre) {
 // Règles :
 //   - la journée d'un gars, moins son absence, est partagée à parts égales entre ce qui est écrit dans sa case
 //     (chaque série, et « autre chose » s'il y en a) ;
-//   - les heures d'une série sont réparties sur toutes ses parts de case, au prorata ;
+//   - les heures d'une série sont réparties sur toutes ses parts de case, au prorata ; (planning 1.6) une case ne compte jamais
+//     plus que sa part de journée : une série de 3 jours placée sur UN jour charge le gars d'un jour, les 2 autres restent « à placer » ;
 //   - une série sans heures prévues, ou autre chose qu'une série, compte pour le temps de sa part de journée.
+//   - (planning 1.6) ferie = iso → nom du jour férié ou '' : un jour férié compte comme une absence, même s'il n'est pas tapé
+//     dans la case (personne n'est disponible ; une série écrite ce jour-là ne compte pas dans ses jours placés).
 // Rend { poids: { numéro: jours placés }, parSemaine: { lundi: { gars: [{ nom, heures, jours, dispo, reste }], total: {…, sansHeures } } } }.
-function pvCharge_(semaines, heuresDe, registre, heuresJour) {
+function pvCharge_(semaines, heuresDe, registre, heuresJour, ferie) {
   const poids = {}, parSemaine = {};
-  const lues = (semaines || []).map(s => ({ lundi: s.lundi, gars: (s.atelier || []).map(g => ({ nom: plTexte_(g.nom), cases: (g.jours || []).map(v => pvCase_(v, registre)) })) }));
+  const lues = (semaines || []).map(s => ({ lundi: s.lundi, gars: (s.atelier || []).map(g => ({ nom: plTexte_(g.nom), cases: (g.jours || []).map((v, j) => {
+    const c = pvCase_(v, registre);
+    if (ferie && ferie(plDecaler_(s.lundi, j))) c.absence = 1;
+    return c;
+  }) })) }));
   lues.forEach(s => s.gars.forEach(g => g.cases.forEach(c => {
     const n = c.series.length + (c.autre ? 1 : 0);
     c.part = n && c.absence < 1 ? (1 - c.absence) / n : 0;
@@ -2672,7 +2642,7 @@ function pvCharge_(semaines, heuresDe, registre, heuresJour) {
         if (c.autre) heures += c.part * heuresJour;
         c.series.forEach(num => {
           const h = heuresDe ? heuresDe[num] : null;
-          if (typeof h === 'number' && h > 0 && poids[num] > 0) heures += h * c.part / poids[num];
+          if (typeof h === 'number' && h > 0 && poids[num] > 0) heures += Math.min(h * c.part / poids[num], c.part * heuresJour);
           else { heures += c.part * heuresJour; total.sansHeures += c.part; }
         });
       });
@@ -2685,38 +2655,6 @@ function pvCharge_(semaines, heuresDe, registre, heuresJour) {
   });
   Object.keys(poids).forEach(k => { poids[k] = pvCentieme_(poids[k]); });
   return { poids: poids, parSemaine: parSemaine };
-}
-// Ce qui reste à placer pour une semaine (« 2026-S48 ») : les séries « à planifier » souhaitées pour cette semaine ou avant.
-// series = [{ numero, etat, semaine, heures (nombre ou null) }] → { nb, heures, sans (séries sans heures prévues) }
-function pvAPlanifier_(series, code, heuresJour) {
-  const r = { nb: 0, heures: 0, sans: 0, partielles: [] };
-  const aPlanifier = plNorm_(SR_ETATS.aPlanifier), placees = [plNorm_(SR_ETATS.planifiee), plNorm_(SR_ETATS.enCours)];
-  (series || []).forEach(s => {
-    if (!s.numero || !plTexte_(s.semaine) || plTexte_(s.semaine) > code) return;
-    const etat = plNorm_(s.etat);
-    if (etat === aPlanifier) { r.nb++; if (typeof s.heures === 'number') r.heures += s.heures; else r.sans++; return; }
-    // (Franck, 09/12/2026) une série placée EN PARTIE reste « à planifier » pour son reste, jusqu'à ce qu'elle soit placée en entier
-    if (placees.indexOf(etat) > -1 && typeof s.reste === 'number' && s.reste > 0.01) {
-      r.nb++; r.heures += s.reste * (heuresJour || PV_HEURES_JOUR); r.partielles.push({ numero: s.numero, reste: s.reste });
-    }
-  });
-  r.heures = pvDixieme_(r.heures);
-  return r;
-}
-// Le tableau écrit à droite d'une semaine (5 colonnes). charge = pvCharge_(…).parSemaine[lundi] ; aPlanifier = pvAPlanifier_(…).
-function pvBloc_(charge, aPlanifier, heuresJour) {
-  const b = [['CHARGE DE L’ATELIER — prévision (journée de ' + pvFr_(heuresJour) + ' h). Une aide pour étaler : rien n’est bloqué.', '', '', '', ''], PV_CHARGE_TITRES.slice()];
-  charge.gars.forEach(g => b.push([g.nom, g.heures, g.jours, g.dispo, g.reste]));
-  b.push(['Atelier (total)', charge.total.heures, charge.total.jours, charge.total.dispo, charge.total.reste]);
-  b.push(['', '', '', '', '']);
-  b.push(['À planifier (souhaitées pour cette semaine ou avant) : ' + aPlanifier.nb + ' série(s)', aPlanifier.heures, aPlanifier.heures ? pvJours_(aPlanifier.heures, heuresJour) : 0, '', '']);
-  if (aPlanifier.sans) b.push(['… dont ' + aPlanifier.sans + ' sans heures prévues (pas comptées)', '', '', '', '']);
-  // lot 19 : une série placée en partie reste « à planifier » pour son reste (compté ci-dessus) ; le détail est ici
-  const partielles = aPlanifier.partielles || [];
-  if (partielles.length) b.push(['… dont ' + partielles.length + ' placée(s) en partie : ' + partielles.slice(0, 8).map(x => x.numero + ' reste ' + pvFr_(x.reste) + ' j').join(' ; ')
-    + (partielles.length > 8 ? ' ; …' : ''), '', '', '', '']);
-  if (charge.total.sansHeures) b.push([pvFr_(charge.total.sansHeures) + ' jour(s) placé(s) pour des séries sans heures prévues : comptés une journée entière', '', '', '', '']);
-  return b;
 }
 // Deux valeurs de cellule sont-elles les mêmes ? (un nombre relu de Google peut différer d'un cheveu)
 function pvMeme_(a, b) {
@@ -2786,7 +2724,10 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type) }, regl.forfaits);
     const heures = p.heures === null ? null : pvDixieme_(p.heures);
     if (numero && heuresDe[numero] === undefined) heuresDe[numero] = heures;
-    const serie = { numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures, places: 0, reste: null };
+    // planning 1.6 : jours, quantités et signal « matériel » (le « ⚠ » des deux cases de commande) servent à l'onglet PRÉVISION ATELIER
+    const alerte = c => typeof CD_ALERTE !== 'undefined' && plTexte_(cel(r, c)).charAt(0) === CD_ALERTE;
+    const serie = { numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures, jours: heures === null ? '' : pvJours_(heures, hpj), places: 0, reste: null,
+      quantites: cel(r, SR_P.quantites), materiel: alerte(SR_C.cdePortes) || alerte(SR_C.cdeVitrage) };
     series.push(serie);
     voulues.push({ ligne: i + 2, numero: numero, serie: serie, pourquoi: heures === null ? p.pourquoi : '', heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
     // une série placée dans les semaines relues, commencée plus tôt : ses semaines plus anciennes comptent dans la répartition
@@ -2796,7 +2737,8 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     const sh = ss.getSheetByName(code), nb = sh ? sh.getLastRow() : 0;
     return nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
   }).filter(Boolean);
-  const charge = pvCharge_(vieilles.concat(lues.semaines), heuresDe, reg.parNumero, hpj);
+  const ferie = iso => psFerie_(iso, { pentecoteTravaille: regl.pentecoteTravaille === true });
+  const charge = pvCharge_(vieilles.concat(lues.semaines), heuresDe, reg.parNumero, hpj, ferie);
   // 1. SÉRIES : heures, jours, jours placés
   //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
   //    toucher tout le registre, et une écriture case par case ne tiendrait pas dans le temps d'une frappe.
@@ -2829,37 +2771,8 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
       reg.sh.getRange(2, SR_P.heures, n, largeur).setValues(bloc);
     }
   }
-  // 2. La zone de charge de chaque semaine relue
-  let zones = 0;
-  lues.semaines.forEach(s => {
-    if (!s.feuille || !charge.parSemaine[s.lundi]) return;
-    try { if (pvgEcrireZone_(s.feuille, s.zoneCharge, pvBloc_(charge.parSemaine[s.lundi], pvAPlanifier_(series, plNomOnglet_(s.lundi), hpj), hpj))) zones++; }
-    catch (err) { console.error('prévision, zone de ' + plNomOnglet_(s.lundi) + ' :', err && err.message); remarques.push('La charge de la semaine ' + plNomOnglet_(s.lundi) + ' n’a pas pu être écrite (' + String(err && err.message).slice(0, 80) + ').'); }
-  });
-  return { ecrites: ecrites, zones: zones, remarques: remarques };
-}
-// Écrire la zone de charge d'un onglet de semaine, SEULEMENT si elle change. ancienne = ce qui y était (lu avec la semaine),
-// ou null si l'onglet n'a pas encore ces colonnes. Rend true si quelque chose a été écrit.
-function pvgEcrireZone_(sh, ancienne, bloc) {
-  const col = SR_S.colCharge, nbCol = SR_S.nbCharge, vide = l => !l || l.every(x => plTexte_(x) === '');
-  let avant = (ancienne || []).map(l => l.slice(0, nbCol));
-  while (avant.length && vide(avant[avant.length - 1])) avant.pop();
-  const neuf = bloc.map(l => l.slice());
-  while (neuf.length < avant.length) neuf.push(['', '', '', '', '']);
-  const pareil = avant.length === neuf.length && neuf.every((l, i) => l.every((x, k) => pvMeme_(x, avant[i][k])));
-  if (pareil) return false;
-  const manque = col + nbCol - 1 - sh.getMaxColumns();
-  if (manque > 0) sh.insertColumnsAfter(sh.getMaxColumns(), manque);
-  sh.getRange(SR_S.ligTitre, col, neuf.length, nbCol).setValues(neuf);
-  if (!avant.length) {
-    try {
-      sh.getRange(SR_S.ligTitre, col).setFontWeight('bold');
-      sh.getRange(SR_S.ligEntetes, col, 1, nbCol).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-      sh.setColumnWidth(col, 190); sh.setColumnWidth(col - 1, 30);
-      for (let c = col + 1; c < col + nbCol; c++) sh.setColumnWidth(c, 105);
-    } catch (err) { console.error('prévision, présentation :', err && err.message); }
-  }
-  return true;
+  // (planning 1.6 : la charge n'est plus écrite à droite de chaque semaine ; elle est rendue, et dessinée dans PRÉVISION ATELIER)
+  return { ecrites: ecrites, remarques: remarques, series: series, charge: charge, heuresJour: hpj };
 }
 // Installer la prévision (appelée par « Installer les séries d'atelier » ; peut être relancée) : ajoute ce qui manque,
 // ne remplace JAMAIS une case déjà remplie. Rend les lignes du bilan.
@@ -2933,12 +2846,743 @@ function pvgInstaller_(ss) {
   return faits;
 }
 
+// ─────────────── PrevisionAtelier.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — lot 20 : L'ONGLET « PRÉVISION ATELIER » (demande de Franck du 09/12/2026, planning 1.6)
+//
+// UN SEUL ONGLET pour piloter l'atelier, à la place des trois zones qui étaient à droite des semaines :
+//   - une ligne par série à faire (à planifier, planifiée, en cours), triée par délai ;
+//   - une colonne par jour ouvré des 16 prochaines semaines ; dans la case d'un jour, l'initiale du ou des gars qui font la série ;
+//   - en haut, la charge de chaque gars et de l'atelier, semaine par semaine (jours prévus / jours disponibles).
+// LES DEUX VUES DISENT TOUJOURS LA MÊME CHOSE, parce qu'il n'y a jamais deux copies :
+//   - une semaine DÉJÀ CRÉÉE : son onglet fait foi. Une saisie dans PRÉVISION ATELIER est exécutée tout de suite dans la case du
+//     gars (comme « Placer une série »), puis l'onglet est redessiné d'après les semaines ;
+//   - une semaine PAS ENCORE CRÉÉE : le placement est gardé dans l'onglet technique « PLACEMENTS À VENIR » (une ligne = une série,
+//     un jour, un gars). À la création de la semaine, il est versé dans la case du gars et retiré de cet onglet.
+// PRÉVISION ATELIER n'est donc qu'un DESSIN, refait en entier après chaque changement de l'atelier : il peut être trié, collé,
+// abîmé sans que rien soit perdu.
+// Les fonctions « pa…_ » sont des règles (aucun service de Google, testées seules) ; les fonctions « pag…_ » touchent au Sheet.
+// Ce fichier est recopié dans les DEUX programmes : le passage de nuit redessine l'onglet (la fenêtre avance chaque lundi) et
+// compte les placements à venir. Il n'appelle AUCUNE fonction de Planning.gs. Tout ce qui écrit dans une semaine (la saisie,
+// le versement, la reprise) est dans PrevisionSaisie.gs, qui n'est que dans le programme du planning.
+// Aucun nom réel, aucun temps dans ce fichier : le dépôt est public. Plan : docs/prevision-atelier-plan.md.
+// ═══════════════════════════════════════════════════════════════════════════════
+const PA_VERSION = 'Prévision atelier 1.0';
+const PA_ONGLETS = { prevision: 'PRÉVISION ATELIER', memoire: 'PLACEMENTS À VENIR' };
+const PA_SEMAINES = 16;                  // nombre de semaines dessinées, à partir de la semaine en cours
+const PA_MAX = { cases: 400, ecritures: 60, series: 300, memoire: 3000, morceaux: 60 };   // ecritures : cases de semaines déjà créées écrites par UNE saisie (30 s au plus)
+// La grille. Lignes 1 à 4 : titre, semaines, dates, jours. Puis la charge (une ligne par gars, le total, le reste à placer),
+// la ligne des titres, et une ligne par série. B2 = le lundi de la première semaine ; C2 = l'empreinte des couleurs.
+const PA_G = { ligTitre: 1, ligSemaines: 2, ligDates: 3, ligJours: 4, ligCharge: 5, colCdt: 1, colChantier: 2, colType: 3, colDelai: 4, colQte: 5, colNumero: 6,
+  colGars: 7, colHeures: 8, colJours: 9, colReste: 10, colAlerte: 11, nbGauche: 11, colJour1: 12, colLundi: 2, colEmpreinte: 3 };
+const PA_TITRES = ['Cdt', 'Chantier', 'Désignation', 'Délai', 'Qté', 'N°', 'Gars', 'Heures', 'Jours', 'Reste (j)', 'Alerte'];
+const PA_LARGEURS = [60, 150, 90, 42, 38, 54, 46, 48, 42, 52, 120];
+const PA_LARGEUR_JOUR = 26;
+// PLACEMENTS À VENIR : une ligne = une série, un jour, un gars. Trois cases techniques en ligne 1 : F1 = la version du programme
+// de publication (écrite chaque nuit) ; G1 = le jour où le programme du planning a vu pour la première fois F1 sans cette version ;
+// H1 = depuis quand des cases de la grille sont « en attente » (heure en millisecondes ; « 1 » = grille à redessiner en entier).
+const PA_M = { colNumero: 1, colJour: 2, colGars: 3, colProbleme: 4, nbCol: 4, colVersion: 6, colVu: 7, colAttente: 8 };
+const PA_ATTENTE_MS = 60000;             // une case restée « en attente » plus d'une minute est remise à ce que disent les semaines
+const PA_M_TITRES = ['N° de série', 'Jour (AAAA-MM-JJ)', 'Gars (comme dans la semaine)', 'Problème (écrit par le programme)'];
+const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#FFE699', '#D9C3E8', '#B4E5E0', '#F4B6C2', '#D6D6A8'];   // une couleur par gars
+const PA_FOND = { ferie: '#E0E0E0', delai: '#FFF2CC', enCours: '#1F4E79', blanc: '#FFFFFF', inconnu: '#DDDDDD' };
+const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888' };
+const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
+const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', nonVerse: 'non versé' };
+const PA_ETATS_OUVERTS = ['à planifier', 'planifiée', 'en cours'];
+const PA_TITRE = 'PRÉVISION ATELIER — tape l’initiale d’un gars dans la case d’un jour (« B+T » pour deux) ; efface pour retirer.';
+const PA_RIEN = 'Rien à signaler.';
+
+// ══════════════════════════════════════════════════════════
+// LES RÈGLES (aucun service de Google)
+// ══════════════════════════════════════════════════════════
+// Les initiales des gars : la plus courte écriture qui les distingue. « Bastien T. » → B ; « Thomas R. » et « Tom V. » → TH et TO ;
+// deux « Thomas » → la première lettre du prénom puis celle du nom (TR, TB). Rend [{ nom, code }], dans l'ordre reçu.
+function paCodes_(noms) {
+  const liste = (noms || []).map(plTexte_).filter(Boolean);
+  const bases = liste.map(n => {
+    const mots = plNorm_(n).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    return { p: (mots[0] || '?').toUpperCase(), s: mots.slice(1).join('').toUpperCase() };
+  });
+  const codes = liste.map((nom, i) => {
+    const b = bases[i], memes = bases.filter((x, k) => k !== i && x.p === b.p);
+    let code = '';
+    if (memes.length) {
+      for (let n = 1; n <= b.s.length && !code; n++) { const c = b.s.slice(0, n); if (!memes.some(x => x.s.slice(0, n) === c)) code = b.p.charAt(0) + c; }
+      if (!code) code = b.p + b.s;
+    } else {
+      for (let n = 1; n <= b.p.length && !code; n++) { const c = b.p.slice(0, n); if (!bases.some((x, k) => k !== i && x.p.slice(0, n) === c)) code = c; }
+      if (!code) code = b.p;
+    }
+    return code;
+  });
+  // deux codes identiques malgré tout (« TR » pour Tristan et pour Thomas R.) : le second reçoit un chiffre
+  const vus = {};
+  return liste.map((nom, i) => {
+    let code = codes[i];
+    for (let n = 2; vus[code]; n++) code = codes[i] + n;
+    vus[code] = true;
+    return { nom: nom, code: code };
+  });
+}
+// Le gars désigné par un mot tapé : son initiale exacte, sinon le début de son nom s'il ne désigne qu'un gars. Rend le nom, ou ''.
+function paGarsDe_(mot, gars) {
+  const t = plNorm_(mot);
+  if (!t) return '';
+  const exact = (gars || []).filter(g => plNorm_(g.code) === t);
+  if (exact.length === 1) return exact[0].nom;
+  const debut = (gars || []).filter(g => plNorm_(g.nom).indexOf(t) === 0);
+  return debut.length === 1 ? debut[0].nom : '';
+}
+// Ce qui est tapé dans la case d'un jour : « B », « b+t », « Bastien, Thomas », « T½ » → { noms: [noms des gars], inconnus: [mots] }
+function paLireSaisie_(texte, gars) {
+  const noms = [], inconnus = [];
+  plTexte_(texte).replace(/[½⅓⅔¼¾~·]/g, ' ').split(/[+,;\/&\s]+/).filter(Boolean).forEach(mot => {
+    const nom = paGarsDe_(mot, gars);
+    if (!nom) inconnus.push(mot);
+    else if (noms.indexOf(nom) < 0) noms.push(nom);
+  });
+  return { noms: noms, inconnus: inconnus };
+}
+// La part de journée, écrite après l'initiale quand le gars partage sa journée (« T½ ») ; '' pour une journée entière
+function paFraction_(part) {
+  if (!(part < 0.99)) return '';
+  const proches = [[0.5, '½'], [1 / 3, '⅓'], [0.25, '¼'], [0.75, '¾'], [2 / 3, '⅔']].filter(x => Math.abs(part - x[0]) < 0.02)[0];
+  return proches ? proches[1] : '~';
+}
+// Où sont placées les séries, avec la part de journée de chaque case (la même que celle de la charge, pvCase_) :
+// semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] → { 'B0012': [{ jour, nom, part }] }, triés par jour
+function paPlacements_(semaines, registre) {
+  const p = {};
+  (semaines || []).forEach(s => (s.atelier || []).forEach(g => (g.jours || []).forEach((valeur, i) => {
+    const c = pvCase_(valeur, registre), n = c.series.length + (c.autre ? 1 : 0);
+    const part = n && c.absence < 1 ? (1 - c.absence) / n : 0;
+    c.series.forEach(num => { (p[num] = p[num] || []).push({ jour: plDecaler_(s.lundi, i), nom: plTexte_(g.nom), part: pvCentieme_(part) }); });
+  })));
+  Object.keys(p).forEach(k => p[k].sort((a, b) => (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : plNorm_(a.nom).localeCompare(plNorm_(b.nom)))));
+  return p;
+}
+// Les lignes de PLACEMENTS À VENIR, triées et contrôlées. lignes = [[numéro, jour, gars, problème]] ; ouvertes = { 'B0012': true } ;
+// lundiCourant = le lundi de la semaine en cours. Rend { entrees: [{ numero, jour, nom, probleme }], illisibles: [ligne brute],
+// retirees: [texte] }. Une ligne illisible est GARDÉE telle quelle (jamais utilisée) ; une ligne d'une série fermée ou d'une
+// semaine passée est retirée, et c'est dit.
+function paMemoire_(lignes, ouvertes, lundiCourant) {
+  const entrees = [], illisibles = [], retirees = [], vus = {};
+  (lignes || []).forEach(r => {
+    const brut = [0, 1, 2, 3].map(k => plTexte_(r[k]));
+    if (!brut[0] && !brut[1] && !brut[2]) return;
+    const lu = srLireNumero_(brut[0]), jour = srIso_(r[1]) || brut[1], nom = brut[2];
+    if (!lu || lu.reste || !plEstIso_(jour) || psJourSemaine_(jour) > 4 || !nom) { illisibles.push([brut[0], brut[1], brut[2], 'ligne illisible : jamais utilisée']); return; }
+    const cle = lu.numero + '|' + jour + '|' + plNorm_(nom);
+    if (vus[cle]) return;
+    vus[cle] = true;
+    if (!ouvertes || !ouvertes[lu.numero]) { retirees.push(lu.numero + ', ' + nom + ', ' + psJour_(jour) + ' : la série est faite, annulée ou inconnue'); return; }
+    if (lundiCourant && plLundi_(jour) < lundiCourant) { retirees.push(lu.numero + ', ' + nom + ', ' + psJour_(jour) + ' : la semaine est passée sans avoir été créée'); return; }
+    entrees.push({ numero: lu.numero, jour: jour, nom: nom, probleme: brut[3] });
+  });
+  entrees.sort((a, b) => (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : plNorm_(a.nom).localeCompare(plNorm_(b.nom))));
+  return { entrees: entrees, illisibles: illisibles, retirees: retirees };
+}
+// Les semaines PAS ENCORE CRÉÉES, fabriquées d'après les placements gardés : elles ont la même forme qu'une semaine lue
+// (plLireSemaine_), pour que les états, la charge et « Placer une série » les comptent sans rien changer.
+//   o = { entrees, lundis: [les lundis à fabriquer], gars: [noms de l'atelier, ceux de la dernière semaine créée], ferie: iso → nom ou '',
+//         absences: paAbsences_(…) }
+// Un jour férié porte « Férié » (personne n'est disponible) ; une absence acceptée porte son appellation (« Congés », « ½ Congés »),
+// comme elle sera écrite dans la semaine. Les séries d'un gars, un jour : une ligne par numéro, sous l'absence.
+function paSemainesAVenir_(o) {
+  const lundis = (o.lundis || []).slice();
+  (o.entrees || []).forEach(e => { const l = plLundi_(e.jour); if (lundis.indexOf(l) < 0) lundis.push(l); });
+  return lundis.sort().map(lundi => {
+    const noms = (o.gars || []).slice();
+    (o.entrees || []).forEach(e => { if (plLundi_(e.jour) === lundi && !noms.some(n => plNorm_(n) === plNorm_(e.nom))) noms.push(e.nom); });
+    const s = { lundi: lundi, virtuelle: true, atelier: noms.map(nom => ({ nom: nom, jours: PL_JOURS.map((x, j) => {
+      const jour = plDecaler_(lundi, j);
+      if (o.ferie && o.ferie(jour)) return 'Férié';
+      const absence = o.absences && o.absences[plNorm_(nom)] ? o.absences[plNorm_(nom)][jour] : '';
+      return (absence ? [absence] : []).concat((o.entrees || []).filter(e => e.jour === jour && plNorm_(e.nom) === plNorm_(nom)).map(e => e.numero)).join('\n');
+    }) })) };
+    const lignesDe = {};
+    noms.forEach((n, k) => { lignesDe[plNorm_(n)] = k + 1; });
+    Object.defineProperty(s, 'lignesDe', { value: lignesDe, enumerable: false });
+    return s;
+  });
+}
+// Les absences ACCEPTÉES (onglet ABSENCES, le journal du programme de publication : numéro, nom, du, au, durée, appellation…)
+// → { nom sans majuscules : { 'AAAA-MM-JJ': « Congés » ou « ½ Congés » } }. Elles servent aux semaines pas encore créées.
+function paAbsences_(lignes) {
+  const o = {};
+  (lignes || []).forEach(r => {
+    const nom = plNorm_(r[1]), du = srIso_(r[2]), au = srIso_(r[3]), d = plNorm_(r[4]), libelle = plTexte_(r[5]) || 'Absent';
+    if (!nom || !du || !au) return;
+    const demi = d === 'matin' || d === 'apres-midi' || d === 'apres midi';
+    plJoursAbsence_(du, au).forEach(jour => { o[nom] = o[nom] || {}; if (!o[nom][jour] || !demi) o[nom][jour] = (demi ? PL_PARTS[2] + ' ' : '') + libelle; });
+  });
+  return o;
+}
+// AJOUTER une série dans une case d'atelier. tache = le titre du bloc (« Huisseries ») ou '' ; ligneSerie = « B0012 Huiss. 901 ».
+// Mêmes règles que « Placer une série » : la case vide reçoit le bloc ; une case qui ne contient que le titre resté seul reçoit la
+// série dessous ; après une demi-absence, le bloc est écrit dessous ; sinon AU-DESSUS (ce qui y était ne devient pas son titre).
+// Une case qui contient déjà la série n'est pas touchée.
+function paAjouter_(avant, tache, ligneSerie, numero, registre) {
+  const lignes = plMorceaux_(avant);
+  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
+  const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
+  if (!lignes.length) return bloc.join('\n');
+  if (tache && lignes.length === 1 && plNorm_(lignes[0]) === plNorm_(tache)) return bloc.join('\n');
+  const c = pvCase_(avant, registre);
+  return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
+}
+// RETIRER une série d'une case d'atelier : ses lignes, et son titre (la ligne juste au-dessus) si c'est bien la tâche de la
+// série et qu'il ne sert plus à une autre série. Tout le reste de la case est gardé tel quel.
+function paRetirer_(avant, tache, numero, registre) {
+  const lignes = plMorceaux_(avant);
+  const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; };
+  const garder = lignes.map(() => true);
+  lignes.forEach((l, i) => {
+    if (!estElle(l)) return;
+    garder[i] = false;
+    if (tache && i > 0 && plNorm_(lignes[i - 1]) === plNorm_(tache)) {
+      const suivante = lignes[i + 1];
+      if (suivante === undefined || estElle(suivante) || !srSerieDe_(suivante, registre)) garder[i - 1] = false;
+    }
+  });
+  return lignes.filter((l, i) => garder[i]).join('\n');
+}
+// LA GRILLE, entière. Rien n'est lu ni écrit ici.
+//   o = { aujourdhui, nbSemaines, heuresJour, gars: [{ nom, code, couleur }], ferie: iso → nom ou '',
+//         series: [{ numero, chantier, type, delai (« 2026-S51 »), cdt, qte, heures, jours, reste, materiel, nonVerse }],
+//         placements: paPlacements_(…), charge: pvCharge_(…).parSemaine, ecarts: [texte] }
+// Rend { valeurs, fonds, couleurs, gras (quatre tableaux de même taille), nbCol, ligEntetes, lig1, lundi0, numeros: [le numéro de chaque ligne de série] }.
+function paGrille_(o) {
+  const N = o.nbSemaines || PA_SEMAINES, nbCol = PA_G.nbGauche + 5 * N, lundi0 = plLundi_(o.aujourdhui);
+  const lundis = [];
+  for (let k = 0; k < N; k++) lundis.push(plDecaler_(lundi0, 7 * k));
+  const gars = o.gars || [], parNom = {};
+  gars.forEach(g => { parNom[plNorm_(g.nom)] = g; });
+  const valeurs = [], fonds = [], couleurs = [], gras = [];
+  const ligne = () => { const i = valeurs.length; valeurs.push(new Array(nbCol).fill('')); fonds.push(new Array(nbCol).fill(PA_FOND.blanc));
+    couleurs.push(new Array(nbCol).fill(PA_TEXTE.noir)); gras.push(new Array(nbCol).fill('normal')); return i; };
+  const col = (k, j) => PA_G.colJour1 - 1 + 5 * k + j;      // indice (à partir de 0) de la colonne d'un jour
+  const ferie = iso => !!(o.ferie && o.ferie(iso));
+  // 1 à 4 : le titre, les semaines, les dates, les jours
+  const t = ligne(), s = ligne(), d = ligne(), l = ligne();
+  valeurs[t][0] = PA_TITRE; gras[t][0] = 'bold';
+  // le témoin, en tête des jours : ce que les deux vues ne disent pas pareil (« Vérifier l'atelier » donne le détail)
+  const ecarts = o.ecarts || [];
+  valeurs[t][PA_G.colJour1 - 1] = ecarts.length ? CD_ALERTE + ' ' + ecarts.length + ' écart(s) : ' + ecarts.slice(0, 3).join(' ; ') + (ecarts.length > 3 ? ' ; … (menu « Vérifier l’atelier »)' : '') : PA_RIEN;
+  if (ecarts.length) { couleurs[t][PA_G.colJour1 - 1] = PL_ROUGE; gras[t][PA_G.colJour1 - 1] = 'bold'; }
+  valeurs[s][0] = 'Premier lundi (ne pas modifier) :'; valeurs[s][PA_G.colLundi - 1] = lundi0; couleurs[s][0] = PA_TEXTE.gris; couleurs[s][PA_G.colLundi - 1] = PA_TEXTE.gris;
+  couleurs[s][PA_G.colEmpreinte - 1] = PA_TEXTE.gris;
+  lundis.forEach((lundi, k) => {
+    valeurs[s][col(k, 0)] = 'S' + plNomOnglet_(lundi).slice(6) + ' · ' + plJjmm_(lundi);
+    for (let j = 0; j < 5; j++) {
+      const jour = plDecaler_(lundi, j), c = col(k, j);
+      valeurs[d][c] = jour.slice(8, 10); valeurs[l][c] = PA_LETTRES[j];
+      [s, d, l].forEach(x => { fonds[x][c] = k === 0 ? PA_FOND.enCours : PL_COULEUR_ENTETE; couleurs[x][c] = k === 0 ? PA_TEXTE.blanc : PA_TEXTE.noir; gras[x][c] = 'bold'; });
+      if (ferie(jour)) { fonds[d][c] = PA_FOND.ferie; fonds[l][c] = PA_FOND.ferie; couleurs[d][c] = PA_TEXTE.noir; couleurs[l][c] = PA_TEXTE.noir; }
+    }
+  });
+  // la charge : une ligne par gars, l'atelier, le reste à placer
+  const ecrireCharge = (i, k, c) => {
+    if (!c) return;
+    valeurs[i][col(k, 0)] = pvFr_(c.jours) + '/' + pvFr_(c.dispo);
+    if (c.jours > c.dispo + 0.01) { couleurs[i][col(k, 0)] = PL_ROUGE; gras[i][col(k, 0)] = 'bold'; }
+  };
+  gars.forEach(g => {
+    const i = ligne();
+    valeurs[i][0] = g.code; valeurs[i][1] = g.nom; fonds[i][0] = g.couleur || PA_FOND.blanc; gras[i][0] = 'bold';
+    lundis.forEach((lundi, k) => { const c = o.charge && o.charge[lundi]; ecrireCharge(i, k, c ? c.gars.filter(x => plNorm_(x.nom) === plNorm_(g.nom))[0] : null); });
+  });
+  const tot = ligne();
+  valeurs[tot][1] = 'Atelier : jours prévus / jours disponibles (absences et fériés retirés)'; gras[tot][1] = 'bold';
+  lundis.forEach((lundi, k) => { const c = o.charge && o.charge[lundi]; ecrireCharge(tot, k, c ? c.total : null); gras[tot][col(k, 0)] = 'bold'; });
+  const series = (o.series || []).filter(x => x.numero)
+    .sort((a, b) => { const da = plTexte_(a.delai) || '9999', db = plTexte_(b.delai) || '9999'; return da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0); })
+    .slice(0, PA_MAX.series);
+  const rst = ligne();
+  valeurs[rst][1] = 'Reste à placer, en jours (séries dont le délai tombe dans la semaine ou avant)';
+  lundis.forEach((lundi, k) => {
+    const code = plNomOnglet_(lundi);
+    let total = 0;
+    series.forEach(x => { if (plTexte_(x.delai) && plTexte_(x.delai) <= code && typeof x.reste === 'number') total += x.reste; });
+    valeurs[rst][col(k, 0)] = total ? pvFr_(pvDixieme_(total)) : '';
+  });
+  // les titres
+  const e = ligne();
+  PA_TITRES.forEach((x, c) => { valeurs[e][c] = x; });
+  for (let c = 0; c < nbCol; c++) { fonds[e][c] = PL_COULEUR_ENTETE; gras[e][c] = 'bold'; }
+  // une ligne par série
+  const codeCourant = plNomOnglet_(lundi0), numeros = [];
+  series.forEach(x => {
+    const i = ligne(), delai = plTexte_(x.delai), places = (o.placements && o.placements[x.numero]) || [];
+    numeros.push(x.numero);
+    const codeDe = nom => { const g = parNom[plNorm_(nom)]; return g ? g.code : plTexte_(nom).slice(0, 3); };
+    const codes = [];
+    places.forEach(p => { const c = codeDe(p.nom); if (codes.indexOf(c) < 0) codes.push(c); });
+    const apres = !!delai && places.some(p => plNomOnglet_(plLundi_(p.jour)) > delai);
+    const alertes = [];
+    if (apres) alertes.push(PA_ALERTES.delai);
+    else if (delai && delai < codeCourant && (x.reste === null || x.reste === undefined || x.reste > 0.01)) alertes.push(PA_ALERTES.retard);
+    if (x.materiel) alertes.push(PA_ALERTES.materiel);
+    if (x.nonVerse) alertes.push(PA_ALERTES.nonVerse);
+    if (x.heures === null || x.heures === undefined || x.heures === '') alertes.push(PA_ALERTES.sansHeures);
+    const gauche = [plTexte_(x.cdt), plTexte_(x.chantier), plTexte_(x.type), delai ? 'S' + delai.slice(6) : '', x.qte || '', x.numero, codes.join(', '),
+      x.heures === null || x.heures === undefined ? '' : x.heures, x.jours === null || x.jours === undefined ? '' : x.jours,
+      x.reste === null || x.reste === undefined ? '' : x.reste, alertes.length ? CD_ALERTE + ' ' + alertes.join(' · ') : ''];
+    gauche.forEach((v, c) => { valeurs[i][c] = v; });
+    gras[i][PA_G.colNumero - 1] = 'bold';
+    if (alertes.length) { couleurs[i][PA_G.colAlerte - 1] = PL_ROUGE; }
+    lundis.forEach((lundi, k) => {
+      const code = plNomOnglet_(lundi);
+      for (let j = 0; j < 5; j++) {
+        const jour = plDecaler_(lundi, j), c = col(k, j), ici = places.filter(p => p.jour === jour);
+        if (ici.length) {
+          // deux gars : « +B+T ». Le « + » de tête évite que la saisie semi-automatique de Sheets propose « B+T » à qui tape « B »
+          valeurs[i][c] = (ici.length > 1 ? '+' : '') + ici.map(p => codeDe(p.nom) + paFraction_(p.part)).join('+');
+          const g = parNom[plNorm_(ici[0].nom)];
+          fonds[i][c] = g && g.couleur ? g.couleur : PA_FOND.inconnu;
+          if (delai && code > delai) { couleurs[i][c] = PL_ROUGE; gras[i][c] = 'bold'; }
+        } else if (ferie(jour)) fonds[i][c] = PA_FOND.ferie;
+        else if (delai && code === delai) fonds[i][c] = PA_FOND.delai;
+      }
+    });
+  });
+  return { valeurs: valeurs, fonds: fonds, couleurs: couleurs, gras: gras, nbCol: nbCol, ligEntetes: e + 1, lig1: e + 2, lundi0: lundi0, numeros: numeros };
+}
+// L'alerte d'une ligne, avec ou sans le signal « matériel » (il change quand COMMANDES change, entre deux dessins)
+function paAlerteMateriel_(texte, materiel) {
+  const parts = plTexte_(texte).replace(CD_ALERTE, '').split('·').map(plTexte_).filter(x => x && x !== PA_ALERTES.materiel);
+  if (materiel) { const i = parts.indexOf(PA_ALERTES.delai) > -1 || parts.indexOf(PA_ALERTES.retard) > -1 ? 1 : 0; parts.splice(i, 0, PA_ALERTES.materiel); }
+  return parts.length ? CD_ALERTE + ' ' + parts.join(' · ') : '';
+}
+// CE QUE DEMANDE UNE SAISIE dans la grille, sans rien écrire.
+//   o = { cellules: [{ ligne, colonne, texte }], lig1, numeros, lundi0, nbSemaines, gars, aujourdhui, ferie, placements, absent: (nom, jour) → vrai }
+// Pour chaque case de jour d'une ligne de série : les gars voulus (ce qui est tapé) comparés aux gars placés (les semaines et
+// les placements gardés). Rend { ops: [{ numero, jour, ajouter: [noms], retirer: [noms] }], refus: [texte], aujourdhui: vrai si une série est placée le jour même }.
+// Jamais dans le passé (une série passée « en cours » ne revient pas en arrière) ; jamais un jour férié ni un jour d'absence entière.
+function paDemande_(o) {
+  const ops = [], refus = [], N = o.nbSemaines || PA_SEMAINES;
+  let leJourMeme = false;
+  (o.cellules || []).forEach(c => {
+    const numero = (o.numeros || [])[c.ligne - o.lig1], pos = c.colonne - PA_G.colJour1;
+    if (!numero || c.ligne < o.lig1 || pos < 0 || pos >= 5 * N) return;
+    const jour = plDecaler_(o.lundi0, 7 * Math.floor(pos / 5) + (pos % 5));
+    const lu = paLireSaisie_(c.texte, o.gars);
+    if (lu.inconnus.length) { refus.push(numero + ', ' + psJour_(jour) + ' : « ' + lu.inconnus.join(' ').slice(0, 20) + ' » n’est pas l’initiale d’un gars de l’atelier'
+      + ((o.gars || []).length ? ' (' + o.gars.slice(0, 8).map(g => g.code + ' = ' + g.nom).join(', ') + ')' : ' (aucun gars d’atelier connu : crée d’abord la semaine en cours)')); return; }
+    const places = ((o.placements && o.placements[numero]) || []).filter(p => p.jour === jour).map(p => p.nom);
+    const dans = (liste, nom) => liste.some(x => plNorm_(x) === plNorm_(nom));
+    let ajouter = lu.noms.filter(n => !dans(places, n));
+    const retirer = places.filter(n => !dans(lu.noms, n));
+    if (!ajouter.length && !retirer.length) return;
+    if (jour < o.aujourdhui) { refus.push(numero + ', ' + psJour_(jour) + ' : ce jour est passé (il se corrige dans l’onglet de sa semaine)'); return; }
+    if (ajouter.length && o.ferie && o.ferie(jour)) { refus.push(numero + ', ' + psJour_(jour) + ' : jour férié (' + o.ferie(jour) + ')'); return; }
+    if (o.absent) ajouter = ajouter.filter(n => { if (!o.absent(n, jour)) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + n + ' est absent ce jour-là'); return false; });
+    if (!ajouter.length && !retirer.length) return;
+    if (ajouter.length && jour === o.aujourdhui) leJourMeme = true;
+    ops.push({ numero: numero, jour: jour, ajouter: ajouter, retirer: retirer });
+  });
+  return { ops: ops, refus: refus, aujourdhui: leJourMeme };
+}
+// Les séries FERMÉES encore écrites dans une case : annulée (l'appli peut annuler une série numérotée) dans une case d'aujourd'hui
+// ou à venir, faite dans une case à venir. Rien n'est retiré tout seul : c'est signalé, la case se corrige à la main.
+//   lignes = les lignes de SÉRIES ; placements = srPlacements_(…). Rend [texte].
+function paFermeesPlacees_(lignes, placements, aujourdhui) {
+  const dits = [];
+  (lignes || []).forEach(r => {
+    const lu = srLireNumero_(r[SR_C.numero - 1]), etat = plNorm_(r[SR_C.etat - 1]);
+    if (!lu || lu.reste) return;
+    const annulee = etat === plNorm_(SR_ETATS.annulee), faite = etat === plNorm_(SR_ETATS.faite);
+    if (!annulee && !faite) return;
+    const ou = ((placements || {})[lu.numero] || []).filter(p => (annulee ? p.jour >= aujourdhui : p.jour > aujourdhui));
+    if (!ou.length) return;
+    dits.push(lu.numero + ' est ' + (annulee ? 'annulée' : 'faite') + ' mais encore écrite dans ' + ou.length + ' case(s) (' + ou[0].nom + ' ' + psJour_(ou[0].jour) + (ou.length > 1 ? '…' : '') + ') : à retirer à la main');
+  });
+  return dits;
+}
+// Une liste collée pour la REPRISE (« n° de série, gars, jour », une ligne par jour) → les mêmes opérations qu'une saisie.
+//   lignes = [[numéro, gars, jour]] ; gars = [{ nom, code }] ; ouvertes = { numéro: true }
+function paReprise_(lignes, gars, ouvertes, aujourdhui, ferie) {
+  const ops = [], refus = [], vus = {};
+  let sansNumero = 0;
+  (lignes || []).forEach((r, i) => {
+    const brut = [0, 1, 2].map(k => plTexte_(r[k]));
+    if (!brut[0] && !brut[1] && !brut[2]) return;
+    if (!brut[0]) { sansNumero++; return; }
+    const lu = srLireNumero_(brut[0]), nom = paGarsDe_(brut[1], gars), jour = srIso_(r[2]), ou = 'ligne ' + (i + 2);
+    if (!lu || lu.reste) { if (!/^n°|^numero|^serie/.test(plNorm_(brut[0]))) refus.push(ou + ' : « ' + brut[0].slice(0, 20) + ' » n’est pas un numéro de série'); return; }
+    if (!ouvertes || !ouvertes[lu.numero]) { refus.push(ou + ' : la série ' + lu.numero + ' n’est pas ouverte dans ' + SR_ONGLETS.series); return; }
+    if (!nom) { refus.push(ou + ' : « ' + brut[1].slice(0, 20) + ' » n’est pas un gars de l’atelier'); return; }
+    if (!jour || psJourSemaine_(jour) > 4) { refus.push(ou + ' : « ' + brut[2].slice(0, 20) + ' » n’est pas un jour ouvré (exemple : 14/01/2027)'); return; }
+    if (jour < aujourdhui) { refus.push(ou + ' : ' + psJour_(jour) + ' est passé'); return; }
+    if (ferie && ferie(jour)) { refus.push(ou + ' : ' + psJour_(jour) + ' est férié'); return; }
+    const cle = lu.numero + '|' + jour;
+    if (!vus[cle]) { vus[cle] = { numero: lu.numero, jour: jour, ajouter: [], retirer: [] }; ops.push(vus[cle]); }
+    if (vus[cle].ajouter.indexOf(nom) < 0) vus[cle].ajouter.push(nom);
+  });
+  if (sansNumero) refus.push(sansNumero + ' ligne(s) sans numéro de série (colonne A vide) : pas reprise(s)');
+  return { ops: ops, refus: refus };
+}
+
+// ══════════════════════════════════════════════════════════
+// LES GESTES SUR LE SHEET (ss = le classeur « Planning Loué »)
+// ══════════════════════════════════════════════════════════
+// Le premier lundi écrit dans la grille (case B2). Sheets a pu en faire une date : il est relu dans les deux cas.
+function pagLundiEcrit_(v) { return srIso_(v) || plTexte_(v); }
+function pagFerie_(ss) {
+  let pentecote = false;
+  try { pentecote = pvgReglages_(ss).pentecoteTravaille === true; } catch (err) { pentecote = false; }
+  return iso => psFerie_(iso, { pentecoteTravaille: pentecote });
+}
+// PLACEMENTS À VENIR, tel qu'il est : { sh, lignes } ; null si l'onglet n'existe pas (prévision pas installée : rien ne change)
+function pagMemoireLire_(ss) {
+  const sh = ss.getSheetByName(PA_ONGLETS.memoire);
+  if (!sh) return null;
+  const n = Math.min(PA_MAX.memoire, Math.max(0, sh.getLastRow() - 1));
+  return { sh: sh, lignes: n ? sh.getRange(2, 1, n, PA_M.nbCol).getValues() : [] };
+}
+// Réécrire PLACEMENTS À VENIR, seulement s'il change. entrees = [{ numero, jour, nom, probleme }] ; illisibles = lignes brutes gardées
+function pagMemoireEcrire_(mem, entrees, illisibles) {
+  const voulu = (entrees || []).map(e => [e.numero, e.jour, e.nom, plTexte_(e.probleme)]).concat(illisibles || []);
+  const avant = mem.lignes.map(r => [0, 1, 2, 3].map(k => (k === 1 ? (srIso_(r[1]) || plTexte_(r[1])) : plTexte_(r[k])))).filter(r => r.some(Boolean));
+  if (JSON.stringify(avant) === JSON.stringify(voulu)) return false;
+  if (voulu.length) mem.sh.getRange(2, 1, voulu.length, PA_M.nbCol).setNumberFormat('@').setValues(voulu);
+  if (mem.lignes.length > voulu.length) mem.sh.getRange(2 + voulu.length, 1, mem.lignes.length - voulu.length, PA_M.nbCol).clearContent();
+  mem.lignes = voulu;
+  return true;
+}
+// Les lundis des onglets de semaine qui existent : { '2026-12-14': true }
+function pagOngletsSemaine_(ss) {
+  const o = {};
+  ss.getSheets().forEach(sh => { const l = plLundiDeNom_(sh.getName()); if (l) o[l] = true; });
+  return o;
+}
+// Les absences acceptées, lues dans l'onglet ABSENCES (le journal) ; {} s'il n'existe pas
+function pagAbsences_(ss) {
+  try {
+    const sh = ss.getSheetByName(PL_ONGLETS.absences), n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    return n ? paAbsences_(sh.getRange(2, 1, Math.min(n, 2000), 6).getValues()) : {};
+  } catch (err) { console.error('prévision atelier, absences :', err && err.message); return {}; }
+}
+// Appelée par le calcul des états (srgCalculer_), juste après la lecture des semaines : ajoute à « lues » les semaines pas encore
+// créées, fabriquées d'après PLACEMENTS À VENIR. UNE SEMAINE N'EST FABRIQUÉE QUE SI son onglet n'existe pas ET qu'elle est APRÈS la
+// semaine en cours (un placement gardé ne fait jamais passer une série « en cours »). Tout autre placement gardé (son onglet
+// existe, ou c'est la semaine en cours) ATTEND : il n'est compté nulle part, il est signalé, et le programme du planning le versera.
+// Rend { mem, entrees, enAttente, garsAVenir, lundi0, existe, absences, ecarts }, ou null si la prévision n'est pas installée.
+function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
+  const mem = pagMemoireLire_(ss);
+  if (!mem) return null;
+  const lundi0 = plLundi_(aujourdhui), existe = pagOngletsSemaine_(ss), net = paMemoire_(mem.lignes, srOuvertes_(reg.lignes), lundi0), ecarts = [];
+  // Le programme de publication SIGNE son passage (case F1) : « Vérifier l'atelier » contrôle qu'il est à la même version que le
+  // programme du planning. Un programme de publication resté à l'ancienne version ne compterait pas les placements à venir.
+  if (typeof pubNuit_ === 'function') pagSigner_(ss, aujourdhui, mem.sh);
+  net.retirees.slice(0, 8).forEach(x => remarques.push(PA_ONGLETS.memoire + ' : placement retiré — ' + x + '.'));
+  if (net.retirees.length > 8) remarques.push(PA_ONGLETS.memoire + ' : … et ' + (net.retirees.length - 8) + ' autre(s) placement(s) retiré(s).');
+  if (net.illisibles.length) { remarques.push(PA_ONGLETS.memoire + ' : ' + net.illisibles.length + ' ligne(s) illisible(s), jamais utilisée(s) (à corriger ou à effacer).'); ecarts.push(net.illisibles.length + ' ligne(s) illisible(s) dans ' + PA_ONGLETS.memoire); }
+  const fabriquee = e => !existe[plLundi_(e.jour)] && plLundi_(e.jour) > lundi0;
+  const enAttente = net.entrees.filter(e => !fabriquee(e)), aVenir = net.entrees.filter(fabriquee);
+  enAttente.forEach(e => {
+    const quoi = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : ' + (existe[plLundi_(e.jour)] ? 'pas encore versé dans sa semaine' + (e.probleme ? ' (' + e.probleme + ')' : '') : 'la semaine en cours n’est pas créée');
+    ecarts.push(quoi);
+    if (ecarts.length <= 12) remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + '.');
+  });
+  // (lectureSeule : le verrou du document n'a pas pu être pris — une saisie est en cours ailleurs — : rien n'est réécrit ici)
+  if (!lectureSeule) { try { pagMemoireEcrire_(mem, net.entrees, net.illisibles); } catch (err) { console.error('placements à venir, écriture :', err && err.message); } }
+  // les gars de l'atelier pour les semaines à venir : ceux de la dernière semaine créée
+  const reelles = lues.semaines.filter(s => !s.virtuelle), derniere = reelles.length ? reelles[reelles.length - 1] : null;
+  // (aucune semaine créée depuis la semaine dernière — un retour de congés — : ceux du dernier onglet de semaine, quel que soit son âge)
+  const garsAVenir = derniere ? derniere.atelier.map(g => plTexte_(g.nom)).filter(Boolean) : pagAtelierAncien_(ss, existe);
+  const partis = {};
+  aVenir.forEach(e => { if (garsAVenir.length && !garsAVenir.some(n => plNorm_(n) === plNorm_(e.nom))) partis[e.nom] = (partis[e.nom] || 0) + 1; });
+  Object.keys(partis).forEach(nom => { const quoi = nom + ' n’est plus dans l’atelier de la dernière semaine créée : ' + partis[nom] + ' placement(s) gardé(s) à son nom'; ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + ' (à replacer ou à effacer).'); });
+  const lundis = [];
+  for (let k = 1; k < PA_SEMAINES; k++) { const l = plDecaler_(lundi0, 7 * k); if (!existe[l]) lundis.push(l); }
+  // un placement gardé plus loin que les semaines affichées (une reprise, par exemple) : sa semaine est fabriquée aussi, pour qu'il
+  // soit compté dans les jours placés ; il se verra dans la grille quand la fenêtre l'atteindra
+  const auDela = {};
+  aVenir.forEach(e => { const l = plLundi_(e.jour); if (lundis.indexOf(l) < 0) { lundis.push(l); auDela[l] = true; } });
+  if (Object.keys(auDela).length) remarques.push(PA_ONGLETS.memoire + ' : des placements sont gardés pour ' + Object.keys(auDela).length + ' semaine(s) plus lointaine(s) que les ' + PA_SEMAINES + ' affichées ; ils sont comptés, et se verront quand leur semaine entrera dans l’onglet.');
+  const absences = pagAbsences_(ss);
+  // une série gardée un jour d'absence entière du gars : elle ne compte pas (comme dans une semaine), et c'est signalé
+  aVenir.forEach(e => { const a = absences[plNorm_(e.nom)] ? absences[plNorm_(e.nom)][e.jour] : ''; if (a && !plPart_(a).quarts) { const quoi = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : ' + e.nom + ' est absent (' + a + ')'; ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + '.'); } });
+  const virtuelles = paSemainesAVenir_({ entrees: aVenir, lundis: lundis, gars: garsAVenir, ferie: pagFerie_(ss), absences: absences });
+  lues.semaines = lues.semaines.concat(virtuelles).sort((a, b) => (a.lundi < b.lundi ? -1 : 1));
+  return { mem: mem, entrees: net.entrees, enAttente: enAttente, garsAVenir: garsAVenir, lundi0: lundi0, existe: existe, absences: absences, ecarts: ecarts };
+}
+// Le programme de publication signe sa version (case F1 de PLACEMENTS À VENIR) : à chaque calcul de nuit, et à « verifierPublication »
+// (lancée à la main juste après avoir recollé le programme : pas besoin d'attendre la nuit). Rend false si l'onglet n'existe pas.
+function pagSigner_(ss, aujourdhui, feuille) {
+  try {
+    const sh = feuille || ss.getSheetByName(PA_ONGLETS.memoire);
+    if (!sh) return false;
+    const v = PL_VERSION + ' — ' + aujourdhui, c = sh.getRange(1, PA_M.colVersion);
+    if (plTexte_(c.getValue()) !== v) c.setNumberFormat('@').setValue(v);
+    return true;
+  } catch (err) { console.error('placements à venir, signature :', err && err.message); return false; }
+}
+// Les gars de l'atelier du DERNIER onglet de semaine qui existe (même ancien) ; [] s'il n'y en a aucun ou s'il est illisible
+function pagAtelierAncien_(ss, existe) {
+  const lundis = Object.keys(existe || {}).sort();
+  if (!lundis.length) return [];
+  try {
+    const sh = ss.getSheetByName(plNomOnglet_(lundis[lundis.length - 1])), nb = sh ? sh.getLastRow() : 0;
+    const s = nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
+    return s ? s.atelier.map(g => plTexte_(g.nom)).filter(Boolean) : [];
+  } catch (err) { console.error('prévision atelier, dernière semaine :', err && err.message); return []; }
+}
+// Le témoin de la grille (programme du planning) : le programme de publication est-il en retard d'une version ?
+// version = F1, vu = G1. Rend { phrase ('' si tout va bien), vu (ce que G1 doit contenir) }. F1 vide le jour même : on attend la nuit.
+function paRetardPublication_(version, vu, aujourdhui) {
+  const v = plTexte_(version), d = plTexte_(vu);
+  if (v.indexOf(PL_VERSION + ' ') === 0) return { phrase: '', vu: '' };
+  if (v) return { phrase: 'le programme de publication est en « ' + v.split(' — ')[0] + ' », pas en « ' + PL_VERSION + ' » : recolle le fichier 2-Programme-de-publication', vu: d || aujourdhui };
+  if (plEstIso_(d) && d < aujourdhui) return { phrase: 'le programme de publication n’a fait aucun passage de nuit en « ' + PL_VERSION + ' » (pas recollé, ou ses déclencheurs sont arrêtés)', vu: d };
+  return { phrase: '', vu: plEstIso_(d) ? d : aujourdhui };
+}
+// Le programme de publication est-il à la même version ? '' si oui ; sinon la phrase à dire (appelée par « Vérifier l'atelier »).
+function pagVersionPublication_(ss) {
+  const sh = ss.getSheetByName(PA_ONGLETS.memoire);
+  if (!sh) return '';
+  const v = plTexte_(sh.getRange(1, PA_M.colVersion).getValue());
+  if (v.indexOf(PL_VERSION + ' ') === 0) return '';
+  return v ? '⚠ Le programme de publication est en « ' + v.split(' — ')[0] + ' », pas en « ' + PL_VERSION + ' » : recolle le fichier 2-Programme-de-publication. Tant qu’il est en retard, son calcul de '
+      + 'nuit ne compte pas les placements des semaines pas encore créées (ils ne sont pas perdus : le prochain calcul fait ici les remet).'
+    : '• Le programme de publication n’a pas encore fait son passage de nuit en « ' + PL_VERSION + ' » (case F1 de l’onglet ' + PA_ONGLETS.memoire + ') : à revérifier demain. '
+      + 'S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
+}
+// Les gars de la grille, avec leur initiale et leur couleur : ceux des semaines créées de la fenêtre, les plus récents d'abord
+function pagGars_(lues, aVenir) {
+  const noms = [], ajouter = n => { const t = plTexte_(n); if (t && !noms.some(x => plNorm_(x) === plNorm_(t))) noms.push(t); };
+  ((aVenir && aVenir.garsAVenir) || []).forEach(ajouter);
+  const lundi0 = aVenir ? aVenir.lundi0 : '';
+  lues.semaines.filter(s => !s.virtuelle && s.lundi >= lundi0).slice().reverse().forEach(s => (s.atelier || []).forEach(g => ajouter(g.nom)));
+  return paCodes_(noms).map((g, i) => ({ nom: g.nom, code: g.code, couleur: PA_COULEURS[i % PA_COULEURS.length] }));
+}
+// Le conducteur de chaque chantier (onglet LISTES, colonne « Conducteur », recopiée de l'appli chaque nuit) : { nom du chantier : prénom }
+function pagConducteurs_(ss) {
+  const o = {};
+  try {
+    const sh = ss.getSheetByName(PL_ONGLETS.listes);
+    if (!sh || sh.getMaxColumns() < PL_L.colConducteur) return o;
+    const n = Math.min(PL_L.max, Math.max(0, sh.getLastRow() - PL_L.lig1 + 1));
+    if (!n) return o;
+    const noms = sh.getRange(PL_L.lig1, PL_L.colNom, n, 1).getValues(), cdt = sh.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
+    noms.forEach((r, i) => { const nom = plNorm_(r[0]), c = plTexte_(cdt[i][0]); if (nom && c && !o[nom]) o[nom] = c.split(/\s+/)[0]; });
+  } catch (err) { console.error('prévision atelier, conducteurs :', err && err.message); }
+  return o;
+}
+// DESSINER la grille (seulement ce qui change). c = { reg, lues, prevision: ce que rend pvgCalculer_, aVenir: ce que rend pagAVenir_ }.
+// Rend { ecrit, complet, laissees } ou null si l'onglet n'existe pas. options.force : tout réécrire (« Vérifier l'atelier ») ;
+// options.saisie = { l1, c1, l2, c2 } : le rectangle qui vient d'être tapé (les autres cases de jours qui diffèrent sont laissées).
+function pagDessiner_(ss, aujourdhui, c, options) {
+  const sh = ss.getSheetByName(PA_ONGLETS.prevision);
+  if (!sh || !c || !c.reg || !c.prevision || !c.aVenir) return null;
+  const cdt = pagConducteurs_(ss), gars = pagGars_(c.lues, c.aVenir), ouverts = PA_ETATS_OUVERTS.map(plNorm_);
+  const attente = {};
+  c.aVenir.enAttente.forEach(e => { attente[e.numero] = true; });
+  const series = (c.prevision.series || []).filter(s => s.numero && ouverts.indexOf(plNorm_(s.etat)) > -1).map(s => {
+    const r = c.reg.parNumero[s.numero] || {};
+    let qte = 0;
+    pvQuantites_(s.quantites).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) qte += m.quantite; });
+    return { numero: s.numero, chantier: r.chantier, type: r.type, delai: plTexte_(s.semaine), cdt: cdt[plNorm_(r.chantier)] || '', qte: qte || '', heures: s.heures,
+      jours: s.jours === '' ? null : s.jours, reste: s.reste === null || s.reste === undefined ? (typeof s.jours === 'number' ? s.jours : null) : s.reste,
+      materiel: !!s.materiel, nonVerse: !!attente[s.numero] };
+  });
+  // Les trois cases techniques de PLACEMENTS À VENIR (F1 version de la publication, G1 vu le, H1 cases en attente depuis)
+  let tech = ['', '', ''], memSh = null;
+  try { memSh = c.aVenir.mem.sh; tech = memSh.getRange(1, PA_M.colVersion, 1, 3).getValues()[0].map(plTexte_); } catch (err) { memSh = null; tech = ['', '', '']; }
+  const poser = (col, v) => { try { if (memSh) memSh.getRange(1, col).setNumberFormat('@').setValue(v); } catch (err) { console.error('prévision atelier, case technique :', err && err.message); } };
+  // Le témoin dit aussi (programme du planning seulement) qu'un seul des deux programmes a été recollé
+  const ecarts = c.aVenir.ecarts.slice();
+  if (memSh && typeof pubNuit_ !== 'function') {
+    const pub = paRetardPublication_(tech[0], tech[1], aujourdhui);
+    if (pub.phrase) ecarts.unshift(pub.phrase);
+    if (pub.vu !== tech[1]) poser(PA_M.colVu, pub.vu);
+  }
+  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series,
+    placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, ecarts: ecarts });
+  const empreinte = plEmpreinte_(JSON.stringify([g.fonds, g.couleurs, g.gras]));
+  g.valeurs[PA_G.ligSemaines - 1][PA_G.colEmpreinte - 1] = empreinte;
+  const nb = g.valeurs.length, avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
+  if (manque > 0) sh.insertColumnsAfter(sh.getMaxColumns(), manque);
+  if (sh.getMaxRows() < nb + 20) sh.insertRowsAfter(sh.getMaxRows(), nb + 50 - sh.getMaxRows());
+  const lus = Math.max(avantLignes, 1), avant = sh.getRange(1, 1, lus, g.nbCol).getValues();
+  const texte = v => (typeof v === 'number' ? String(pvCentieme_(v)) : (typeof v === 'string' ? plTexte_(v) : (srIso_(v) || plTexte_(v))));
+  const force = !!(options && options.force), saisie = options && options.saisie ? options.saisie : null;
+  // LES LIGNES SONT-ELLES LES MÊMES ? (même nombre, même premier lundi, même numéro de série sur chaque ligne)
+  const memesLignes = avant.length === nb && texte(avant[PA_G.ligSemaines - 1][PA_G.colLundi - 1]) === g.lundi0
+    && g.valeurs.every((r, i) => texte(r[PA_G.colNumero - 1]) === texte(avant[i][PA_G.colNumero - 1]));
+  // Mêmes lignes : seules les cases qui changent sont écrites, par morceaux. Pendant une SAISIE (options.saisie = le rectangle
+  // tapé), une case de jour qui diffère AILLEURS est une autre saisie, tapée pendant que celle-ci était traitée : elle est LAISSÉE
+  // (sa propre saisie arrive juste après). Une initiale sans couleur est donc une saisie pas encore prise.
+  // UNE CASE N'ATTEND PAS POUR TOUJOURS (relecture du 10/12/2026) : une case glissée ailleurs, une frappe refusée par le verrou ne
+  // reçoivent jamais leur propre saisie. Le témoin de la ligne 1 dit combien de cases attendent ; la case technique H1 retient depuis
+  // quand ; au-delà d'une minute, le dessin suivant remet TOUTE la grille à ce que disent les semaines.
+  const morceaux = [];
+  const enAttente = (i, k) => !!saisie && i >= g.lig1 - 1 && k >= PA_G.colJour1 - 1 && !(i + 1 >= saisie.l1 && i + 1 <= saisie.l2 && k + 1 >= saisie.c1 && k + 1 <= saisie.c2)
+    && texte(g.valeurs[i][k]) !== texte(avant[i][k]);
+  let laissees = 0, expire = false;
+  if (memesLignes && !force && saisie) { for (let i = g.lig1 - 1; i < nb; i++) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (enAttente(i, k)) laissees++; }
+  const depuis = Number(tech[2]) || 0, maintenant = new Date().getTime();
+  if (saisie && depuis && (depuis === 1 || (laissees && maintenant - depuis > PA_ATTENTE_MS))) { expire = true; laissees = 0; }
+  if (laissees) {
+    const phrase = '⏳ ' + laissees + ' case(s) en attente : une initiale sans couleur n’est pas prise (retape-la).', k0 = PA_G.colJour1 - 1, l0 = PA_G.ligTitre - 1;
+    g.valeurs[l0][k0] = g.valeurs[l0][k0] === PA_RIEN ? phrase : g.valeurs[l0][k0] + ' — ' + phrase;
+  }
+  const marque = laissees ? String(depuis > 1 ? depuis : maintenant) : '';
+  if (memSh && marque !== tech[2]) poser(PA_M.colAttente, marque);
+  const tout = force || expire;
+  if (memesLignes && !tout) {
+    for (let i = 0; i < nb; i++) {
+      let debut = -1;
+      for (let k = 0; k <= g.nbCol; k++) {
+        let diff = k < g.nbCol && texte(g.valeurs[i][k]) !== texte(avant[i][k]);
+        if (diff && enAttente(i, k)) diff = false;
+        if (diff && debut < 0) debut = k;
+        if (!diff && debut >= 0) { morceaux.push([i + 1, debut + 1, g.valeurs[i].slice(debut, k)]); debut = -1; }
+      }
+    }
+  }
+  // Lignes différentes (une série est arrivée ou partie, la semaine a changé) : TOUT est écrit, en UNE fois — une saisie en attente
+  // voit soit toute l'ancienne grille, soit toute la nouvelle, jamais un mélange (pagSurEdition_ la refuse alors).
+  const complet = tout || !memesLignes || morceaux.length > PA_MAX.morceaux;
+  const memeFormes = !force && avant.length === nb && plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]) === empreinte;
+  if (!complet && !morceaux.length && memeFormes) return { ecrit: false, grille: g, laissees: laissees };
+  const zone = sh.getRange(1, 1, nb, g.nbCol), nbJours = g.nbCol - PA_G.nbGauche;
+  // « Vérifier l'atelier » (force) : les cases des jours redeviennent du texte brut (un collage avec son format aurait pu en faire des formules)
+  if (force) { try { sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@'); } catch (err) { console.error('prévision atelier, format :', err && err.message); } }
+  if (complet) zone.setValues(g.valeurs);
+  else morceaux.forEach(m => sh.getRange(m[0], m[1], 1, m[2].length).setValues([m[2]]));
+  if (!memeFormes) { zone.setBackgrounds(g.fonds); zone.setFontColors(g.couleurs); zone.setFontWeights(g.gras); }
+  if (avantLignes > nb) sh.getRange(nb + 1, 1, avantLignes - nb, g.nbCol).clearContent().setBackground(PA_FOND.blanc).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
+  // la charge se lit à gauche, les initiales au centre : l'alignement suit le nombre de gars (seulement quand tout est réécrit)
+  if (complet) {
+    try {
+      sh.getRange(PA_G.ligCharge, PA_G.colJour1, Math.max(1, g.lig1 - PA_G.ligCharge), nbJours).setHorizontalAlignment('left');
+      sh.getRange(g.lig1, PA_G.colJour1, Math.max(1, sh.getMaxRows() - g.lig1 + 1), nbJours).setHorizontalAlignment('center');
+    } catch (err) { console.error('prévision atelier, alignement :', err && err.message); }
+  }
+  // les lignes figées suivent le nombre de gars (les titres restent à l'écran) ; jamais plus de 14 lignes figées
+  try { const gel = g.ligEntetes <= 14 ? g.ligEntetes : PA_G.ligJours; if (sh.getFrozenRows() !== gel) sh.setFrozenRows(gel); } catch (err) { console.error('prévision atelier, lignes figées :', err && err.message); }
+  return { ecrit: true, grille: g, complet: complet, laissees: laissees };
+}
+// Le signal « matériel » de chaque ligne, relu dans SÉRIES après le calcul des commandes (appelée par cdgCalculer_) : seule la
+// colonne « Alerte » est réécrite, et seulement si elle change.
+function pagAlertes_(ss) {
+  const sh = ss.getSheetByName(PA_ONGLETS.prevision), se = ss.getSheetByName(SR_ONGLETS.series);
+  if (!sh || !se) return null;
+  const nb = sh.getLastRow(), n = Math.max(0, se.getLastRow() - 1);
+  if (nb < PA_G.ligCharge || !n) return { ecrites: 0 };
+  const grille = sh.getRange(1, PA_G.colNumero, nb, PA_G.colAlerte - PA_G.colNumero + 1).getValues();
+  const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[0]) === PA_TITRES[PA_G.colNumero - 1]);
+  if (entetes < 0) return { ecrites: 0 };
+  const materiel = {};
+  se.getRange(2, 1, n, SR_C.cdeVitrage).getValues().forEach(r => {
+    const lu = srLireNumero_(r[SR_C.numero - 1]);
+    if (lu && !lu.reste) materiel[lu.numero] = plTexte_(r[SR_C.cdePortes - 1]).charAt(0) === CD_ALERTE || plTexte_(r[SR_C.cdeVitrage - 1]).charAt(0) === CD_ALERTE;
+  });
+  let ecrites = 0;
+  const k = PA_G.colAlerte - PA_G.colNumero;
+  for (let i = entetes + 1; i < nb; i++) {
+    const lu = srLireNumero_(grille[i][0]);
+    if (!lu || lu.reste) continue;
+    const voulu = paAlerteMateriel_(grille[i][k], !!materiel[lu.numero]);
+    if (voulu !== plTexte_(grille[i][k])) { sh.getRange(i + 1, PA_G.colAlerte).setValue(voulu).setFontColor(voulu ? PL_ROUGE : PA_TEXTE.noir); ecrites++; }
+  }
+  return { ecrites: ecrites };
+}
+const PA_PROTECTION_ZONES = 'Séries d’atelier : zone remplie par formule';      // la description de l'avertissement posé par les versions 1.0 à 1.5
+// PLANNING 1.6 : les zones « SÉRIES À PLANIFIER », « SÉRIES DE LA SEMAINE », « Cde portes / Cde vitrage » et « CHARGE DE L'ATELIER »,
+// que les versions 1.0 à 1.5 posaient à droite du planning de chaque semaine, sont RETIRÉES : tout est dans l'onglet PRÉVISION
+// ATELIER. Une zone n'est effacée que si elle porte encore SON titre ; ses colonnes sont alors vidées sur TOUTE leur hauteur
+// (une note écrite plus bas dans ces colonnes part avec). Ce qui est écrit dans d'autres colonnes reste. Les mises en forme et la
+// protection posées avec les zones partent aussi. Rend true si quelque chose a été retiré.
+function pagNettoyerSemaine_(sh) {
+  if (!plLundiDeNom_(sh.getName())) return false;
+  const max = sh.getMaxColumns(), fin = Math.min(max, SR_S.colCharge + SR_S.nbCharge - 1);
+  if (fin < SR_S.colAPlanifier) return false;
+  const tete = sh.getRange(SR_S.ligTitre, 1, 2, fin).getValues(), t = (l, c) => plTexte_((tete[l - 1] || [])[c - 1]);
+  const zones = [];
+  if (t(1, SR_S.colAPlanifier).indexOf('SÉRIES À PLANIFIER') === 0) zones.push([SR_S.colAPlanifier, SR_S.nbAPlanifier]);
+  if (t(1, SR_S.colSemaine).indexOf('SÉRIES DE LA SEMAINE') === 0) zones.push([SR_S.colSemaine, SR_S.nbSemaine]);
+  if (t(2, SR_S.colSemaine + SR_S.nbSemaine) === 'Cde portes') zones.push([SR_S.colSemaine + SR_S.nbSemaine, 2]);
+  if (t(1, SR_S.colCharge).indexOf('CHARGE DE L’ATELIER') === 0) zones.push([SR_S.colCharge, SR_S.nbCharge]);
+  if (!zones.length) return false;
+  const lignes = sh.getMaxRows();
+  zones.forEach(z => { const nb = Math.min(z[1], max - z[0] + 1); if (nb > 0) sh.getRange(1, z[0], lignes, nb).clear(); });
+  // les mises en forme conditionnelles posées avec les zones (toutes leurs plages sont à droite du planning)
+  try {
+    const regles = sh.getConditionalFormatRules(), gardees = regles.filter(r => !r.getRanges().every(p => p.getColumn() >= SR_S.colAPlanifier));
+    if (gardees.length !== regles.length) sh.setConditionalFormatRules(gardees);
+  } catch (err) { console.error('pagNettoyerSemaine_, mises en forme :', err && err.message); }
+  // l'avertissement « zone remplie par formule »
+  try { sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(p => { if (p.getDescription() === PA_PROTECTION_ZONES) p.remove(); }); }
+  catch (err) { console.error('pagNettoyerSemaine_, protection :', err && err.message); }
+  return true;
+}
+// Créer les deux onglets s'ils manquent (appelée par « Vérifier l'atelier » et par « Installer les séries d'atelier »).
+// Un onglet qui existe n'est jamais remplacé. Rend les lignes du bilan.
+function pagInstaller_(ss) {
+  const faits = [];
+  let me = ss.getSheetByName(PA_ONGLETS.memoire);
+  if (!me) {
+    me = ss.insertSheet(PA_ONGLETS.memoire, ss.getSheets().length);
+    me.getRange(1, 1, 1, PA_M.nbCol).setValues([PA_M_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    try {
+      me.setFrozenRows(1);
+      me.getRange(2, 1, Math.max(1, me.getMaxRows() - 1), PA_M.nbCol).setNumberFormat('@');
+      [[1, 110], [2, 150], [3, 220], [4, 380]].forEach(x => me.setColumnWidth(x[0], x[1]));
+      me.protect().setDescription('Placements à venir : écrit par le programme (les semaines pas encore créées)').setWarningOnly(true);
+    } catch (err) { console.error('placements à venir, présentation :', err && err.message); }
+    faits.push('✅ Onglet ' + PA_ONGLETS.memoire + ' créé (technique : les placements des semaines pas encore créées).');
+  }
+  let sh = ss.getSheetByName(PA_ONGLETS.prevision);
+  if (!sh) {
+    sh = ss.insertSheet(PA_ONGLETS.prevision, ss.getSheets().length);
+    try { pagPresenter_(sh); } catch (err) { faits.push('⚠ Onglet ' + PA_ONGLETS.prevision + ' : présentation incomplète (' + String(err && err.message).slice(0, 80) + ').'); }
+    faits.push('✅ Onglet ' + PA_ONGLETS.prevision + ' créé : les séries à faire, jour par jour, et la charge de l’atelier.');
+  }
+  return faits;
+}
+// La présentation fixe de la grille (largeurs, colonnes figées, texte brut dans les cases des jours, traits entre les semaines)
+function pagPresenter_(sh) {
+  const nbCol = PA_G.nbGauche + 5 * PA_SEMAINES, lignes = 400;
+  if (sh.getMaxColumns() < nbCol) sh.insertColumnsAfter(sh.getMaxColumns(), nbCol - sh.getMaxColumns());
+  if (sh.getMaxRows() < lignes) sh.insertRowsAfter(sh.getMaxRows(), lignes - sh.getMaxRows());
+  PA_LARGEURS.forEach((l, i) => sh.setColumnWidth(i + 1, l));
+  for (let c = PA_G.colJour1; c <= nbCol; c++) sh.setColumnWidth(c, PA_LARGEUR_JOUR);
+  sh.setFrozenColumns(PA_G.nbGauche);                    // (Franck peut en figer moins : le programme n'y revient pas)
+  const tout = sh.getRange(1, 1, lignes, nbCol), jours = sh.getRange(1, PA_G.colJour1, lignes, 5 * PA_SEMAINES);
+  tout.setFontSize(9).setVerticalAlignment('middle').setWrap(false);
+  // texte brut : « B+T » ou « +B » ne sont jamais lus comme une formule
+  jours.setNumberFormat('@').setHorizontalAlignment('center');
+  sh.getRange(PA_G.ligTitre, 1, PA_G.ligJours, PA_G.nbGauche).setNumberFormat('@');      // le premier lundi (B2) reste un texte, jamais une date
+  sh.getRange(PA_G.ligTitre, PA_G.colJour1, 2, 5 * PA_SEMAINES).setHorizontalAlignment('left');
+  sh.getRange(PA_G.ligCharge, PA_G.colJour1, 30, 5 * PA_SEMAINES).setHorizontalAlignment('left');
+  // un trait à gauche de chaque lundi
+  for (let k = 0; k < PA_SEMAINES; k++) sh.getRange(PA_G.ligSemaines, PA_G.colJour1 + 5 * k, lignes - 1, 1).setBorder(null, true, null, null, null, null, '#666666', SpreadsheetApp.BorderStyle.SOLID);
+  return true;
+}
+// Tout ce qu'il faut pour comprendre une saisie : le registre, les semaines (créées et à venir), les placements, les gars
+function pagLire_(ss, aujourdhui) {
+  const reg = srgRegistre_(ss);
+  if (!reg) return null;
+  const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques), aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques);
+  if (!aVenir) return null;
+  // absent(nom, jour) : une absence entière, lue dans la case de la semaine (créée ou fabriquée)
+  const absent = (nom, jour) => {
+    const s = lues.semaines.filter(x => x.lundi === plLundi_(jour))[0], g = s ? s.atelier.filter(x => plNorm_(x.nom) === plNorm_(nom))[0] : null;
+    return !!g && pvCase_(g.jours[psJourSemaine_(jour)], reg.parNumero).absence >= 1 && !psFerie_(jour, {});
+  };
+  return { reg: reg, lues: lues, aVenir: aVenir, gars: pagGars_(lues, aVenir), placements: paPlacements_(lues.semaines, reg.parNumero), ferie: pagFerie_(ss), absent: absent, remarques: remarques };
+}
+
 // ─────────────── Point.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — LE POINT ATELIER (lot 17)
 //
 // Une courte liste de ce qui DEMANDE UNE ACTION à l'atelier, tirée de ce qui est écrit dans SÉRIES et dans COMMANDES :
-//   - les fiches à valider ;
+//   - les anciennes fiches restées « à valider » (l'étape de validation n'existe plus depuis le planning 1.6 : elles s'annulent dans l'appli) ;
 //   - les séries à planifier, avec leurs heures et leurs jours (la prévision de charge) ;
 //   - les commandes en retard (semaine de livraison passée, ou délai habituel dépassé sans ARC) ;
 //   - les ARC manquants ;
@@ -2950,7 +3594,7 @@ function pvgInstaller_(ss) {
 // ═══════════════════════════════════════════════════════════════════════════════
 const PT_VERSION = 'Point atelier 1.0';
 const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
-const PT_RUBRIQUES = [['fiches', 'FICHES À VALIDER'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
+const PT_RUBRIQUES = [['fiches', 'ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries)'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
   ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
 
 // ══════════════════════════════════════════════════════════
@@ -3053,7 +3697,7 @@ function ptTexte_(point, options) {
     if (l.length > max) lignes.push('… et ' + (l.length - max) + ' autre(s) : voir le Sheet');
     lignes.push('');
   });
-  if (!rubriques) { lignes.push('Rien à signaler : aucune fiche à valider, aucune série à planifier, aucune commande en retard, aucun ARC manquant, aucun arrivage annoncé cette semaine.'); lignes.push(''); }
+  if (!rubriques) { lignes.push('Rien à signaler : aucune série à planifier, aucune commande en retard, aucun ARC manquant, aucun arrivage annoncé cette semaine.'); lignes.push(''); }
   const autres = Object.keys(point.autres || {}).sort().map(a => a + ' (' + point.autres[a] + ')');
   if (autres.length) { lignes.push('Autres alertes dans l’onglet COMMANDES : ' + autres.join(', ') + '.'); lignes.push(''); }
   (o.notes || []).filter(Boolean).forEach(n => lignes.push(n));
@@ -3133,19 +3777,21 @@ const OG_PIED = 'Les anciennes semaines et les onglets techniques sont cachés :
 // Les onglets que le programme connaît, par leur nom (pris dans les constantes des autres fichiers, jamais réécrits ici)
 function ogConnus_() {
   const pl = typeof PL_ONGLETS !== 'undefined' ? PL_ONGLETS : {}, sr = typeof SR_ONGLETS !== 'undefined' ? SR_ONGLETS : {}, cd = typeof CD_ONGLETS !== 'undefined' ? CD_ONGLETS : {};
+  const pa = typeof PA_ONGLETS !== 'undefined' ? PA_ONGLETS : {};      // planning 1.6 : PRÉVISION ATELIER en tête, PLACEMENTS À VENIR technique
   const liste = l => l.filter(Boolean);
   return { accueil: OG_ACCUEIL,
     // après les deux semaines, dans cet ordre (« À PLANIFIER / SÉRIES » de la demande : c'est l'onglet SÉRIES)
-    tete: liste([sr.series, cd.commandes, cd.aCommander, pl.affiche]),
+    tete: liste([pa.prevision, sr.series, cd.commandes, cd.aCommander, pl.affiche]),
     // puis, après les autres semaines visibles
     suite: liste([cd.recevoir, cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
     planning: liste([OG_ACCUEIL, pl.affiche]),
-    atelier: liste([sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
-    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages]),
+    atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
+    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire]),
     quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
       [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
-      [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)']].map(x => (x[0] ? x : null))),
-    quoi: liste([[sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
+      [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)'],
+      [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)']].map(x => (x[0] ? x : null))),
+    quoi: liste([[pa.prevision, 'Les séries à faire, jour par jour, et la charge de l’atelier'], [sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'], [cd.recevoir, 'Les commandes attendues'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
       [sr.anciennes, 'L’historique des séries d’avant l’appli']].map(x => (x[0] ? x : null))) };
@@ -3541,13 +4187,292 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
     + '&top_margin=0.3&bottom_margin=0.3&left_margin=0.3&right_margin=0.3';
 }
 
+// ─────────────── PrevisionSaisie.gs ───────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANNING LOUÉ — lot 20 : PRÉVISION ATELIER, LA SAISIE (programme du planning seulement)
+//
+// Tout ce qui ÉCRIT dans une semaine à partir de PRÉVISION ATELIER : la frappe d'une initiale, le versement des placements gardés
+// quand leur semaine est créée, « Placer une série » sur des jours sélectionnés, la reprise d'une liste collée.
+// Les règles et le dessin sont dans PrevisionAtelier.gs (commun aux deux programmes). Ce fichier s'appuie sur Planning.gs
+// (plgEcrireRiches_, plgColorer_, plgListes_…) : il n'entre PAS dans le programme de publication.
+//
+// LA CASE D'UN GARS, quand une série y arrive ou en part (les mêmes règles partout : frappe, versement, reprise, « Placer ») :
+//   - ajout dans une case vide : « Huisseries » puis « B0012 Huiss. 901 » (le titre seulement si le type de la série est une tâche
+//     de la liste) ; dans une case qui ne contient QUE ce titre resté seul (recopié de la semaine d'avant) : la série se glisse dessous ;
+//     après une demi-absence : dessous ; dans une case occupée : AU-DESSUS, comme un bloc de plus (la journée est partagée) ;
+//     au-delà de 3 travaux dans la case : refusé à la frappe (jamais au versement : un placement gardé n'est pas perdu) ;
+//   - retrait : toutes les lignes qui commencent par le numéro de la série (« B0012 finir les bâtis » aussi), et le titre juste
+//     au-dessus s'il est exactement la tâche de la série et qu'aucune autre série ne le suit. Le reste de la case ne bouge pas.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// Le titre du bloc d'une série dans une case (comme la frappe « hui b12 ») et sa ligne (« B0012 Huiss. 901 »)
+function pagTexteSerie_(numero, reg, types, listes) {
+  const serie = reg.parNumero[numero];
+  if (!serie) return null;
+  const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(serie.type))[0] || '';
+  return { tache: tache, ligne: srTexteCase_(serie, types, listes.index) };
+}
+// EXÉCUTER des opérations dans UN onglet de semaine. ops = [{ numero, jour, ajouter, retirer }].
+// Chaque case est lue à l'instant, écrite avec ses numéros en petit ; les hauteurs et les couleurs sont refaites.
+// Rend { faits, echecs: [{ numero, jour, nom, raison }] }. o.sansLimite : pas de limite de travaux par case (versement, reprise).
+function pagAppliquerSemaine_(ss, sh, ops, o) {
+  const echecs = [], echec = (op, nom, raison) => echecs.push({ numero: op.numero, jour: op.jour, nom: nom, raison: raison });
+  const tous = op => op.ajouter.concat(op.retirer);
+  if (!sh) { ops.forEach(op => tous(op).forEach(n => echec(op, n, 'l’onglet de la semaine a disparu'))); return { faits: 0, echecs: echecs }; }
+  const nb = sh.getLastRow(), valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : [];
+  const s = valeurs.length ? plLireSemaine_(valeurs) : null;
+  if (!s || plNomOnglet_(s.lundi) !== sh.getName()) { ops.forEach(op => tous(op).forEach(n => echec(op, n, 'l’onglet ' + sh.getName() + ' n’est pas lisible (menu « Vérifier la semaine »)'))); return { faits: 0, echecs: echecs }; }
+  const lignes = {};
+  let faits = 0;
+  // la ligne d'un gars de l'ATELIER : son numéro ; 0 s'il est écrit deux fois ; -1 s'il n'y est pas
+  const ligneDe = nom => { const l = s.lignesDe[plNorm_(nom)]; return l === 0 ? 0 : (l && plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier ? l : -1); };
+  ops.forEach(op => {
+    const j = psJourSemaine_(op.jour), col = PL_S.colJour1 + j, t = pagTexteSerie_(op.numero, o.reg, o.types, o.listes);
+    if (j > 4 || plDecaler_(s.lundi, j) !== op.jour || !t) { tous(op).forEach(n => echec(op, n, 'jour ou série introuvable')); return; }
+    const ecrire = (l, neuf) => { valeurs[l - 1][col - 1] = neuf; plgEcrireRiches_(sh, valeurs, o.listes.index, l, l, col, col); lignes[l] = true; faits++; };
+    op.retirer.forEach(nom => {
+      const l = ligneDe(nom);
+      if (l < 1) return;
+      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), neuf = paRetirer_(avant, t.tache, op.numero, o.reg.parNumero);
+      if (neuf !== avant) ecrire(l, neuf);
+    });
+    op.ajouter.forEach(nom => {
+      const l = ligneDe(nom);
+      if (l < 1) { echec(op, nom, l === 0 ? nom + ' est écrit deux fois dans la semaine ' + sh.getName() : nom + ' n’est pas dans l’atelier de la semaine ' + sh.getName()); return; }
+      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), c = pvCase_(avant, o.reg.parNumero);
+      if (c.series.indexOf(op.numero) > -1) return;                       // déjà là : rien à faire (le versement peut être rejoué)
+      if (c.absence >= 1) { echec(op, nom, nom + ' est absent ce jour-là'); return; }
+      if (!o.sansLimite && c.series.length + (c.autre ? 1 : 0) >= PS_MAX.blocs) { echec(op, nom, 'la case de ' + nom + ' contient déjà ' + PS_MAX.blocs + ' travaux'); return; }
+      ecrire(l, paAjouter_(avant, t.tache, t.ligne, op.numero, o.reg.parNumero));
+    });
+  });
+  if (faits) {
+    const largeurs = plgLargeursJours_(sh);
+    Object.keys(lignes).forEach(l => { try { sh.setRowHeight(Number(l), plHauteur_(PL_M.atelier, valeurs[Number(l) - 1], largeurs)); } catch (err) { /* présentation seulement */ } });
+    try { plgColorer_(sh, valeurs, o.listes); } catch (err) { console.error('prévision atelier, couleurs :', err && err.message); }
+  }
+  return { faits: faits, echecs: echecs };
+}
+// EXÉCUTER des opérations, où qu'elles tombent : dans l'onglet de la semaine s'il existe, sinon dans PLACEMENTS À VENIR.
+// ctx = pagLire_(…). Rend { faits, refus: [texte] }. o.sansLimite : menus (6 minutes) — pas de limite de cases ni de travaux par case.
+function pagAppliquer_(ss, ops, ctx, o) {
+  const refus = [], parOnglet = {}, aGarder = [], av = ctx.aVenir, sansLimite = !!(o && o.sansLimite);
+  const dans = (liste, nom) => liste.some(x => plNorm_(x) === plNorm_(nom)), ou = op => op.numero + ', ' + psJour_(op.jour);
+  let faits = 0, ecritures = 0;
+  (ops || []).forEach(op => {
+    const lundi = plLundi_(op.jour);
+    if (av.existe[lundi]) { (parOnglet[lundi] = parOnglet[lundi] || []).push(op); ecritures += op.ajouter.length + op.retirer.length; return; }
+    if (lundi <= av.lundi0) { refus.push(ou(op) + ' : la semaine ' + plNomOnglet_(lundi) + ' n’est pas créée (menu « Créer la semaine suivante »)'); return; }
+    aGarder.push(op);
+  });
+  // 1. les semaines déjà créées (une frappe n'a que 30 secondes : pas plus de 60 cases à la fois)
+  if (!sansLimite && ecritures > PA_MAX.ecritures) {
+    refus.push(ecritures + ' cases de semaines déjà créées à la fois, c’est trop (' + PA_MAX.ecritures + ' au plus) : fais-le en plusieurs fois, ou avec le menu « Placer une série »');
+  } else if (Object.keys(parOnglet).length) {
+    const listes = plgListes_(ss), types = srgReglages_(ss).types;
+    Object.keys(parOnglet).sort().forEach(lundi => {
+      const r = pagAppliquerSemaine_(ss, ss.getSheetByName(plNomOnglet_(lundi)), parOnglet[lundi], { reg: ctx.reg, types: types, listes: listes, sansLimite: sansLimite });
+      faits += r.faits;
+      r.echecs.forEach(e => refus.push(e.numero + ', ' + psJour_(e.jour) + ' : ' + e.raison));
+    });
+  }
+  // 2. les semaines pas encore créées : PLACEMENTS À VENIR, RELU à l'instant (le passage de nuit a pu y écrire), écrit en un bloc
+  if (aGarder.length) {
+    const mem = pagMemoireLire_(ss), ouvertes = srOuvertes_(ctx.reg.lignes);
+    if (!mem) { aGarder.forEach(op => refus.push(ou(op) + ' : l’onglet ' + PA_ONGLETS.memoire + ' a disparu (menu « Vérifier l’atelier »)')); return { faits: faits, refus: refus }; }
+    const net = paMemoire_(mem.lignes, ouvertes, av.lundi0);
+    let entrees = net.entrees, change = false;
+    aGarder.forEach(op => {
+      const n = entrees.length;
+      entrees = entrees.filter(e => !(e.numero === op.numero && e.jour === op.jour && dans(op.retirer, e.nom)));
+      if (entrees.length !== n) { change = true; faits += n - entrees.length; }
+      op.ajouter.forEach(nom => {
+        if (av.garsAVenir.length && !dans(av.garsAVenir, nom)) { refus.push(ou(op) + ' : ' + nom + ' n’est pas dans l’atelier de la dernière semaine créée'); return; }
+        const a = av.absences[plNorm_(nom)] ? av.absences[plNorm_(nom)][op.jour] : '';
+        if (a && !plPart_(a).quarts) { refus.push(ou(op) + ' : ' + nom + ' est absent ce jour-là (' + a + ')'); return; }
+        if (entrees.some(e => e.numero === op.numero && e.jour === op.jour && plNorm_(e.nom) === plNorm_(nom))) return;
+        entrees.push({ numero: op.numero, jour: op.jour, nom: nom, probleme: '' }); change = true; faits++;
+      });
+    });
+    if (change) pagMemoireEcrire_(mem, paMemoire_(entrees.map(e => [e.numero, e.jour, e.nom, e.probleme]), ouvertes, av.lundi0).entrees, net.illisibles);
+  }
+  return { faits: faits, refus: refus };
+}
+// VERSER dans leur semaine les placements gardés dont l'onglet existe maintenant (appelée au début de chaque calcul des états du
+// programme du planning, donc aussi à « Créer la semaine suivante » et à « Vérifier l'atelier »). Rejouable : une case qui porte
+// déjà la série est sautée ; la case est écrite AVANT que la ligne soit retirée de PLACEMENTS À VENIR. Un placement qui ne peut
+// pas être versé (le gars n'est plus dans l'atelier de la semaine, il est absent, le jour est déjà passé) y reste, avec la raison.
+// La semaine EN COURS sans onglet : ses placements attendent (ils ne sont comptés nulle part) jusqu'à ce qu'elle soit créée.
+function pagVerser_(ss, aujourdhui) {
+  const r = { verses: 0, echecs: [] };
+  const mem = pagMemoireLire_(ss);
+  if (!mem || !mem.lignes.length) return r;
+  const reg = srgRegistre_(ss);
+  if (!reg) return r;
+  const lundi0 = plLundi_(aujourdhui), net = paMemoire_(mem.lignes, srOuvertes_(reg.lignes), lundi0), existe = pagOngletsSemaine_(ss);
+  // JAMAIS DANS UN JOUR PASSÉ (relecture du 10/12/2026) : une semaine créée après coup ne reçoit que les jours d'aujourd'hui et
+  // d'après ; un placement gardé pour un jour déjà passé reste ici, signalé, jusqu'au lundi suivant (une série ne passe pas « en
+  // cours » toute seule pour un jour qui n'a peut-être pas été travaillé).
+  const PASSE = 'jour passé : pas écrit dans la semaine';
+  const aVerser = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour >= aujourdhui);
+  const passes = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour < aujourdhui);
+  if (!aVerser.length && !passes.some(e => e.probleme !== PASSE)) return r;
+  const listes = plgListes_(ss), types = srgReglages_(ss).types, parOnglet = {}, problemes = {}, cle = e => e.numero + '|' + e.jour + '|' + plNorm_(e.nom);
+  aVerser.forEach(e => { const l = plLundi_(e.jour); (parOnglet[l] = parOnglet[l] || []).push({ numero: e.numero, jour: e.jour, ajouter: [e.nom], retirer: [] }); });
+  Object.keys(parOnglet).sort().forEach(lundi => {
+    const x = pagAppliquerSemaine_(ss, ss.getSheetByName(plNomOnglet_(lundi)), parOnglet[lundi], { reg: reg, types: types, listes: listes, sansLimite: true });
+    x.echecs.forEach(e => { problemes[cle(e)] = e.raison; r.echecs.push(e.numero + ', ' + e.nom + ', ' + psJour_(e.jour) + ' : ' + e.raison); });
+  });
+  passes.forEach(e => { problemes[cle(e)] = PASSE; });
+  const restent = net.entrees.filter(e => !existe[plLundi_(e.jour)] || problemes[cle(e)]).map(e => ({ numero: e.numero, jour: e.jour, nom: e.nom, probleme: problemes[cle(e)] || '' }));
+  r.verses = aVerser.length - r.echecs.length;
+  pagMemoireEcrire_(pagMemoireLire_(ss) || mem, restent, net.illisibles);
+  return r;
+}
+// À l'ouverture du Sheet : si la grille est restée sur une semaine passée (le passage de nuit n'a pas eu lieu), elle est redessinée
+function pagOuverture_(ss, aujourdhui) {
+  const sh = ss.getSheetByName(PA_ONGLETS.prevision);
+  if (!sh || sh.getLastRow() < PA_G.ligSemaines) return 'pas installé';
+  if (pagLundiEcrit_(sh.getRange(PA_G.ligSemaines, PA_G.colLundi).getValue()) === plLundi_(aujourdhui)) return 'à jour';
+  plgCalculerSeries_(ss, aujourdhui);
+  return 'redessiné';
+}
+// UNE FRAPPE DANS PRÉVISION ATELIER (appelée par onEdit ; ne lève jamais d'erreur, n'ouvre jamais de fenêtre).
+// tapee = ce que Google dit avoir été tapé quand UNE seule case est touchée (sinon rien).
+// LA PHOTO D'ABORD : ce qui a été tapé, le numéro de série de chaque ligne et le lundi de la grille sont lus AVANT d'attendre le
+// verrou. Un autre redessin peut passer pendant l'attente (une frappe juste avant) : la saisie est exécutée d'après la photo,
+// jamais d'après une grille redessinée entre-temps.
+function pagSurEdition_(ss, sh, plage, tapee) {
+  const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
+  let verrou = null;
+  try {
+    const l1 = plage.getRow(), c1 = plage.getColumn(), nl = plage.getNumRows(), nc = plage.getNumColumns();
+    const aujourdhui = plgAujourdhui_(), rect = { l1: l1, c1: c1, l2: l1 + nl - 1, c2: c1 + nc - 1 };
+    // le redessin d'après une saisie : son rectangle est remis au propre ; les autres cases de jours tapées entre-temps sont laissées
+    const refaire = () => { srgCalculer_(ss, aujourdhui, { saisie: rect }); };
+    const numeroDe = r => { const lu = srLireNumero_((r || [])[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : plTexte_((r || [])[PA_G.colNumero - 1]); };
+    const nb = sh.getLastRow(), tete = nb >= 1 ? sh.getRange(1, 1, nb, PA_G.nbGauche).getValues() : [];
+    const saisie = nl * nc <= PA_MAX.cases ? plage.getValues() : null;
+    verrou = LockService.getDocumentLock();
+    if (!verrou.tryLock(15000)) { verrou = null; dire('Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (une initiale sans couleur n’est pas prise). Retape-la dans une minute.'); return 'occupé'; }
+    const lundi0 = pagLundiEcrit_((tete[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]);
+    const entetes = tete.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[PA_G.colNumero - 1]) === PA_TITRES[PA_G.colNumero - 1]);
+    if (!plEstIso_(lundi0) || lundi0 !== plLundi_(aujourdhui) || entetes < 0) { srgCalculer_(ss, aujourdhui, { force: true }); dire('L’onglet vient d’être remis à jour (nouvelle semaine, ou onglet abîmé) : retape ta saisie.'); return 'redessiné'; }
+    // APRÈS LE VERROU : les lignes sont-elles toujours celles de la photo ? (une autre saisie, traitée pendant l'attente, a pu
+    // redessiner l'onglet avec une série en plus ou en moins : la saisie ne serait plus sur la bonne ligne)
+    const maintenant = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), PA_G.nbGauche).getValues();
+    const bouge = maintenant.length !== tete.length || pagLundiEcrit_((maintenant[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]) !== lundi0
+      || tete.some((r, i) => numeroDe(r) !== numeroDe(maintenant[i]));
+    if (bouge) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
+    const lig1 = entetes + 2;
+    if (l1 + nl - 1 < lig1 || c1 + nc - 1 < PA_G.colJour1) { refaire(); return 'hors des jours'; }
+    // LES COLONNES SONT-ELLES À LEUR PLACE ? Une colonne insérée ou supprimée décalerait tous les jours : la date écrite en tête de
+    // chaque colonne tapée est comparée au jour calculé. Sinon rien n'est pris, et l'onglet est redessiné en entier.
+    if (!pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1)) {
+      srgCalculer_(ss, aujourdhui, { force: true });
+      dire('Les colonnes de l’onglet avaient bougé (une colonne ajoutée ou retirée) : rien n’a été pris. L’onglet vient d’être redessiné : retape ta saisie.');
+      return 'colonnes';
+    }
+    if (!saisie) { refaire(); dire('Trop de cases à la fois (' + PA_MAX.cases + ' au plus) : rien n’a été pris.'); return 'trop'; }
+    // une seule case : si elle ne contenait déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
+    if (nl === 1 && nc === 1 && tapee !== undefined && tapee !== null && plTexte_(tapee) !== plTexte_(saisie[0][0])) { refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné'; }
+    const ctx = pagLire_(ss, aujourdhui);
+    if (!ctx) { dire('La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».'); return 'pas installé'; }
+    const cellules = [];
+    saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v }); }));
+    const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : ''; });
+    const d = paDemande_({ cellules: cellules, lig1: lig1, numeros: numeros, lundi0: lundi0, nbSemaines: PA_SEMAINES, gars: ctx.gars, aujourdhui: aujourdhui,
+      ferie: ctx.ferie, placements: ctx.placements, absent: ctx.absent });
+    const r = d.ops.length ? pagAppliquer_(ss, d.ops, ctx) : { faits: 0, refus: [] };
+    refaire();
+    try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, commandes :', err && err.message); }
+    const refus = d.refus.concat(r.refus);
+    if (refus.length) dire('Pas pris : ' + refus.slice(0, 3).join(' ; ') + (refus.length > 3 ? ' ; … (' + refus.length + ' en tout)' : '') + '.');
+    else if (d.aujourdhui && r.faits) dire('Série placée aujourd’hui : elle passe « en cours ».');
+    return { faits: r.faits, refus: refus };
+  } catch (err) { console.error('prévision atelier, saisie :', err && err.message); dire('Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».'); return 'erreur'; }
+  finally { if (verrou) verrou.releaseLock(); }
+}
+// Les colonnes de jours c1 à c2 portent-elles bien, en ligne 3, la date du jour que leur position désigne ?
+function pagColonnesEnPlace_(sh, lundi0, c1, c2) {
+  const cA = Math.max(c1, PA_G.colJour1), cB = Math.min(c2, PA_G.colJour1 + 5 * PA_SEMAINES - 1);
+  if (cB < cA) return true;
+  const dates = sh.getRange(PA_G.ligDates, cA, 1, cB - cA + 1).getValues()[0];
+  return dates.every((v, i) => { const pos = cA + i - PA_G.colJour1, jour = plDecaler_(lundi0, 7 * Math.floor(pos / 5) + (pos % 5)); return Number(plTexte_(v)) === Number(jour.slice(8, 10)); });
+}
+// Où est le curseur dans PRÉVISION ATELIER : { numero, jour, jours: [les jours sélectionnés d'une même ligne de série] }
+function pagCurseur_(ss) {
+  const r = {};
+  try {
+    const sh = ss.getActiveSheet();
+    if (sh.getName() !== PA_ONGLETS.prevision) return r;
+    const plage = sh.getActiveRange() || sh.getActiveCell(), l = plage.getRow(), c1 = plage.getColumn(), nc = plage.getNumColumns();
+    if (l < PA_G.ligCharge || plage.getNumRows() !== 1) return r;
+    const lu = srLireNumero_(sh.getRange(l, PA_G.colNumero).getValue()), lundi0 = pagLundiEcrit_(sh.getRange(PA_G.ligSemaines, PA_G.colLundi).getValue());
+    if (!lu || lu.reste) return r;
+    r.numero = lu.numero;
+    if (!plEstIso_(lundi0) || !pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1)) return r;      // colonnes décalées : seul le numéro de série est sûr
+    const jours = [];
+    for (let c = Math.max(c1, PA_G.colJour1); c < c1 + nc && c < PA_G.colJour1 + 5 * PA_SEMAINES; c++) { const pos = c - PA_G.colJour1; jours.push(plDecaler_(lundi0, 7 * Math.floor(pos / 5) + (pos % 5))); }
+    if (jours.length) r.jour = jours[0];
+    if (jours.length > 1) r.jours = jours;
+  } catch (err) { /* pas de curseur lisible */ }
+  return r;
+}
+// « Placer une série… » sur plusieurs cases de jours sélectionnées dans la ligne d'une série : le gars est demandé, ces jours-là
+// sont remplis (fériés, absences et jours passés refusés, et dits).
+function pagPlacerSelection_(ss, ui, curseur) {
+  const T = 'Placer une série', aujourdhui = plgAujourdhui_();
+  const ctx = pagLire_(ss, aujourdhui);
+  if (!ctx) { ui.alert(T, 'La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».', ui.ButtonSet.OK); return null; }
+  const rep = ui.prompt(T, 'Série ' + curseur.numero + ' — ' + curseur.jours.length + ' jour(s) sélectionné(s), du ' + psJour_(curseur.jours[0]) + ' au ' + psJour_(curseur.jours[curseur.jours.length - 1])
+    + '.\n\nPour quel gars de l’atelier ? Son initiale ou le début de son nom.\n\n' + ctx.gars.map(g => g.code + ' = ' + g.nom).join(', '), ui.ButtonSet.OK_CANCEL);
+  if (rep.getSelectedButton() !== ui.Button.OK) return null;
+  const nom = paGarsDe_(rep.getResponseText(), ctx.gars);
+  if (!nom) { ui.alert(T, 'Pas fait : « ' + plTexte_(rep.getResponseText()).slice(0, 20) + ' » ne désigne pas un gars de l’atelier.', ui.ButtonSet.OK); return null; }
+  const ops = [], refus = [];
+  curseur.jours.forEach(jour => {
+    if (jour < aujourdhui) { refus.push(psJour_(jour) + ' : jour passé'); return; }
+    if (ctx.ferie(jour)) { refus.push(psJour_(jour) + ' : férié'); return; }
+    if (ctx.absent(nom, jour)) { refus.push(psJour_(jour) + ' : ' + nom + ' est absent'); return; }
+    if (((ctx.placements[curseur.numero]) || []).some(p => p.jour === jour && plNorm_(p.nom) === plNorm_(nom))) return;
+    ops.push({ numero: curseur.numero, jour: jour, ajouter: [nom], retirer: [] });
+  });
+  // Google ne garde pas le verrou des commandes pendant qu'une fenêtre est ouverte : il est repris ici
+  if (!LockService.getDocumentLock().tryLock(10000)) { ui.alert(T, 'Quelqu’un d’autre écrit en ce moment : rien n’a été écrit. Relance la commande dans une minute.', ui.ButtonSet.OK); return null; }
+  const r = ops.length ? pagAppliquer_(ss, ops, pagLire_(ss, aujourdhui) || ctx) : { faits: 0, refus: [] };
+  srgCalculer_(ss, aujourdhui);
+  try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('placer, commandes :', err && err.message); }
+  const tous = refus.concat(r.refus), message = r.faits + ' jour(s) placé(s) pour la série ' + curseur.numero + ' (' + nom + ').'
+    + (tous.length ? '\n\nPas pris :\n' + tous.slice(0, 12).join('\n') + (tous.length > 12 ? '\n…' : '') : '');
+  ui.alert(T, message, ui.ButtonSet.OK);
+  return { ok: true, faits: r.faits, refus: tous, message: message };
+}
+// LA REPRISE : une liste « n° de série, gars, jour » collée dans un onglet (ligne 1 : les titres) est placée d'un coup, comme
+// autant de saisies. Rejouable : ce qui est déjà placé n'est pas écrit deux fois. Rend { lues, faits, refus }.
+function pagReprendre_(ss, nomOnglet) {
+  const aujourdhui = plgAujourdhui_(), sh = ss.getSheetByName(nomOnglet);
+  if (!sh) throw new Error('l’onglet « ' + nomOnglet + ' » n’existe pas');
+  const ctx = pagLire_(ss, aujourdhui);
+  if (!ctx) throw new Error('la prévision d’atelier n’est pas installée (menu « Vérifier l’atelier »)');
+  const n = Math.max(0, sh.getLastRow() - 1), lignes = n ? sh.getRange(2, 1, Math.min(n, PA_MAX.memoire), 3).getValues() : [];
+  const d = paReprise_(lignes, ctx.gars, srOuvertes_(ctx.reg.lignes), aujourdhui, ctx.ferie);
+  // ce qui est déjà placé n'est pas redemandé
+  d.ops.forEach(op => { op.ajouter = op.ajouter.filter(nom => !((ctx.placements[op.numero]) || []).some(p => p.jour === op.jour && plNorm_(p.nom) === plNorm_(nom))); });
+  const ops = d.ops.filter(op => op.ajouter.length);
+  const r = ops.length ? pagAppliquer_(ss, ops, ctx, { sansLimite: true }) : { faits: 0, refus: [] };
+  srgCalculer_(ss, aujourdhui);
+  try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('reprise, commandes :', err && err.message); }
+  return { lues: lignes.filter(x => x.some(v => plTexte_(v))).length, faits: r.faits, refus: d.refus.concat(r.refus) };
+}
+
 // ─────────────── Placer.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
 // PLANNING LOUÉ — lot 19 : PLACER UNE SÉRIE DEPUIS LA CHARGE (demande de Franck du 09/12/2026)
 // Menu « Planning Loué » → « Placer une série… » : une série, un gars de l'atelier, un jour de début. Le programme calcule
 // d'abord SANS RIEN ÉCRIRE, montre les jours qu'il va remplir, et n'écrit qu'après le « Oui ».
-// LES CASES DU PLANNING RESTENT LA SEULE VÉRITÉ : rien n'est mémorisé à part. Le reste à placer d'une série est toujours
-// recalculé d'après les cases (jours prévus − jours placés), comme la charge ; ce qui est écrit ici se corrige à la main.
+// LES CASES DU PLANNING RESTENT LA SEULE VÉRITÉ pour une semaine créée. Le reste à placer d'une série est toujours recalculé
+// d'après les cases (jours prévus − jours placés), comme la charge ; ce qui est écrit ici se corrige à la main.
 // Règles :
 //   - le nombre de jours = le « Reste à placer » de la série (colonne de SÉRIES), recalculé juste avant ;
 //   - dans la case : la tâche puis la série, comme la frappe « hui b12 » (« Huisseries » / « B0012 Huiss. 901 ») quand le type de
@@ -3559,37 +4484,21 @@ function plAdresseExport_(idClasseur, idOnglet, papier) {
 //   - une case déjà occupée par un autre travail : sautée (solution A), ou la série y est ajoutée comme un bloc de plus
 //     (solution B : la journée est partagée à parts égales, pour les autres séries de la case aussi) — au choix à chaque fois ;
 //   - une case qui contient déjà cette série n'est ni réécrite ni recomptée (elle est déjà dans les jours placés) ;
-//   - la semaine suivante est utilisée si son onglet existe ; sinon la commande s'arrête et le dit. Elle ne crée pas de semaine ;
-//   - jamais dans le passé ; 30 cases et 8 semaines au plus ; chaque case est relue juste avant d'être écrite.
+//   - la semaine suivante est utilisée si son onglet existe ; sinon (planning 1.6) le jour est GARDÉ dans l'onglet technique
+//     « PLACEMENTS À VENIR » et sera écrit dans la semaine à sa création. La commande ne crée pas de semaine ;
+//   - lancée depuis l'onglet PRÉVISION ATELIER : la série est celle de la ligne, le premier jour celui de la case ; si plusieurs
+//     cases de jours sont sélectionnées, ce sont ces jours-là qui sont remplis (PrevisionSaisie.gs) ;
+//   - jamais dans le passé ; 30 cases et 16 semaines au plus ; chaque case est relue juste avant d'être écrite.
 // Les fonctions « ps…_ » sont des règles (aucun service de Google) ; les fonctions « psg…_ » touchent au Sheet.
 // Ce fichier n'est QUE dans le programme du planning.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PS_VERSION = 'Placer une série 1.0';
-const PS_MAX = { cases: 30, semaines: 8, blocs: 3, jours: 60 };   // blocs : au-delà, une case n'est plus lisible sur l'affiche
-const PS_JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+const PS_MAX = { cases: 30, semaines: 16, blocs: 3, jours: 120 };   // blocs : au-delà, une case n'est plus lisible sur l'affiche
 
 // ══════════════════════════════════════════════════════════
 // LES RÈGLES (aucun service de Google)
 // ══════════════════════════════════════════════════════════
-function psJourSemaine_(iso) { return (plDate_(iso).getUTCDay() + 6) % 7; }                 // 0 = lundi
-function psJour_(iso) { return PS_JOURS[psJourSemaine_(iso)] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
-// Le dimanche de Pâques d'une année (calcul de Meeus, calendrier grégorien)
-function psPaques_(annee) {
-  const a = annee % 19, b = Math.floor(annee / 100), c = annee % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
-  return annee + '-' + plDeux_(mois) + '-' + plDeux_(jour);
-}
-// Le nom du jour férié (France métropolitaine), ou ''. o.pentecoteTravaille (réglage de Franck) : le lundi de Pentecôte n'est pas férié.
-function psFerie_(iso, o) {
-  const annee = Number(iso.slice(0, 4)), paques = psPaques_(annee), f = {};
-  [['01-01', 'Jour de l’an'], ['05-01', 'Fête du travail'], ['05-08', '8 mai'], ['07-14', '14 juillet'], ['08-15', 'Assomption'],
-    ['11-01', 'Toussaint'], ['11-11', '11 novembre'], ['12-25', 'Noël']].forEach(x => { f[annee + '-' + x[0]] = x[1]; });
-  f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension';
-  if (!(o && o.pentecoteTravaille === true)) f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
-  return f[iso] || '';
-}
+// (planning 1.6 : psJourSemaine_, psJour_, psPaques_ et psFerie_ sont dans Prevision.gs, commun aux deux programmes)
 // Le gars tapé : son nom entier, ou son début s'il ne désigne qu'un gars de l'atelier → { nom } ou { erreur }
 function psGars_(saisie, noms) {
   const t = plNorm_(saisie), liste = (noms || []).filter(Boolean);
@@ -3677,6 +4586,8 @@ function psTexteSautes_(plan) {
 function psgCurseur_(ss) {
   const r = {};
   try {
+    // planning 1.6 : depuis PRÉVISION ATELIER, la ligne donne la série et la case donne le jour (ou les jours sélectionnés)
+    if (typeof pagCurseur_ === 'function' && ss.getActiveSheet().getName() === PA_ONGLETS.prevision) return pagCurseur_(ss);
     const sh = ss.getActiveSheet(), cel = sh.getActiveCell(), l = cel.getRow(), c = cel.getColumn(), lundi = plLundiDeNom_(sh.getName());
     if (sh.getName() === SR_ONGLETS.series && l >= 2) { const lu = srLireNumero_(sh.getRange(l, SR_C.numero).getValue()); if (lu && !lu.reste) r.numero = lu.numero; }
     else if (lundi && l >= PL_S.lig1 && c >= PL_S.colJour1 && c <= PL_S.colJour1 + 4 && plTexte_(sh.getRange(l, PL_S.colMarque).getValue()) === PL_M.atelier) {
@@ -3685,13 +4596,15 @@ function psgCurseur_(ss) {
   } catch (err) { /* pas de curseur lisible : la commande pose ses questions */ }
   return r;
 }
-// Les semaines à partir d'un lundi : { lundi: semaine lue | { illisible: true } }, tant que les onglets existent (8 au plus)
-function psgSemaines_(ss, lundi) {
+// Les semaines à partir d'un lundi : { lundi: semaine lue | { illisible: true } } (16 au plus). aVenir = { lundi: semaine pas
+// encore créée, fabriquée d'après PLACEMENTS À VENIR } (planning 1.6) ; sans elle, on s'arrête au premier onglet qui manque.
+function psgSemaines_(ss, lundi, aVenir) {
   const o = {};
   for (let i = 0, l = lundi; i < PS_MAX.semaines; i++, l = plDecaler_(l, 7)) {
     const sh = ss.getSheetByName(plNomOnglet_(l));
-    if (!sh) break;
-    try { o[l] = plgLireSemaine_(sh); } catch (err) { o[l] = { illisible: true }; }
+    if (sh) { try { o[l] = plgLireSemaine_(sh); } catch (err) { o[l] = { illisible: true }; } continue; }
+    if (!aVenir || !aVenir[l]) break;
+    o[l] = aVenir[l];
   }
   return o;
 }
@@ -3703,6 +4616,8 @@ function psgPlacer_(ss, ui) {
   const calcul = srgCalculer_(ss, aujourdhui);
   if (calcul && calcul.remarques.some(x => /a bougé/.test(x))) return dire('Le registre des séries vient de bouger : relance la commande dans un instant.');
   const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
+  // planning 1.6 : plusieurs cases de jours sélectionnées dans la ligne d'une série de PRÉVISION ATELIER → ces jours-là
+  if (curseur.jours && typeof pagPlacerSelection_ === 'function') return pagPlacerSelection_(ss, ui, curseur);
   const feries = { pentecoteTravaille: pvgReglages_(ss).pentecoteTravaille === true };
   const cel = (r, c) => r[c - 1];
   // Le reste à placer est recalculé ici (jours prévus − jours placés) : la colonne « Reste à placer » n'est qu'un affichage
@@ -3749,7 +4664,10 @@ function psgPlacer_(ss, ui) {
     if (d.erreur) return dire('Pas fait : ' + d.erreur + '.');
     debut = d.iso;
   }
-  const semaines = psgSemaines_(ss, plLundi_(debut)), premiere = semaines[plLundi_(debut)];
+  // planning 1.6 : les semaines pas encore créées (après la semaine en cours) sont fabriquées d'après PLACEMENTS À VENIR
+  const lu = typeof pagLire_ === 'function' ? pagLire_(ss, aujourdhui) : null, aVenir = {};
+  if (lu) lu.lues.semaines.forEach(s => { if (s.virtuelle) aVenir[s.lundi] = s; });
+  const semaines = psgSemaines_(ss, plLundi_(debut), aVenir), premiere = semaines[plLundi_(debut)];
   if (!premiere) return dire('La semaine ' + plNomOnglet_(plLundi_(debut)) + ' n’existe pas encore : crée-la (menu « Créer la semaine suivante »), puis relance la commande.');
   if (premiere.illisible) return dire('L’onglet ' + plNomOnglet_(plLundi_(debut)) + ' n’est pas lisible : menu « Vérifier la semaine ».');
   const noms = premiere.atelier.map(g => g.nom);
@@ -3789,12 +4707,12 @@ function psgPlacer_(ss, ui) {
   // la tâche au-dessus, comme la frappe « hui b12 », quand le type de la série est une tâche de la liste
   const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(relue.type))[0] || '';
   const texte = tache ? tache + '\n' + ligneSerie : ligneSerie;
-  const parOnglet = {}, laissees = [];
+  const parOnglet = {}, laissees = [], aGarder = [];
   let ecrites = 0;
   plan.cases.forEach(c => { (parOnglet[c.lundi] = parOnglet[c.lundi] || []).push(c); });
   Object.keys(parOnglet).sort().forEach(lundi => {
     const sh = ss.getSheetByName(plNomOnglet_(lundi));
-    if (!sh) { parOnglet[lundi].forEach(c => laissees.push(c.jour)); return; }
+    if (!sh) { parOnglet[lundi].forEach(c => { if (aVenir[lundi]) aGarder.push(c); else laissees.push(c.jour); }); return; }
     const valeurs = sh.getRange(1, 1, sh.getLastRow(), PL_S.nbCol).getValues(), largeurs = plgLargeursJours_(sh), lignes = {};
     parOnglet[lundi].forEach(c => {
       const r = valeurs[c.ligne - 1] || [];
@@ -3808,15 +4726,27 @@ function psgPlacer_(ss, ui) {
     Object.keys(lignes).forEach(l => { try { sh.setRowHeight(Number(l), plHauteur_(PL_M.atelier, valeurs[Number(l) - 1], largeurs)); } catch (err) { /* présentation seulement */ } });
     try { plgColorer_(sh, valeurs, listes); } catch (err) { console.error('placer une série, couleurs :', err && err.message); }
   });
+  // planning 1.6 : les jours des semaines pas encore créées sont gardés dans PLACEMENTS À VENIR (versés à la création de la semaine)
+  let gardes = 0;
+  const refusGardes = [];
+  if (aGarder.length) {
+    try {
+      const ctx = pagLire_(ss, aujourdhui);
+      const x = ctx ? pagAppliquer_(ss, aGarder.map(c => ({ numero: numero, jour: c.jour, ajouter: [gars], retirer: [] })), ctx, { sansLimite: true }) : { faits: 0, refus: ['la prévision d’atelier n’est plus installée'] };
+      gardes = x.faits; x.refus.forEach(m => refusGardes.push(m));
+    } catch (err) { console.error('placer une série, placements à venir :', err && err.message); refusGardes.push(String(err && err.message).slice(0, 100)); }
+  }
   // 6. Le même recalcul qu'après une frappe : états des séries, prévision de charge, commandes
   try { srgCalculer_(ss, aujourdhui); } catch (err) { console.error('placer une série, séries :', err && err.message); }
   try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('placer une série, commandes :', err && err.message); }
   const message = ecrites + ' case(s) écrite(s) pour la série ' + numero + ' (' + gars + ').'
+    + (gardes ? '\n' + gardes + ' jour(s) gardé(s) pour des semaines pas encore créées : ils y seront écrits à leur création (onglet ' + PA_ONGLETS.prevision + ').' : '')
+    + (refusGardes.length ? '\n\n⚠ Pas gardé : ' + refusGardes.slice(0, 6).join(' ; ') + '.' : '')
     + (laissees.length ? '\n\n⚠ ' + laissees.length + ' case(s) laissée(s) : elles ont changé pendant la commande (' + laissees.map(psJour_).join(', ') + '). Relance la commande.' : '')
     + (plan.arret ? '\n\n' + plan.arret.charAt(0).toUpperCase() + plan.arret.slice(1) + '.' : '')
     + '\n\nLe reste à placer se lit dans l’onglet ' + SR_ONGLETS.series + ' (dernière colonne). Pour annuler : efface les cases à la main, puis menu « Vérifier l’atelier ».';
   ui.alert(T, message, ui.ButtonSet.OK);
-  return { ok: true, numero: numero, gars: gars, ecrites: ecrites, laissees: laissees, arret: plan.arret, message: message };
+  return { ok: true, numero: numero, gars: gars, ecrites: ecrites, gardes: gardes, laissees: laissees, arret: plan.arret, message: message };
 }
 
 // ─────────────── Planning.gs ───────────────
@@ -3844,6 +4774,7 @@ function onOpen() {
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
+    .addItem('Reprendre une liste de placements…', 'menuReprendrePlacements')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -3859,6 +4790,8 @@ function onOpen() {
     .addToUi();
   // Lot 16 C : à l'ouverture, le calcul des commandes, une fois par jour (« en retard », « ARC manquant » changent avec les jours)
   try { cdgOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, commandes :', err && err.message); }
+  // Planning 1.6 : si PRÉVISION ATELIER est resté sur une semaine passée (le passage de nuit n'a pas eu lieu), il est redessiné
+  try { if (typeof pagOuverture_ === 'function') pagOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, prévision atelier :', err && err.message); }
 }
 
 // ── À chaque saisie dans une semaine : compléter, colorer. Ne lève jamais d'erreur, ne refuse jamais rien. ──
@@ -3874,6 +4807,8 @@ function onEdit(e) {
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
     if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
+    // Planning 1.6 : une initiale tapée (ou effacée) dans PRÉVISION ATELIER → la série est placée (ou retirée) chez ce gars, ce jour-là
+    if (typeof PA_ONGLETS !== 'undefined' && sh.getName() === PA_ONGLETS.prevision) { pagSurEdition_(ss, sh, e.range, e.value); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
@@ -3971,7 +4906,7 @@ function plgSurEdition_(ss, sh, plage, avant) {
             }
           }
         }
-        srgCalculer_(ss, plgAujourdhui_());
+        plgCalculerSeries_(ss, plgAujourdhui_());
         cdgCalculer_(ss, plgAujourdhui_());   // lot 16 C : une série placée avant sa livraison → « ⚠ »
       }
     } catch (err) { console.error('séries :', err && err.message); }
@@ -4020,13 +4955,22 @@ function plgEcrireRiches_(sh, valeurs, index, l1, l2, c1, c2) {
   sh.getRange(l1, ca, textes.length, cb - ca + 1).setNumberFormat('@');
   plEcrireRiches_(sh, l1, ca, textes, runs);
 }
+// Planning 1.6 : le calcul des états verse les placements gardés et redessine PRÉVISION ATELIER ; lancé par une frappe (dans une
+// semaine, dans SÉRIES, dans les réglages) ou à l'ouverture, il se fait donc SOUS LE VERROU du document. Verrou pas obtenu en
+// 15 secondes (une saisie est en cours dans PRÉVISION ATELIER) : les états sont calculés quand même, sans rien verser ni dessiner.
+function plgCalculerSeries_(ss, aujourdhui, options) {
+  let verrou = null;
+  try { verrou = LockService.getDocumentLock(); if (!verrou.tryLock(15000)) verrou = null; } catch (err) { verrou = null; }
+  try { return srgCalculer_(ss, aujourdhui, verrou ? options : Object.assign({}, options || {}, { sansAtelier: true })); }
+  finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } }
+}
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
   const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche);
   if (plage.getRow() + plage.getNumRows() - 1 < 2 || !suivi) return 'hors des colonnes suivies';
-  srgCalculer_(ss, plgAujourdhui_());
+  plgCalculerSeries_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
   return 'fait';
 }
@@ -4034,7 +4978,7 @@ function plgSurEditionSeries_(ss, plage) {
 function plgSurEditionReglages_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
   if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
-  srgCalculer_(ss, plgAujourdhui_());
+  plgCalculerSeries_(ss, plgAujourdhui_());
   return 'fait';
 }
 function plgColorer_(sh, valeurs, listes) {
@@ -4131,8 +5075,7 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   plgColorer_(sh, grille, listes);
   // En dernier (un réglage de taille posé après l'effacerait) : le numéro du chantier en petit, la tâche de l'atelier en gras
   if (nb >= PL_S.lig1) plgEcrireRiches_(sh, grille, listes.index, PL_S.lig1, nb);
-  // Lot 16 : « À planifier » et « Séries de la semaine », à droite (colonnes J et suivantes), si le registre existe
-  try { srgPoserSemaine_(ss, sh); } catch (err) { console.error('séries, zones de la semaine :', err && err.message); }
+  // (planning 1.6 : plus rien n'est posé à droite du planning ; les séries et la charge sont dans l'onglet PRÉVISION ATELIER)
 }
 // Les largeurs des 7 colonnes d'un onglet de semaine (celles que Franck a réglées), pour les redonner à la semaine suivante
 function plgLargeurs_(sh) {
@@ -4205,6 +5148,31 @@ function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Pari
 
 // ── Lot 19 : placer une série depuis la charge (planning/Placer.gs) ──
 function menuPlacerSerie() { return plgCommande_('Placer une série', (ss, ui) => psgPlacer_(ss, ui)); }
+// ── Planning 1.6 : le même recalcul partout où une semaine change sans frappe (semaine créée, gars ajouté ou retiré) ──
+// États des séries (et versement des placements gardés), prévision, dessin de PRÉVISION ATELIER, puis commandes. Jamais bloquant.
+function plgRecalculerAtelier_(ss) {
+  let r = null;
+  try { r = srgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('recalcul de l’atelier, séries :', err && err.message); }
+  try { if (r && typeof cdgCalculer_ === 'function') cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('recalcul de l’atelier, commandes :', err && err.message); }
+  return r;
+}
+// ── Planning 1.6 : la reprise. Une liste « n° de série, gars, jour » collée dans un onglet est placée d'un coup ──
+function menuReprendrePlacements() {
+  return plgCommande_('Reprendre une liste de placements', (ss, ui) => {
+    const T = 'Reprendre une liste de placements';
+    const rep = ui.prompt(T, 'Colle d’abord ta liste dans un onglet : ligne 1 = les titres, puis une ligne par jour avec, dans les colonnes A, B, C :\n'
+      + 'le n° de série (B0012), le gars de l’atelier (son nom ou son initiale), le jour (14/01/2027).\n\nNom de cet onglet ?', ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    const nom = plTexte_(rep.getResponseText()) || 'REPRISE';
+    if (!ss.getSheetByName(nom)) { ui.alert(T, 'Pas fait : l’onglet « ' + nom.slice(0, 40) + ' » n’existe pas.', ui.ButtonSet.OK); return null; }
+    // Google ne garde pas le verrou des commandes pendant qu'une fenêtre est ouverte : il est repris ici
+    if (!LockService.getDocumentLock().tryLock(10000)) { ui.alert(T, 'Quelqu’un d’autre écrit en ce moment : rien n’a été écrit. Relance la commande dans une minute.', ui.ButtonSet.OK); return null; }
+    const r = pagReprendre_(ss, nom);
+    ui.alert(T, r.lues + ' ligne(s) lue(s), ' + r.faits + ' jour(s) placé(s).' + (r.refus.length ? '\n\nPas pris (' + r.refus.length + ') :\n' + r.refus.slice(0, 20).join('\n') + (r.refus.length > 20 ? '\n…' : '') : '')
+      + '\n\nLa commande peut être relancée : ce qui est déjà placé n’est pas écrit deux fois.', ui.ButtonSet.OK);
+    return r;
+  });
+}
 
 // ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
 function menuPointAtelier() {
@@ -4239,9 +5207,14 @@ function plgCreerSuivante_(ss) {
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
   ss.setActiveSheet(sh);
-  return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
+  // Planning 1.6 : les placements gardés pour cette semaine (PRÉVISION ATELIER) y sont écrits tout de suite, puis tout est recompté
+  const calcul = reg ? plgRecalculerAtelier_(ss) : null, verses = calcul && calcul.verses ? calcul.verses : 0;
+  const nonVerses = calcul ? (calcul.ecarts || []).filter(x => x.indexOf('pas encore versé') > -1) : [];
+  return { ok: true, nom: nom, verses: verses, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
     + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
-    + (reg ? ' Les séries d’atelier (B0012…) non plus : celles qui continuent se replacent à la main.' : '') };
+    + (reg ? ' Les séries d’atelier de la semaine d’avant (B0012…) non plus.' : '')
+    + (verses ? '\n\n' + verses + ' placement(s) prévu(s) dans l’onglet PRÉVISION ATELIER ont été écrits dans les cases de l’atelier.' : '')
+    + (nonVerses.length ? '\n\n⚠ Pas écrit(s) : ' + nonVerses.slice(0, 8).join(' ; ') + '.' : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──
@@ -4267,6 +5240,7 @@ function plgAjouter_(ss, nom, equipe) {
   });
   if (!faites) return { ok: false, message: premier ? premier.message : 'Rien à faire.' };
   plgNoterSalarie_(ss, nom, equipe, vehicule);
+  if (equipe === 'atelier') plgRecalculerAtelier_(ss);      // planning 1.6 : PRÉVISION ATELIER suit
   return { ok: true, semaines: faites, message: premier.ok ? premier.message + (faites > 1 ? ' Fait aussi dans les ' + (faites - 1) + ' semaine(s) suivante(s).' : '')
     : 'Il y était déjà dans cette semaine ; ajouté dans ' + faites + ' semaine(s) suivante(s).' };
 }
@@ -4296,6 +5270,7 @@ function plgRetirer_(ss, nom, aBlanc) {
     if (!aBlanc) plgEcrireSemaine_(ss, x.sh, r.semaine, listes);
   });
   if (!faites) return { ok: false, message: '« ' + plTexte_(nom) + ' » n’est ni dans cette semaine ni dans les suivantes. Vérifie l’orthographe.' };
+  if (!aBlanc) plgRecalculerAtelier_(ss);      // planning 1.6 : PRÉVISION ATELIER suit (ses placements gardés pour plus tard sont signalés)
   return { ok: true, semaines: faites, avaitDesSaisies: saisies, message: '« ' + plTexte_(nom) + ' » est retiré de ' + faites + ' semaine(s).' };
 }
 // Le véhicule habituel d'un gars, lu dans SALARIÉS ('' s'il n'y est pas)
@@ -4493,8 +5468,9 @@ function menuAfficherCommandes() {
     return fait;
   });
 }
-// Vérifier l'atelier : repose les deux zones des semaines si elles ont été abîmées, refait le calcul des états, masque les
-// séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque jamais rien. Lot 16 C : fait de même pour les commandes.
+// Vérifier l'atelier : refait le calcul des états, masque les séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque
+// jamais rien. Lot 16 C : fait de même pour les commandes. Planning 1.6 : crée l'onglet PRÉVISION ATELIER s'il manque, retire les
+// anciennes zones à droite des semaines, redessine la prévision EN ENTIER et liste les écarts entre les deux vues.
 function menuVerifierAtelier() {
   return plgCommande_('Vérifier l’atelier', (ss, ui) => {
     const r = plgVerifierAtelier_(ss);
@@ -4505,10 +5481,14 @@ function menuVerifierAtelier() {
 function plgVerifierAtelier_(ss) {
   if (!ss.getSheetByName(SR_ONGLETS.series)) return { ok: false, remarques: [], message: 'Les séries d’atelier ne sont pas installées : menu Planning Loué → Installer les séries d’atelier.' };
   let posees = 0;
-  ss.getSheets().forEach(sh => { if (plLundiDeNom_(sh.getName()) && srgPoserSemaine_(ss, sh)) posees++; });
+  const installe = [];
+  if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
+  if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
   const reglages = srgReglages_(ss);
-  const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true });
-  const remarques = reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.').concat(r.remarques);
+  const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
+  const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);
+  // le programme de publication doit être à la même version (sinon son calcul de nuit ignore les placements des semaines à venir)
+  if (typeof pagVersionPublication_ === 'function') { const v = pagVersionPublication_(ss); if (v) remarques.push(v); }
   if (['TEST', 'PRODUCTION'].indexOf(reglages.env) < 0) remarques.unshift('RÉGLAGES ATELIER : la case « Environnement » doit contenir TEST ou PRODUCTION (sinon l’appli n’écrit plus dans le registre).');
   // L'onglet des séries faites : sa formule est remise si elle a été effacée ou cassée (« #REF! » après une colonne supprimée dans SÉRIES)
   const fa = ss.getSheetByName(SR_ONGLETS.faites);
@@ -4527,11 +5507,11 @@ function plgVerifierAtelier_(ss) {
   if (commandes) commandes.remarques.forEach(x => remarques.push(x));
   return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes,
     message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
-      + (posees ? ', zones reposées dans ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
+      + (posees ? ', anciennes zones retirées de ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
       + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };
 }
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + (typeof PV_VERSION === 'undefined' ? '' : ' — ' + PV_VERSION) + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + (typeof PV_VERSION === 'undefined' ? '' : ' — ' + PV_VERSION) + (typeof PA_VERSION === 'undefined' ? '' : ' — ' + PA_VERSION) + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

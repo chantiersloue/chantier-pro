@@ -178,7 +178,7 @@ test('lundi avant 7 h : rien ; à 7 h 05 : UN mail, à la seule adresse du régl
   const mail = m.g.mails[0];
   egal([Object.keys(mail).sort(), mail.to], [['body', 'subject', 'to'], ADRESSE]);
   assert.ok(/^Point atelier S48 : \d+ ligne\(s\) à voir$/.test(mail.subject), mail.subject);
-  ['FICHES À VALIDER (1)', 'SÉRIES À PLANIFIER (2) — 14 h prévues, 1 série(s) sans heures', 'COMMANDES EN RETARD (2)', 'ARC MANQUANTS', 'ARRIVAGES DE LA SEMAINE', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL (2)',
+  ['ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries) (1)', 'SÉRIES À PLANIFIER (2) — 14 h prévues, 1 série(s) sans heures', 'COMMANDES EN RETARD (2)', 'ARC MANQUANTS', 'ARRIVAGES DE LA SEMAINE', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL (2)',
     'Le planning : https://docs.google.com/spreadsheets/d/PLANNING', 'Pour ne plus recevoir ce point : onglet RÉGLAGES ATELIER'].forEach(t => assert.ok(mail.body.indexOf(t) > -1, t + '\n' + mail.body));
   assert.ok(mail.body.indexOf('passage de la nuit') < 0, 'la nuit a tourné : pas de mise en garde');
   egal([m.etat().point.semaine, /^envoyé le 23\/11 à 7 h 05$/.test(m.etat().point.dernier)], ['2026-S48', true]);

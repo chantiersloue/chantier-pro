@@ -82,15 +82,15 @@ test('la semaine suivante sert si elle existe ; sinon la commande s’arrête et
   assert.ok(/écrit deux fois/.test(d.arret) && d.cases.length === 0, d.arret);
   assert.ok(/n’est pas lisible/.test(plan(r, {}, [{ lundi: '2026-11-23', illisible: true }]).arret));
 });
-test('un jour férié est sauté même si sa case est vide (vendredi 25/12/2026) ; 30 cases et 8 semaines au plus : la boucle s’arrête toujours', () => {
+test('un jour férié est sauté même si sa case est vide (vendredi 25/12/2026) ; 30 cases et 16 semaines au plus : la boucle s’arrête toujours', () => {
   const r = R(), p = plan(r, { debut: '2026-12-24', jours: 2 }, [sem(r, '2026-12-21'), sem(r, '2026-12-28')]);
   egal([jours(p), p.sautes.feries], [['12-24', '12-28'], ['2026-12-25']]);
   const semaines = []; for (let i = 0; i < 12; i++) semaines.push(sem(r, r.plDecaler_('2027-02-01', 7 * i)));
   const long = plan(r, { debut: '2027-02-01', jours: 99 }, semaines);
   egal(long.cases.length, 30); assert.ok(/pas plus de 30 cases/.test(long.arret));
-  const conges = []; for (let i = 0; i < 12; i++) conges.push(sem(r, r.plDecaler_('2027-02-01', 7 * i), ['Congés', 'Congés', 'Congés', 'Congés', 'Congés']));
+  const conges = []; for (let i = 0; i < 18; i++) conges.push(sem(r, r.plDecaler_('2027-02-01', 7 * i), ['Congés', 'Congés', 'Congés', 'Congés', 'Congés']));
   const rien = plan(r, { debut: '2027-02-01', jours: 3 }, conges);
-  assert.ok(rien.cases.length === 0 && /au-delà de 8 semaines/.test(rien.arret), rien.arret);
+  assert.ok(rien.cases.length === 0 && /au-delà de 16 semaines/.test(rien.arret), rien.arret);
 });
 
 // ── Dans le faux Google : jeudi 19/11/2026 (semaine 2026-S47). Deux semaines (S47, S48), Paul M. et Thomas R. à l'atelier ──
@@ -159,8 +159,8 @@ test('le curseur sur la case d’un gars de l’atelier : le gars et le jour son
   const r = p.placer([{ bouton: 'OK', texte: 'b12' }, 'OK']);
   egal([r.ecrites, p.cases('2026-S48', 'Thomas R.').map(x => S.test(x)), p.serie('B0012')[24]], [2, [false, false, false, true, true], 1]);
   assert.ok(/la semaine 2026-S49 n’existe pas encore/.test(r.arret) && /B0012 LES TILLEULS \(reste 3 j\)/.test(p.dit[0]), p.dit[0]);
-  // le reste se voit dans la zone de charge de la semaine
-  assert.ok(p.sem('2026-S48').lignes.some(l => l.some(x => /… dont 1 placée\(s\) en partie : B0012 reste 1 j/.test(String(x)))), 'la série placée en partie reste « à planifier » pour son reste');
+  // (planning 1.6) plus de zone de charge dans la semaine : le reste se lit dans SÉRIES (colonne « Reste », vérifiée ci-dessus) et dans PRÉVISION ATELIER
+  assert.ok(p.sem('2026-S48').lignes.every(l => (l || []).slice(8).every(v => v === undefined || v === '')), 'rien n’est écrit à droite du planning de la semaine');
 });
 test('une case occupée : UNE fenêtre montre les deux solutions ; Oui = sauter, Non = ajouter (journée partagée)', () => {
   let p = installe(); p.taper('2026-S48', 'Paul M.', 2, '901'); p.surSerie('B0012');

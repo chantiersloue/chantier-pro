@@ -2,7 +2,7 @@
 // PLANNING LOUÉ — LE POINT ATELIER (lot 17)
 //
 // Une courte liste de ce qui DEMANDE UNE ACTION à l'atelier, tirée de ce qui est écrit dans SÉRIES et dans COMMANDES :
-//   - les fiches à valider ;
+//   - les anciennes fiches restées « à valider » (l'étape de validation n'existe plus depuis le planning 1.6 : elles s'annulent dans l'appli) ;
 //   - les séries à planifier, avec leurs heures et leurs jours (la prévision de charge) ;
 //   - les commandes en retard (semaine de livraison passée, ou délai habituel dépassé sans ARC) ;
 //   - les ARC manquants ;
@@ -14,7 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 const PT_VERSION = 'Point atelier 1.0';
 const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
-const PT_RUBRIQUES = [['fiches', 'FICHES À VALIDER'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
+const PT_RUBRIQUES = [['fiches', 'ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries)'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
   ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
 
 // ══════════════════════════════════════════════════════════
@@ -117,7 +117,7 @@ function ptTexte_(point, options) {
     if (l.length > max) lignes.push('… et ' + (l.length - max) + ' autre(s) : voir le Sheet');
     lignes.push('');
   });
-  if (!rubriques) { lignes.push('Rien à signaler : aucune fiche à valider, aucune série à planifier, aucune commande en retard, aucun ARC manquant, aucun arrivage annoncé cette semaine.'); lignes.push(''); }
+  if (!rubriques) { lignes.push('Rien à signaler : aucune série à planifier, aucune commande en retard, aucun ARC manquant, aucun arrivage annoncé cette semaine.'); lignes.push(''); }
   const autres = Object.keys(point.autres || {}).sort().map(a => a + ' (' + point.autres[a] + ')');
   if (autres.length) { lignes.push('Autres alertes dans l’onglet COMMANDES : ' + autres.join(', ') + '.'); lignes.push(''); }
   (o.notes || []).filter(Boolean).forEach(n => lignes.push(n));
