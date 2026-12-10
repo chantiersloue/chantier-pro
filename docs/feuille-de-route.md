@@ -1,9 +1,18 @@
-# Feuille de route — mise à jour du 10/12/2026, fin de matinée (atelier : planning 1.7, serveur v11.9 construits sur `lot-18`)
+# Feuille de route — mise à jour du 10/12/2026, soir (atelier : planning 1.9 construit sur `lot-19`, à recoller sur TEST)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 ter. 10/12/2026 (soir) : Planning Loué 1.9 construit — à recoller sur TEST demain
+
+- **Planning Loué 1.9** (branche `lot-19`, amenée dans `chantier-pro-lot16`, commit `96b2485`) : programme du planning **`78be42693f`**, programme de publication **`718d09a4b0`**. Serveur (v11.9) et appli (10.10) inchangés. **Rien n'a tourné chez Google.**
+- **Dedans** : tes sept points de l'après-midi (séries neuves toutes seules dans PRÉVISION ATELIER, délai et heures tapés dans la grille, SÉRIES en suivi seulement, « Faite le », commander par une case à cocher, À COMMANDER, COMMANDES seul onglet de suivi) **et** tes six retours du bloc E (saisie rapide avec initiale grise puis noire, traits remis, « même jour que B00xx » à la place du « ½ », mot de tâche qui part avec la série, jaune vif du délai, 24 semaines).
+- **Relectures indépendantes** : sept points, un tour ; six points, deux tours (2 bloquants et 6 importants corrigés, second tour sans bloquant). Détail : `DECISIONS.md`, D20-44 à D20-51.
+- **Pour recoller** (depuis `chantier-pro-lot16`) : les **deux** programmes de `A-COLLER-PLANNING/`, F5, « À propos » = « Planning Loué 1.9 » ; `verifierPublication` dans le projet de publication ; menu **Vérifier l'atelier**. Si tu as écrit à la main dans CDE À RECEVOIR, copie-le avant (l'onglet est supprimé). Essais : `docs/essais-atelier.md`, blocs F et G.
+- **État de TEST ce soir** : planning 1.8, serveur v11.9 ; les déclencheurs du serveur de TEST sont **retirés** depuis 17 h (à reposer au début de ta séance : préviens-moi) ; le programme de publication de TEST **tourne** (gestes A17 et E17 demain matin), à arrêter par `arreterPublication` en fin d'essais.
+- **Restes connus** : le serveur réécrit la semaine souhaitée d'une série dans la minute qui suit sa création (demande une version du serveur) ; E16 pas encore fait ; la précision dans le point du lundi n'est pas construite.
 
 ## 0 bis. 10/12/2026 (fin de matinée) : tes réponses sont construites — branche `lot-18`
 
