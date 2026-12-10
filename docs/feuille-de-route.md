@@ -1,9 +1,18 @@
-# Feuille de route — mise à jour du 10/12/2026 (atelier : PRÉVISION ATELIER, plus d'étape « à valider »)
+# Feuille de route — mise à jour du 10/12/2026, fin de matinée (atelier : planning 1.7, serveur v11.9 construits sur `lot-18`)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 bis. 10/12/2026 (fin de matinée) : tes réponses sont construites — branche `lot-18`
+
+- **Tes réponses du 10/12 au plan PRÉVISION ATELIER sont construites et testées** (faux Google ; branche `lot-18`, dossier `chantier-pro-lot18`, commit `42d1ba8`). **Rien sur TEST ni en production.** Ta séance d'essais du jour se fait avec les versions de `lot-17` ; ces corrections se recollent après.
+- **Planning Loué 1.7** (programme du planning `48603d3b48`, programme de publication `00fda33a3f`) : « Désignation » = type + précision (bâtiment, étage, zone), colonne « Précision » tout à droite de SÉRIES ; alerte « ⚠ sans délai » ; réglage « Fabrication à l'atelier le vendredi » (posé à « non »).
+- **Serveur v11.9** (empreinte sans outils d'essai `d744dac8dd`), **appli 10.10** (pages `2d0b72d28b`) : la précision de la fiche va au registre ; le chef d'atelier qui reçoit les fiches est un **compte réglé dans l'onglet Réglages** ; le temps prévu est montré au rôle Atelier ; case « Précision » dans « Nouvelle série ».
+- **Ordre pour recoller : le planning d'abord** (les deux programmes, puis menu « Installer les séries d'atelier »), **le serveur ensuite** (puis `installerLot16Test`, qui ajoute la ligne du compte du chef d'atelier).
+- **À la mise en service** : écrire ton identifiant dans la ligne « Chef d'atelier : identifiant du compte… » et cocher « Le chef d'atelier reçoit les fiches de fabrication » (`docs/production-atelier.md`).
+- **Questions ouvertes** : ta réponse 3 (annulation) était coupée après « NON, » ; le temps prévu pour le rôle Atelier : je l'ai compris « il voit et remplit la case » ; un poseur peut lire le temps prévu sur le PDF d'une série de son chantier (à cacher ou non ?).
 
 ## 0. Où on en est — 10/12/2026 (matin) : l'atelier, branche `lot-17`
 
