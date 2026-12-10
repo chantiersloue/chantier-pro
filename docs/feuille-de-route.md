@@ -1,11 +1,26 @@
-# Feuille de route — mise à jour du 04/12/2026 (le relevé des huisseries banche entre dans le groupe A)
+# Feuille de route — mise à jour du 10/12/2026 (atelier : PRÉVISION ATELIER, plus d'étape « à valider »)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
-## 0. Où on en est — 09/12/2026 (soir) : l'atelier, branche `lot-17`
+## 0. Où on en est — 10/12/2026 (matin) : l'atelier, branche `lot-17`
+
+- **Nuit du 09 au 10/12, en autonomie : tes décisions du bloc B sont construites et testées** (faux Google ; branche `lot-17`, dossier `chantier-pro-lot16`, commits `78a28f5`, `9a771c1`, `7af0aca`). **Rien sur TEST ni en production, aucun déclencheur posé, aucun mail.** Rien n'a tourné chez Google.
+- **À lire en premier : `chantier-pro-lot16\docs\prevision-atelier-plan.md`** (l'image de l'onglet PRÉVISION ATELIER, les gestes, ce qui change, ce que la relecture a trouvé).
+- **Ce qui est fait** :
+  - point 0 : la propriété `PLANNING_SHEET_ID` est une étape de la marche 1 et de la production, contrôlée par `verifierConfig` ;
+  - points 2 et 3 (serveur **v11.8**, appli **10.9**) : « Temps prévu » caché aux poseurs ; plus d'étape « à valider » (toute fiche de fabrication reçoit son numéro, le conducteur du chantier reçoit la copie) ; annulation avec motif, refusée pour une série notée « faite » ; point 4 : « Copier le numéro » gardé ; point 5 : véhicule en petit (planning 1.5) ;
+  - point 6 (**planning 1.6**) : l'onglet **PRÉVISION ATELIER** remplace les listes à droite des semaines ; « Placer une série » marche depuis cet onglet ; reprise de l'ancien classeur (`_prive\jour1-atelier\reprise-placements.xlsx`, mode d'emploi au chapitre 9 du LISEZ-MOI) ;
+  - point 7 : COMMANDES EN COURS dans le fichier d'import de la marche 5 ;
+  - a : **un numéro de série demandé par un skill** — construit, **éteint par défaut** (`docs/contrat-series.md`, chapitre 6) ; b : guide d'une page `docs/atelier-au-quotidien.md` ; c : `docs/production-atelier.md` (marches 3 à 6 en liste à cocher, retour arrière par marche).
+- **Relectures indépendantes (un tour chacune)** : appli/serveur : rien de bloquant ; PRÉVISION ATELIER : 1 bloquant et 6 importants, corrigés ; demande par un skill : 1 bloquant et 4 importants, corrigés. Détail : `DECISIONS.md`, D20-13, D20-25, D20-26.
+- **À recoller sur TEST quand tu reprends** (depuis `chantier-pro-lot16`) : le serveur v11.8 (empreinte sans porte **f84b910eb3**), l'appli 10.9 (pages **1fc9701586**), les deux programmes du planning 1.6 (**bd3b1baeec** et **c8e34d358c**) ; puis menu **Vérifier l'atelier** dans le planning, puis **`verifierPublication`** dans le projet de publication (il signe sa version : sans cela, le témoin de la grille dira le lendemain que la publication n'est pas passée). À l'écran d'autorisation de Google : coche **toutes** les cases. **Avant : si tu as des notes à droite d'une semaine (colonnes J à AD), déplace-les** : ces colonnes sont vidées. Ensuite : bloc **E** de `docs/essais-atelier.md`.
+- **Préviens-moi au début de ta séance** : je repose les déclencheurs de TEST à ce moment-là (ils sont retirés). À la fin : `arreterPublication`.
+- **Mes questions du 10/12** sont dans mon message du matin (charge d'une case, chef d'atelier destinataire, mail à l'annulation, allumer ou non la demande par un skill…).
+
+### Avant, le 09/12 (soir)
 
 - **Planning Loué 1.5 construit le 09/12 (18 h), pas encore sur TEST** (lot-17, commit `10bb3b1`) : le véhicule de la colonne de gauche en petit, planning et affiche. Empreintes à recoller : programme 1 **647f510698**, programme 2 **ef86d07516** ; puis geste 9 du bloc « A bis ». Le planning 1.4 est sur TEST (bloc A bis fait par Franck, tout bon) ; demi-journée d'absence avec un chantier : couleur du véhicule, confirmé. Déclencheurs de TEST posés à 17 h 47 pour le bloc B (retrait automatique vers 19 h 45) ; blocs C et D et geste A17 le 10/12 : les reposer quand Franck prévient.
 - **Planning Loué 1.4 construit le 09/12 (soir), pas encore sur TEST** (lot-17, commit `1983601`) : retours de Franck après le bloc A de la marche 2 (binôme : le texte libre se recopie, jamais une absence ; affiche A3 : une seule taille à la pose, une seule à l'atelier, véhicule du jour en petit en bas de la case ; absences en gris foncé, camion ponctuel en gris clair). Empreintes à recoller sur TEST : programme 1 **672110c605**, programme 2 **daa2856d37** ; puis bloc « A bis » de `docs/essais-atelier.md`. Deux questions ouvertes : la demi-journée d'absence avec un chantier (elle garde la couleur du véhicule), et des lignes d'atelier plus hautes pour les cases très chargées. Fichier d'import du planning S50 : son onglet des commandes en cours remplace l'ancien pour la marche 5 ; pas d'import des placements (« Placer une série » suffit).
