@@ -23,6 +23,7 @@ function onOpen() {
     .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
+    .addItem('Comparer prévu / réalisé…', 'menuComparer')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -55,6 +56,8 @@ function onEdit(e) {
     if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_()); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
+    // Planning 1.9 : une case « Appliquer » cochée dans le résultat de « Comparer prévu / réalisé » → la valeur est écrite dans les réglages
+    if (typeof pcgSurEdition_ === 'function' && sh.getName() === SR_ONGLETS.comparer) { pcgSurEdition_(ss, sh, e.range); return; }
     // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
     if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
     // Planning 1.6 : une initiale tapée (ou effacée) dans PRÉVISION ATELIER → la série est placée (ou retirée) chez ce gars, ce jour-là
@@ -430,6 +433,8 @@ function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Pari
 
 // ── Lot 19 : placer une série depuis la charge (planning/Placer.gs) ──
 function menuPlacerSerie() { return plgCommande_('Placer une série', (ss, ui) => psgPlacer_(ss, ui)); }
+// ── Planning 1.9 : comparer prévu / réalisé (planning/Comparer.gs) — à la demande seulement ──
+function menuComparer() { return plgCommande_(PC_TITRE, (ss, ui) => pcgComparer_(ss, ui)); }
 // ── Planning 1.6 : le même recalcul partout où une semaine change sans frappe (semaine créée, gars ajouté ou retiré) ──
 // États des séries (et versement des placements gardés), prévision, dessin de PRÉVISION ATELIER, puis commandes. Jamais bloquant.
 function plgRecalculerAtelier_(ss) {

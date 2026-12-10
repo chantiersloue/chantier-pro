@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte cc69509ff6
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 6d7d3cd473
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1154,7 +1154,9 @@ function plAvecAbsence_(valeur, duree, libelle, atelier) {
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public. Plan : docs/lot16-plan.md.
 // ═══════════════════════════════════════════════════════════════════════════════
 const SR_VERSION = 'Séries d’atelier 1.0';
-const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'ANCIENNES SÉRIES', reglages: 'RÉGLAGES ATELIER' };
+// « comparer » (planning 1.9) : le résultat du menu « Comparer prévu / réalisé » (planning/Comparer.gs) ; son nom est ici pour que le
+// rangement des onglets le connaisse aussi dans le programme de publication
+const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'ANCIENNES SÉRIES', reglages: 'RÉGLAGES ATELIER', comparer: 'PRÉVU-RÉALISÉ' };
 // Les colonnes de SÉRIES. Les mêmes numéros sont écrits dans le serveur de l'appli (apps-script/Series.gs) : un test les compare.
 // PLANNING 1.9 (demande de Franck du 10/12/2026) — SÉRIES EST UN ONGLET DE SUIVI : le chef d'atelier n'y remplit que les colonnes
 // sur fond BLANC (SR_BLANCHES) ; les autres, grisées, sont écrites par l'appli ou par ce programme (le délai et les heures se
@@ -4580,11 +4582,12 @@ function ogConnus_() {
     suite: liste([cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
     planning: liste([OG_ACCUEIL, pl.affiche]),
     atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recues, cd.fournisseurs]),
-    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire]),
+    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire, sr.comparer]),
     quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
       [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
       [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)'],
-      [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)']].map(x => (x[0] ? x : null))),
+      [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)'],
+      [sr.comparer, 'Le dernier résultat du menu « Comparer prévu / réalisé » (refait par le menu)']].map(x => (x[0] ? x : null))),
     quoi: liste([[pa.prevision, 'Les séries à faire, jour par jour, et la charge de l’atelier'], [sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],

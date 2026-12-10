@@ -296,7 +296,7 @@ test('Onglets.gs ne supprime jamais un onglet, n’ouvre aucune fenêtre lui-mê
 });
 test('les noms des onglets viennent des constantes des autres fichiers (aucun nom réécrit dans Onglets.gs, sauf ACCUEIL)', () => {
   const r = R(), k = r.ogConnus_(), code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Onglets.gs'), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  egal(k.technique, ['LISTES', 'SALARIÉS', 'APPLI', 'ABSENCES', 'HISTORIQUE', 'RÉGLAGES ATELIER']);
+  egal(k.technique, ['LISTES', 'SALARIÉS', 'APPLI', 'ABSENCES', 'HISTORIQUE', 'RÉGLAGES ATELIER', 'PRÉVU-RÉALISÉ']);
   egal(k.tete, ['SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3']);
   ['\'LISTES\'', '\'SALARIÉS\'', '\'SÉRIES\'', '\'COMMANDES\'', '\'AFFICHE A3\'', '\'RÉGLAGES ATELIER\''].forEach(n => assert.ok(code.indexOf(n) < 0, n + ' est écrit en dur'));
   // sans Series.gs ni Commandes.gs (fichier chargé seul avec les règles) : rien ne casse

@@ -23,7 +23,9 @@
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public. Plan : docs/lot16-plan.md.
 // ═══════════════════════════════════════════════════════════════════════════════
 const SR_VERSION = 'Séries d’atelier 1.0';
-const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'ANCIENNES SÉRIES', reglages: 'RÉGLAGES ATELIER' };
+// « comparer » (planning 1.9) : le résultat du menu « Comparer prévu / réalisé » (planning/Comparer.gs) ; son nom est ici pour que le
+// rangement des onglets le connaisse aussi dans le programme de publication
+const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'ANCIENNES SÉRIES', reglages: 'RÉGLAGES ATELIER', comparer: 'PRÉVU-RÉALISÉ' };
 // Les colonnes de SÉRIES. Les mêmes numéros sont écrits dans le serveur de l'appli (apps-script/Series.gs) : un test les compare.
 // PLANNING 1.9 (demande de Franck du 10/12/2026) — SÉRIES EST UN ONGLET DE SUIVI : le chef d'atelier n'y remplit que les colonnes
 // sur fond BLANC (SR_BLANCHES) ; les autres, grisées, sont écrites par l'appli ou par ce programme (le délai et les heures se
