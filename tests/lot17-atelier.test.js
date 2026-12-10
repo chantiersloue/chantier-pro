@@ -128,33 +128,38 @@ test('un temps illisible, nul, négatif, démesuré ou piégé n’est jamais é
     assert.ok(!/Temps prévu/.test(pdfs(g)[0]), j(v));
   });
 });
-test('poseur, fiche « à valider » : les deux cases sont écrites à la création de la ligne ; ce que le bureau y corrige ensuite n’est JAMAIS remplacé (validation comprise)', () => {
+test('poseur ou compte de l’atelier : son « temps prévu » est ignoré (journal, registre, PDF, mail) ; les quantités, elles, sont écrites ; un admin, lui, est cru', () => {
   const g = environnement();
   const id = idFiche();
-  egal(envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id).code, 'ENREGISTRE');
+  egal(envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id).data.serie, 'B0001');
   let l = registre(g)[0];
-  egal([l.length, l[4], l[18], l[19]], [20, 'à valider', 6, '5x75']);
-  assert.ok(/Temps prévu : <b[^>]*>6 h<\/b>/.test(pdfs(g)[0]), 'le PDF provisoire le dit');
-  // le bureau corrige les heures et les quantités dans le planning : la validation n'y touche pas
+  egal([l.length, l[0], l[4], l[18], l[19], journal(g)[0][23], journal(g)[0][24]], [20, 'B0001', 'à planifier', '', '5x75', '', '5x75']);
+  assert.ok(!/Temps prévu/.test(pdfs(g)[0]) && !g.mails.some(m => /Temps prévu/.test(String(m.opts.htmlBody || ''))), 'ni le PDF ni le mail ne le disent');
+  // le conducteur tape les heures et corrige les quantités dans le planning : l'appli n'y touche plus, même à une nouvelle écriture de la ligne
   l[18] = 9; l[19] = '5x98';
-  egal(appel(g, 'seb', 'serieValider', { ref: id }).data.numero, 'B0001');
+  journal(g)[0][13] = 'à écrire';
   g.now += JOUR; g.ctx.traiterComptes();
   l = registre(g)[0];
-  egal([registre(g).length, l.length, l[0], l[4], l[18], l[19]], [1, 20, 'B0001', 'à planifier', 9, '5x98']);
-  assert.ok(/Temps prévu : <b[^>]*>6 h<\/b>/.test(pdfs(g)[pdfs(g).length - 1]), 'le PDF définitif garde le temps de la fiche');
+  egal([registre(g).length, l.length, l[0], l[4], l[18], l[19], journal(g)[0][13]], [1, 20, 'B0001', 'à planifier', 9, '5x98', 'écrit']);
+  // la fiche renvoyée par le téléphone (réponse perdue) ne change rien
+  egal(envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id).code, 'DEJA_RECU');
+  egal(envoyer(g, 'thomas27', fiche({ tempsPrevu: '4' })).data.serie, 'B0002');
+  egal(envoyer(g, 'franck', fiche({ tempsPrevu: '4' })).data.serie, 'B0003');
+  egal([journal(g)[1][23], journal(g)[2][23], registre(g)[1][18], registre(g)[2][18]], ['', 4, '', 4]);
 });
-test('une ligne créée avant que le planning ait ses colonnes : à la mise à jour suivante (la validation), les deux cases VIDES sont remplies, rien d’autre', () => {
+test('une ligne créée avant que le planning ait ses colonnes : à la mise à jour suivante de la ligne, les deux cases VIDES sont remplies, rien d’autre', () => {
   const g = environnement({ titres: TITRES });
   const id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  egal(registre(g)[0].length, 18);
+  envoyer(g, 'seb', fiche({ tempsPrevu: '6' }), id);
+  egal([registre(g)[0].length, registre(g)[0][0]], [18, 'B0001']);
   TITRES_17.forEach((x, i) => { feuilleSeries(g).lignes[0][18 + i] = x; });   // le programme du planning pose ses six colonnes
-  appel(g, 'seb', 'serieValider', { ref: id });
+  journal(g)[0][13] = 'à écrire';                                            // la ligne est à récrire (comme après une panne du planning)
   g.now += JOUR; g.ctx.traiterComptes();
   const l = registre(g)[0];
   egal([l.length, l[0], l[4], l[18], l[19]], [20, 'B0001', 'à planifier', 6, '5x75']);
-  // une case vidée par le bureau APRÈS coup n'est remplie qu'à une nouvelle mise à jour de la série ; une case remplie n'est jamais touchée
+  // une case remplie n'est jamais touchée
   l[18] = 4;
+  journal(g)[0][13] = 'à écrire';
   g.now += JOUR; g.ctx.traiterComptes();
   egal([registre(g)[0][18], registre(g)[0][19], registre(g)[0].length], [4, '5x75', 20]);
 });
@@ -338,7 +343,7 @@ test('aucune fuite entre chantiers : une clé n’est gardée que si elle ne peu
   egal(g.ctx.serAtelierSeries_(lignes, g.ctx.serClesChantier_('DUPONT 2'), '2026-11-19').map(s => s.numero), ['B0002']);
 });
 
-console.log('\nRéponses de Franck du 09/12 — le Pd de l’huisserie, les vitrages, les heures corrigées à la validation');
+console.log('\nRéponses de Franck du 09/12 — le Pd de l’huisserie, les vitrages, les oculus (plus de correction « à la validation » depuis la v11.8)');
 test('le Pd d’une huisserie : la case « Section » d’abord ; sinon d’après le support et son épaisseur ; rien de lisible : rien', () => {
   const g = environnement(), pd = r => g.ctx.fabricationPd(r);
   egal([{ support: 'Cloison', epSupport: '72' }, { support: 'cloison', epSupport: 100 }, { support: 'CLOISON', epSupport: '84 mm' }, { support: 'Cloison', epSupport: '50' },
@@ -371,7 +376,7 @@ test('vitrages : « 6v » = quantité × vitrages des châssis et des portes vit
   egal(q([b('vantail', [{ repere: 'V1', qt: 2, nature: 'vitrée' }])]), '?v', 'porte vitrée sans son nombre de vitrages');
   egal(q([b('chassis', [{ repere: 'CH1', qt: '', vitrages: '3' }])]), '?v', 'quantité illisible');
   egal(q([b('chassis', [{ id: 4, repere: '', qt: '', vitrages: '' }])]), '', 'une ligne laissée vide ne compte pas');
-  egal([g.ctx.serQuantitesTexte_('8x90 + 6v'), g.ctx.serQuantitesTexte_('?v'), g.ctx.serQuantitesSaisie_('8 X 90 + 6 Vitrages'), g.ctx.serQuantitesSaisie_('=1+1')], ['8x90 + 6v', '?v', '8 x 90 + 6 v', '']);
+  egal([g.ctx.serQuantitesTexte_('8x90 + 6v'), g.ctx.serQuantitesTexte_('?v'), g.ctx.serQuantitesTexte_('=1+1')], ['8x90 + 6v', '?v', '']);
 });
 test('le PDF : colonne « Section (Pd) » (le Pd calculé est marqué « calc. »), colonne « Vitrages », bloc « Châssis »', () => {
   const g = environnement(), esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -381,66 +386,22 @@ test('le PDF : colonne « Section (Pd) » (le Pd calculé est marqué « calc. �
   assert.ok(/Section \(Pd\)/.test(html) && />90 <span[^>]*>calc\.<\/span>/.test(html) && />95<\/td>/.test(html), 'Pd calculé marqué, Pd écrit tel quel');
   assert.ok(/Châssis — Bloc 2/.test(html) && />Vitrages<\/th>/.test(html) && /&lt;b>2 montants/.test(html) && !/<b>2 montants/.test(html), 'bloc Châssis, texte échappé');
 });
-test('validation : les heures et les quantités corrigées par le conducteur remplacent celles de la fiche, dans le journal et dans le registre', () => {
+test('plus de correction « à la validation » : l’action n’existe plus ; pour corriger la prévision, le bureau tape dans le registre, et l’annulation d’une série n’y touche pas', () => {
   const g = environnement(), id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  let l = registre(g)[0];
-  egal([l[4], l[18], l[19], journal(g)[0][25]], ['à valider', 6, '5x75', '6|5x75']);
-  const vue = appel(g, 'seb', 'series').data.aValider[0];
-  egal([vue.heures, vue.quantites], [6, '5x75'], 'la page reçoit les valeurs à corriger');
-  egal(appel(g, 'seb', 'serieValider', { ref: id, heures: '9,5', quantites: '5 X 90 + 2 vitrages' }).data.numero, 'B0001');
-  g.now += JOUR; g.ctx.traiterComptes();
-  l = registre(g)[0];
-  egal([l[0], l[4], l[18], l[19]], ['B0001', 'à planifier', 9.5, '5 x 90 + 2 v']);
-  assert.ok(/Temps prévu : <b[^>]*>9,5 h<\/b>/.test(pdfs(g)[pdfs(g).length - 1]), 'le PDF définitif imprime les heures corrigées');
-  assert.ok(g.mails.some(m => /Temps prévu<\/td><td>9,5 h/.test(String(m.opts.htmlBody || ''))), 'le mail aussi');
-  egal([journal(g)[0][23], journal(g)[0][24], journal(g)[0][25]], [9.5, '5 x 90 + 2 v', '9.5|5 x 90 + 2 v']);
-});
-test('validation : une case du registre tapée à la main n’est jamais remplacée ; un champ vidé efface ; un champ illisible ou absent garde la fiche', () => {
-  // tapée à la main dans le registre : gardée, même si le conducteur corrige à la validation
-  let g = environnement(), id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  registre(g)[0][18] = 11;
-  appel(g, 'seb', 'serieValider', { ref: id, heures: '9', quantites: '4x90' });
-  g.now += JOUR; g.ctx.traiterComptes();
-  egal([registre(g)[0][18], registre(g)[0][19], journal(g)[0][23]], [11, '4x90', 9], 'les heures tapées à la main restent ; les quantités, elles, suivent');
-  // un champ vidé par le conducteur : la case est vidée
-  g = environnement(); id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  appel(g, 'seb', 'serieValider', { ref: id, heures: '', quantites: '  ' });
-  g.now += JOUR; g.ctx.traiterComptes();
-  egal([registre(g)[0][18], registre(g)[0][19], journal(g)[0][23], journal(g)[0][24]], ['', '', '', '']);
-  // illisible, ou page d'avant (champs absents) : la fiche est gardée
-  [{ heures: 'beaucoup', quantites: '=1+1' }, {}].forEach(corps => {
-    g = environnement(); id = idFiche();
-    envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-    appel(g, 'seb', 'serieValider', Object.assign({ ref: id }, corps));
-    g.now += JOUR; g.ctx.traiterComptes();
-    egal([registre(g)[0][18], registre(g)[0][19]], [6, '5x75'], j(corps));
-  });
+  envoyer(g, 'seb', fiche({ tempsPrevu: '6' }), id);
+  egal(appel(g, 'seb', 'serieValider', { ref: id, heures: '9,5', quantites: '5 X 90' }).code, 'ACTION_INCONNUE');
+  egal([registre(g)[0][18], registre(g)[0][19], journal(g)[0][23], journal(g)[0][25]], [6, '5x75', 6, '6|5x75']);
+  egal(appel(g, 'seb', 'series').data.recentes.map(s => [s.numero, s.heures, s.quantites]), [['B0001', undefined, undefined]], 'la page ne reçoit plus la prévision (rien à corriger là)');
+  registre(g)[0][18] = 11;                                   // tapé à la main dans le planning
+  egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Doublon' }).code, 'OK');
+  egal([registre(g)[0][4], registre(g)[0][18], registre(g)[0][19]], ['annulée', 11, '5x75']);
 });
 
-test('validation d’une série arrivée avant que l’appli note ce qu’elle écrit au registre : les corrections du conducteur passent quand même ; une case tapée à la main reste', () => {
-  let g = environnement(), id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  journal(g)[0][25] = '';                                   // comme une série « à valider » d'avant cette livraison
-  egal(registre(g)[0][18], 6);
-  appel(g, 'seb', 'serieValider', { ref: id, heures: '9' });
-  g.now += JOUR; g.ctx.traiterComptes();
-  egal([registre(g)[0][18], journal(g)[0][23]], [9, 9]);
-  g = environnement(); id = idFiche();
-  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }), id);
-  journal(g)[0][25] = ''; registre(g)[0][18] = 11;
-  appel(g, 'seb', 'serieValider', { ref: id, heures: '9' });
-  g.now += JOUR; g.ctx.traiterComptes();
-  egal(registre(g)[0][18], 11, 'tapée à la main : jamais remplacée');
-});
-
-test('porte à oculus : le nombre d’oculus dans la case → « 2o » ; case vide → « ?o », rien n’est compté d’office ; « 2 oculus » tapé à la validation se lit', () => {
+test('porte à oculus : le nombre d’oculus dans la case → « 2o » ; case vide → « ?o », rien n’est compté d’office', () => {
   const g = environnement(), q = rows => g.ctx.serQuantitesFiche_({ blocs: [{ type: 'porte', porteType: 'vantail', rows: rows }] });
   egal([q([{ qt: '2', nature: 'Âme pleine à oculus', vitrages: '1' }]), q([{ qt: '2', nature: 'À oculus' }]), q([{ qt: '2', nature: 'À oculus', vitrages: '0' }]),
     q([{ qt: '3', nature: 'Vitrée', vitrages: '2' }, { qt: '1', nature: 'à OCULUS', vitrages: '2' }]), q([{ qt: '2', nature: 'Âme pleine' }])], ['2o', '?o', '?o', '6v + 2o', '']);
-  egal([g.ctx.serQuantitesSaisie_('8 X 90 + 2 oculus'), g.ctx.serQuantitesTexte_('8x90 + ?o')], ['8 x 90 + 2 o', '8x90 + ?o']);
+  egal(g.ctx.serQuantitesTexte_('8x90 + ?o'), '8x90 + ?o');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

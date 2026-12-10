@@ -281,7 +281,7 @@ function routerV5_(corps) {
     if (corps.action === 'absenceDecider') return absDecider_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
       'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
-      'series', 'serieNouvelle', 'serieValider', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'series', 'serieNouvelle', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
@@ -329,7 +329,6 @@ function routerV5_(corps) {
     // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
     if (corps.action === 'series')        return serLister_(qui.compte);
     if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
-    if (corps.action === 'serieValider')  return serValider_(qui.compte, corps);
     if (corps.action === 'serieAnnuler')  return serAnnuler_(qui.compte, corps);
     if (corps.action === 'seriePdf')      return serPdf_(qui.compte, corps);
     // Lot 17 : la vue « Atelier » d'un chantier, en lecture seule (droits vérifiés dans Series.gs, comme le carnet)
@@ -597,7 +596,7 @@ function recevoirFiche_(corps, compte) {
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
     essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
-    saisiPar: saisiPar, message: '', serie: '',   // lot 16 : qui a rangé la fiche (selon le téléphone) ; message et numéro de série rendus au téléphone
+    message: '', serie: '',   // lot 16 : message et numéro de série rendus au téléphone
     marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
   let resultat = null;
   try {

@@ -401,8 +401,8 @@ function alerte_(texte, sorte) {
       absencecorbeille: '[Loué App] Mail d’absence à supprimer à la main dans « Messages envoyés »',
       series: '[Loué App] Fiche de fabrication : envoi à vérifier',
       seriesregistre: '[Loué App] Registre des séries (planning) : à vérifier',
-      seriesrappel: '[Loué App] Fiches de fabrication : à valider ou à vérifier',
-      series60: '[Loué App] Fiches de fabrication à valider depuis plus de 60 jours',
+      seriesrappel: '[Loué App] Fiches de fabrication : envoi à vérifier (rappel)',
+      seriessanscompte: '[Loué App] Fiche de fabrication partie SANS numéro de série (pas de compte actif)',
     }[sorte] || "[Loué App] Envoi refusé — voir l'onglet Journal";
     GmailApp.sendEmail(emailAdmin_(), sujet,
       texte + "\n\nLes cas suivants de la journée sont notés dans l'onglet « Journal » du Sheet, sans autre mail.\n\nLoué App",

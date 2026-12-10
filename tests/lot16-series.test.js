@@ -1,5 +1,6 @@
-// Tests du lot 16 — les séries d'atelier côté serveur de l'appli : numéro automatique sous verrou, fiche de fabrication
-// « à valider », validation, annulation, « Nouvelle série », registre dans le planning (onglet SÉRIES), pannes et rattrapage.
+// Tests du lot 16 — les séries d'atelier côté serveur de l'appli : numéro automatique sous verrou pour toute fiche de
+// fabrication d'un compte actif (plus d'étape « à valider » depuis la v11.8), copie au conducteur du chantier, annulation
+// avec un motif, « Nouvelle série », registre dans le planning (onglet SÉRIES), pannes et rattrapage, verifierConfig.
 // Tout se passe dans le faux Google : node tests/lot16-series.test.js
 // Tous les noms sont inventés ; aucun vrai mail ne part.
 'use strict';
@@ -12,8 +13,10 @@ const FRANCK = 'franck@loue.test', SEB = 'seb@loue.test', CHEF = 'chef@loue.test
 const JEUDI = new Date(2026, 10, 19, 10, 0, 0).getTime();   // jeudi 19/11/2026, semaine 47
 const MINUTE = 60000, JOUR = 86400000;
 const R_LOT = 'Séries d’atelier (numéro automatique, registre)';
-const R_CHEF_RECOIT = 'Le chef d’atelier reçoit les fiches de fabrication validées';
-const R_CHEF_VALIDE = 'Compte du chef d’atelier qui valide lui-même (son identifiant)';
+const R_CHEF_RECOIT = 'Le chef d’atelier reçoit les fiches de fabrication';
+// Les deux libellés posés par une installation d'avant la v11.8 (copie TEST)
+const R_CHEF_RECOIT_AVANT = 'Le chef d’atelier reçoit les fiches de fabrication validées';
+const R_CHEF_VALIDE_AVANT = 'Compte du chef d’atelier qui valide lui-même (son identifiant)';
 const TITRES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
 const j = x => JSON.stringify(x);
@@ -84,8 +87,11 @@ const registre = g => g.classeurs.PLAN.feuilles['SÉRIES'].lignes.slice(1).map(l
 const ecrituresHorsSeries = g => Object.keys(g.classeurs.PLAN.feuilles).filter(n => n !== 'SÉRIES' && n !== 'RÉGLAGES ATELIER').reduce((n, k) => n + (g.classeurs.PLAN.feuilles[k].ecritures || 0), 0);
 const pdfs = g => g.mails.filter(m => m.opts && m.opts.attachments).map(m => m.opts.attachments[0].contenu);
 const a = (g, sujet) => g.mails.filter(m => sujet.test(m.sujet)).map(m => m.to).sort();
-const dossierAValider = g => Object.values(g.elements).filter(e => e.type === 'dossier' && e.nom === '_FICHES À VALIDER')[0];
-const fichiersDe = (g, ref) => { const d = dossierAValider(g).enfants.filter(e => e.nom === ref)[0]; return d ? { dossier: d, noms: d.enfants.filter(e => !e.corbeille).map(e => e.nom).sort() } : null; };
+const dossierNomme = (g, nom) => Object.values(g.elements).filter(e => e.type === 'dossier' && e.nom === nom)[0];
+const dossierEnCours = g => dossierNomme(g, '_FICHES DE FAB EN COURS');   // les données d'une fiche, le temps de son envoi
+const fichiersDe = (g, ref) => { const d = dossierEnCours(g).enfants.filter(e => e.nom === ref)[0]; return d ? { dossier: d, noms: d.enfants.filter(e => !e.corbeille).map(e => e.nom).sort() } : null; };
+const enPanne = g => { const vrai = g.contexte.HtmlService.createHtmlOutput; g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Conversion en panne'); }; return () => { g.contexte.HtmlService.createHtmlOutput = vrai; }; };
+const desactiver = (g, id) => { const jt = jeton(g, id); g.feuilles['Utilisateurs'].lignes.find(l => l[0] === id)[3] = false; return jt; };
 
 let reussis = 0;
 function test(nom, fn) {
@@ -106,10 +112,11 @@ test('pas installé : la fiche part au chef d’atelier et au conducteur choisi,
   egal(appel(g, 'seb', 'listes').data.typesSerie, []);
   egal(appel(g, 'seb', 'serieNouvelle', { id: 'serie-0001-abcd', chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).code, 'INDISPONIBLE');
 });
-test('installé mais case décochée : comme avant ; l’installation crée trois lignes éteintes, le journal et le dossier, et se relance sans rien doubler', () => {
+test('installé mais case décochée : comme avant ; l’installation crée deux lignes éteintes et le journal (aucun dossier), et se relance sans rien doubler', () => {
   const g = environnement({ allume: false });
-  egal(g.feuilles['Réglages'].lignes.filter(l => [R_LOT, R_CHEF_RECOIT, R_CHEF_VALIDE].indexOf(l[0]) > -1).map(l => l[1]), [false, false, '']);
-  assert.ok(g.feuilles['Séries (journal)'] && dossierAValider(g));
+  egal(g.feuilles['Réglages'].lignes.filter(l => [R_LOT, R_CHEF_RECOIT].indexOf(l[0]) > -1).map(l => l[1]), [false, false]);
+  egal(g.feuilles['Réglages'].lignes.filter(l => /valid/i.test(l[0])).length, 0, 'plus aucun réglage de validation');
+  assert.ok(g.feuilles['Séries (journal)'] && !dossierNomme(g, '_FICHES À VALIDER') && !dossierEnCours(g), 'le journal, et aucun dossier créé à l’installation');
   const avant = j(g.feuilles['Réglages'].lignes);
   assert.ok(/déjà fait/.test(g.ctx.installerLot16Production()));
   assert.strictEqual(j(g.feuilles['Réglages'].lignes), avant);
@@ -119,6 +126,30 @@ test('installé mais case décochée : comme avant ; l’installation crée troi
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   assert.ok(/^Éteint/.test(etatReglage(g)), etatReglage(g));
   egal(ecrituresHorsSeries(g) + (g.classeurs.PLAN.feuilles['SÉRIES'].ecritures || 0), 0, 'éteint : rien n’est écrit dans le planning');
+});
+test('copie installée avant la v11.8 : l’ancien libellé « … validées » est reconnu tel quel, puis corrigé par l’installation (la case garde sa valeur) ; l’ancienne ligne « chef qui valide » est marquée « NE SERT PLUS » et ne donne aucun droit', () => {
+  const g = environnement();
+  const R = g.feuilles['Réglages'].lignes;
+  const ligne = R.find(l => l[0] === R_CHEF_RECOIT);
+  ligne[0] = R_CHEF_RECOIT_AVANT; ligne[1] = true;
+  R.push([R_CHEF_VALIDE_AVANT, 'chef', 'Vide : seuls les conducteurs et les admins valident.']);
+  const id = idFiche();
+  envoyer(g, 'seb', fiche(), id);
+  egal(a(g, /Fiche fabrication/), [CHEF, SEB], 'sous l’ancien libellé, la case cochée est bien lue');
+  egal(appel(g, 'chef', 'serieAnnuler', { ref: id, motif: 'x' }).code, 'INTERDIT', 'le compte écrit dans l’ancien réglage n’est pas un conducteur');
+  egal(appel(g, 'chef', 'moi').data.series, { allume: true, atelier: true, conducteur: false });
+  const bilan = g.ctx.installerLot16Production();
+  assert.ok(/ancien libellé corrigé/.test(bilan) && /ligne marquée/.test(bilan), bilan);
+  egal([R.filter(l => l[0] === R_CHEF_RECOIT).map(l => l[1]), R.filter(l => l[0] === R_CHEF_RECOIT_AVANT).length, R.filter(l => l[0] === R_LOT).map(l => l[1])], [[true], 0, [true]]);
+  assert.ok(/^NE SERT PLUS/.test(R.find(l => l[0] === R_CHEF_VALIDE_AVANT)[2]), R.find(l => l[0] === R_CHEF_VALIDE_AVANT)[2]);
+  const apres = j(R);
+  assert.ok(/déjà fait/.test(g.ctx.installerLot16Production()) && j(R) === apres, 'relancée : rien ne bouge');
+  // les deux libellés à la fois : dans le doute, le réglage est éteint, et l'installation le dit
+  R.push([R_CHEF_RECOIT_AVANT, true, '']);
+  g.mails.length = 0;
+  envoyer(g, 'seb');
+  egal(a(g, /Fiche fabrication/), [SEB]);
+  assert.ok(/plusieurs lignes « Le chef d’atelier reçoit/.test(g.ctx.installerLot16Production()));
 });
 
 console.log('Lot 16 — la fiche d’un conducteur : numéro tout de suite');
@@ -182,124 +213,211 @@ test('la semaine souhaitée vient du délai : « Semaine S19 » = la prochaine, 
   egal(g.ctx.serSemainesProposees_('2026-11-19').slice(0, 2), [{ code: '2026-S47', texte: 'S47 — du 16/11 au 20/11' }, { code: '2026-S48', texte: 'S48 — du 23/11 au 27/11' }]);
 });
 
-console.log('Lot 16 — la fiche d’un poseur : « à valider »');
-test('pas de numéro, pas de mail à l’atelier : un mail « À VALIDER » au conducteur du chantier, les données gardées dans Drive, une ligne « à valider » dans le registre', () => {
+console.log('Lot 16 — la fiche d’un poseur : numéro tout de suite, comme celle d’un conducteur (plus d’étape « à valider »)');
+test('poseur : le numéro tombe à l’envoi ; le conducteur du chantier reçoit le PDF en copie, avec la phrase « à vérifier » ; ligne « à planifier » dans le registre, « Validée par » vide', () => {
   const g = environnement();
   const id = idFiche(), r = envoyer(g, 'kevin', fiche({ serie: '0777' }), id);
-  egal([r.code, r.message], ['ENREGISTRE', 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).']);
-  egal([a(g, /Fiche de fab À VALIDER — CHANTIER TEST 1/), g.mails.length], [[SEB], 1]);
-  assert.ok(pdfs(g)[0].indexOf('FICHE À VALIDER') > -1 && pdfs(g)[0].indexOf('0777') < 0, 'PDF provisoire avec bandeau, sans le numéro tapé');
-  assert.ok(g.mails[0].texte.indexOf('https://chantiersloue.github.io/chantier-pro/series.html') > -1);
-  egal(fichiersDe(g, id).noms, ['A-VALIDER.pdf', 'fiche.json']);
+  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Série B0001 : fiche enregistrée.', 'B0001']);
+  egal([a(g, /Fiche fabrication — Série B0001 — CHANTIER TEST 1/), g.mails.length], [[SEB], 1], 'le conducteur du chantier seul (le chef d’atelier : réglage éteint)');
+  assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && pdfs(g)[0].indexOf('0777') < 0 && !/VALIDER|Validée par|Note du conducteur/.test(pdfs(g)[0]), 'le PDF définitif, sans rien de l’ancienne validation');
+  assert.ok(/Fiche envoyée par Kévin ESSAI : son numéro de série a été donné automatiquement/.test(g.mails[0].opts.htmlBody) && /merci de la vérifier/.test(g.mails[0].texte), g.mails[0].texte);
+  assert.ok(!/À VALIDER/.test(g.mails[0].sujet) && !/Validée par/.test(g.mails[0].opts.htmlBody));
+  assert.ok(/L’atelier ne reçoit pas ce mail : c’est à vous de lui transmettre la fiche/.test(g.mails[0].opts.htmlBody), 'réglage du chef d’atelier décoché : le mail le dit au conducteur');
   const l = journal(g)[0];
-  egal([l[0], l[1], l[4], l[5], l[6], l[7], l[8], l[13], l[14], l[17], l[19]], [id, '', 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'à valider', 'kevin', 'écrit', 'fiche à valider', 'partis', 'Kévin ESSAI']);
-  const reg = registre(g)[0];
-  egal([reg[0], reg[1], reg[2], reg[4], reg[12], reg[16]], ['', 'CHANTIER TEST 1', 'Huisseries', 'à valider', 'Kévin ESSAI', id]);
-  assert.ok(!g.feuilles['Fabrication'], 'aucune ligne dans l’onglet Fabrication avant la validation');
+  egal([l[0], l[1], l[4], l[5], l[6], l[7], l[8], l[10], l[13], l[14], l[17], l[19]], [id, 'B0001', 'CHANTIER TEST 1', 'Huisseries', '2026-S49', 'validée', 'kevin', '', 'écrit', 'fiche', 'partis', 'Kévin ESSAI']);
+  const reg = registre(g);
+  egal(reg.length, 1);
+  egal([reg[0][0], reg[0][1], reg[0][2], reg[0][4], reg[0][12], reg[0][13], reg[0][16]], ['B0001', 'CHANTIER TEST 1', 'Huisseries', 'à planifier', 'Kévin ESSAI', '', id]);
+  egal(g.feuilles['Fabrication'].lignes[1][0], 'B0001');
+  assert.ok(!dossierNomme(g, '_FICHES À VALIDER') && fichiersDe(g, id).dossier.corbeille, 'les données gardées le temps de l’envoi sont jetées ; l’ancien dossier n’est jamais créé');
   egal(envoyer(g, 'kevin', fiche(), id).code, 'DEJA_RECU');
-  egal(g.mails.length, 1);
+  egal([g.mails.length, journal(g).length], [1, 1]);
+  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.numero, s.etat, s.pdf]), [['B0001', 'validée', true]]);
+  // la fiche d'un conducteur n'a pas cette phrase
+  g.mails.length = 0;
+  envoyer(g, 'franck');
+  assert.ok(!/donné automatiquement/.test(g.mails[0].opts.htmlBody + g.mails[0].texte));
 });
-test('partent « à valider » : un gars de l’atelier, un compte désactivé, une fiche sans compte, une fiche rangée par un autre ; le chef d’atelier réglé valide lui-même', () => {
+test('tout compte actif, quel que soit son rôle (atelier, téléphone prêté, page qui ne dit pas qui a rangé la fiche) : un numéro, par le même chemin', () => {
   const g = environnement();
-  egal(envoyer(g, 'atelier1').message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
-  egal(envoyer(g, 'chef').message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).', 'le chef d’atelier, tant que le réglage est vide');
-  egal(envoyer(g, null).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
-  egal(envoyer(g, 'seb', fiche(), null, { saisiPar: 'kevin' }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).', 'téléphone prêté');
-  egal(envoyer(g, 'marc', fiche(), null, { saisiPar: '' }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).', 'une page qui ne dit pas qui a rangé la fiche');
-  const jt = jeton(g, 'thomas27');
-  g.feuilles['Utilisateurs'].lignes.find(l => l[0] === 'thomas27')[3] = false;
-  egal(poster(g, { action: 'fiche', id: idFiche(), donnees: fiche(), jeton: jt }).message, 'Envoyée à votre conducteur pour validation (pas encore de numéro de série).');
-  egal(journal(g).map(l => [l[7], l[8]]), [['à valider', 'atelier1'], ['à valider', 'chef'], ['à valider', 'sans compte'], ['à valider', 'seb'], ['à valider', 'marc'], ['à valider', 'thomas27']]);
-  regler(g, R_CHEF_VALIDE, 'Chef');
-  egal(envoyer(g, 'chef').message, 'Série B0001 : fiche enregistrée.', 'réglage rempli : il valide comme un conducteur');
-  egal(appel(g, 'chef', 'moi').data.series, { allume: true, atelier: true, valideur: true, aValider: 6 });
-  egal(appel(g, 'atelier1', 'moi').data.series, { allume: true, atelier: true, valideur: false, aValider: 0 });
+  egal(envoyer(g, 'atelier1').data.serie, 'B0001');
+  egal(envoyer(g, 'chef').data.serie, 'B0002');
+  egal(envoyer(g, 'seb', fiche(), null, { saisiPar: 'kevin' }).data.serie, 'B0003', 'téléphone prêté : c’est le compte qui envoie (vérifié par son jeton) qui compte');
+  egal(envoyer(g, 'marc', fiche(), null, { saisiPar: '' }).data.serie, 'B0004', 'une page qui ne dit pas qui a rangé la fiche');
+  egal(journal(g).map(l => [l[1], l[7], l[8], l[10], l[14]]), [['B0001', 'validée', 'atelier1', '', 'fiche'], ['B0002', 'validée', 'chef', '', 'fiche'], ['B0003', 'validée', 'seb', 'seb', 'fiche'], ['B0004', 'validée', 'marc', 'marc', 'fiche']]);
+  egal(registre(g).map(l => l[4]), ['à planifier', 'à planifier', 'à planifier', 'à planifier']);
+  egal([appel(g, 'chef', 'moi').data.series, appel(g, 'seb', 'moi').data.series], [{ allume: true, atelier: true, conducteur: false }, { allume: true, atelier: true, conducteur: true }]);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Series.gs'), 'utf8');
+  egal((source.match(/serInscrire_\(ref, infos, 'fiche'\)/g) || []).length, 1, 'un seul chemin pour toutes les fiches');
+  assert.ok(!/serValider_|serDemander_|A-VALIDER\.pdf/.test(source), 'plus de validation dans le serveur');
 });
-test('chantier sans conducteur : le mail « à valider » part au conducteur choisi sur la fiche, à défaut à l’administrateur', () => {
+test('pas de doublon : le conducteur du chantier qui envoie lui-même sa fiche la reçoit une fois ; le chef d’atelier (réglage allumé) aussi, même si son adresse est celle du conducteur', () => {
+  const g = environnement();
+  envoyer(g, 'seb');                                   // CHANTIER TEST 1 : son conducteur est Sébastien
+  egal(a(g, /Fiche fabrication/), [SEB]);
+  g.mails.length = 0;
+  envoyer(g, 'marc');                                  // un autre conducteur : lui, et la copie au conducteur du chantier
+  egal(a(g, /Fiche fabrication/), [MARC, SEB]);
+  g.mails.length = 0;
+  regler(g, R_CHEF_RECOIT, true);
+  envoyer(g, 'kevin');
+  egal(a(g, /Fiche fabrication/), [CHEF, SEB]);
+  g.mails.length = 0;
+  g.feuilles['Contacts'].lignes.find(l => l[0] === 'Chef ESSAI')[2] = 'SEB@loue.test';   // la même adresse, écrite en majuscules
+  g.ctx.ADRESSES_CONNUES_ = null;
+  envoyer(g, 'kevin');
+  egal(a(g, /Fiche fabrication/), [SEB]);
+});
+test('mail unique (lot 5b) : un seul mail pour la fiche d’un poseur, « À » = le conducteur du chantier, le chef d’atelier en copie cachée ; le quota compte les destinataires', () => {
+  const g = environnement({ quota: 50 });
+  regler(g, R_CHEF_RECOIT, true);
+  g.proprietes.MAIL_UNIQUE = 'conducteur';
+  const r = envoyer(g, 'kevin');
+  const m = g.mails.filter(x => /Fiche fabrication/.test(x.sujet));
+  egal([r.data.serie, r.data.envoyes, m.length, m[0].to, String(m[0].opts.bcc)], ['B0001', 2, 1, SEB, CHEF]);
+  assert.ok(/merci de la vérifier/.test(m[0].texte) && /Le chef d’atelier reçoit aussi ce mail/.test(m[0].texte));
+  egal(g.ctx.MailApp.getRemainingDailyQuota(), 48);
+});
+test('chantier sans conducteur : la copie part au conducteur choisi sur la fiche ; à défaut à l’administrateur, et c’est dit (mail, onglet Envois)', () => {
   const g = environnement();
   envoyer(g, 'kevin', fiche({ chantier: 'CHANTIER TEST 3', conducteur: 'Marc ESSAI' }));
+  egal(a(g, /Fiche fabrication/), [MARC]);
+  assert.ok(!/pas d’adresse connue/.test(g.mails[0].texte));
+  g.mails.length = 0;
+  const id = idFiche();
+  envoyer(g, 'kevin', fiche({ chantier: 'CHANTIER TEST 3', conducteur: '' }), id);
+  egal(a(g, /Fiche fabrication/), [FRANCK]);
+  assert.ok(/Le conducteur de ce chantier n’a pas d’adresse connue : cette copie est envoyée à l’administrateur/.test(g.mails[0].texte), g.mails[0].texte);
+  const envoi = g.feuilles['Envois'].lignes.find(l => l[0] === id);
+  assert.ok(/conducteur du chantier sans adresse connue : copie envoyée à l’administrateur/.test(envoi[5]), j(envoi));
+  // le chef d'atelier ne remplace pas le conducteur : l'administrateur reçoit quand même la copie
+  g.mails.length = 0;
+  regler(g, R_CHEF_RECOIT, true);
   envoyer(g, 'kevin', fiche({ chantier: 'CHANTIER TEST 3', conducteur: '' }));
-  egal(a(g, /À VALIDER/), [FRANCK, MARC]);
+  egal(a(g, /Fiche fabrication/), [CHEF, FRANCK]);
 });
-test('plafond : 20 fiches « à valider » par compte et par jour ; la 21e reste dans le téléphone', () => {
+test('plafond : 20 numéros par jour pour un compte qui n’est ni conducteur ni admin ; la 21e fiche reste dans le téléphone ; un conducteur n’a pas de plafond', () => {
   const g = environnement({ quota: 500 });
   for (let i = 0; i < 20; i++) egal(envoyer(g, 'kevin').code, 'ENREGISTRE');
   const r = envoyer(g, 'kevin');
   egal(r.code, 'SERVEUR_OCCUPE');
-  assert.ok(/reste dans le téléphone\. Touchez « Réessayer » demain/.test(r.message), r.message);
-  egal(envoyer(g, 'thomas27').code, 'ENREGISTRE', 'un autre compte n’est pas gêné');
+  assert.ok(/Trop de fiches de fabrication aujourd’hui pour ce compte \(20\).*reste dans le téléphone\. Touchez « Réessayer » demain/.test(r.message), r.message);
+  egal(envoyer(g, 'thomas27').data.serie, 'B0021', 'un autre compte n’est pas gêné, et aucun numéro n’a été perdu');
   egal(journal(g).length, 21);
+  for (let i = 0; i < 21; i++) egal(envoyer(g, 'seb').code, 'ENREGISTRE');
+  egal(journal(g).length, 42);
+  g.now += JOUR;
+  egal(envoyer(g, 'kevin').data.serie, 'B0043', 'le lendemain, le compte repart');
+});
+test('sans compte actif (téléphone non connecté, compte désactivé) : JAMAIS de numéro ; la fiche part comme avant les séries, et le bureau est prévenu', () => {
+  const g = environnement();
+  const r = envoyer(g, null, fiche({ serie: '0888', typeSerie: 'Mobilier', tempsPrevu: '12' }));
+  egal([r.code, r.message, r.data.serie], ['ENREGISTRE', 'Fiche envoyée SANS numéro de série (compte désactivé ou téléphone non connecté) : le bureau est prévenu.', undefined]);
+  egal(a(g, /Fiche fabrication — CHANTIER TEST 1/), [CHEF, FRANCK], 'comme avant : le chef d’atelier et le conducteur choisi sur la fiche');
+  assert.ok(!/0888|B0001|Type : <b|Temps prévu/.test(pdfs(g)[0]), 'ni numéro (même tapé), ni type, ni temps prévu');
+  egal(a(g, /Fiche de fabrication partie SANS numéro de série/), [FRANCK]);
+  assert.ok(/téléphone non connecté/.test(g.mails.filter(m => /SANS numéro/.test(m.sujet))[0].texte) && /Nouvelle série/.test(g.mails.filter(m => /SANS numéro/.test(m.sujet))[0].texte));
+  egal([journal(g).length, registre(g).length, g.feuilles['Fabrication'].lignes[1][0]], [0, 0, '']);
+  g.mails.length = 0;
+  const r2 = poster(g, { action: 'fiche', id: idFiche(), donnees: fiche(), jeton: desactiver(g, 'thomas27') });
+  egal([r2.code, /SANS numéro de série/.test(r2.message), journal(g).length, a(g, /Fiche fabrication — CHANTIER TEST 1/)], ['ENREGISTRE', true, 0, [CHEF, FRANCK]]);
+  egal(envoyer(g, 'kevin').data.serie, 'B0001', 'aucun numéro n’a été pris');
+});
+test('une fiche déjà numérotée suit sa ligne du journal : renvoyée après la désactivation du compte, elle garde son numéro et part', () => {
+  const g = environnement();
+  const id = idFiche(), reparer = enPanne(g);
+  egal(envoyer(g, 'thomas27', fiche(), id).code, 'ERREUR');
+  egal([journal(g)[0][1], journal(g)[0][17]], ['B0001', 'à envoyer']);
+  reparer();
+  const r = poster(g, { action: 'fiche', id: id, donnees: fiche(), jeton: desactiver(g, 'thomas27') });
+  egal([r.message, r.data.serie, journal(g).length, journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/)], ['Série B0001 : fiche enregistrée.', 'B0001', 1, 'partis', [SEB]]);
 });
 
-console.log('Lot 16 — valider, annuler');
-test('le conducteur valide en corrigeant l’en-tête et en ajoutant une note : le numéro tombe, le PDF définitif part, la MÊME ligne du registre passe « à planifier »', () => {
-  const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id);
-  const liste = appel(g, 'seb', 'series').data;
-  egal([liste.allume, liste.valideur, liste.aValider.length, liste.aValider[0].ref, liste.aValider[0].auteur, liste.aValider[0].pdf, liste.semaine], [true, true, 1, id, 'Kévin ESSAI', true, '2026-S47']);
-  assert.ok(liste.types.indexOf('Mobilier') > -1 && liste.semaines.length === 16);
-  egal(appel(g, 'kevin', 'serieValider', { ref: id }).code, 'INTERDIT');
-  g.mails.length = 0;
-  const r = appel(g, 'seb', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50', note: 'Chêne clair, pas hêtre.\nVoir plan B.' });
-  egal([r.code, r.data.numero, r.data.parti], ['OK', 'B0001', true]);
-  egal(a(g, /Fiche fabrication — Série B0001 — CHANTIER TEST 2/), [FRANCK, SEB], 'conducteur du chantier corrigé + celui qui valide');
-  const pdf = pdfs(g)[0];
-  assert.ok(pdf.indexOf('B0001') > -1 && pdf.indexOf('Note du conducteur (Sébastien ESSAI)') > -1 && pdf.indexOf('Chêne clair, pas hêtre.') > -1 && pdf.indexOf('Validée par') > -1
-    && pdf.indexOf('Semaine S50') > -1 && pdf.indexOf('FICHE À VALIDER') < 0 && pdf.indexOf('CHANTIER TEST 2') > -1, 'PDF définitif');
-  const reg = registre(g);
-  egal(reg.length, 1, 'pas de seconde ligne');
-  egal([reg[0][0], reg[0][1], reg[0][2], reg[0][3], reg[0][4], reg[0][12], reg[0][13], reg[0][15], reg[0][16]],
-    ['B0001', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', 'Kévin ESSAI', 'Sébastien ESSAI', 'Note du conducteur : Chêne clair, pas hêtre.\nVoir plan B.', id]);
-  egal([journal(g)[0][1], journal(g)[0][7], journal(g)[0][13], journal(g)[0][17]], ['B0001', 'validée', 'écrit', 'partis']);
-  assert.ok(fichiersDe(g, id).dossier.corbeille, 'le dossier d’attente part à la corbeille');
-  egal([g.feuilles['Fabrication'].lignes[1][0], g.feuilles['Fabrication'].lignes[1][1]], ['B0001', 'CHANTIER TEST 2']);
-  // Un second conducteur valide la même fiche (ou la réponse s'était perdue) : le même numéro, rien ne repart
-  g.mails.length = 0;
-  egal(appel(g, 'marc', 'serieValider', { ref: id, type: 'Huisseries' }).data.numero, 'B0001');
-  egal([g.mails.length, journal(g).length, registre(g).length], [0, 1, 1]);
-  egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'doublon' }).code, 'DEJA_VALIDEE');
-  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.numero, s.etat]), [['B0001', 'validée']]);
-});
-test('validation sans rien changer : le délai du poseur reste tel quel sur le PDF', () => {
-  const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche({ delai: 'Pour le 03/12' }), id);
-  g.mails.length = 0;
-  egal(appel(g, 'seb', 'serieValider', { ref: id }).data.numero, 'B0001');
-  assert.ok(pdfs(g)[0].indexOf('Pour le 03/12') > -1 && pdfs(g)[0].indexOf('Note du conducteur') < 0);
-});
-test('le PDF échoue à la validation : le numéro est acquis, la fiche repart au passage suivant, une seule fois', () => {
-  const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id);
-  g.mails.length = 0;
-  const vrai = g.contexte.HtmlService.createHtmlOutput;
-  g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Conversion en panne'); };
-  const r = appel(g, 'seb', 'serieValider', { ref: id });
-  egal([r.code, r.data.numero, r.data.parti, g.mails.length, journal(g)[0][17]], ['OK', 'B0001', false, 0, 'à envoyer']);
-  g.contexte.HtmlService.createHtmlOutput = vrai;
-  g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([a(g, /Fiche fabrication — Série B0001/), journal(g)[0][17], registre(g)[0][4]], [[SEB], 'partis', 'à planifier']);
-  assert.ok(registre(g)[0][11], 'lien du PDF écrit');
-  g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal(a(g, /Fiche fabrication — Série B0001/).length, 1, 'rien ne repart au passage d’après');
-});
-test('annuler demande un motif ; il est écrit dans le registre et montré au poseur ; une fiche annulée ne se valide plus', () => {
+console.log('Lot 16 — un conducteur annule une série, avec un motif');
+test('annuler demande un motif et un conducteur ; journal et registre passent « annulée », le lien du PDF est retiré, le poseur voit le motif ; le numéro n’est jamais redonné', () => {
   const g = environnement();
   const id = idFiche();
   envoyer(g, 'kevin', fiche(), id);
   g.mails.length = 0;
   egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: '  ' }).code, 'DONNEES_INVALIDES');
-  egal(appel(g, 'kevin', 'serieAnnuler', { ref: id, motif: 'x' }).code, 'INTERDIT');
-  egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Déjà commandé chez le fournisseur' }).code, 'OK');
-  const reg = registre(g)[0];
-  egal([reg[0], reg[4], reg[15], g.mails.length], ['', 'annulée', 'Annulée : Déjà commandé chez le fournisseur', 0]);
-  assert.ok(fichiersDe(g, id).dossier.corbeille);
-  egal(appel(g, 'seb', 'serieValider', { ref: id }).code, 'DEJA_ANNULEE');
-  egal(appel(g, 'seb', 'series').data.aValider.length, 0);
-  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.etat, s.motif]), [['annulée', 'Déjà commandé chez le fournisseur']]);
-  egal(appel(g, 'seb', 'serieValider', { ref: 'fiche-inconnue-0000' }).code, 'INTROUVABLE');
+  egal([appel(g, 'kevin', 'serieAnnuler', { ref: id, motif: 'x' }).code, appel(g, 'atelier1', 'serieAnnuler', { ref: id, motif: 'x' }).code], ['INTERDIT', 'INTERDIT']);
+  egal([appel(g, 'seb', 'serieAnnuler', { ref: 'fiche-inconnue-0000', motif: 'x' }).code, appel(g, 'seb', 'serieAnnuler', { ref: '=1+1', motif: 'x' }).code], ['INTROUVABLE', 'DONNEES_INVALIDES']);
+  // sa fiche est en train de partir : on attend
+  g.feuilles['Séries (journal)'].lignes[1][17] = 'envoi des mails ' + g.now;
+  egal([appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Erreur' }).code, journal(g)[0][7]], ['SERVEUR_OCCUPE', 'validée']);
+  g.feuilles['Séries (journal)'].lignes[1][17] = 'partis';
+  const r = appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Erreur de chantier' });
+  egal([r.code, r.message, r.data.numero], ['OK', 'Série B0001 annulée. Pensez à prévenir l’atelier et la personne qui avait envoyé la fiche.', 'B0001']);
+  const reg = registre(g);
+  egal([reg.length, reg[0][0], reg[0][4], reg[0][11], reg[0][13], reg[0][15], g.mails.length], [1, 'B0001', 'annulée', '', 'Sébastien ESSAI', 'Annulée : Erreur de chantier', 0]);
+  egal([journal(g)[0][1], journal(g)[0][7], journal(g)[0][10], journal(g)[0][13], journal(g)[0][16], journal(g)[0][17]], ['B0001', 'annulée', 'seb', 'écrit', 'Erreur de chantier', 'partis']);
+  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.numero, s.etat, s.motif, s.pdf]), [['B0001', 'annulée', 'Erreur de chantier', false]]);
+  egal(appel(g, 'seb', 'series').data.recentes.map(s => [s.numero, s.etat]), [['B0001', 'annulée']]);
+  egal(appel(g, 'seb', 'seriePdf', { numero: 'B0001' }).code, 'INTROUVABLE');
+  // un second conducteur annule la même série (ou la réponse s'était perdue) : rien ne change, le premier motif reste
+  const r2 = appel(g, 'marc', 'serieAnnuler', { ref: id, motif: 'Autre motif' });
+  egal([r2.code, r2.data.deja, r2.message, journal(g)[0][16], journal(g)[0][10]], ['OK', true, 'Série B0001 : déjà annulée (Erreur de chantier).', 'Erreur de chantier', 'seb']);
+  egal(envoyer(g, 'kevin').data.serie, 'B0002', 'le numéro annulé n’est jamais redonné');
+});
+test('annuler et le planning : une ligne « planifiée » ou « en cours » passe « annulée » (comme le geste à la main) ; une série « faite » ne s’annule plus ; le motif s’ajoute à la remarque du bureau, sans la remplacer', () => {
+  const g = environnement();
+  const ids = [idFiche(), idFiche(), idFiche()];
+  ids.forEach(id => envoyer(g, 'kevin', fiche(), id));
+  const f = g.classeurs.PLAN.feuilles['SÉRIES'];
+  f.lignes[1][4] = 'planifiée'; f.lignes[1][5] = 'Paul M. : lun. 23/11';
+  f.lignes[2][4] = 'Faite'; f.lignes[2][15] = 'Livrée le 20/11';
+  f.lignes[3][4] = 'En cours'; f.lignes[3][15] = 'Urgent';
+  const reps = ids.map((id, i) => appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Motif ' + (i + 1) }));
+  egal(reps.map(r => r.code), ['OK', 'REFUS', 'OK']);
+  assert.ok(/notée « faite »/.test(reps[1].message));
+  egal(registre(g).map(l => [l[0], l[4], l[5], l[15]]), [['B0001', 'annulée', 'Paul M. : lun. 23/11', 'Annulée : Motif 1'], ['B0002', 'Faite', '', 'Livrée le 20/11'], ['B0003', 'annulée', '', 'Urgent — Annulée : Motif 3']]);
+  assert.ok(String(registre(g)[1][11]).indexOf('series.html?pdf=B0002') > -1, 'la série faite garde le lien de son PDF');
+  egal(g.feuilles['Séries (journal)'].lignes[2][7], 'validée', 'le journal de la série faite ne change pas');
+  egal([registre(g).length, ecrituresHorsSeries(g)], [3, 0]);
+  // une nouvelle synchronisation n'ajoute pas le motif une seconde fois
+  g.feuilles['Séries (journal)'].lignes[3][13] = 'à écrire';
+  g.now += 11 * MINUTE; g.ctx.traiterComptes();
+  egal(registre(g)[2][15], 'Urgent — Annulée : Motif 3');
+});
+test('une série annulée avant que sa fiche soit partie (PDF en panne) : rien ne part, ni tout de suite ni au passage ; le téléphone qui renvoie la fiche est refusé pour de bon, avec le motif', () => {
+  const g = environnement();
+  const id = idFiche(), reparer = enPanne(g);
+  egal(envoyer(g, 'kevin', fiche(), id).code, 'ERREUR');
+  reparer();
+  egal([journal(g)[0][1], journal(g)[0][17], fichiersDe(g, id).noms], ['B0001', 'à envoyer', ['fiche.json']]);
+  egal(appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Doublon' }).code, 'OK');
+  egal([journal(g)[0][7], journal(g)[0][17], registre(g).map(l => [l[0], l[4]])], ['annulée', 'sans objet', [['B0001', 'annulée']]]);
+  assert.ok(fichiersDe(g, id).dossier.corbeille, 'ses données gardées partent à la corbeille');
+  g.mails.length = 0;
+  g.now += 11 * MINUTE; g.ctx.traiterComptes();
+  egal([a(g, /Fiche fabrication/), journal(g)[0][17]], [[], 'sans objet']);
+  const r = envoyer(g, 'kevin', fiche(), id);
+  egal([r.code, r.message, g.mails.length], ['DONNEES_INVALIDES', 'Cette fiche a été annulée (Doublon).', 0]);
+});
+test('restes d’avant la v11.8 (copie TEST) : une ligne « à valider » ne casse rien ; montrée à part comme ancienne, sans PDF, jamais rappelée, annulable ; « valider » n’existe plus', () => {
+  const g = environnement();
+  envoyer(g, 'seb');
+  const REF = 'fiche-9001-abcd';
+  const ancienne = new Array(26).fill('');
+  [[0, REF], [4, 'CHANTIER TEST 1'], [5, 'Mobilier'], [6, '2026-S49'], [7, 'à valider'], [8, 'kevin'], [9, new Date(g.now - JOUR)], [13, 'écrit'], [14, 'fiche à valider'],
+    [17, 'partis'], [18, 'DOSSIER-DISPARU'], [19, 'Kévin ESSAI'], [20, 'Délai : Semaine S49 — 1 bloc(s), 0 photo(s)']].forEach(x => { ancienne[x[0]] = x[1]; });
+  g.feuilles['Séries (journal)'].lignes.push(ancienne);
+  g.classeurs.PLAN.feuilles['SÉRIES'].lignes.push(['', 'CHANTIER TEST 1', 'Mobilier', '2026-S49', 'à valider', '', '', '', '', '', '', '', 'Kévin ESSAI', '', '', '', REF, '']);
+  const c = appel(g, 'seb', 'series').data;
+  egal([c.recentes.map(s => s.numero), c.anciennes.map(s => [s.ref, s.etat, s.numero, s.pdf]), c.aValider, c.valideur], [['B0001'], [[REF, 'à valider', '', false]], undefined, undefined]);
+  egal(appel(g, 'kevin', 'series').data.miennes.map(s => [s.etat, s.numero]), [['à valider', '']]);
+  egal([appel(g, 'seb', 'seriePdf', { ref: REF }).code, appel(g, 'seb', 'serieValider', { ref: REF }).code], ['INTROUVABLE', 'ACTION_INCONNUE']);
+  // le téléphone renvoie cette vieille fiche : on lui dit ce qui est vrai, sans numéro, sans mail, sans seconde ligne
+  g.mails.length = 0;
+  const r = envoyer(g, 'kevin', fiche(), REF);
+  egal([r.code, /avant le changement de règle : elle n’a pas de numéro de série/.test(r.message), r.data.serie, journal(g).length, g.mails.length], ['ENREGISTRE', true, undefined, 2, 0]);
+  // quatre jours plus tard (un lundi) : aucun rappel, le passage ne touche pas à cette ligne
+  g.now += 4 * JOUR; g.ctx.traiterComptes();
+  egal([g.mails.length, journal(g)[1][7], registre(g)[1][4]], [0, 'à valider', 'à valider']);
+  const an = appel(g, 'seb', 'serieAnnuler', { ref: REF, motif: 'Reste des essais' });
+  egal([an.code, an.message], ['OK', 'Ancienne fiche « à valider » annulée. Pensez à prévenir l’atelier et la personne qui avait envoyé la fiche.']);
+  egal([registre(g).length, registre(g)[1].slice(0, 5), registre(g)[1][15]], [2, ['', 'CHANTIER TEST 1', 'Mobilier', '2026-S49', 'annulée'], 'Annulée : Reste des essais']);
+  egal([appel(g, 'seb', 'series').data.anciennes.length, appel(g, 'kevin', 'series').data.miennes.map(s => [s.etat, s.motif])], [0, [['annulée', 'Reste des essais']]]);
 });
 
 console.log('Lot 16 — « Nouvelle série » depuis le bureau');
@@ -364,28 +482,46 @@ test('case cochée mais planning pas réglé (propriété absente) : les séries
   s.now += 11 * MINUTE; s.ctx.traiterComptes();
   assert.ok(/^Case cochée, MAIS le planning n’est pas réglé/.test(etatReglage(s)), etatReglage(s));
 });
+test('verifierConfig contrôle la propriété PLANNING_SHEET_ID : absente, planning sans onglet SÉRIES, planning de l’autre environnement, planning en panne, tout bon ; case décochée ou lot pas installé : ce n’est pas une erreur', () => {
+  const v = g => g.ctx.verifierSeries_();
+  const bon = environnement();
+  assert.ok(/^✅ Séries d’atelier \(case cochée\) : propriété PLANNING_SHEET_ID présente, planning ouvrable, onglets SÉRIES et RÉGLAGES ATELIER présents, marqué « PRODUCTION » comme ce serveur/.test(v(bon)), v(bon));
+  assert.ok(bon.ctx.verifierConfig().split('\n').some(l => /^✅ Séries d’atelier \(case cochée\)/.test(l)), 'la ligne est dans verifierConfig');
+  egal(ecrituresHorsSeries(bon) + (bon.classeurs.PLAN.feuilles['SÉRIES'].ecritures || 0) + (bon.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].ecritures || 0), 0, 'le contrôle n’écrit rien dans le planning');
+  assert.ok(/^✅ .*marqué « TEST » comme ce serveur/.test(v(environnement({ test: true }))));
+  const absente = v(environnement({ planning: false }));
+  assert.ok(/^❌ Séries d’atelier \(case cochée\) : la propriété PLANNING_SHEET_ID est ABSENTE : les séries restent ÉTEINTES malgré la case cochée/.test(absente)
+    && /Propriétés du script → ajouter PLANNING_SHEET_ID = l’identifiant du Sheet du planning \(la même valeur que la propriété PLANNING_ID du projet de publication du planning\)/.test(absente), absente);
+  assert.ok(environnement({ planning: false }).ctx.verifierConfig().split('\n').some(l => /^❌ Séries d’atelier/.test(l)));
+  assert.ok(/^➖ Séries d’atelier \(case décochée : éteint\) : la propriété PLANNING_SHEET_ID est ABSENTE \(à ajouter avant de cocher la case\)/.test(v(environnement({ planning: false, allume: false }))));
+  assert.ok(/^➖ Séries d’atelier \(pas installées : lancer installerLot16Test ou installerLot16Production\)/.test(v(environnement({ planning: false, installe: false }))));
+  const sansOnglet = v(environnement({ sansOngletSeries: true }));
+  assert.ok(/^❌ .*présente, MAIS les séries ne sont pas installées dans le planning \(onglets SÉRIES et RÉGLAGES ATELIER\)/.test(sansOnglet), sansOnglet);
+  const croise = v(environnement({ planning: 'TEST' }));
+  assert.ok(/^❌ .*présente, MAIS garde-fou : ce planning est marqué « TEST » et ce serveur est « PRODUCTION »/.test(croise), croise);
+  assert.ok(/^➖ .*case décochée.*MAIS garde-fou/.test(v(environnement({ planning: 'TEST', allume: false }))), 'case décochée : signalé, sans alarme');
+  const panne = environnement(); panne.classeurs.PLAN.enPanne = true;
+  assert.ok(/^❌ .*présente, MAIS /.test(v(panne)), v(panne));
+});
 test('l’appli retrouve sa ligne par la référence (registre trié entre-temps) et ne touche pas à un état posé par le planning', () => {
   const g = environnement();
   const id = idFiche();
   envoyer(g, 'kevin', fiche(), id);
   envoyer(g, 'seb');
   const f = g.classeurs.PLAN.feuilles['SÉRIES'];
-  f.lignes = [f.lignes[0], f.lignes[2], f.lignes[1]];   // le bureau a trié : la ligne « à valider » est maintenant en 3
+  f.lignes = [f.lignes[0], f.lignes[2], f.lignes[1]];   // le bureau a trié : la série B0001 est maintenant en ligne 3
   f.lignes[1][4] = 'planifiée'; f.lignes[1][5] = 'Paul M. : lun. 23/11';
-  appel(g, 'seb', 'serieValider', { ref: id });
-  const reg = registre(g);
-  egal(reg.map(l => [l[0], l[4], l[16] === id]), [['B0001', 'planifiée', false], ['B0002', 'à planifier', true]]);
-  egal(reg[0][5], 'Paul M. : lun. 23/11', 'la colonne « Prévu » n’est jamais écrite par l’appli');
-  // une ligne déjà « planifiée » par le bureau avant que l'appli ne la mette à jour : l'état est respecté
   f.lignes[2][4] = 'en cours';
-  g.feuilles['Séries (journal)'].lignes[1][13] = 'à écrire';
+  g.feuilles['Séries (journal)'].lignes[1][13] = 'à écrire';   // la ligne de B0001 est à récrire (comme après une panne du planning)
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal(registre(g)[1][4], 'en cours');
+  const reg = registre(g);
+  egal(reg.map(l => [l[0], l[4], l[16] === id]), [['B0002', 'planifiée', false], ['B0001', 'en cours', true]], 'pas de seconde ligne, les états du planning sont respectés');
+  egal([reg[0][5], journal(g)[0][13]], ['Paul M. : lun. 23/11', 'écrit'], 'la colonne « Prévu » n’est jamais écrite par l’appli');
 });
 test('SENS UNIQUE, nouvelle règle : l’appli n’écrit dans le planning que dans SÉRIES et RÉGLAGES ATELIER, par une seule fonction d’ouverture', () => {
   const g = environnement();
   const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id); envoyer(g, 'seb'); appel(g, 'seb', 'serieValider', { ref: id });
+  envoyer(g, 'kevin', fiche(), id); envoyer(g, 'seb'); appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Essai' });
   appel(g, 'franck', 'serieNouvelle', { id: 'serie-0009-abcd', chantier: 'CHANTIER TEST 1', type: 'Mobilier', semaine: '2026-S50' });
   g.now += JOUR; g.ctx.traiterComptes();
   egal(ecrituresHorsSeries(g), 0);
@@ -427,43 +563,19 @@ test('saisie courte d’un numéro : « b1 », « B1 », « B0001 » désignent 
 });
 
 console.log('Lot 16 — le PDF d’une série, servi au compte');
-test('PDF définitif : un conducteur, l’auteur, l’atelier ; pas un poseur étranger au chantier ; PDF provisoire : un conducteur ou l’auteur seulement', () => {
+test('le PDF d’une série : un conducteur, la personne qui a envoyé la fiche, l’atelier ; pas un poseur étranger au chantier, pas sans compte', () => {
   const g = environnement();
   const id = idFiche();
   envoyer(g, 'kevin', fiche(), id);
-  const prov = appel(g, 'kevin', 'seriePdf', { ref: id });
-  egal([prov.code, prov.data.attente, prov.data.nom], ['OK', true, 'A-VALIDER.pdf']);
-  assert.ok(Buffer.from(prov.data.b64, 'base64').toString('utf8').indexOf('FICHE À VALIDER') > -1);
-  egal([appel(g, 'seb', 'seriePdf', { ref: id }).code, appel(g, 'thomas27', 'seriePdf', { ref: id }).code, appel(g, 'atelier1', 'seriePdf', { ref: id }).code], ['OK', 'INTERDIT', 'INTERDIT']);
-  appel(g, 'seb', 'serieValider', { ref: id });
   const def = appel(g, 'atelier1', 'seriePdf', { numero: 'b1' });
-  egal([def.code, def.data.attente, def.data.numero], ['OK', false, 'B0001']);
+  egal([def.code, def.data.numero, def.data.mime, Object.keys(def.data).indexOf('attente')], ['OK', 'B0001', 'application/pdf', -1]);
   assert.ok(Buffer.from(def.data.b64, 'base64').toString('utf8').indexOf('B0001') > -1);
-  egal([appel(g, 'kevin', 'seriePdf', { numero: 'B0001' }).code, appel(g, 'thomas27', 'seriePdf', { numero: 'B0001' }).code, appel(g, 'seb', 'seriePdf', { numero: 'B0099' }).code,
-    appel(g, 'seb', 'seriePdf', { numero: '=1+1' }).code, appel(g, null, 'seriePdf', { numero: 'B0001' }).code], ['OK', 'INTERDIT', 'INTROUVABLE', 'DONNEES_INVALIDES', 'CONNEXION_REQUISE']);
+  egal([appel(g, 'kevin', 'seriePdf', { numero: 'B0001' }).code, appel(g, 'kevin', 'seriePdf', { ref: id }).code, appel(g, 'seb', 'seriePdf', { ref: id }).code, appel(g, 'thomas27', 'seriePdf', { numero: 'B0001' }).code,
+    appel(g, 'seb', 'seriePdf', { numero: 'B0099' }).code, appel(g, 'seb', 'seriePdf', { numero: '=1+1' }).code, appel(g, null, 'seriePdf', { numero: 'B0001' }).code],
+  ['OK', 'OK', 'OK', 'INTERDIT', 'INTROUVABLE', 'DONNEES_INVALIDES', 'CONNEXION_REQUISE']);
 });
 
-console.log('Lot 16 — le passage : rappel, envoi coupé');
-test('une fiche qui attend depuis 2 jours ouvrés : un rappel à l’administrateur seul', () => {
-  const g = environnement();
-  envoyer(g, 'kevin');
-  g.mails.length = 0;
-  g.now += JOUR; g.ctx.traiterComptes();       // vendredi : 1 jour ouvré
-  egal(a(g, /Fiches de fabrication : à valider/), []);
-  g.now += 3 * JOUR; g.ctx.traiterComptes();   // lundi : 2 jours ouvrés
-  egal([a(g, /Fiches de fabrication : à valider/), g.mails.length], [[FRANCK], 1]);
-  assert.ok(/CHANTIER TEST 1/.test(g.mails[0].texte) && /Kévin ESSAI/.test(g.mails[0].texte));
-  egal(g.ctx.serJoursOuvres_(JEUDI, JEUDI + 4 * JOUR), 2);
-});
-test('pas de rappel le week-end : il part le lundi', () => {
-  const g = environnement();
-  envoyer(g, 'kevin');
-  g.mails.length = 0;
-  g.now += 9 * JOUR; g.ctx.traiterComptes();   // samedi 28/11
-  egal(g.mails.length, 0);
-  g.now += 2 * JOUR; g.ctx.traiterComptes();   // lundi 30/11
-  egal(a(g, /Fiches de fabrication : à valider/), [FRANCK]);
-});
+console.log('Lot 16 — le passage : envoi coupé, rappel des envois à vérifier');
 test('un envoi coupé par Google APRÈS la fabrication du PDF : rien n’est refait, la ligne passe « à vérifier », l’administrateur est prévenu, puis rappelé le lendemain', () => {
   const g = environnement();
   envoyer(g, 'seb');
@@ -476,54 +588,15 @@ test('un envoi coupé par Google APRÈS la fabrication du PDF : rien n’est ref
   assert.ok(/coupée pendant son envoi/.test(g.mails[0].texte));
   g.mails.length = 0;
   g.now += JOUR; g.ctx.traiterComptes();       // vendredi
-  egal(a(g, /Fiches de fabrication : à valider ou à vérifier/), [FRANCK]);
-  assert.ok(/1 fiche\(s\) dont l’envoi est « à vérifier »/.test(g.mails[0].texte) && /B0001/.test(g.mails[0].texte), g.mails[0].texte);
+  egal(a(g, /Fiches de fabrication : envoi à vérifier \(rappel\)/), [FRANCK]);
+  assert.ok(/1 fiche\(s\) de fabrication dont l’envoi est « à vérifier »/.test(g.mails[0].texte) && /B0001/.test(g.mails[0].texte), g.mails[0].texte);
 });
 
 console.log('Lot 16 — corrections après relecture : rien ne se perd, rien ne se double');
-const enPanne = g => { const vrai = g.contexte.HtmlService.createHtmlOutput; g.contexte.HtmlService.createHtmlOutput = () => { throw new Error('Conversion en panne'); }; return () => { g.contexte.HtmlService.createHtmlOutput = vrai; }; };
-test('fiche d’un poseur dont le PDF provisoire échoue : ses données sont DÉJÀ à l’abri ; validée, elle part entière ; le téléphone qui la renvoie apprend son numéro', () => {
+test('fiche (ici d’un poseur) coupée pendant la fabrication du PDF : le numéro est acquis, le téléphone patiente, le passage finit l’envoi avec les données gardées, une seule fois', () => {
   const g = environnement();
   const id = idFiche(), reparer = enPanne(g);
   egal(envoyer(g, 'kevin', fiche(), id).code, 'ERREUR');
-  egal([journal(g)[0][7], !!journal(g)[0][18], fichiersDe(g, id).noms, journal(g)[0][22]], ['à valider', true, ['fiche.json'], 1]);
-  egal(appel(g, 'seb', 'series').data.aValider.map(s => [s.ref, s.prete]), [[id, true]]);
-  egal(appel(g, 'seb', 'seriePdf', { ref: id }).code, 'INTROUVABLE', 'pas encore de PDF provisoire');
-  reparer();
-  g.mails.length = 0;
-  const r = appel(g, 'seb', 'serieValider', { ref: id, note: 'Vu' });
-  egal([r.code, r.data.numero, r.data.parti], ['OK', 'B0001', true]);
-  assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && pdfs(g)[0].indexOf('Attention au sens d') > -1, 'le PDF définitif contient bien la fiche');
-  g.mails.length = 0;
-  const r2 = envoyer(g, 'kevin', fiche(), id);
-  egal([r2.code, r2.message, r2.data.serie, g.mails.length], ['ENREGISTRE', 'Cette fiche a déjà été validée : série B0001.', 'B0001', 0]);
-});
-test('pas de numéro pour une fiche dont les données ne sont pas (ou plus) dans Drive', () => {
-  const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id);
-  const ligne = g.feuilles['Séries (journal)'].lignes[1], dossier = ligne[18];
-  ligne[18] = '';
-  const r = appel(g, 'seb', 'serieValider', { ref: id });
-  egal([r.code, /en cours de réception/.test(r.message), journal(g)[0][1], journal(g)[0][7]], ['PAS_PRETE', true, '', 'à valider']);
-  egal(appel(g, 'seb', 'series').data.aValider[0].prete, false);
-  ligne[18] = dossier;
-  fichiersDe(g, id).dossier.enfants.filter(e => e.nom === 'fiche.json').forEach(e => { e.corbeille = true; });
-  egal([appel(g, 'seb', 'serieValider', { ref: id }).code, journal(g)[0][1]], ['DONNEES_PERDUES', '']);
-});
-test('fiche annulée puis renvoyée par le téléphone : refus définitif, avec le motif', () => {
-  const g = environnement();
-  const id = idFiche(), reparer = enPanne(g);
-  envoyer(g, 'kevin', fiche(), id);
-  reparer();
-  appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'Doublon' });
-  const r = envoyer(g, 'kevin', fiche(), id);
-  egal([r.code, r.message], ['DONNEES_INVALIDES', 'Cette fiche a été annulée par le conducteur (Doublon).']);
-});
-test('fiche d’un conducteur coupée pendant la fabrication du PDF : le téléphone patiente, le passage finit l’envoi avec les données gardées, une seule fois', () => {
-  const g = environnement();
-  const id = idFiche(), reparer = enPanne(g);
-  egal(envoyer(g, 'seb', fiche(), id).code, 'ERREUR');
   reparer();
   const ligne = g.feuilles['Séries (journal)'].lignes[1];
   egal([ligne[1], !!ligne[18], fichiersDe(g, id).noms], ['B0001', true, ['fiche.json']]);
@@ -531,12 +604,12 @@ test('fiche d’un conducteur coupée pendant la fabrication du PDF : le télép
   ligne[17] = 'envoi en cours ' + g.now; ligne[22] = '';
   g.mails.length = 0;
   g.now += 8 * MINUTE;
-  const r = envoyer(g, 'seb', fiche(), id);
+  const r = envoyer(g, 'kevin', fiche(), id);
   egal([r.code, /envoi en cours/.test(r.message), g.mails.length], ['SERVEUR_OCCUPE', true, 0]);
   g.now += 8 * MINUTE; g.ctx.traiterComptes();
   egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/), registre(g).map(l => l[4]), journal(g)[0][22]], ['partis', [SEB], ['à planifier'], 1]);
   assert.ok(pdfs(g)[0].indexOf('B0001') > -1 && fichiersDe(g, id).dossier.corbeille, 'PDF parti, données jetées');
-  const r2 = envoyer(g, 'seb', fiche(), id);
+  const r2 = envoyer(g, 'kevin', fiche(), id);
   egal([r2.message, a(g, /Fiche fabrication — Série B0001/).length, registre(g).length], ['Série B0001 : fiche enregistrée.', 1, 1]);
 });
 test('fiche d’un conducteur coupée pendant le rangement ou les mails : jamais renvoyée ; le téléphone apprend que le bureau vérifie', () => {
@@ -570,17 +643,7 @@ test('un PDF qui échoue toujours : 3 essais, puis « à vérifier » et une ale
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
   egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/)], ['partis', [SEB]]);
 });
-test('validée par un conducteur, puis par un second : le même numéro, et le second apprend que ses corrections ne sont pas prises', () => {
-  const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id);
-  egal(appel(g, 'seb', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 1' }).data.numero, 'B0001');
-  g.mails.length = 0;
-  const r = appel(g, 'marc', 'serieValider', { ref: id, chantier: 'CHANTIER TEST 2', note: 'Autre avis' });
-  egal([r.code, r.message, r.data.deja, g.mails.length, registre(g)[0][1]],
-    ['OK', 'Série B0001 : déjà validée par Sébastien ESSAI. Vos corrections ne sont pas prises en compte.', true, 0, 'CHANTIER TEST 1']);
-});
-test('ce que seul le serveur écrit (validée par, note du conducteur, bandeau « à valider ») n’est jamais pris d’un téléphone ; éteint, pas de ligne « Type »', () => {
+test('les anciens champs de la validation (validée par, note du conducteur, bandeau) envoyés par un téléphone n’ont aucun effet ; éteint, pas de ligne « Type »', () => {
   const g = environnement();
   envoyer(g, 'seb', fiche({ validePar: 'FAUX VALIDEUR', noteConducteur: 'NOTE FORGEE', aValider: true }));
   assert.ok(pdfs(g)[0].indexOf('FAUX VALIDEUR') < 0 && pdfs(g)[0].indexOf('NOTE FORGEE') < 0 && pdfs(g)[0].indexOf('FICHE À VALIDER') < 0);
@@ -589,46 +652,22 @@ test('ce que seul le serveur écrit (validée par, note du conducteur, bandeau �
   envoyer(e, 'seb', fiche({ typeSerie: 'Huisseries', validePar: 'FAUX VALIDEUR' }));
   assert.ok(pdfs(e)[0].indexOf('Type : <b') < 0 && pdfs(e)[0].indexOf('FAUX VALIDEUR') < 0 && !/Huisseries|FAUX VALIDEUR/.test(e.mails[0].opts.htmlBody));
 });
-test('éteindre le réglage n’abandonne aucune fiche : celles qui attendent se valident encore ; les nouvelles partent comme avant', () => {
+test('éteindre le réglage : les nouvelles fiches partent comme avant, la page et la tuile disparaissent ; une fiche déjà numérotée est menée au bout, le PDF d’une série donnée reste ouvrable', () => {
   const g = environnement();
-  const id = idFiche();
-  envoyer(g, 'kevin', fiche(), id);
+  const id = idFiche(), reparer = enPanne(g);
+  egal(envoyer(g, 'kevin', fiche(), id).code, 'ERREUR');   // B0001 : numérotée, pas encore partie
+  reparer();
+  envoyer(g, 'seb');                                        // B0002 : partie
   regler(g, R_LOT, false);
-  g.mails.length = 0;
-  const liste = appel(g, 'seb', 'series').data;
-  egal([liste.allume, liste.eteint, liste.aValider.length, appel(g, 'seb', 'moi').data.series], [true, true, 1, { allume: true, atelier: false, valideur: true, aValider: 1 }]);   // atelier : la vue des chantiers est éteinte avec le réglage
+  egal([appel(g, 'seb', 'series').data, appel(g, 'seb', 'moi').data.series], [{ allume: false }, { allume: false }]);
   egal(envoyer(g, 'kevin', fiche({ serie: '0415' })).message, 'Fiche enregistrée. Envoyé à 2 destinataire(s).', 'une nouvelle fiche part comme avant');
-  egal([journal(g).length, appel(g, 'seb', 'serieNouvelle', { id: 'serie-0009-abcd', chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).code], [1, 'INDISPONIBLE']);
-  g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  assert.ok(/^Éteint/.test(etatReglage(g)) && /ATTENTION : il reste 1 fiche\(s\) à valider/.test(etatReglage(g)), etatReglage(g));
-  g.mails.length = 0;
-  const r = appel(g, 'seb', 'serieValider', { ref: id });
-  egal([r.code, r.data.numero, r.data.parti, a(g, /Fiche fabrication — Série B0001/), registre(g).map(l => l[4])], ['OK', 'B0001', true, [SEB], ['à planifier']]);
-  egal([appel(g, 'seb', 'series').data, appel(g, 'seb', 'moi').data.series], [{ allume: false }, { allume: false }], 'plus rien en attente : la page et la tuile disparaissent');
-  egal(appel(g, 'seb', 'seriePdf', { numero: 'B0001' }).code, 'OK', 'le PDF d’une série déjà donnée reste ouvrable');
-  g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  assert.ok(/^Éteint/.test(etatReglage(g)) && !/ATTENTION/.test(etatReglage(g)), etatReglage(g));
-});
-test('fiche validée pendant les quelques secondes où son annonce « à valider » part : l’annonce ne prend pas l’envoi du PDF définitif, qui part bien', () => {
-  const g = environnement();
-  const id = idFiche();
-  let numero = '';
-  // au moment précis où le mail « à valider » part, un conducteur valide (le journal passe « validée », « à envoyer »)
-  const vrai = g.ctx.distribuer_;
-  g.ctx.distribuer_ = o => {
-    if (!numero && /À VALIDER/.test(o.sujet)) {
-      const sh = g.ctx.serJournal_(), s = g.ctx.serTrouver_(sh, id);
-      g.ctx.serEcrire_(sh, s.ligne, { numero: 'B0001', prefixe: 'B', rang: 1, etat: 'validée', valideePar: 'seb', valideeLe: new Date(g.now), mails: 'à envoyer' });
-      numero = 'B0001';
-    }
-    return vrai(o);
-  };
-  envoyer(g, 'kevin', fiche(), id);
-  g.ctx.distribuer_ = vrai;
-  egal([journal(g)[0][7], journal(g)[0][17]], ['validée', 'à envoyer'], 'la fin de l’annonce n’a pas écrasé « à envoyer »');
+  egal([journal(g).length, appel(g, 'seb', 'serieNouvelle', { id: 'serie-0009-abcd', chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).code,
+    appel(g, 'seb', 'serieAnnuler', { ref: id, motif: 'x' }).code], [2, 'INDISPONIBLE', 'INDISPONIBLE']);
+  egal(appel(g, 'seb', 'seriePdf', { numero: 'B0002' }).code, 'OK', 'le PDF d’une série déjà donnée reste ouvrable');
   g.mails.length = 0;
   g.now += 11 * MINUTE; g.ctx.traiterComptes();
-  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/)], ['partis', [SEB]]);
+  egal([journal(g)[0][17], a(g, /Fiche fabrication — Série B0001/), registre(g).map(l => l[0])], ['partis', [SEB], ['B0002', 'B0001']]);
+  assert.ok(/^Éteint/.test(etatReglage(g)) && !/ATTENTION|valider/.test(etatReglage(g)), etatReglage(g));
 });
 test('le journal a sa colonne « Essais d’envoi »', () => {
   const g = environnement();

@@ -107,10 +107,9 @@ function modele_fabrication(d, esc) {
     + '<div style="font-weight:800;font-size:13px;color:#1A2B4A">FICHE DE FABRICATION</div>'
     + '<div style="margin-top:6px;font-size:10px;color:#6A6460">Chef d’atelier : <b style="color:#141210">' + v(d.chefAtelier) + '</b>'
     + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div>'
-    // Lot 16 : le type de série et la personne qui a validé (lignes absentes si la fiche n'en a pas)
+    // Lot 16 : le type de série ; lot 17 : le temps prévu (lignes absentes si la fiche n'en a pas)
     + (d.typeSerie ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Type : <b style="color:#141210">' + esc(d.typeSerie) + '</b></div>' : '')
     + (d.tempsPrevu ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Temps prévu : <b style="color:#141210">' + esc(d.tempsPrevu) + ' h</b></div>' : '')
-    + (d.validePar ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Validée par : <b style="color:#141210">' + esc(d.validePar) + '</b></div>' : '')
     + '</td>'
     + '<td style="width:185px;vertical-align:top"><div style="font-size:8px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:3px">Opérateurs / Temps</div>'
     + '<table style="width:100%;border-collapse:collapse;border:1.5px solid #D8D4CE;font-size:9px"><tr>'
@@ -118,17 +117,6 @@ function modele_fabrication(d, esc) {
     + tempsRows + '</table></td>'
     + '</tr></table>';
 
-  // ── Lot 16 : bandeau « à valider » (PDF provisoire) et note du conducteur (écrite à la validation) ──
-  var bandeau = d.aValider
-    ? '<div style="margin-bottom:8px;padding:7px 10px;background:#FFF1CC;border:2px solid #9A5600;border-radius:4px;font-size:12px;font-weight:800;color:#7A4200;text-align:center">'
-      + 'FICHE À VALIDER — pas encore de numéro de série : ne pas fabriquer</div>'
-    : '';
-  var noteTexte = String(d.noteConducteur === undefined || d.noteConducteur === null ? '' : d.noteConducteur).replace(/^\s+|\s+$/g, '');
-  var noteSection = noteTexte
-    ? '<div style="margin-bottom:10px;padding:8px 10px;background:#EEF3FA;border:1.5px solid #1A2B4A;border-radius:4px">'
-      + '<div style="font-size:8.5px;font-weight:700;text-transform:uppercase;color:#1A2B4A;margin-bottom:3px">Note du conducteur' + (d.validePar ? ' (' + esc(d.validePar) + ')' : '') + '</div>'
-      + '<div style="font-size:10.5px;line-height:1.5;font-weight:600;white-space:pre-wrap">' + esc(noteTexte) + '</div></div>'
-    : '';
 
   // ── Blocs « Divers » et « Bloc porte » (les blocs photo sont regroupés à la fin) ──
   var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
@@ -243,12 +231,6 @@ function modele_fabrication(d, esc) {
     + (d.zone ? 8.8 + 2.9 * (mep_lignes(d.zone, 84, 10) - 1) : 0)
     + (d.delaiPrecision ? 3.5 + 3.1 * (mep_lignes(d.delaiPrecision, 40, 10) - 1) : 0);
   var estime = Math.max(44, cartouche + 4);
-  // Lot 16 : bandeau « à valider » (10 mm) ; note du conducteur (10 mm + 4,2 mm par ligne)
-  if (bandeau) estime += 10;
-  if (noteSection) {
-    estime += 10;
-    noteTexte.split('\n').forEach(function (ligne) { estime += mep_lignes(ligne, 260, 10.5) * 10.5 * 1.5 * MEP_PX_MM; });
-  }
   (d.blocs || []).forEach(function (b) {
     if (b.type === 'photo') return;
     var rows = b.rows || [];
@@ -280,6 +262,6 @@ function modele_fabrication(d, esc) {
     pagesContenu: mep_pages(zone, estime), croquisParLegende: true });
 
   return '<html><head><meta charset="utf-8"><style>@page{size:landscape;margin:1cm}body{font-family:Arial,sans-serif;font-size:10px;margin:0}*{box-sizing:border-box}</style></head><body>'
-    + bandeau + enTete + noteSection + blocsHtml + commentaireSection + photosSection
+    + enTete + blocsHtml + commentaireSection + photosSection
     + '</body></html>';
 }

@@ -6,7 +6,7 @@
 <title>Loué App</title>
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun/style.css?v=94d519e477">
+<link rel="stylesheet" href="commun/style.css?v=1fc9701586">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -313,8 +313,8 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
       <div class="home-tile" id="tuile-series-accueil" style="border-color:#C9D3E6" onclick="location.href='series.html'" hidden>
         <div class="tile-icon" style="background:#E6ECF5"><svg viewBox="0 0 24 24" fill="none" stroke="#1A2B4A" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="4" x2="8" y2="20"/><line x1="11" y1="13" x2="18" y2="13"/><line x1="11" y1="16.5" x2="16" y2="16.5"/></svg></div>
         <div class="tile-body">
-          <div class="tile-title">Séries d’atelier<span class="badge-notes" id="badge-series-accueil" hidden></span></div>
-          <div class="tile-sub" id="sous-titre-series">Mes demandes de fabrication</div>
+          <div class="tile-title">Séries d’atelier</div>
+          <div class="tile-sub" id="sous-titre-series">Mes fiches de fabrication</div>
         </div>
         <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
       </div>
@@ -556,13 +556,13 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
 </div>
 
 
-<script src="commun/config.js?v=94d519e477"></script>
-<script src="commun/api.js?v=94d519e477"></script>
-<script src="commun/ui.js?v=94d519e477"></script>
-<script src="commun/favoris.js?v=94d519e477"></script>
-<script src="commun/notes.js?v=94d519e477"></script>
-<script src="commun/commander.js?v=94d519e477"></script>
-<script src="commun/hors-ligne.js?v=94d519e477"></script>
+<script src="commun/config.js?v=1fc9701586"></script>
+<script src="commun/api.js?v=1fc9701586"></script>
+<script src="commun/ui.js?v=1fc9701586"></script>
+<script src="commun/favoris.js?v=1fc9701586"></script>
+<script src="commun/notes.js?v=1fc9701586"></script>
+<script src="commun/commander.js?v=1fc9701586"></script>
+<script src="commun/hors-ligne.js?v=1fc9701586"></script>
 <script>
 // ── Accueil (lot 2) : connexion, « Mes chantiers », fiches du chantier avec le chantier pré-rempli ──
 // Rien ici n'empêche de remplir une fiche : « Remplir une fiche sans être connecté » est toujours proposé,
@@ -926,7 +926,7 @@ function ouvrirRecap() {
 function ouvrirNotes() {
   if (currentChantier) location.href = 'notes.html?chantier=' + encodeURIComponent(currentChantier.nom);
 }
-// Lot 16 : la tuile « Séries d'atelier ». Ce que le serveur a dit ({ allume, valideur, aValider }) est gardé dans le
+// Lot 16 : la tuile « Séries d'atelier ». Ce que le serveur a dit ({ allume, atelier, conducteur }) est gardé dans le
 // téléphone, par compte : la tuile reste en place sans réseau. Jamais montrée tant que le réglage du bureau est éteint.
 const CLE_SERIES = 'loue_series_accueil_' + (LOUE.env || 'prod');
 function garderSeries(series) {
@@ -945,10 +945,7 @@ function majTuileSeries(compte) {
   try { const g = JSON.parse(localStorage.getItem(CLE_SERIES) || 'null'); if (g && c && g.id === c.profil.id) s = g.series; } catch (e) {}
   const montre = !!compte && !!s && s.allume === true;
   $('tuile-series-accueil').hidden = !montre;
-  const n = montre && s.valideur ? Number(s.aValider) || 0 : 0;
-  const b = $('badge-series-accueil');
-  b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || '');
-  $('sous-titre-series').textContent = montre && s.valideur ? 'Fiches à valider, nouvelle série' : 'Mes demandes de fabrication';
+  $('sous-titre-series').textContent = montre && s.conducteur ? 'Nouvelle série, dernières séries' : 'Mes fiches de fabrication';
   $('tuile-atelier').hidden = !currentChantier || MODE !== 'compte' || !montre;   // lot 17
 }
 // Lot 13 : la tuile « Notes » de l'accueil ouvre « Mes notes » (ce que la personne a écrit, tous chantiers confondus)

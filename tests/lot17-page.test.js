@@ -120,13 +120,39 @@ function scenario() {
   r.pc = await vue();
   await page.setViewportSize({ width: 375, height: 812 });
 
-  // 9. La fiche de fabrication : « Temps prévu (heures) » — écran, brouillon, aperçu, envoi, PDF, registre
+  // 9. La fiche de fabrication : « Temps prévu (heures) ». D'abord chez un POSEUR : le champ est caché ; un brouillon qui
+  //    contient un temps prévu (rangé avant le changement de règle, ou par un conducteur sur ce téléphone) ne casse rien, et rien n'en part
   await page.goto(FICHE); await page.waitForTimeout(1500);
   r.poseur = await connecter('poseur1');
   await page.goto(FICHE); await page.waitForTimeout(2500);
+  r.fichePoseur = await page.evaluate(() => getComputedStyle(document.getElementById('zone-temps-prevu')).display);
+  await page.fill('#meta-chantier', 'CHANTIER TEST 1'); await page.fill('#meta-auteur', 'Thomas TEST');
+  await page.evaluate(() => { onChantierFabChange('CHANTIER TEST 1'); addBloc('porte', 'huisserie'); setDelaiType('semaine'); document.getElementById('delai-sem-val').value = '51';
+    const c = document.getElementById('temps-prevu'); c.value = '7.5'; c.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.waitForTimeout(1800);
+  await page.reload(); await page.waitForTimeout(2500);
+  r.bannierePoseur = await page.evaluate(() => !!document.querySelector('.loue-brouillon [data-oui]'));
+  await page.evaluate(() => { const b = document.querySelector('.loue-brouillon [data-oui]'); if (b) b.click(); }); await page.waitForTimeout(1500);
+  r.brouillonPoseur = await page.evaluate(() => ({ temps: document.getElementById('temps-prevu').value, zone: getComputedStyle(document.getElementById('zone-temps-prevu')).display,
+    chantier: document.getElementById('meta-chantier').value, blocs: blocs.length }));
+  r.apercuPoseur = await page.evaluate(async () => { blocs[0].rows[0].repere = 'H1'; blocs[0].rows[0].qt = '3'; blocs[0].rows[0].support = 'Cloison'; blocs[0].rows[0].epSupport = '72';
+    await openPreview(); const t = document.getElementById('apercu-cadre').srcdoc; closePreview(); return /Temps prévu/.test(t); });
+  await page.evaluate(() => { document.getElementById('delai-sem-val').value = '51'; document.getElementById('btn-envoyer').click(); });
+  await page.waitForTimeout(1500);
+  await attendreFileVide(); await page.waitForTimeout(500);
+  let e = await etat();
+  r.registrePoseur = e.registre17.slice(-1); r.pdfPoseur = (e.pdfs.slice(-1)[0] || { texte: '' }).texte;
+  // Puis chez un CONDUCTEUR : écran, brouillon, aperçu, envoi, PDF, registre
+  r.conducteurFiche = await connecter('conducteur1');
+  await page.goto(FICHE); await page.waitForTimeout(2500);
   r.fiche = await page.evaluate(() => { const c = document.getElementById('temps-prevu');
     return { zone: getComputedStyle(document.getElementById('zone-temps-prevu')).display, haut: Math.round(c.getBoundingClientRect().height), type: c.type, mode: c.inputMode,
-      etiquette: document.querySelector('label[for="temps-prevu"]').textContent, largeur: document.documentElement.scrollWidth <= innerWidth }; });
+      etiquette: document.querySelector('label[for="temps-prevu"]').textContent, largeur: document.documentElement.scrollWidth <= innerWidth, valeur: c.value }; });
+  // le compte change, page ouverte : le champ suit (caché dès qu'un poseur se connecte, montré à un conducteur)
+  await connecter('poseur1'); await page.waitForTimeout(400);
+  r.bascule = [await page.evaluate(() => getComputedStyle(document.getElementById('zone-temps-prevu')).display)];
+  await connecter('conducteur1'); await page.waitForTimeout(400);
+  r.bascule.push(await page.evaluate(() => getComputedStyle(document.getElementById('zone-temps-prevu')).display));
   await page.fill('#meta-chantier', 'CHANTIER TEST 1'); await page.fill('#meta-auteur', 'Thomas TEST');
   await page.evaluate(() => { onChantierFabChange('CHANTIER TEST 1'); addBloc('porte', 'huisserie'); setDelaiType('semaine'); document.getElementById('delai-sem-val').value = '51'; });
   await page.fill('#temps-prevu', '7.5');
@@ -142,8 +168,8 @@ function scenario() {
   await page.waitForTimeout(1500);
   await attendreFileVide(); await page.waitForTimeout(500);
   r.apresEnvoi = await page.evaluate(() => document.getElementById('temps-prevu').value);
-  let e = await etat();
-  r.registre17 = e.registre17.filter(l => l[1] === 'à valider'); r.pdf = (e.pdfs.slice(-1)[0] || { texte: '' }).texte;
+  e = await etat();
+  r.registre17 = e.registre17.slice(-1); r.pdf = (e.pdfs.slice(-1)[0] || { texte: '' }).texte;
   // sans temps prévu : rien n'est imprimé
   await page.fill('#meta-chantier', 'CHANTIER TEST 1'); await page.fill('#meta-auteur', 'Thomas TEST');
   await page.evaluate(() => { onChantierFabChange('CHANTIER TEST 1'); setDelaiType('semaine'); document.getElementById('delai-sem-val').value = '51'; });
@@ -209,14 +235,20 @@ setTimeout(() => {
     verifier('un conducteur voit la même liste ; largeur PC (1280 px) : pas de défilement horizontal',
       r.conducteur.cartes.length === 4 && r.pc.cartes.length === 4 && r.pc.largeur, j([r.conducteur, r.pc]));
     console.log(' Fiche de fabrication : « Temps prévu (heures) »');
-    verifier('allumé : le champ facultatif est là (nombre, clavier à chiffres), haut de 44 px au moins, sans défilement horizontal',
-      r.poseur === 'CONNECTE' && r.fiche.zone !== 'none' && r.fiche.haut >= 44 && r.fiche.type === 'number' && r.fiche.mode === 'decimal' && /Temps prévu \(heures\)/.test(r.fiche.etiquette) && /facultatif/.test(r.fiche.etiquette) && r.fiche.largeur, j(r.fiche));
+    verifier('poseur : le champ « Temps prévu » est caché ; un brouillon qui en contient un se restaure sans rien casser (le champ reste caché), l’aperçu n’en parle pas',
+      r.poseur === 'CONNECTE' && r.fichePoseur === 'none' && r.bannierePoseur === true && r.brouillonPoseur.zone === 'none' && r.brouillonPoseur.chantier === 'CHANTIER TEST 1'
+      && r.brouillonPoseur.blocs === 1 && r.apercuPoseur === false, j([r.poseur, r.fichePoseur, r.bannierePoseur, r.brouillonPoseur, r.apercuPoseur]));
+    verifier('poseur, à l’envoi : le serveur ne reçoit aucun temps prévu (PDF sans la ligne, colonne 19 vide) ; les quantités, elles, sont écrites ; la série a son numéro, « à planifier »',
+      !/Temps prévu/.test(r.pdfPoseur) && r.registrePoseur.length === 1 && /^B\d{4}$/.test(r.registrePoseur[0][0]) && j(r.registrePoseur[0].slice(1)) === j(['à planifier', '', '3x90']), j([r.pdfPoseur.slice(0, 400), r.registrePoseur]));
+    verifier('conducteur : le champ facultatif est là (nombre, clavier à chiffres), vide, haut de 44 px au moins, sans défilement horizontal ; il suit le compte connecté, page ouverte',
+      r.conducteurFiche === 'CONNECTE' && r.fiche.zone !== 'none' && r.fiche.haut >= 44 && r.fiche.type === 'number' && r.fiche.mode === 'decimal' && /Temps prévu \(heures\)/.test(r.fiche.etiquette) && /facultatif/.test(r.fiche.etiquette)
+      && r.fiche.largeur && r.fiche.valeur === '' && r.bascule[0] === 'none' && r.bascule[1] !== 'none', j([r.fiche, r.bascule]));
     verifier('le brouillon automatique garde le temps prévu (et le reste) : page rechargée, « Restaurer », tout revient',
       r.banniere === true && r.brouillon.temps === '7.5' && r.brouillon.chantier === 'CHANTIER TEST 1' && r.brouillon.blocs === 1 && r.brouillon.lignes === 1, j([r.banniere, r.brouillon]));
     verifier('l’aperçu de l’appli dit « Temps prévu : 7,5 h » ; sans temps tapé, il n’en parle pas ; après l’envoi, le champ est vidé',
       r.apercu === '7,5 h' && r.apercuSans === false && r.apresEnvoi === '', j([r.apercu, r.apercuSans, r.apresEnvoi]));
-    verifier('le serveur : le PDF dit « Temps prévu : 7,5 h » ; la ligne du registre porte 7,5 (heures) et « 3x90 » (Pd calculé : cloison de 72) dans ses colonnes 19 et 20',
-      /Temps prévu : 7,5 h/.test(r.pdf) && j(r.registre17) === j([['', 'à valider', 7.5, '3x90']]), j([r.pdf.slice(0, 500), r.registre17]));
+    verifier('le serveur : le PDF dit « Temps prévu : 7,5 h » ; la ligne du registre (numérotée, « à planifier ») porte 7,5 (heures) et « 3x90 » (Pd calculé : cloison de 72) dans ses colonnes 19 et 20',
+      /Temps prévu : 7,5 h/.test(r.pdf) && r.registre17.length === 1 && /^B\d{4}$/.test(r.registre17[0][0]) && j(r.registre17[0].slice(1)) === j(['à planifier', 7.5, '3x90']), j([r.pdf.slice(0, 500), r.registre17]));
   } catch (e) { echecs++; console.log('  ✗ ' + e.message); }
   spawnSync('playwright-cli', ['-s=loue-l17', 'close'], { shell: true });
   site.kill(); faux.kill();

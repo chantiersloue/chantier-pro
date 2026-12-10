@@ -205,10 +205,8 @@ function envoyerEmailCotes(data, horodatage, brut) {
 // FICHE FABRICATION
 // ═══════════════════════════════════════════════════════════════
 // Lot 16 : contexte = ce que le serveur sait de la fiche (numéro, compte). Réglage « Séries d'atelier » ÉTEINT (ou absent) :
-// tout se passe exactement comme avant ce lot. Allumé : numéro automatique ou fiche « à valider » (Series.gs).
+// tout se passe exactement comme avant ce lot. Allumé : numéro automatique pour tout compte actif (Series.gs).
 function traiterFicheFabrication(data, brut, contexte) {
-  // Ce que seul le serveur écrit (la validation d'un conducteur) n'est jamais pris d'un téléphone
-  ['validePar', 'noteConducteur', 'aValider'].forEach(k => { delete brut[k]; delete data[k]; });
   if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
   delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
   delete brut.tempsPrevu; delete data.tempsPrevu; // … ni de « Temps prévu » (lot 17)
@@ -216,6 +214,7 @@ function traiterFicheFabrication(data, brut, contexte) {
 }
 // La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
 // options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries ;
+//   { mention } = une phrase ajoutée au mail (la copie du conducteur du chantier, à vérifier) ;
 //   { avantRangement } = fonction appelée quand le PDF est prêt, juste avant son rangement dans Drive et les mails.
 function fabEnregistrerEtEnvoyer_(data, brut, options) {
   const now = new Date();
@@ -267,16 +266,19 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
   const chantier = data.chantier||'—';
   const ligne = (titre, valeur) => `<tr><td style="color:#6A6460;padding:3px 14px 3px 0">${titre}</td><td>${valeur}</td></tr>`;
   const delaiHtml = `<strong style="color:#9A5600">${data.delai||'—'}</strong>` + (data.delaiPrecision ? ` — ${data.delaiPrecision}` : '');
+  // Lot 16 (v11.8) : la phrase du lot des séries, quand la fiche vient d'un compte qui n'est ni conducteur ni admin
+  const mention = options && options.mention ? String(options.mention) : '';
+  const mentionHtml = mention ? '<p style="padding:8px 10px;background:#FFF6E0;border-left:4px solid #9A5600">' + esc_(mention) + '</p>' : '';
   const corps = `<div style="font-family:Arial,sans-serif;font-size:13px">
     <p>Bonjour,</p>
     <p>Veuillez trouver <strong>en pièce jointe</strong> la fiche de fabrication PDF.</p>
+    ${mentionHtml}
     <table style="font-size:12px;border-collapse:collapse;margin:12px 0">
       ${ligne('Chantier', '<strong>' + chantier + '</strong>')}
       ${data.serie ? ligne('N° Série', '<strong>' + data.serie + '</strong>') : ''}
       ${data.typeSerie ? ligne('Type', data.typeSerie) : ''}
       ${data.tempsPrevu ? ligne('Temps prévu', data.tempsPrevu + ' h') : ''}
       ${ligne('Rédigé par', data.auteur||'—')}
-      ${data.validePar ? ligne('Validée par', data.validePar) : ''}
       ${ligne('Date', data.date||'—')}
       ${ligne('Délai', delaiHtml)}
     </table>
@@ -288,7 +290,7 @@ function envoyerEmailFabrication(data, horodatage, brut, options) {
     fiche: 'fabrication', chantier: brut.chantier, adresses: destinataires,
     sujet: `[Loué App] Fiche fabrication — ${brut.serie?'Série '+brut.serie+' — ':''}${brut.chantier||'—'}`,
     html: corps, fichier: fichier, nomPDF: nomPDF,
-    texte: `Bonjour,\n\nFiche de fabrication en pièce jointe — ${brut.chantier||'—'}${brut.serie?' — Série '+brut.serie:''}.\n\nLoué App`,
+    texte: `Bonjour,\n\nFiche de fabrication en pièce jointe — ${brut.chantier||'—'}${brut.serie?' — Série '+brut.serie:''}.\n\n${mention ? mention + '\n\n' : ''}Loué App`,
     faireBlob: () => blobPdf,
   });
   return fichier;

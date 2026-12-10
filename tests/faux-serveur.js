@@ -124,6 +124,15 @@ http.createServer((req, res) => {
       if (l) l[1] = url.searchParams.get('valeur') !== '0';
       res.writeHead(200, entetes); return res.end(JSON.stringify({ series: !!l && l[1], installe: /installation terminée/.test(bilan) }));
     }
+    // Lot 16 — /reglage?mode=serie-ancienne : pose dans le journal une fiche « à valider » comme il en reste sur une copie
+    // installée avant la v11.8 (sans numéro, sans ligne dans le registre), demandée par poseur2
+    if (m === 'serie-ancienne') {
+      const J = google.feuilles['Séries (journal)'], l = new Array(26).fill('');
+      [[0, 'fiche-9001-abcd'], [4, 'CHANTIER TEST 1'], [5, 'Mobilier'], [6, ctx.serCodeSemaine_(ctx.serAujourdhui_())], [7, 'à valider'], [8, 'poseur2'], [9, new Date(Date.now() - 86400000)],
+        [13, 'écrit'], [14, 'fiche à valider'], [17, 'partis'], [19, 'Kévin TEST'], [20, 'Délai : Semaine S51 — 1 bloc(s), 0 photo(s)']].forEach(x => { l[x[0]] = x[1]; });
+      if (J) J.lignes.push(l);
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ ancienne: !!J }));
+    }
     // Lot 17 — /reglage?mode=atelier-essai : les colonnes de la prévision de charge et des séries d'essai dans le faux registre
     // (tous les états, avec ce que la vue « Atelier » ne doit jamais montrer) ; /reglage?mode=planning-panne&valeur=1|0 : le planning ne répond plus
     if (m === 'atelier-essai') {

@@ -9,14 +9,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=94d519e477">
-<link rel="stylesheet" href="commun/fiche.css?v=94d519e477">
+<link rel="stylesheet" href="commun/style.css?v=1fc9701586">
+<link rel="stylesheet" href="commun/fiche.css?v=1fc9701586">
 <style>
 [hidden]{display:none!important;}
 #info{margin:0 0 12px;font-size:15px;line-height:1.45;}
 .vide{text-align:center;color:var(--muted);padding:28px 10px;font-size:17px;line-height:1.5;}
 .vide a{display:inline-block;margin-top:14px;font-size:17px;font-weight:700;}
-.compteur{display:inline-block;min-width:26px;padding:2px 8px;margin-left:8px;border-radius:999px;background:var(--red);color:#fff;font-size:14px;font-weight:800;text-align:center;}
 .carte{border-bottom:1px solid var(--border);padding:14px 16px;}
 .carte:last-child{border-bottom:none;}
 .carte-titre{font-size:17px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;}
@@ -24,7 +23,6 @@
 .carte-numero{display:inline-block;font-size:17px;font-weight:800;color:#1A2B4A;background:#E6ECF5;border-radius:6px;padding:2px 8px;margin-right:8px;}
 .etat{display:inline-block;font-size:14px;font-weight:800;border-radius:6px;padding:2px 8px;margin-right:8px;}
 .etat.attente{background:#FFF1CC;color:#7A4200;}
-.etat.validee{background:var(--green-l);color:var(--green);}
 .etat.annulee{background:var(--red-l);color:var(--red);}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
 .actions .btn{flex:1 1 150px;min-height:52px;}
@@ -63,17 +61,11 @@ a.btn{text-decoration:none;}
     </div>
   </div>
 
-  <!-- Fiches à valider (conducteurs) -->
-  <div class="section" id="bloc-a-valider" hidden>
-    <div class="section-head">Fiches à valider<span class="compteur" id="nb-a-valider" hidden></span></div>
-    <div id="liste-a-valider"></div>
-  </div>
-
   <!-- Nouvelle série depuis le bureau (conducteurs) -->
   <div class="section" id="bloc-nouvelle" hidden>
-    <div class="section-head">Nouvelle série (fiche faite au bureau)</div>
+    <div class="section-head">Nouvelle série (fiche faite hors de l’appli)</div>
     <div class="section-body">
-      <div class="aide">Pour une fiche Excel du bureau : le numéro est donné ici, puis recopié sur la fiche. La série entre toute seule dans le registre du planning.</div>
+      <div class="aide">Pour une fiche faite hors de l’appli (fiche Excel du bureau, placards, mobilier…) : le numéro est donné ici, puis recopié sur la fiche. La série entre toute seule dans le registre du planning.</div>
       <div class="meta-grid">
         <div class="meta-field meta-full">
           <label class="meta-label" for="n-chantier">Chantier <span class="oblig">*</span></label>
@@ -101,30 +93,40 @@ a.btn{text-decoration:none;}
     </div>
   </div>
 
-  <!-- Dernières séries (conducteurs) -->
+  <!-- Dernières séries (conducteurs) : une série s'annule ici, avec un motif -->
   <div class="section" id="bloc-recentes" hidden>
     <div class="section-head">Dernières séries</div>
     <div id="liste-recentes"></div>
   </div>
 
-  <!-- Mes demandes (tout compte) -->
+  <!-- Restes d'avant le changement de règle : fiches reçues « à valider », sans numéro (conducteurs ; caché s'il n'y en a pas) -->
+  <div class="section" id="bloc-anciennes" hidden>
+    <div class="section-head">Anciennes fiches « à valider »</div>
+    <div class="section-body">
+      <div class="aide">Ces fiches ont été reçues avant le changement de règle : elles n’ont pas de numéro de série et n’en auront pas. Annulez-les ; si la fabrication est toujours à faire, la personne renvoie sa fiche (elle a son numéro tout de suite).</div>
+    </div>
+    <div id="liste-anciennes"></div>
+  </div>
+
+  <!-- Mes fiches de fabrication (tout compte qui n'est ni conducteur ni admin) -->
   <div class="section" id="bloc-miennes" hidden>
-    <div class="section-head">Mes demandes</div>
+    <div class="section-head">Mes fiches de fabrication</div>
     <div id="liste-miennes"></div>
   </div>
 </div>
 
-<script src="commun/config.js?v=94d519e477"></script>
-<script src="commun/api.js?v=94d519e477"></script>
-<script src="commun/ui.js?v=94d519e477"></script>
-<script src="commun/hors-ligne.js?v=94d519e477"></script>
+<script src="commun/config.js?v=1fc9701586"></script>
+<script src="commun/api.js?v=1fc9701586"></script>
+<script src="commun/ui.js?v=1fc9701586"></script>
+<script src="commun/hors-ligne.js?v=1fc9701586"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
 // Lot 16 — « Séries d'atelier ».
-//   Conducteurs (et admin, et le chef d'atelier si son compte est réglé) : valider ou annuler les fiches de fabrication
-//   des poseurs, donner un numéro à une fiche faite au bureau, revoir les dernières séries.
-//   Tout compte : l'état de ses propres demandes (à valider, validée avec son numéro, annulée avec le motif).
+//   Depuis l'appli 10.9, il n'y a plus de validation : une fiche de fabrication reçoit son numéro dès son envoi.
+//   Conducteurs (et admin) : donner un numéro à une fiche faite hors de l'appli, revoir les dernières séries, en ANNULER une
+//   (avec un motif). S'il reste d'anciennes fiches « à valider » (reçues avant le changement de règle), ils les annulent ici.
+//   Tout autre compte : ses propres fiches (son numéro ; le motif si un conducteur a annulé la série).
 //   Un lien du registre (series.html?pdf=B0012, ou « b12 ») ouvre le PDF d'une série : il est servi au compte connecté.
 // Cette page a besoin du réseau pour agir ; sans réseau, elle montre la dernière liste gardée dans le téléphone.
 // Aucun texte n'est inséré comme du HTML : tout passe par textContent.
@@ -140,8 +142,8 @@ const PDF_DEMANDE = numeroLu(PARAMS.get('pdf'));
 const CLE_LISTE = 'loue_series_liste_' + (LOUE.env || 'prod');
 let DONNEES = null, DATE_LISTE = 0, DU_TELEPHONE = false;
 let enCours = 0;
-let OUVERT = null;            // { ref, mode: 'valider' | 'annuler' } : l'éditeur ouvert (un seul à la fois), gardé pendant une actualisation
-const SAISIES = {};           // ref → ce qui est tapé dans l'éditeur (pas perdu si la liste est redessinée)
+let OUVERT = null;            // la référence de la série dont l'éditeur d'annulation est ouvert (un seul à la fois), gardée pendant une actualisation
+const SAISIES = {};           // ref → le motif en train d'être tapé (pas perdu si la liste est redessinée)
 let ID_NOUVELLE = '';         // numéro de la demande « Nouvelle série » en cours : deux appuis = un seul numéro de série
 // … gardé aussi dans l'onglet du navigateur tant que la réponse n'est pas arrivée : une page rechargée redemande le MÊME numéro
 const CLE_NOUVELLE = 'loue_series_nouvelle_' + (LOUE.env || 'prod');
@@ -176,7 +178,7 @@ function gardee() {
 }
 
 function vide(texte, avecAccueil) {
-  ['bloc-a-valider', 'bloc-nouvelle', 'bloc-recentes', 'bloc-miennes'].forEach(id => { $(id).hidden = true; });
+  ['bloc-nouvelle', 'bloc-recentes', 'bloc-anciennes', 'bloc-miennes'].forEach(id => { $(id).hidden = true; });
   const z = $('zone-vide');
   z.textContent = '';
   if (!texte) return;
@@ -191,12 +193,7 @@ function remplirSelect(select, options, valeur) {
   if (garde && options.some(o => o.valeur === garde)) select.value = garde;
 }
 const optionsTypes = () => ((DONNEES && DONNEES.types) || []).map(t => ({ valeur: t, texte: t }));
-// Les semaines proposées, plus celle de la fiche si elle n'y est pas (une fiche en retard garde sa semaine passée)
-function optionsSemaines(enPlus) {
-  const liste = ((DONNEES && DONNEES.semaines) || []).map(s => ({ valeur: s.code, texte: s.texte }));
-  if (enPlus && !liste.some(o => o.valeur === enPlus)) liste.unshift({ valeur: enPlus, texte: texteSemaine(enPlus) + ' — celle de la fiche' });
-  return liste;
-}
+const optionsSemaines = () => ((DONNEES && DONNEES.semaines) || []).map(s => ({ valeur: s.code, texte: s.texte }));
 
 // ── Affichage ──
 function afficher() {
@@ -204,77 +201,63 @@ function afficher() {
   if (!d) return;
   if (!d.allume) { $('info').textContent = ''; vide('Les séries d’atelier ne sont pas encore en service. Les fiches de fabrication partent comme d’habitude.', true); return; }
   $('zone-vide').textContent = '';
-  $('info').textContent = DU_TELEPHONE ? 'Liste du ' + quand(DATE_LISTE) + ' gardée dans le téléphone (pas de réseau). Pour valider ou donner un numéro, il faut du réseau.'
-    : d.eteint ? 'Les séries d’atelier sont éteintes : les nouvelles fiches de fabrication partent comme avant. Il reste des fiches à valider ou à annuler ci-dessous.' : '';
-  // À valider. La carte dont l'éditeur est ouvert n'est PAS redessinée (on n'efface pas ce qui est en train d'être tapé).
-  $('bloc-a-valider').hidden = !d.valideur;
-  const zone = $('liste-a-valider');
-  const gardee = OUVERT ? Array.from(zone.children).filter(c => c.dataset && c.dataset.ref === OUVERT.ref && c.dataset.mode === OUVERT.mode)[0] : null;
-  zone.textContent = '';
-  const n = (d.aValider || []).length;
-  $('nb-a-valider').hidden = !n; $('nb-a-valider').textContent = String(n);
-  if (d.valideur && !n) zone.appendChild(el('div', 'vide', 'Aucune fiche à valider.'));
-  (d.aValider || []).forEach(s => zone.appendChild(gardee && gardee.dataset.ref === s.ref ? gardee : carteAValider(s)));
-  // Nouvelle série (pas quand le réglage est éteint : le serveur ne donne plus de numéro)
-  $('bloc-nouvelle').hidden = !d.valideur || !!d.eteint;
-  if (d.valideur) {
+  $('info').textContent = DU_TELEPHONE ? 'Liste du ' + quand(DATE_LISTE) + ' gardée dans le téléphone (pas de réseau). Pour donner un numéro ou annuler une série, il faut du réseau.' : '';
+  // Nouvelle série
+  $('bloc-nouvelle').hidden = !d.conducteur;
+  if (d.conducteur) {
     remplirSelect($('n-type'), [{ valeur: '', texte: '— Choisir —' }].concat(optionsTypes()));
-    remplirSelect($('n-semaine'), optionsSemaines(''), $('n-semaine').value || d.semaine);
+    remplirSelect($('n-semaine'), optionsSemaines(), $('n-semaine').value || d.semaine);
   }
-  // Dernières séries
-  $('bloc-recentes').hidden = !(d.valideur && (d.recentes || []).length);
-  const zr = $('liste-recentes'); zr.textContent = '';
-  (d.recentes || []).forEach(s => zr.appendChild(carteSerie(s, false)));
-  // Mes demandes
-  $('bloc-miennes').hidden = !(d.miennes || []).length && d.valideur;
+  // Dernières séries, et les restes « à valider » d'avant le changement de règle
+  $('bloc-recentes').hidden = !(d.conducteur && (d.recentes || []).length);
+  dessiner('liste-recentes', d.conducteur ? d.recentes : []);
+  $('bloc-anciennes').hidden = !(d.conducteur && (d.anciennes || []).length);
+  dessiner('liste-anciennes', d.conducteur ? d.anciennes : []);
+  // Mes fiches de fabrication
+  $('bloc-miennes').hidden = !!d.conducteur;
   const zm = $('liste-miennes'); zm.textContent = '';
-  if (!(d.miennes || []).length && !d.valideur) zm.appendChild(el('div', 'vide', 'Aucune demande pour l’instant. Une fiche de fabrication envoyée depuis l’appli apparaît ici, avec son numéro de série dès qu’un conducteur l’a validée.'));
-  (d.miennes || []).forEach(s => zm.appendChild(carteSerie(s, true)));
+  if (!d.conducteur && !(d.miennes || []).length) zm.appendChild(el('div', 'vide', 'Aucune fiche pour l’instant. Une fiche de fabrication envoyée depuis l’appli apparaît ici, avec son numéro de série.'));
+  (d.miennes || []).forEach(s => zm.appendChild(carteSerie(s, false)));
 }
-function boutonPdf(s, texte) {
-  const b = el('button', 'btn btn-secondary', texte || 'Voir le PDF');
+// Une liste de séries qu'un conducteur peut annuler. La carte dont l'éditeur est ouvert n'est PAS redessinée (on n'efface pas
+// ce qui est en train d'être tapé).
+function dessiner(idZone, series) {
+  const zone = $(idZone);
+  const gardee = OUVERT ? Array.from(zone.children).filter(c => c.dataset && c.dataset.ref === OUVERT && c.dataset.ouvert === '1')[0] : null;
+  zone.textContent = '';
+  (series || []).forEach(s => zone.appendChild(gardee && gardee.dataset.ref === s.ref ? gardee : carteSerie(s, true)));
+}
+function boutonPdf(s) {
+  const b = el('button', 'btn btn-secondary', 'Voir le PDF');
   b.type = 'button';
-  b.addEventListener('click', () => telechargerPdf(b, s.numero && s.etat === 'validée' ? { numero: s.numero } : { ref: s.ref }));
+  b.addEventListener('click', () => telechargerPdf(b, { numero: s.numero }));
   return b;
 }
-// Une série déjà traitée (ou une de mes demandes) : état, numéro, chantier, PDF
-function carteSerie(s, avecEtat) {
+// Une série : numéro, état s'il n'est pas « en règle », chantier, PDF ; pour un conducteur : « Annuler… » (un motif)
+function carteSerie(s, annulable) {
   const c = el('div', 'carte');
+  const ouvert = annulable && OUVERT === s.ref;
+  c.dataset.ref = s.ref;
+  c.dataset.ouvert = ouvert ? '1' : '';
   const titre = el('div', 'carte-titre');
   if (s.numero) titre.appendChild(el('span', 'carte-numero', s.numero));
-  if (avecEtat) titre.appendChild(el('span', 'etat ' + (s.etat === 'validée' ? 'validee' : s.etat === 'annulée' ? 'annulee' : 'attente'),
-    s.etat === 'validée' ? 'Validée' : s.etat === 'annulée' ? 'Annulée' : 'À valider'));
+  if (s.etat === 'annulée') titre.appendChild(el('span', 'etat annulee', 'Annulée'));
+  else if (s.etat === 'à valider') titre.appendChild(el('span', 'etat attente', 'Sans numéro'));
   titre.appendChild(document.createTextNode(s.chantier || '—'));
   c.appendChild(titre);
-  c.appendChild(el('div', 'carte-info', (s.type || '—') + ' — ' + texteSemaine(s.semaine) + (s.le ? ' — envoyée le ' + s.le : '') + (!avecEtat && s.auteur ? ' — ' + s.auteur : '')));
+  c.appendChild(el('div', 'carte-info', (s.type || '—') + ' — ' + texteSemaine(s.semaine) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
+  if (s.etat === 'à valider' && s.resume) c.appendChild(el('div', 'carte-info', s.resume));
   if (s.etat === 'annulée' && s.motif) c.appendChild(el('div', 'carte-info', 'Motif : ' + s.motif));
-  if (avecEtat && s.etat === 'à valider') c.appendChild(el('div', 'carte-info', 'En attente : un conducteur doit la valider. Elle n’a pas encore de numéro de série.'));
-  if (s.pdf && s.etat !== 'annulée') { const a = el('div', 'actions'); a.appendChild(boutonPdf(s)); c.appendChild(a); }
-  return c;
-}
-// Une fiche à valider : résumé, PDF provisoire, « Valider… » (en-tête modifiable + note), « Annuler la demande… » (motif)
-function carteAValider(s) {
-  const c = el('div', 'carte');
-  c.dataset.ref = s.ref;
-  c.appendChild(el('div', 'carte-titre', s.chantier || '—'));
-  c.appendChild(el('div', 'carte-info', (s.type || '—') + ' — ' + texteSemaine(s.semaine)));
-  c.appendChild(el('div', 'carte-info', 'Par ' + (s.auteur || '—') + (s.le ? ', le ' + s.le : '')));
-  if (s.resume) c.appendChild(el('div', 'carte-info', s.resume));
-  const ouvert = OUVERT && OUVERT.ref === s.ref ? OUVERT.mode : '';
-  c.dataset.mode = ouvert;
-  // Le serveur n'a pas fini de recevoir cette fiche (ses données ne sont pas encore rangées) : pas de numéro pour l'instant
-  if (s.prete === false) c.appendChild(el('div', 'carte-info', '⏳ Fiche encore en cours de réception : elle pourra être validée dans quelques minutes (touchez « Actualiser »).'));
+  if (!annulable && s.etat === 'à valider') c.appendChild(el('div', 'carte-info', 'Fiche reçue avant le changement de règle : elle n’a pas de numéro de série. Voyez avec votre conducteur.'));
   const actions = el('div', 'actions');
-  if (s.pdf) actions.appendChild(boutonPdf(s, 'Voir le PDF'));
-  const bv = el('button', 'btn btn-green', ouvert === 'valider' ? 'Fermer' : 'Valider…'); bv.type = 'button';
-  bv.disabled = s.prete === false;
-  bv.addEventListener('click', () => { memoriser(); OUVERT = ouvert === 'valider' ? null : { ref: s.ref, mode: 'valider' }; afficher(); });
-  const ba = el('button', 'btn btn-rouge', ouvert === 'annuler' ? 'Fermer' : 'Annuler la demande…'); ba.type = 'button';
-  ba.addEventListener('click', () => { memoriser(); OUVERT = ouvert === 'annuler' ? null : { ref: s.ref, mode: 'annuler' }; afficher(); });
-  actions.appendChild(bv); actions.appendChild(ba);
-  c.appendChild(actions);
-  if (ouvert === 'valider') c.appendChild(editeurValider(s));
-  if (ouvert === 'annuler') c.appendChild(editeurAnnuler(s));
+  if (s.pdf && s.numero && s.etat === 'validée') actions.appendChild(boutonPdf(s));
+  if (annulable && s.etat !== 'annulée') {
+    const ba = el('button', 'btn btn-rouge', ouvert ? 'Fermer' : (s.numero ? 'Annuler la série…' : 'Annuler la fiche…')); ba.type = 'button';
+    ba.addEventListener('click', () => { memoriser(); OUVERT = ouvert ? null : s.ref; afficher(); });
+    actions.appendChild(ba);
+  }
+  if (actions.children.length) c.appendChild(actions);
+  if (ouvert) c.appendChild(editeurAnnuler(s));
   return c;
 }
 function champ(libelle, controle) {
@@ -284,66 +267,28 @@ function champ(libelle, controle) {
   f.appendChild(l); f.appendChild(controle);
   return f;
 }
-function editeurValider(s) {
-  const e = el('div', 'editeur');
-  const sais = SAISIES[s.ref] || {};
-  const chantier = el('input', 'meta-input'); chantier.id = 'v-chantier'; chantier.maxLength = 120; chantier.autocomplete = 'off';
-  chantier.setAttribute('list', 'n-chantiers'); chantier.value = sais.chantier !== undefined ? sais.chantier : (s.chantier || '');
-  const type = el('select', 'meta-input'); type.id = 'v-type';
-  const types = optionsTypes();
-  if (s.type && !types.some(o => o.valeur === s.type)) types.unshift({ valeur: s.type, texte: s.type });
-  remplirSelect(type, types, sais.type !== undefined ? sais.type : s.type);
-  const semaine = el('select', 'meta-input'); semaine.id = 'v-semaine';
-  remplirSelect(semaine, optionsSemaines(s.semaine), sais.semaine !== undefined ? sais.semaine : s.semaine);
-  const note = el('textarea', 'meta-input'); note.id = 'v-note'; note.maxLength = 500; note.placeholder = 'Facultatif : une consigne pour l’atelier. Elle est imprimée en tête de la fiche.';
-  note.value = sais.note || '';
-  e.appendChild(el('div', 'aide', 'Corrigez l’en-tête si besoin. Le numéro de série est donné à la validation ; le PDF définitif part alors par mail, avec votre note en tête.'));
-  e.appendChild(champ('Chantier', chantier));
-  e.appendChild(champ('Type de série', type));
-  e.appendChild(champ('Semaine souhaitée', semaine));
-  // Les heures prévues et les quantités de la fiche : corrigées ici, elles remplacent celles de la fiche (prévision de charge)
-  const heures = el('input', 'meta-input'); heures.id = 'v-heures'; heures.maxLength = 8; heures.inputMode = 'decimal'; heures.autocomplete = 'off';
-  heures.placeholder = 'Facultatif — ex. 12 ou 7,5';
-  heures.value = sais.heures !== undefined ? sais.heures : (s.heures === '' || s.heures === undefined || s.heures === null ? '' : String(s.heures).replace('.', ','));
-  const quantites = el('input', 'meta-input'); quantites.id = 'v-quantites'; quantites.maxLength = 200; quantites.autocomplete = 'off';
-  quantites.placeholder = 'Facultatif — ex. 8x90 + 4x68 + 6v';
-  quantites.value = sais.quantites !== undefined ? sais.quantites : (s.quantites || '');
-  e.appendChild(champ('Heures prévues', heures));
-  e.appendChild(champ('Quantités (prévision de charge)', quantites));
-  e.appendChild(el('div', 'aide', '« 8x90 » : 8 huisseries de Pd 90 mm. « 6v » : 6 vitrages (châssis et portes vitrées). Un « ? » : une valeur manque sur la fiche.'));
-  e.appendChild(champ('Note du conducteur', note));
-  const msg = el('div', 'msg'); msg.id = 'v-msg'; msg.setAttribute('role', 'status');
-  e.appendChild(msg);
-  const a = el('div', 'actions');
-  const b = el('button', 'btn btn-green', 'Valider et donner le numéro'); b.type = 'button'; b.id = 'v-bouton';
-  b.addEventListener('click', () => valider(s, b, msg));
-  a.appendChild(b);
-  e.appendChild(a);
-  return e;
-}
 function editeurAnnuler(s) {
   const e = el('div', 'editeur');
   const sais = SAISIES[s.ref] || {};
-  const motif = el('input', 'meta-input'); motif.id = 'a-motif'; motif.maxLength = 200; motif.placeholder = 'Ex : doublon, déjà commandé…'; motif.autocomplete = 'off';
+  const motif = el('input', 'meta-input'); motif.id = 'a-motif'; motif.maxLength = 200; motif.placeholder = 'Ex : doublon, erreur de chantier, déjà commandé…'; motif.autocomplete = 'off';
   motif.value = sais.motif || '';
-  e.appendChild(el('div', 'aide', 'Aucun numéro ne sera donné : la fiche ne sera pas fabriquée. Le motif est noté dans le registre et montré à la personne qui a fait la demande ; prévenez-la aussi de vive voix.'));
+  e.appendChild(el('div', 'aide', s.numero
+    ? 'La série ' + s.numero + ' ne sera pas fabriquée, et son numéro ne sera jamais redonné. Le motif est noté dans le registre du planning et montré à la personne qui a envoyé la fiche. Prévenez-la, et prévenez l’atelier s’il a déjà la fiche : l’appli n’envoie pas de message.'
+    : 'Aucun numéro ne sera donné à cette fiche. Le motif est montré à la personne qui l’avait envoyée ; prévenez-la : si la fabrication est toujours à faire, elle renvoie sa fiche.'));
   e.appendChild(champ('Motif de l’annulation (obligatoire)', motif));
   const msg = el('div', 'msg'); msg.id = 'a-msg'; msg.setAttribute('role', 'status');
   e.appendChild(msg);
   const a = el('div', 'actions');
-  const b = el('button', 'btn btn-rouge', 'Annuler cette demande'); b.type = 'button'; b.id = 'a-bouton';
+  const b = el('button', 'btn btn-rouge', s.numero ? 'Annuler cette série' : 'Annuler cette fiche'); b.type = 'button'; b.id = 'a-bouton';
   b.addEventListener('click', () => annuler(s, b, msg));
   a.appendChild(b);
   e.appendChild(a);
   return e;
 }
-// Ce qui est tapé dans l'éditeur ouvert est gardé avant tout nouveau dessin de la liste
+// Le motif tapé dans l'éditeur ouvert est gardé avant tout nouveau dessin de la liste
 function memoriser() {
-  if (!OUVERT) return;
-  const v = id => ($(id) ? $(id).value : undefined);
-  const s = SAISIES[OUVERT.ref] = SAISIES[OUVERT.ref] || {};
-  if (OUVERT.mode === 'valider' && $('v-chantier')) { s.chantier = v('v-chantier'); s.type = v('v-type'); s.semaine = v('v-semaine'); s.note = v('v-note'); s.heures = v('v-heures'); s.quantites = v('v-quantites'); }
-  if (OUVERT.mode === 'annuler' && $('a-motif')) s.motif = v('a-motif');
+  if (!OUVERT || !$('a-motif')) return;
+  (SAISIES[OUVERT] = SAISIES[OUVERT] || {}).motif = $('a-motif').value;
 }
 
 // ── Lecture ──
@@ -363,7 +308,7 @@ function charger() {
     memoriser();
     DONNEES = rep.data; DATE_LISTE = Date.now(); DU_TELEPHONE = false;
     garder(rep.data);
-    if (OUVERT && !(DONNEES.aValider || []).some(s => s.ref === OUVERT.ref)) OUVERT = null;   // validée ou annulée par quelqu'un d'autre entre-temps
+    if (OUVERT && !(DONNEES.recentes || []).concat(DONNEES.anciennes || []).some(s => s.ref === OUVERT && s.etat !== 'annulée')) OUVERT = null;   // annulée par quelqu'un d'autre entre-temps
     afficher();
   }).catch(err => {
     if (moi !== enCours) return;
@@ -384,31 +329,7 @@ function chargerChantiers() {
   }).catch(() => { chantiersCharges = false; });
 }
 
-// ── Valider ──
-function valider(s, bouton, msg) {
-  memoriser();
-  const sais = SAISIES[s.ref] || {};
-  if (!String(sais.chantier || '').trim()) { msg.className = 'msg erreur'; msg.textContent = 'Le chantier est vide.'; return; }
-  if (String(sais.heures || '').trim() && (!/^\d{1,4}([.,]\d{1,2})?$/.test(String(sais.heures).trim()) || !(Number(String(sais.heures).trim().replace(',', '.')) > 0))) { msg.className = 'msg erreur'; msg.textContent = 'Les heures prévues ne sont pas un nombre plus grand que zéro (exemple : 12 ou 7,5). Pour les retirer, vide la case.'; return; }
-  if (String(sais.quantites || '').trim() && !/^[0-9xX×*?+, chvoCHVO]{1,200}$/.test(String(sais.quantites).trim())) { msg.className = 'msg erreur'; msg.textContent = 'Les quantités ne sont pas lisibles (exemple : 8x90 + 4x68 + 6v + 2o ; une virgule, pas de point).'; return; }
-  if (!chantierConfirme(String(sais.chantier).trim())) return;
-  bouton.disabled = true;
-  msg.className = 'msg'; msg.textContent = '⏳ Validation en cours (le PDF est fabriqué : jusqu’à une minute)… Gardez la page ouverte.';
-  LOUE.appeler({ action: 'serieValider', ref: s.ref, chantier: sais.chantier, type: sais.type, semaine: sais.semaine, note: sais.note || '', heures: sais.heures, quantites: sais.quantites }, 150000).then(rep => {
-    if (!rep || !rep.ok) throw Object.assign(new Error((rep && rep.message) || 'Validation refusée'), { refus: true });
-    delete SAISIES[s.ref]; OUVERT = null;
-    LOUE.message('✓ ' + rep.message, 10000);
-    $('info').textContent = '';
-    charger();
-  }).catch(err => {
-    bouton.disabled = false;
-    msg.className = 'msg erreur';
-    // Réponse pas arrivée (réseau) : le serveur a peut-être déjà validé. Un nouvel appui ne donne JAMAIS un second numéro.
-    msg.textContent = err && err.refus ? '⚠ ' + err.message
-      : '⚠ Pas de réponse (' + clair(err) + '). Touchez de nouveau « Valider » : le numéro ne sera pas donné deux fois, et la fiche ne partira pas en double.';
-  });
-}
-// ── Annuler une demande ──
+// ── Annuler une série ──
 function annuler(s, bouton, msg) {
   memoriser();
   const motif = String((SAISIES[s.ref] || {}).motif || '').trim();
@@ -423,7 +344,7 @@ function annuler(s, bouton, msg) {
   }).catch(err => {
     bouton.disabled = false;
     msg.className = 'msg erreur';
-    msg.textContent = err && err.refus ? '⚠ ' + err.message : '⚠ Pas de réponse (' + clair(err) + '). Réessayez quand il y aura du réseau.';
+    msg.textContent = err && err.refus ? '⚠ ' + err.message : '⚠ Pas de réponse (' + clair(err) + '). Réessayez quand il y aura du réseau : une série n’est jamais annulée deux fois.';
   });
 }
 
@@ -450,7 +371,7 @@ function nouvelleSerie() {
     $('n-numero').textContent = d.numero;
     $('n-detail').textContent = d.chantier + ' — ' + d.type + ' — ' + texteSemaine(d.semaine) + '. '
       + (d.registre ? 'La série est dans le registre du planning.' : 'Le planning ne répond pas pour l’instant : la série sera inscrite au registre dans les 10 minutes.')
-      + ' Recopiez ce numéro sur la fiche du bureau.';
+      + ' Recopiez ce numéro sur la fiche.';
     $('n-resultat').hidden = false;
     msg.className = 'msg ok'; msg.textContent = d.deja ? 'Numéro déjà donné pour cette demande : le même.' : '';
     ID_NOUVELLE = ''; garderIdNouvelle('', ''); $('n-chantier').value = ''; $('n-type').value = '';

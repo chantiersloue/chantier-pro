@@ -432,16 +432,16 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 |Col.|Titre|Contenu|
 |---|---|---|
 |A|Référence|le numéro de la fiche dans le téléphone (une fiche renvoyée retrouve sa ligne) ; pour une « Nouvelle série », le numéro de la demande faite par la page|
-|B à D|N°, Préfixe, Rang|« B0012 », « B », 12 ; vides tant que la fiche est « à valider ». Une seule lettre pour toutes les séries (case A6 de RÉGLAGES ATELIER, « B » si elle est vide), puis 4 chiffres, sans tiret ; au-delà de 9999 : « B10000 »|
+|B à D|N°, Préfixe, Rang|« B0012 », « B », 12, donnés dès l'arrivée de la fiche (vides seulement sur une ancienne ligne « à valider », d'avant la v11.8). Une seule lettre pour toutes les séries (case A6 de RÉGLAGES ATELIER, « B » si elle est vide), puis 4 chiffres, sans tiret ; au-delà de 9999 : « B10000 »|
 |E à G|Chantier, Type, Semaine souhaitée|ce qui est écrit dans le registre (« 2026-S51 »)|
-|H|État|« à valider », « validée », « annulée »|
-|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates|
+|H|État|« validée » (= numérotée), « annulée » ; « à valider » : état d'avant la v11.8, plus jamais écrit (une ligne qui le porte encore s'annule dans l'appli)|
+|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates. « Validée par » : le conducteur ou l'admin qui a envoyé la fiche (vide pour la fiche d'un autre compte), puis celui qui a annulé la série ; « Validée le » : la date du numéro, puis celle de l'annulation|
 |M|PDF (identifiant Drive)|le PDF définitif, servi par l'appli au compte connecté (jamais de lien public)|
 |N|Registre|« écrit » ou « à écrire » (planning injoignable : rattrapé au passage suivant)|
-|O|Origine|« fiche », « fiche à valider », « bureau »|
-|P, Q|Note du conducteur, Motif d'annulation| |
+|O|Origine|« fiche », « bureau » (« fiche à valider » : avant la v11.8)|
+|P, Q|Note du conducteur, Motif d'annulation|la note n'est plus écrite depuis la v11.8 (la colonne reste)|
 |R|Mails|« à envoyer » → « envoi en cours … » (le PDF se fabrique : rien n'est parti, l'envoi peut être refait) → « envoi des mails … » (rangement et mails : coupé là, rien n'est refait) → « partis » ; « à vérifier » (jamais renvoyé tout seul) ; « sans objet ». **Seule cellule que Franck peut corriger à la main** : `à envoyer` pour relancer un envoi « à vérifier », `partis` s'il était bien parti|
-|S|Dossier (données de la fiche)|le dossier de `_FICHES À VALIDER` qui garde les données de la fiche tant qu'elle n'est pas partie (fiche à valider, ou fiche d'un conducteur en cours d'envoi). Vide : la fiche n'est pas encore validable|
+|S|Dossier (données de la fiche)|le dossier de `_FICHES DE FAB EN COURS` (à la racine du Drive de l'appli, créé à la première fiche) qui garde les données de la fiche tant qu'elle n'est pas partie ; avant la v11.8 : `_FICHES À VALIDER`|
 |T, U|Auteur, Résumé|ce que la page « Séries d'atelier » affiche|
 |V|Semaine de la fiche|la semaine demandée à l'origine (le délai imprimé ne change que si le conducteur la corrige)|
 |W|Essais d'envoi|nombre d'envois en échec ; à 3, plus rien n'est retenté (« à vérifier », alerte). À vider pour relancer|
@@ -450,7 +450,7 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 
 Ces deux valeurs sont recopiées dans le registre du planning (onglet SÉRIES, colonnes 19 et 20) à la création de la ligne ; ensuite, seulement dans une case vide (ce que le bureau a écrit n'est jamais remplacé). L'appli n'écrit jamais les colonnes 21 à 24 du registre.
 
-**Onglet « Réglages », trois lignes du lot 16** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication validées » (case), « Compte du chef d'atelier qui valide lui-même (son identifiant) » (texte).
+**Onglet « Réglages », deux lignes du lot 16** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication » (case ; l'ancien libellé « … validées » est toujours compris). La ligne « Compte du chef d'atelier qui valide lui-même (son identifiant) » d'une installation d'avant la v11.8 ne sert plus.
 
 Propriétés du script écrites par l'appli : `SERIES_DERNIERS` (le dernier rang donné : jamais redonné), `SERIES_TYPES` (la lettre des séries — case A6 de RÉGLAGES ATELIER — et les types — colonne E —, relus une fois par jour dans le planning ; la colonne F n'est jamais lue ; la case C6 reçoit le dernier rang donné, pour affichage), `SERIES_JOUR`. Le registre lui-même est dans le Sheet « Planning Loué » (propriété `PLANNING_SHEET_ID`, déjà posée pour le lot 12) : onglets SÉRIES et RÉGLAGES ATELIER, décrits dans `docs/guide-planning.md`.
 
