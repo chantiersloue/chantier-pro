@@ -1,6 +1,7 @@
 # Séance unique d'essais — atelier (séries, commandes, prévision de charge), planning 1.5, groupe B et mail unique
 
 > Pour Franck. **Une seule séance sur TEST**, puis la production marche par marche.
+> **Pour la séance du 11/12/2026, la feuille à suivre est `docs/essais-du-11-12.md`** (blocs F, G, le nouveau menu « Comparer prévu / réalisé », le serveur v11.10, le reste des commandes, le groupe B). Cette page-ci garde le détail des blocs A à E, déjà faits.
 > Livraison : dossier `chantier-pro-lot16`, branche `lot-17` (avancée jusqu'à `lot-18` le 10/12) — **serveur v11.9**, **appli 10.10**, **Planning Loué 1.9** (les deux programmes de `A-COLLER-PLANNING/`). Les essais se font directement avec ces versions (décision de Franck du 10/12) : les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas se lisent « v11.9 », « 10.10 » et « 1.9 ». **Le planning 1.9 (10/12, après-midi) s'essaie avec le bloc F**, après avoir recollé les deux programmes.
 > Elle contient tout ce qui n'est pas encore en production : groupe B (« À commander », point du vendredi), mail unique, lot 16 (séries d'atelier), lot 16 C (commandes, fournisseurs, boîte des commandes), lot 17 (prévision de charge, délais, point du lundi, vue « Atelier »), planning 1.3.
 > **État au 09/12/2026** : construit et testé contre le faux serveur, le faux Google et dans Chrome. **Rien n'a tourné chez Google.** Tout ce qui est nouveau arrive **éteint**.
@@ -176,7 +177,6 @@ Avant : recolle **les deux** programmes 1.6 (planning de TEST **et** projet de p
 | E13 | Sélectionne 4 cases de jours sur la ligne d'une série ; menu **Placer une série…** ; donne le gars | ces 4 jours sont placés pour ce gars (un jour férié ou d'absence est sauté et dit) |
 | E14 | Place une série **après la semaine de son délai** | l'initiale est en rouge gras ; la colonne Alerte dit « ⚠ après délai » ; la semaine du délai a un fond jaune vif (planning 1.9) |
 | E15 | Dans l'appli (page Séries), **annule** une série qui est placée dans une case à venir ; puis menu **Vérifier l'atelier** | la série quitte PRÉVISION ATELIER ; le témoin en haut dit « ⚠ 1 écart(s) : B00xx est annulée mais encore écrite dans … » ; efface la case dans la semaine : le témoin revient à « Rien à signaler. » |
-| E16 | Onglet neuf nommé REPRISE : ligne 1 des titres, puis 3 lignes « B00xx », le nom d'un gars, une date (14/01/2027) ; menu **Reprendre une liste de placements…** | « 3 ligne(s) lue(s), 3 jour(s) placé(s) » ; relancée : « 0 jour(s) placé(s) » |
 | E17 | Le lendemain matin (après le passage de nuit du programme de publication 1.6) : menu **Vérifier l'atelier** | le message ne parle pas du programme de publication (il est bien en 1.6) ; la colonne « Cdt » est remplie |
 | E18 | Tape une initiale dans une case, puis **glisse** cette case sur le jour d'à côté (ou coupe-la et colle-la) | dis-moi ce que tu vois. Attendu : la série est écrite au jour d'arrivée ; au jour de départ, la case reste vide un moment, le témoin dit « ⏳ 1 case(s) en attente », puis l'initiale y revient (la série est donc sur les deux jours : efface celui que tu ne veux pas) |
 | E19 | Tape vite quatre initiales à la suite sur quatre jours | *(planning 1.9 : voir G3)* chacune passe tout de suite en majuscule grise sur la couleur du gars, puis en noir ; aucune à retaper |
@@ -211,7 +211,7 @@ Avant : recolle **les deux** programmes 1.9 (planning de TEST **et** projet de p
 | F22 | Remplace le reliquat par `ras`, puis menu **Ranger les commandes** | état « reçue » ; elle descend avec les reçues, la plus récente en premier |
 | F23 | Onglet **CDE REÇUES** | les deux commandes reçues, la plus récente en haut |
 
-### G. Planning 1.9 (suite) — tes retours du bloc E : vitesse, traits, même jour, titres seuls (15 minutes, au PC)
+### G. Planning 1.9 (suite) — tes retours du bloc E : vitesse, traits, deux séries le même jour, titres seuls (15 minutes, au PC)
 
 Avant : les deux programmes 1.9 sont recollés (bloc F). Lance le menu **Vérifier l'atelier** une fois.
 
@@ -222,7 +222,7 @@ Avant : les deux programmes 1.9 sont recollés (bloc F). Lance le menu **Vérifi
 | G3 | Tape **vite** quatre initiales à la suite, sur quatre jours | chacune passe **tout de suite** en majuscule, **grise**, sur la couleur du gars ; puis toutes deviennent **noires** (écrites dans la semaine). Aucune à retaper. Dis-moi combien de secondes entre la frappe et le gris, puis entre le gris et le noir |
 | G4 | Tire **vite** la poignée d'une case sur quatre jours, en partant du **lundi** | les quatre jours sont pris ; **pas de trait** recopié entre les jours ; le trait à gauche de chaque lundi est là |
 | G5 | Si une initiale reste grise | attends quelques secondes : elle doit passer en noir toute seule. Si elle est encore grise après une demi-minute, tape une autre case : elle est alors **effacée** (pas prise) ; retape-la, et dis-le-moi |
-| G6 | Place le même gars sur **deux séries le même jour** (un jour à venir) | rien n'est refusé ; l'initiale est **rouge** sur les deux lignes ; la colonne Alerte des deux lignes dit « ⚠ même jour que B00xx » ; plus de « ½ ». Efface l'une des deux : l'alerte part |
+| G6 | Place le même gars sur **deux séries le même jour** | rien n'est refusé ; les deux initiales s'affichent **normalement** (couleur du gars, texte noir) ; **aucune alerte** ; pas de « ½ » (décision de Franck du 10/12 au soir : deux séries le même jour, c'est courant). En haut, dans la charge du gars, ce jour compte **une journée**, pas deux |
 | G7 | Efface une initiale dans PRÉVISION ATELIER (une série seule dans sa case) ; puis, dans une semaine, tape « hui b00xx 901 » (une série **et** un chantier) et efface son initiale dans PRÉVISION ATELIER | 1er cas : la case du gars est **vide**, le mot de la tâche est parti avec la série. 2e cas : il reste « Huisseries » et le chantier (le mot sert encore au chantier) |
 | G8 | Menu **Créer la semaine suivante** depuis une semaine où des séries sont placées | dans la nouvelle semaine, aucun « Huisseries » seul ; une tâche que tu avais tapée seule est bien recopiée |
 | G9 | Regarde une série dont le délai est dans quelques semaines | sa semaine de délai a un **fond jaune vif**, bien visible ; une case placée dans cette semaine garde la couleur du gars |
@@ -268,7 +268,7 @@ L'ordre :
 2. **Les fournisseurs** : `fournisseurs-depart.xlsx` → onglet FOURNISSEURS, puis tes délais habituels.
 3. **Les commandes en cours** : l'onglet **COMMANDES EN COURS** de **`import-depuis-planning-S50.xlsx`** (préparé depuis ton Excel de planning : il a le n° de commande, la semaine de livraison, le BL et le reliquat) → onglet COMMANDES du planning, colonnes A à U, sans la ligne de titres, à la première ligne libre, Ctrl+Maj+V. **Il remplace l'onglet COMMANDES de `commandes-en-cours.xlsx` : ne colle pas les deux**, les commandes seraient en double. Puis menu **Vérifier l'atelier** : une livraison annoncée dans une semaine passée donne « en retard » (coche « Reçu » pour ce qui est arrivé), une ligne sans semaine donne « ARC manquant ».
 4. **L'historique** : `anciennes-series.xlsx` → *Fichier → Importer* (il ne se colle pas).
-5. **Les séries et leurs jours** : les onglets SÉRIES À PLANIFIER et PLACEMENTS ATELIER du fichier d'import **ne se collent pas**. Chaque série se recrée par le lien **Nouvelle série** (elle reçoit son numéro B…). Les jours déjà placés dans ton Excel se reprennent d'un coup avec **`reprise-placements.xlsx`** : tu notes le nouveau numéro B de chaque série dans son onglet CORRESPONDANCE, tu colles son onglet REPRISE dans un onglet REPRISE du planning, puis menu **Reprendre une liste de placements…** (les jours des semaines pas encore créées sont gardés et s'écriront à la création de la semaine). Le détail est dans le `LISEZ-MOI.txt`, chapitre 9.
+5. **Les séries et leurs jours** : les onglets SÉRIES À PLANIFIER et PLACEMENTS ATELIER du fichier d'import **ne se collent pas**. Chaque série se recrée par le lien **Nouvelle série** (elle reçoit son numéro B…) et arrive seule dans PRÉVISION ATELIER ; ses jours se placent en tapant l'initiale du gars, ou avec le menu **Placer une série…**. (Le menu « Reprendre une liste de placements » est retiré : décision de Franck du 10/12 au soir.) Le détail et l'ordre exact sont dans `docs/production-atelier.md`.
 
 ## Marche 6 — ce que tu allumes toi-même, un par un
 

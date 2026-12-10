@@ -40,7 +40,7 @@ Ce qu'on y lit :
 | Affiner dans la semaine | tape, déplace ou efface dans l'onglet de la semaine, comme avant (« hui b12 ») | PRÉVISION ATELIER se met à jour tout seul |
 | Créer la semaine suivante | menu habituel | les placements gardés pour cette semaine sont écrits dans les cases des gars ; le message dit combien |
 | Contrôler | menu **Vérifier l'atelier** | redessine l'onglet en entier, verse ce qui doit l'être, et liste les écarts |
-| Reprendre ton Excel | colle une liste « n° de série, gars, jour » dans un onglet REPRISE, menu **Reprendre une liste de placements…** | chaque jour est placé (ou gardé) ; ce qui n'est pas pris est dit ; relancée, la commande n'écrit rien deux fois |
+| ~~Reprendre ton Excel~~ | *(retiré le 10/12/2026 au soir, décision de Franck : les séries en cours sont recréées et placées avec « Placer une série… »)* | — |
 
 **Une initiale est prise quand elle a sa couleur.** Après ta frappe, la case se remet au propre en une à trois secondes : majuscule, couleur du gars. Une initiale restée sans couleur n'a pas été prise (tu as tapé pendant que le programme travaillait) : retape-la. Le témoin en haut le dit (« ⏳ 1 case(s) en attente ») ; au bout d'une minute, ta frappe suivante remet la grille à ce que disent les semaines.
 
@@ -67,7 +67,7 @@ Solutions écartées : garder deux copies et comparer (il faudrait trancher à l
 - **Onglet SÉRIES** : mêmes colonnes. « Planifiée », « jours placés » et « reste » comptent maintenant aussi les placements des semaines pas encore créées.
 - **La charge compte autrement** (voir la question 1) : une case ne compte jamais plus que sa part de journée.
 - **Le point du lundi** : la rubrique « fiches à valider » devient « anciennes fiches à valider » (l'étape n'existe plus).
-- **Le menu** : une commande de plus, « Reprendre une liste de placements… ».
+- **Le menu** : ~~une commande de plus, « Reprendre une liste de placements… »~~ (retirée le 10/12/2026 au soir).
 
 ## 6. Les choix techniques (comparés)
 

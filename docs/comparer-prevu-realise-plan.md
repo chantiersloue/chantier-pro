@@ -1,5 +1,7 @@
 # Comparer prévu / réalisé — plan court (10/12/2026)
 
+> **Après la critique indépendante (10/12/2026, soir) — ce qui a été construit diffère du choix 1 proposé ci-dessous.** Le critique a jugé bloquant le prorata des valeurs actuelles (le résultat dépendrait du réglage qu'on veut corriger). **Construit** : une tranche est mesurée sur les séries qui n'ont que des huisseries de cette tranche ; les séries mélangées sont écartées et listées ; vitrage et oculus : mesure directe sur les séries de vitrages seuls, sinon estimation « le reste » ; application à sens unique, le jour du calcul, par libellé relu. Le détail est dans `DECISIONS.md` (D20-56) et en tête de `planning/Comparer.gs`. Le texte ci-dessous est gardé comme trace du plan soumis.
+
 ## La commande de Franck
 
 Un menu « Comparer prévu / réalisé », **seulement quand il le demande, jamais automatique**.
