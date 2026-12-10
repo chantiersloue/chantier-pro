@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte dc7930d389
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 54e385098f
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -5335,6 +5335,12 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     if (!saisie) { refaire(); dire('Trop de cases à la fois (' + PA_MAX.cases + ' au plus) : rien n’a été pris.'); return 'trop'; }
     if (!stable) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
     if (!entree) { refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné'; }
+    // (relecture du 10/12/2026 au soir) le verrou a été long à venir : il ne reste plus assez des 30 secondes de Google pour un tour
+    // entier. La saisie reste en file (initiale grise) : la frappe suivante, ou le passage en cours d'un autre, l'écrira.
+    if (cle && new Date().getTime() - t0 > PA_FILE.departMs) {
+      dire('Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite (initiale grise). Elle le sera avec ta prochaine saisie dans cet onglet ; si elle reste grise plus d’une minute, retape-la.');
+      return 'en file';
+    }
     // ── LA FILE : toutes les saisies qui attendent, la plus ancienne d'abord (sans file : celle-ci seulement) ──
     const moi = { cle: cle, t: entree.t, rect: rect, cases: entree.cases };
     let liste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
@@ -5381,11 +5387,13 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     // est en route) attend encore dans la file
     const maintenant = new Date().getTime();
     // … ni quand il ne reste plus assez de temps avant la coupure de Google (elles seront recalculées par la saisie suivante,
-    // par une case cochée, ou à la prochaine ouverture du Sheet)
-    if (maintenant - t0 > PA_FILE.commandesMs) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
+    // par une case cochée dans SÉRIES, COMMANDES ou À COMMANDER, par le menu « Vérifier l’atelier », ou la nuit)
+    const sautees = maintenant - t0 > PA_FILE.commandesMs;
+    if (sautees) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
     else if (!(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
     if (bilan.refus.length) dire('Pas pris : ' + bilan.refus.slice(0, 3).join(' ; ') + (bilan.refus.length > 3 ? ' ; … (' + bilan.refus.length + ' en tout)' : '') + '.');
     else if (leJourMeme) dire('Série placée aujourd’hui : elle passe « en cours ».');
+    else if (sautees) dire('Saisie écrite. Elle a été longue : les alertes des commandes seront remises à jour à ta prochaine saisie.');
     return bilan;
   } catch (err) {
     console.error('prévision atelier, saisie :', err && err.message);
@@ -5430,7 +5438,7 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
 // limiteMs : un tour de plus n'est commencé que s'il doit finir avant. commandesMs : au-delà, le calcul des commandes est laissé à plus tard.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000 };
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000, departMs: 12000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });
@@ -5822,7 +5830,6 @@ function psgPlacer_(ss, ui) {
 // Ce fichier n'est que dans le programme du planning (pas dans celui de la publication). Le nom de l'onglet du résultat est
 // dans Series.gs (SR_ONGLETS.comparer), pour que le rangement des onglets le connaisse dans les deux programmes.
 
-const PC_VERSION = 'Comparer prévu / réalisé 1.0';
 const PC_TITRE = 'Comparer prévu / réalisé';
 const PC_MOIS = 6;                                   // la période proposée : les 6 derniers mois
 const PC_SEUIL = { series: 5, unites: 30 };          // en dessous : « échantillon trop petit »
@@ -5850,7 +5857,7 @@ function pcPeriode_(texte, aujourdhui) {
     return { debut: a + '-' + plDeux_(m) + '-' + plDeux_(Math.min(Number(aujourdhui.slice(8, 10)), dernier)), fin: aujourdhui, erreur: '' };
   }
   const dates = t.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || [];
-  const reste = t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, '').replace(/[-–→]|\b(du|au|à|a|depuis|le)\b/gi, '').trim();
+  const reste = t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, '').replace(/[-–→]/g, ' ').split(/\s+/).filter(m => m && !/^(du|au|à|a|depuis|le)$/i.test(m)).join(' ');
   const iso = dates.map(srIso_);
   if (!dates.length || dates.length > 2 || reste || iso.some(x => !x)) return { debut: '', fin: '', erreur: '« ' + t.slice(0, 30) + ' » n’est pas une date (exemple : 01/06/2026, ou 01/06/2026 - 30/09/2026).' };
   const debut = iso[0], fin = iso[1] || aujourdhui;
@@ -5880,18 +5887,21 @@ function pcLigneReglage_(lignes, cle) {
   }
   return -1;
 }
-// La case de contrôle d'une ligne du résultat : « jour du calcul | clé | valeur réelle | valeur actuelle au moment du calcul »
-function pcCle_(jour, cle, reelle, actuelle) { return [jour, cle, reelle, actuelle === null || actuelle === undefined ? '' : actuelle].join('|'); }
+// Les bornes des tranches, en une ligne (« 75,98,128+ ») : si Franck ajoute, retire ou déplace une tranche après le calcul, une
+// valeur mesurée pour « jusqu'à 75 mm » ne vaut plus pour la même plage d'épaisseurs, et la case « Appliquer » refuse.
+function pcBornes_(forfaits) { return forfaits.tranches.map(x => x.max).join(',') + (forfaits.auDela ? '+' : ''); }
+// La case de contrôle d'une ligne du résultat : « jour du calcul | clé | valeur réelle | valeur actuelle au moment du calcul | bornes »
+function pcCle_(jour, cle, reelle, actuelle, bornes) { return [jour, cle, reelle, actuelle === null || actuelle === undefined ? '' : actuelle, bornes || ''].join('|'); }
 function pcCleLue_(texte) {
   const p = plTexte_(texte).split('|');
-  if (p.length !== 4) return null;
+  if (p.length !== 5) return null;
   const reelle = p[2] === '' ? null : Number(p[2]), actuelle = p[3] === '' ? null : Number(p[3]);
   if (reelle === null || !isFinite(reelle) || (actuelle !== null && !isFinite(actuelle))) return null;
-  return { fait: p[0] === PC_FAIT, jour: p[0], cle: p[1], reelle: reelle, actuelle: actuelle };
+  return { fait: p[0] === PC_FAIT, jour: p[0], cle: p[1], reelle: reelle, actuelle: actuelle, bornes: p[4] };
 }
 
 // LE CALCUL (le seul). lignes = les lignes de SÉRIES (sans les titres) ; forfaits = pvForfaits_ ; periode = { debut, fin }.
-// Rend { lignes: [{ cle, libelle, actuelle, reelle, ecart (%), series, unites, min, max, avertissements, estimation, applicable, pourquoiPas }],
+// Rend { lignes: [{ cle, libelle, actuelle, reelle, ecart (%), series, unites, min, max (heures par unité, sans numéro), avertissements, estimation, applicable, pourquoiPas }],
 //        prises (séries comptées), ecartees: [{ raison, numeros }], horsPeriode, totalRealise, totalActuel (ou null) }.
 // La colonne « Opérateur » n'est pas lue : le résultat ne dit jamais qui a fait quoi.
 function pcComparer_(lignes, forfaits, periode) {
@@ -5952,12 +5962,15 @@ function pcComparer_(lignes, forfaits, periode) {
   const reelleTranche = {};
   pcLignes_(forfaits).forEach(l => { if (l.cle !== 'vitrage' && l.cle !== 'oculus') reelleTranche[l.cle] = moyenne(l.cle); });
   // les estimations : le temps de la série, moins ses huisseries à la valeur réelle de leur tranche
+  const fragile = {};                                               // une estimation appuyée sur une tranche à l'échantillon trop petit
+  const petite = cle => { const m = mesures[cle] || []; return m.length < PC_SEUIL.series || m.reduce((s, x) => s + x.unites, 0) < PC_SEUIL.unites; };
   restes.forEach(x => {
     const v = reelleTranche[x.cleT];
     if (v === null || v === undefined) { delete compositions[x.numero]; ecarter((x.cle === 'vitrage' ? 'vitrages' : 'oculus') + ' : aucune série d’huisseries seules dans la même tranche pour faire la part des huisseries', x.numero); return; }
+    if (petite(x.cleT)) fragile[x.cle] = true;
     mesurer(x.cle, { numero: x.numero, unites: x.unites, heures: x.heures - x.nbH * v, estimation: true });
   });
-  const unite = cle => (cle === 'vitrage' ? 'vitrage' : (cle === 'oculus' ? 'oculus' : 'huisserie'));
+  const unite = cle => (cle === 'vitrage' ? 'vitrage(s)' : (cle === 'oculus' ? 'oculus' : 'huisserie(s)'));
   const resultat = pcLignes_(forfaits).map(l => {
     const m = mesures[l.cle] || [], u = m.reduce((s, x) => s + x.unites, 0), h = m.reduce((s, x) => s + x.heures, 0);
     const estimation = m.some(x => x.estimation), brute = u > 0 ? h / u : null;
@@ -5967,19 +5980,23 @@ function pcComparer_(lignes, forfaits, periode) {
     if (!m.length) { o.pourquoiPas = 'aucune série à compter sur la période'; return o; }
     if (o.reelle === null || o.reelle === 0) { o.reelle = null; o.pourquoiPas = 'le temps restant est nul ou négatif : pas d’estimation possible'; return o; }
     if (o.actuelle !== null && o.actuelle > 0) o.ecart = Math.round((o.reelle - o.actuelle) / o.actuelle * 100);
-    if (petit) o.avertissements.push('⚠ échantillon trop petit (' + m.length + ' série(s), ' + pvFr_(u) + ' ' + unite(l.cle) + '(s)) : valeur peu sûre');
-    if (estimation) o.avertissements.push('estimation : le temps des huisseries est retiré d’après la valeur réelle de leur tranche');
-    // le mini et le maxi par série (les mesures directes seulement), et les séries très loin de la moyenne
+    if (petit) o.avertissements.push('⚠ échantillon trop petit (' + m.length + ' série(s), ' + pvFr_(u) + ' ' + unite(l.cle) + ') : valeur peu sûre');
+    if (estimation) o.avertissements.push('estimation : le temps des huisseries est retiré d’après la valeur réelle de leur tranche' + (fragile[l.cle] ? ', elle-même mesurée sur un échantillon trop petit' : ''));
+    // une valeur très loin du réglage actuel (souvent UNE série avec une faute de frappe dans son temps) : dit en clair, la case reste
+    if (o.actuelle !== null && o.actuelle > 0 && (o.reelle > 2 * o.actuelle || o.reelle < o.actuelle / 2)) o.avertissements.push('⚠ très loin de la valeur actuelle : vérifie les temps réalisés des séries comptées avant d’appliquer');
+    // le mini et le maxi par série (les mesures directes seulement) ; une série très loin de la moyenne est nommée : c'est le seul
+    // cas où un numéro est écrit sur une ligne, pour que Franck corrige une faute de frappe dans son temps réalisé
     const directes = m.filter(x => !x.estimation).map(x => ({ numero: x.numero, v: x.heures / x.unites })).sort((a, b) => a.v - b.v);
     if (directes.length) {
-      o.min = { numero: directes[0].numero, v: pvCentieme_(directes[0].v) };
-      o.max = { numero: directes[directes.length - 1].numero, v: pvCentieme_(directes[directes.length - 1].v) };
+      // (relecture du 10/12 au soir) sans numéro de série : « la série la plus lente » se lirait, avec la colonne Opérateur de SÉRIES, « le gars le plus lent »
+      o.min = pvCentieme_(directes[0].v);
+      o.max = pvCentieme_(directes[directes.length - 1].v);
       const loin = directes.filter(x => directes.length > 1 && (x.v > 2 * brute || x.v < brute / 2));
       if (loin.length) o.avertissements.push('⚠ à vérifier (faute de frappe ?) : ' + loin.slice(0, 4).map(x => x.numero + ' = ' + pvFr_(pvCentieme_(x.v)) + ' h').join(', ') + (loin.length > 4 ? '…' : ''));
     }
     if (o.reelle > PC_MAX_HEURES) o.pourquoiPas = 'valeur au-delà de ' + PC_MAX_HEURES + ' h : jamais appliquée (vérifie les temps réalisés)';
     else if (o.actuelle !== null && pvCentieme_(o.actuelle) === o.reelle) o.pourquoiPas = 'c’est déjà la valeur actuelle';
-    else if (estimation && petit) o.pourquoiPas = 'estimation sur un échantillon trop petit : pas de case (tape la valeur toi-même si tu la retiens)';
+    else if (estimation && (petit || fragile[l.cle])) o.pourquoiPas = 'estimation sur un échantillon trop petit : pas de case (tape la valeur toi-même si tu la retiens)';
     else o.applicable = true;
     return o;
   });
@@ -5992,7 +6009,7 @@ function pcComparer_(lignes, forfaits, periode) {
     prises++; totalRealise += c.temps;
     Object.keys(c.parts).forEach(cle => { if (totalActuel !== null) { const a = actuelles[cle]; totalActuel = a === null || a === undefined ? null : totalActuel + c.parts[cle] * a; } });
   });
-  return { lignes: resultat, prises: prises, ecartees: ordreRaisons.map(r => ({ raison: r, numeros: ecartees[r] })), horsPeriode: horsPeriode,
+  return { lignes: resultat, bornes: pcBornes_(forfaits), prises: prises, ecartees: ordreRaisons.map(r => ({ raison: r, numeros: ecartees[r] })), horsPeriode: horsPeriode,
     totalRealise: pvDixieme_(totalRealise), totalActuel: totalActuel === null ? null : pvDixieme_(totalActuel) };
 }
 // Le tableau à écrire dans l'onglet du résultat. Rend { valeurs (PC_L.nbCol colonnes), cases: [numéros de ligne avec une case], gras: [numéros de ligne] }.
@@ -6014,9 +6031,9 @@ function pcTableau_(r, periode, aujourdhui) {
     o[PC_L.colLibelle - 1] = l.libelle; o[PC_L.colActuelle - 1] = nb(l.actuelle); o[PC_L.colReelle - 1] = nb(l.reelle);
     o[PC_L.colEcart - 1] = l.ecart === null ? '' : (l.ecart > 0 ? '+' : '') + l.ecart + ' %';
     o[PC_L.colSeries - 1] = l.series; o[PC_L.colUnites - 1] = l.unites;
-    o[PC_L.colMinMax - 1] = l.min ? nb(l.min.v) + ' (' + l.min.numero + ') – ' + nb(l.max.v) + ' (' + l.max.numero + ')' : '';
+    o[PC_L.colMinMax - 1] = l.min === null ? '' : nb(l.min) + ' – ' + nb(l.max);
     o[PC_L.colAvert - 1] = l.avertissements.join(' ; ');
-    if (l.applicable) { o[PC_L.colCase - 1] = false; cases.push(valeurs.length + 1); o[PC_L.colCle - 1] = pcCle_(aujourdhui, l.cle, l.reelle, l.actuelle); }
+    if (l.applicable) { o[PC_L.colCase - 1] = false; cases.push(valeurs.length + 1); o[PC_L.colCle - 1] = pcCle_(aujourdhui, l.cle, l.reelle, l.actuelle, r.bornes); }
     else o[PC_L.colResultat - 1] = l.pourquoiPas ? 'Pas de case : ' + l.pourquoiPas + '.' : '';
     valeurs.push(o);
   });
@@ -6103,8 +6120,9 @@ function pcgSurEdition_(ss, sh, plage) {
       if (!(cle.reelle > 0) || cle.reelle > PC_MAX_HEURES) return refuser('la valeur n’est pas un nombre d’heures plausible.');
       const table = pcgTable_(ss);
       if (!table) return refuser('le tableau des temps par épaisseur est introuvable dans RÉGLAGES ATELIER.');
-      const attendu = pcLignes_(pvForfaits_(table.lignes)).filter(x => x.cle === cle.cle)[0], i2 = pcLigneReglage_(table.lignes, cle.cle);
+      const forfaits = pvForfaits_(table.lignes), attendu = pcLignes_(forfaits).filter(x => x.cle === cle.cle)[0], i2 = pcLigneReglage_(table.lignes, cle.cle);
       if (!attendu || i2 < 0) return refuser('cette ligne n’existe plus dans RÉGLAGES ATELIER. Relance le menu.');
+      if (pcBornes_(forfaits) !== cle.bornes) return refuser('les tranches d’épaisseur de RÉGLAGES ATELIER ont changé depuis le calcul. Relance le menu.');
       // la ligne du résultat a-t-elle été triée, déplacée ou retapée ? son libellé doit être celui de la clé
       if (plTexte_(r[PC_L.colLibelle - 1]) !== attendu.libelle) return refuser('la ligne ne correspond plus à son contrôle (onglet trié ou modifié). Relance le menu.');
       const actuelle = attendu.actuelle;
@@ -6112,7 +6130,7 @@ function pcgSurEdition_(ss, sh, plage) {
         return refuser('la valeur de RÉGLAGES ATELIER a changé depuis le calcul (' + (actuelle === null ? 'vide' : pvFr_(actuelle)) + '). Relance le menu.');
       }
       table.sh.getRange(SR_R.lig1 + i2, PV_R.colHeures).setValue(pvFr_(cle.reelle));
-      sh.getRange(ligne, PC_L.colCle).setValue(PC_FAIT + '|' + cle.cle + '|' + cle.reelle + '|' + (cle.actuelle === null ? '' : cle.actuelle));
+      sh.getRange(ligne, PC_L.colCle).setValue(pcCle_(PC_FAIT, cle.cle, cle.reelle, cle.actuelle, cle.bornes));
       sh.getRange(ligne, PC_L.colResultat).setValue('✓ Appliquée le ' + pcFr_(aujourdhui) + ' : ' + pvFr_(cle.reelle) + ' h (avant : ' + (cle.actuelle === null ? 'vide' : pvFr_(cle.actuelle))
         + '). Pour revenir en arrière : retape l’ancienne valeur dans RÉGLAGES ATELIER.');
       bilan.appliquees++;

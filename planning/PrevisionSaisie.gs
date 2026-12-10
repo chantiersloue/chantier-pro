@@ -345,6 +345,12 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     if (!saisie) { refaire(); dire('Trop de cases à la fois (' + PA_MAX.cases + ' au plus) : rien n’a été pris.'); return 'trop'; }
     if (!stable) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
     if (!entree) { refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné'; }
+    // (relecture du 10/12/2026 au soir) le verrou a été long à venir : il ne reste plus assez des 30 secondes de Google pour un tour
+    // entier. La saisie reste en file (initiale grise) : la frappe suivante, ou le passage en cours d'un autre, l'écrira.
+    if (cle && new Date().getTime() - t0 > PA_FILE.departMs) {
+      dire('Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite (initiale grise). Elle le sera avec ta prochaine saisie dans cet onglet ; si elle reste grise plus d’une minute, retape-la.');
+      return 'en file';
+    }
     // ── LA FILE : toutes les saisies qui attendent, la plus ancienne d'abord (sans file : celle-ci seulement) ──
     const moi = { cle: cle, t: entree.t, rect: rect, cases: entree.cases };
     let liste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
@@ -391,11 +397,13 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     // est en route) attend encore dans la file
     const maintenant = new Date().getTime();
     // … ni quand il ne reste plus assez de temps avant la coupure de Google (elles seront recalculées par la saisie suivante,
-    // par une case cochée, ou à la prochaine ouverture du Sheet)
-    if (maintenant - t0 > PA_FILE.commandesMs) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
+    // par une case cochée dans SÉRIES, COMMANDES ou À COMMANDER, par le menu « Vérifier l’atelier », ou la nuit)
+    const sautees = maintenant - t0 > PA_FILE.commandesMs;
+    if (sautees) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
     else if (!(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
     if (bilan.refus.length) dire('Pas pris : ' + bilan.refus.slice(0, 3).join(' ; ') + (bilan.refus.length > 3 ? ' ; … (' + bilan.refus.length + ' en tout)' : '') + '.');
     else if (leJourMeme) dire('Série placée aujourd’hui : elle passe « en cours ».');
+    else if (sautees) dire('Saisie écrite. Elle a été longue : les alertes des commandes seront remises à jour à ta prochaine saisie.');
     return bilan;
   } catch (err) {
     console.error('prévision atelier, saisie :', err && err.message);
@@ -440,7 +448,7 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
 // limiteMs : un tour de plus n'est commencé que s'il doit finir avant. commandesMs : au-delà, le calcul des commandes est laissé à plus tard.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000 };
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000, departMs: 12000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });

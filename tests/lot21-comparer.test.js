@@ -52,7 +52,7 @@ test('une tranche est mesurée sur ses séries d’huisseries seules : heures r�
   const t75 = ligneDe(r, 't75'), t98 = ligneDe(r, 't98');
   egal([t75.reelle, t75.series, t75.unites, t75.actuelle, t75.ecart], [1.1, 2, 30, 1, 10], '33 h pour 30 huisseries (72 et 75 mm sont dans la même tranche)');
   egal([t98.reelle, t98.series, t98.unites, t98.ecart], [1.53, 1, 20, 28], '30,5 h pour 20 huisseries, au centième');
-  egal([t75.min, t75.max], [{ numero: 'B0002', v: 1.05 }, { numero: 'B0001', v: 1.2 }]);
+  egal([t75.min, t75.max], [1.05, 1.2], 'le mini et le maxi par série, SANS numéro de série');
   assert.ok(t75.avertissements.some(x => /échantillon trop petit \(2 série\(s\), 30 huisserie\(s\)\)/.test(x)), 'moins de 5 séries');
   egal([t75.applicable, ligneDe(r, 't128').applicable, ligneDe(r, 't128').pourquoiPas], [true, false, 'aucune série à compter sur la période'], 'l’avertissement n’empêche pas la case');
   egal([r.prises, r.totalRealise, r.totalActuel, r.horsPeriode], [3, 63.5, 54, 0], 'avec les valeurs actuelles : 30 × 1 + 20 × 1,2');
@@ -107,7 +107,7 @@ test('vitrage : mesuré sur les séries de vitrages seuls ; « huisseries + vitr
   egal([v.reelle, v.series, v.unites, v.estimation, v.applicable], [0.19, 2, 26, true, false], '(3 + (12 − 10 × 1)) ÷ 26 vitrages');
   assert.ok(/estimation sur un échantillon trop petit/.test(v.pourquoiPas), 'une estimation sur peu de séries n’a pas de case');
   assert.ok(v.avertissements.some(x => /^estimation : /.test(x)) && v.avertissements.some(x => /échantillon trop petit/.test(x)));
-  egal(v.min, { numero: 'B0201', v: 0.5 }, 'le mini et le maxi ne montrent que les mesures directes');
+  egal(v.min, 0.5, 'le mini et le maxi ne montrent que les mesures directes');
   // l'exemple du critique : la valeur actuelle du vitrage (0,5 h, fausse) ne change RIEN à la mesure des 75 mm
   egal([ligneDe(r, 't75').reelle, ligneDe(r, 't75').series], [1, 5], 'la série « 10x75 + 20v » n’entre pas dans la moyenne des huisseries');
   // avec assez de séries, l'estimation a sa case
@@ -130,11 +130,32 @@ test('une faute de frappe dans un temps réalisé se voit : la série très loin
   const r = regles.pcComparer_([1, 2, 3, 4].map(i => serie({ numero: 'B000' + i, temps: 12, quantites: '10x75' })).concat([serie({ numero: 'B0005', temps: 125, quantites: '10x75' })]),
     forfaits(['1,2', '', '', '', '', '']), PERIODE);
   const l = ligneDe(r, 't75');
-  egal([l.reelle, l.max, l.applicable], [3.46, { numero: 'B0005', v: 12.5 }, true]);
+  egal([l.reelle, l.max, l.applicable], [3.46, 12.5, true]);
   assert.ok(l.avertissements.some(x => /à vérifier \(faute de frappe \?\) : B0001 = 1,2 h, B0002 = 1,2 h, B0003 = 1,2 h, B0004 = 1,2 h…|à vérifier \(faute de frappe \?\) : .*B0005 = 12,5 h/.test(x)), j(l.avertissements));
   const r2 = regles.pcComparer_([serie({ numero: 'B0001', temps: 600, quantites: '10x75' })], forfaits(['1,2', '', '', '', '', '']), PERIODE);
   egal([ligneDe(r2, 't75').reelle, ligneDe(r2, 't75').applicable], [60, false]);
   assert.ok(/au-delà de 50 h/.test(ligneDe(r2, 't75').pourquoiPas));
+});
+test('relecture du 10/12 au soir — une valeur très loin du réglage actuel est dite en clair (une seule série, faute de frappe) ; une estimation appuyée sur une tranche peu mesurée n’a pas de case ; « oculus » sans « (s) »', () => {
+  // « 125 » tapé pour « 12,5 » sur la seule série de la tranche : le détecteur « loin de la moyenne » demande deux séries, pas celui-ci
+  const l = ligneDe(regles.pcComparer_([serie({ numero: 'B0001', temps: 125, quantites: '10x98' })], forfaits(['1', '1,2', '', '', '', '']), PERIODE), 't98');
+  egal([l.reelle, l.applicable], [12.5, true]);
+  assert.ok(l.avertissements.some(x => /très loin de la valeur actuelle/.test(x)), l.avertissements.join(' | '));
+  // un écart ordinaire ne le dit pas
+  const l2 = ligneDe(regles.pcComparer_([serie({ numero: 'B0001', temps: 15, quantites: '10x98' })], forfaits(['1', '1,2', '', '', '', '']), PERIODE), 't98');
+  assert.ok(!l2.avertissements.some(x => /très loin/.test(x)));
+  // six séries « huisseries + vitrages », mais la tranche des huisseries n'est mesurée que sur UNE série : pas de case pour le vitrage
+  const r = regles.pcComparer_([serie({ numero: 'B0100', temps: 10, quantites: '10x75' })].concat([1, 2, 3, 4, 5, 6].map(i => serie({ numero: 'B030' + i, temps: 11, quantites: '10x75 + 8v' }))),
+    forfaits(['1', '', '', '', '0,5', '']), PERIODE);
+  const v = ligneDe(r, 'vitrage');
+  egal([v.series, v.unites, v.estimation, v.applicable], [6, 48, true, false]);
+  assert.ok(v.avertissements.some(x => /elle-même mesurée sur un échantillon trop petit/.test(x)), v.avertissements.join(' | '));
+  // le texte affiché : « 4 oculus », jamais « oculus(s) »
+  const o = ligneDe(regles.pcComparer_([serie({ numero: 'B0001', temps: 2, quantites: '4o' })], forfaits(['1', '', '', '', '', '0,3']), PERIODE), 'oculus');
+  assert.ok(o.avertissements.some(x => /4 oculus\)/.test(x)) && !o.avertissements.some(x => /oculus\(s\)/.test(x)), o.avertissements.join(' | '));
+  // la période : « du … à … » est comprise
+  egal(regles.pcPeriode_('du 01/06/2026 à 30/09/2026', '2026-11-19'), { debut: '2026-06-01', fin: '2026-09-30', erreur: '' });
+  egal(regles.pcPeriode_('depuis le 01/06/2026', '2026-11-19'), { debut: '2026-06-01', fin: '2026-11-19', erreur: '' });
 });
 test('JAMAIS par personne : la colonne « Opérateur » n’est pas lue (même résultat quel que soit son contenu, et le code n’y touche pas)', () => {
   const sans = [serie({ numero: 'B0001', temps: 12, quantites: '10x75' }), serie({ numero: 'B0002', temps: 9, quantites: '10x75' })];
@@ -150,9 +171,9 @@ test('la ligne des réglages est retrouvée par son libellé, écrit comme Franc
   egal(['t75', 't98', 'plus', 'vitrage', 'oculus', 't128', ''].map(c => regles.pcLigneReglage_(t, c)), [0, 2, 4, 5, 6, -1, -1]);
 });
 test('la case de contrôle d’une ligne : jour, clé, valeur réelle, valeur actuelle ; une case abîmée n’est pas lue', () => {
-  egal(regles.pcCleLue_(regles.pcCle_('2026-11-19', 't75', 1.1, 1)), { fait: false, jour: '2026-11-19', cle: 't75', reelle: 1.1, actuelle: 1 });
-  egal(regles.pcCleLue_(regles.pcCle_('2026-11-19', 'vitrage', 0.13, null)), { fait: false, jour: '2026-11-19', cle: 'vitrage', reelle: 0.13, actuelle: null });
-  egal([regles.pcCleLue_(''), regles.pcCleLue_('2026-11-19|t75'), regles.pcCleLue_('2026-11-19|t75|abc|1'), regles.pcCleLue_('2026-11-19|t75||1')], [null, null, null, null]);
+  egal(regles.pcCleLue_(regles.pcCle_('2026-11-19', 't75', 1.1, 1, '75,98+')), { fait: false, jour: '2026-11-19', cle: 't75', reelle: 1.1, actuelle: 1, bornes: '75,98+' });
+  egal(regles.pcCleLue_(regles.pcCle_('2026-11-19', 'vitrage', 0.13, null, '75')), { fait: false, jour: '2026-11-19', cle: 'vitrage', reelle: 0.13, actuelle: null, bornes: '75' });
+  egal([regles.pcCleLue_(''), regles.pcCleLue_('2026-11-19|t75'), regles.pcCleLue_('2026-11-19|t75|abc|1|75'), regles.pcCleLue_('2026-11-19|t75||1|75'), regles.pcCleLue_('2026-11-19|t75|1.1|1')], [null, null, null, null, null]);
 });
 
 // ── Dans un faux Google : « aujourd'hui » = jeudi 19/11/2026 ──
@@ -201,8 +222,8 @@ test('le menu écrit le résultat dans l’onglet PRÉVU-RÉALISÉ et ne change 
   assert.ok(/^3 série\(s\) comptée\(s\), 1 écartée\(s\), 0 faite\(s\) hors de la période\. Temps réalisé des séries comptées : 63 h ; avec les valeurs actuelles des réglages, elles compteraient 54 h\./.test(o[2][0]), o[2][0]);
   assert.ok(/tous gars confondus/.test(o[2][0]));
   egal(o[4], ['Ligne de RÉGLAGES ATELIER', 'Valeur actuelle (h)', 'Valeur réelle (h)', 'Écart', 'Séries comptées', 'Huisseries (ou vitrages) comptés', 'Mini – maxi par série (h)', 'Avertissement', 'Appliquer', 'Résultat', 'Contrôle (ne pas modifier)']);
-  egal(o[5].slice(0, 9), ['jusqu’à 75 mm', '1', '1,1', '+10 %', 2, 30, '1,05 (B0002) – 1,2 (B0001)', '⚠ échantillon trop petit (2 série(s), 30 huisserie(s)) : valeur peu sûre', false]);
-  egal([o[5][10], o[6].slice(0, 4), o[6][8]], ['2026-11-19|t75|1.1|1', ['jusqu’à 98 mm', '1,2', '1,5', '+25 %'], false]);
+  egal(o[5].slice(0, 9), ['jusqu’à 75 mm', '1', '1,1', '+10 %', 2, 30, '1,05 – 1,2', '⚠ échantillon trop petit (2 série(s), 30 huisserie(s)) : valeur peu sûre', false]);
+  egal([o[5][10], o[6].slice(0, 4), o[6][8]], ['2026-11-19|t75|1.1|1|75,98,128+', ['jusqu’à 98 mm', '1,2', '1,5', '+25 %'], false]);
   egal([o[7][0], o[7][2], o[7][8], o[7][9]], ['jusqu’à 128 mm', '', '', 'Pas de case : aucune série à compter sur la période.'], 'une ligne sans mesure n’a pas de case');
   egal(Object.keys(p.resultat().cases).filter(k => /:9$/.test(k)).sort(), ['6:9', '7:9'], 'deux cases « Appliquer »');
   const bas = o.map(l => l[0]).filter(x => /ÉCARTÉES|mélangée/.test(x));
@@ -228,7 +249,7 @@ test('cocher « Appliquer » : la valeur est écrite dans RÉGLAGES ATELIER (cet
   const r = p.cocher('jusqu’à 75 mm');
   egal(p.table(), [['75', '1,1'], ['98', '1,2'], ['128', ''], ['et plus', ''], ['vitrage', '0,5'], ['oculus', '']]);
   egal(p.cel('jusqu’à 75 mm', 10), '✓ Appliquée le 19/11/2026 : 1,1 h (avant : 1). Pour revenir en arrière : retape l’ancienne valeur dans RÉGLAGES ATELIER.');
-  egal(p.cel('jusqu’à 75 mm', 11), 'fait|t75|1.1|1');
+  egal(p.cel('jusqu’à 75 mm', 11), 'fait|t75|1.1|1|75,98,128+');
   egal(p.series.lignes.filter(l => l[0] === 'B0005')[0][21], 11, 'la série ouverte « 10x75 » : 10 × 1,1 h');
   egal(p.series.lignes.filter(l => l[0] === 'B0001')[0][21], '', 'une série faite garde ce qu’elle avait');
   // recocher, décocher : plus rien ne se passe
@@ -246,7 +267,7 @@ test('plusieurs cases cochées d’un coup (barre d’espace, collage) : chacune
 test('un tableau des temps encore vide (l’état de départ) : la valeur réelle s’applique quand même', () => {
   const p = installe(FAITES(), ['', '', '', '', '', '']);
   p.menu('');
-  egal([p.cel('jusqu’à 75 mm', 2), p.cel('jusqu’à 75 mm', 4), p.cel('jusqu’à 75 mm', 11)], ['', '', '2026-11-19|t75|1.1|']);
+  egal([p.cel('jusqu’à 75 mm', 2), p.cel('jusqu’à 75 mm', 4), p.cel('jusqu’à 75 mm', 11)], ['', '', '2026-11-19|t75|1.1||75,98,128+']);
   p.cocher('jusqu’à 75 mm');
   egal([p.table()[0], /\(avant : vide\)/.test(p.cel('jusqu’à 75 mm', 10))], [['75', '1,1'], true]);
 });
@@ -264,9 +285,11 @@ test('refusé, case décochée, rien d’écrit : un résultat d’un autre jour
   refus(p => p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(7, 19).setValue('1,3'), 'a changé depuis le calcul \\(1,3\\)');
   refus(p => p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(7, 19).setValue(''), 'a changé depuis le calcul \\(vide\\)');
   refus(p => p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(7, 18).setValue('100'), 'n’existe plus dans RÉGLAGES ATELIER');
-  refus(p => { p.resultat().lignes[p.ligne('jusqu’à 98 mm') - 1][10] = '2026-11-19|t75|1.1|1'; }, 'ne correspond plus à son contrôle');
+  refus(p => { p.resultat().lignes[p.ligne('jusqu’à 98 mm') - 1][10] = '2026-11-19|t75|1.1|1|75,98,128+'; }, 'ne correspond plus à son contrôle');
   refus(p => { p.resultat().lignes[p.ligne('jusqu’à 98 mm') - 1][10] = ''; }, 'n’est pas lisible');
-  refus(p => { p.resultat().lignes[p.ligne('jusqu’à 98 mm') - 1][10] = '2026-11-19|t98|125|1.2'; }, 'pas un nombre d’heures plausible');
+  refus(p => { p.resultat().lignes[p.ligne('jusqu’à 98 mm') - 1][10] = '2026-11-19|t98|125|1.2|75,98,128+'; }, 'pas un nombre d’heures plausible');
+  // (relecture) une tranche ajoutée après le calcul : « jusqu'à 98 mm » ne couvre plus les mêmes épaisseurs, la valeur mesurée ne vaut plus
+  refus(p => p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(8, 18).setValue('85'), 'les tranches d’épaisseur de RÉGLAGES ATELIER ont changé');
   refus(p => { p.g.verrouOccupe = true; }, 'quelqu’un d’autre lance une commande');
 });
 test('la ligne des réglages est retrouvée même si Franck a déplacé ou réécrit ses tranches (« 98 mm » plus bas dans le tableau)', () => {

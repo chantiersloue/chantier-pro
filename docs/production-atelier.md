@@ -11,7 +11,7 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.9 | `dc7930d389` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.9 | `54e385098f` |
 | `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.9 | `6d7d3cd473` |
 | `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.10 | `b88410a472` |
 | Pages de l'appli | 10.10 | `2d0b72d28b` |
@@ -39,7 +39,7 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 ## Marche 4 — le planning (20 minutes) — à faire en premier
 
-- [ ] **Vrai planning** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. En haut du fichier : empreinte `dc7930d389`.
+- [ ] **Vrai planning** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. En haut du fichier : empreinte `54e385098f`.
 - [ ] **Projet de publication de production** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. Empreinte `6d7d3cd473`. **Les deux programmes doivent être recollés à la suite** : le calcul de nuit du programme de publication doit connaître PRÉVISION ATELIER.
 - [ ] Dans le projet de publication : lance **`verifierPublication`** (liste en haut → ▶). Une seule autorisation nouvelle est attendue : **envoyer des mails** (le point atelier du lundi, éteint). Toute autre : n'accepte pas, dis-le-moi.
 - [ ] Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué **1.9** ».
@@ -62,7 +62,7 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 - [ ] Si Google demande une autorisation : lis la liste. Je t'aurai dit avant lesquelles sont attendues. **Une autorisation que je n'ai pas annoncée : n'accepte pas, dis-le-moi.** Coche **toutes** les cases de l'écran (un droit non coché n'est pas redemandé tout seul ; en cas d'oubli : fonction `redemanderAutorisations`).
 - [ ] ⚙ *Paramètres du projet* → *Propriétés du script* : la propriété **`PLANNING_SHEET_ID`** vaut l'identifiant du **vrai** Sheet « Planning Loué » (la même valeur que `PLANNING_ID` du projet de publication de production). Elle y est peut-être déjà.
 - [ ] Fonction **`demarrerPointDuVendredi`** → ▶ (le mail du vendredi du groupe B ; sans cette étape il ne part pas). Si tu ne le veux pas tout de suite : saute cette ligne.
-- [ ] Lance **`verifierConfig`**. La ligne « Séries d'atelier » dit « ➖ … marqué « PRODUCTION » comme ce serveur » (la case est décochée ; jamais ❌). Aucune autre ligne ne doit être ❌.
+- [ ] Lance **`verifierConfig`**. La ligne attendue : « ✅ Séries d'atelier (case décochée : éteint) : … marqué « PRODUCTION » comme ce serveur ». Si cette ligne commence par ➖ ou ❌, ou si elle dit « TEST » : **arrête-toi** et envoie-la-moi. Aucune autre ligne ne doit être ❌.
 - [ ] **Déployer → Nouveau déploiement** (« Atelier — production »). Donne-moi l'adresse.
 - [ ] **Moi** : je mets l'adresse dans `commun/config.js` et je te donne le lien de fusion. **Toi** : tu fusionnes.
 - [ ] Vérifie : dans l'appli, « À propos » dit **10.10** et **v11.10**. Envoie une fiche de cotes d'essai sur un chantier d'essai : elle arrive comme d'habitude.
@@ -79,7 +79,7 @@ Les fichiers sont sur ton PC, dans `_prive\jour1-atelier\` du dossier principal 
 - [ ] **Les types de portes et de vitrage** : onglet TYPES À COLLER de `import-depuis-planning-S50.xlsx` → RÉGLAGES ATELIER, colonne U (portes) et colonne V (vitrage), sous leur titre. Retire ou ajoute ce que tu veux.
 - [ ] **Les fournisseurs** : `fournisseurs-depart.xlsx` → onglet FOURNISSEURS, case A2 ; puis tes délais habituels.
 - [ ] **Les commandes en cours** : onglet COMMANDES EN COURS de `import-depuis-planning-S50.xlsx` → dans le planning, menu **Afficher toutes les commandes**, puis colle les colonnes A à U, **sans les titres**, à la première ligne libre de l'onglet COMMANDES. Ne colle rien dans les colonnes de droite (« ne pas modifier », « Ordre »). Ne colle pas en plus l'onglet COMMANDES de `commandes-en-cours.xlsx` : elles seraient en double.
-- [ ] Menu **Vérifier l'atelier**, puis compare avec l'onglet **APERÇU 1.9** du même fichier : il dit, ligne par ligne, l'état et l'alerte attendus (8 sans alerte, 12 « en retard », 3 « reçue partiellement » en orange, 2 « ARC manquant »). Coche « Reçu » et note le BL pour ce qui est arrivé ; puis menu **Ranger les commandes**.
+- [ ] Menu **Vérifier l'atelier**, puis compare avec l'onglet **APERÇU 1.9** du même fichier : il dit, ligne par ligne, l'état et l'alerte attendus (les totaux sont en haut de cet onglet). Coche « Reçu » et note le BL pour ce qui est arrivé ; puis menu **Ranger les commandes**.
 - [ ] **L'historique** : `anciennes-series.xlsx` → *Fichier → Importer* → « Insérer de nouvelles feuilles » (il ne se colle pas).
 - [ ] **Les séries en cours** : cette étape attend la marche 6, ligne 1 (la case « Séries d'atelier » cochée). Recrée chaque série de l'onglet SÉRIES À PLANIFIER par le lien **Nouvelle série** de l'appli : elle reçoit son numéro B et arrive seule dans PRÉVISION ATELIER (10 minutes au plus).
 - [ ] **Les jours déjà placés dans ton Excel** (onglet PLACEMENTS ATELIER, pour repère) : place chaque série dans PRÉVISION ATELIER en tapant l'initiale du gars dans ses jours, ou avec le menu **Placer une série…**. Commence par les semaines 51 à 53 ; le reste se place au fil des semaines.

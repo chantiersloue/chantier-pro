@@ -69,7 +69,7 @@ function installer() {
   return p;
 }
 
-const gratuits = /^(Sheet\.getRange|Sheet\.getDataRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
+const gratuits = /^(Sheet\.getRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
 const lignes = [];
 // PROFIL=1 : qui lit quoi (la fonction du programme d'où part chaque lecture ou écriture coûteuse)
 let profil = null;

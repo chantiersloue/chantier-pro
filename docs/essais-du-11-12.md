@@ -26,7 +26,7 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 | Serveur de TEST (avec porte) | v11.10 | `fc35511768` |
 | Serveur de production (sans porte) | v11.10 | `b88410a472` |
 | Pages de l'appli | 10.10 | `2d0b72d28b` |
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.9 | `dc7930d389` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.9 | `54e385098f` |
 | `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.9 | `6d7d3cd473` |
 
 ## Bloc 0 — avant de recoller (5 minutes)
@@ -98,18 +98,18 @@ Le programme de publication de TEST a tourné cette nuit avec la version 1.8. Re
 
 Ce menu ne fait rien tout seul : il calcule quand tu le demandes, et n'écrit dans RÉGLAGES ATELIER que si tu coches une case.
 
-**Avant** : dans SÉRIES, prépare cinq séries d'essai (colonne « Quantités » tout à droite, « Temps réalisé (heures) », « Faite le ») :
+**Avant** : dans SÉRIES, prépare cinq séries d'essai (colonne T « Quantités », « Temps réalisé (heures) », « Faite le »). La colonne « Quantités » est grisée (écrite par le programme) : Google affiche son avertissement à chaque case, réponds **OK**, c'est voulu pour cet essai :
 trois séries d'huisseries **d'une seule épaisseur** (par exemple `8x75`, `10x75`, `12x75`), avec un temps réalisé chacune (par exemple 9, 11, 13) et la date du jour dans « Faite le » ; une série **mélangée** (`8x75 + 4x98`) avec un temps et la date ; une série faite **sans temps réalisé**.
 
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
 | H1 | Menu **Planning Loué → Comparer prévu / réalisé…** | une fenêtre demande « Depuis quelle date ? » et propose les 6 derniers mois |
-| H2 | Laisse vide, **OK** | un message : « 3 série(s) comptée(s), 2 écartée(s)… », et l'onglet **PRÉVU-RÉALISÉ** s'ouvre |
-| H3 | Lis la ligne « jusqu'à 75 mm » | valeur actuelle = celle de RÉGLAGES ATELIER ; valeur réelle = **total des heures ÷ total des huisseries** (avec l'exemple : 33 ÷ 30 = 1,1 — refais le calcul à la main) ; l'écart en % ; « ⚠ échantillon trop petit (3 série(s), 30 huisserie(s)) » ; une case à cocher « Appliquer ». Plus bas, « SÉRIES ÉCARTÉES (2) » : la série mélangée et la série sans temps, **avec leur numéro** |
+| H2 | Laisse vide, **OK** | un message : « 3 série(s) comptée(s), 2 écartée(s)… » (**au moins** 3 et 2 : les autres séries faites de TEST comptent aussi), et l'onglet **PRÉVU-RÉALISÉ** s'ouvre |
+| H3 | Lis la ligne « jusqu'à 75 mm » | valeur actuelle = celle de RÉGLAGES ATELIER ; valeur réelle = **total des heures ÷ total des huisseries** (avec l'exemple : 33 ÷ 30 = 1,1 — refais le calcul à la main) ; l'écart en % ; le mini et le maxi par série (1,08 – 1,13 avec l'exemple, sans numéro de série) ; « ⚠ échantillon trop petit (3 série(s), 30 huisserie(s)) » ; une case à cocher « Appliquer ». Plus bas, « SÉRIES ÉCARTÉES (2) » : la série mélangée et la série sans temps, **avec leur numéro** |
 | H4 | Ouvre RÉGLAGES ATELIER | **rien n'a changé** dans les colonnes R et S |
-| H5 | Dans PRÉVU-RÉALISÉ, coche **Appliquer** sur la ligne « jusqu'à 75 mm » | la colonne Résultat dit « ✓ Appliquée le … : 1,1 h (avant : …) » ; dans RÉGLAGES ATELIER, la ligne 75 a la nouvelle valeur ; dans PRÉVISION ATELIER, les séries ouvertes de cette épaisseur ont de nouvelles heures. **Note le temps entre le clic et le « ✓ »**. Puis **retape ton ancienne valeur** dans RÉGLAGES ATELIER (c'est le retour arrière) |
+| H5 | Dans PRÉVU-RÉALISÉ, coche **Appliquer** sur la ligne « jusqu'à 75 mm » | la colonne Résultat dit « ✓ Appliquée le … : 1,1 h (avant : …) » ; dans RÉGLAGES ATELIER, la ligne 75 a la nouvelle valeur ; dans PRÉVISION ATELIER, les séries ouvertes de cette épaisseur ont de nouvelles heures. **Note le temps entre le clic et le message « 1 valeur(s) écrite(s) dans RÉGLAGES ATELIER… » en bas à droite de l'écran** (le « ✓ » s'écrit avant la fin du recalcul). Puis **retape ton ancienne valeur** dans RÉGLAGES ATELIER (c'est le retour arrière) |
 | H6 | *(peut sauter)* Relance le menu, tape `01/12/2026` ; puis relance et tape `hier` | la période commence au 01/12/2026 ; « hier » est refusé avec un exemple, rien n'est écrit |
-| H7 | *(peut sauter)* Tape quelque chose ailleurs dans l'onglet PRÉVU-RÉALISÉ ; le lendemain, coche une case restée de la veille | rien ne se passe ; le lendemain : « ⚠ Pas appliquée : ce résultat date du … », la case se décoche |
+| H7 | *(peut sauter)* Tape quelque chose ailleurs dans l'onglet PRÉVU-RÉALISÉ ; le lendemain, coche une case restée de la veille | rien ne se passe ; le lendemain : « ⚠ Pas appliquée : ce résultat date du … », la case se décoche. (L'onglet est caché pendant la nuit, comme les onglets techniques : menu **Afficher les onglets cachés** pour le revoir.) |
 
 À savoir : une série qui mélange plusieurs épaisseurs, ou dont l'épaisseur manque, n'est jamais comptée. La colonne « Opérateur » n'est pas lue : le résultat ne dit jamais qui a fait quoi. Le temps réalisé est le **total de la série, tous gars confondus**.
 
@@ -117,8 +117,8 @@ trois séries d'huisseries **d'une seule épaisseur** (par exemple `8x75`, `10x7
 
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
-| S1 | Téléphone : envoie une fiche de fabrication avec une semaine souhaitée. Dès que la série est dans PRÉVISION ATELIER, **change son délai** dans la colonne « Délai ✎ ». Puis, dans l'appli (page Séries d'atelier), ouvre cette série et **enregistre un temps prévu** (ou attends simplement 10 minutes) | 2 minutes après, dans SÉRIES et dans PRÉVISION ATELIER, le délai est **toujours celui que tu as tapé dans le planning**. (Dans l'appli, la page Séries montre encore la semaine demandée sur la fiche : c'est une de mes questions) |
-| S2 | *(peut sauter)* Menu **Point atelier : aperçu** | les lignes des séries à planifier et des alertes « matériel » montrent la **précision** (bâtiment, étage, zone) après le chantier |
+| S1 | Prends une série créée pendant le bloc F (par exemple celle de F5). Dans PRÉVISION ATELIER, **change son délai** dans la colonne « Délai ✎ » (par exemple « 3 » au lieu de « 2 »). Puis, dans l'appli, page **Séries d'atelier**, **annule cette série** avec un motif (c'est le seul geste de l'appli qui réécrit la ligne d'une série après sa création) | dans SÉRIES, la ligne passe « annulée » et sa semaine souhaitée est **toujours celle que tu as tapée dans le planning** (avec l'ancien serveur, elle serait revenue à la semaine de la fiche). La série quitte PRÉVISION ATELIER |
+| S2 | *(peut sauter)* Menu **Point atelier : aperçu** | les lignes des séries à planifier et des alertes « matériel » montrent la **précision** (bâtiment, étage, zone) de la série |
 
 ## Bloc C — le reste des commandes (10 minutes) — peut sauter
 
@@ -160,7 +160,7 @@ Si la tuile « À commander » n'apparaît pas, ou si le Sheet « ChantierPro TE
 
 ## Ce que seul Google peut dire (regarde-le pendant la séance)
 
-- **Vitesse** : le temps entre une frappe dans PRÉVISION ATELIER et le gris, puis le noir. Ma mesure sur le faux Google donne environ 105 allers-retours avec Google pour une frappe quand 10 semaines sont créées (144 avant allègement), soit une dizaine de secondes **estimées** jusqu'au noir ; l'initiale grise, elle, doit être immédiate. Sur TEST, il y a moins de semaines : ce sera plus court.
+- **Vitesse** : le temps entre une frappe dans PRÉVISION ATELIER et le gris, puis le noir. Ma mesure sur le faux Google donne environ 120 allers-retours avec Google pour une frappe quand 10 semaines sont créées (144 avant allègement), soit une douzaine de secondes **estimées** jusqu'au noir ; l'initiale grise, elle, doit être immédiate. Sur TEST, il y a moins de semaines : ce sera plus court.
 - **La file des saisies** (« propriétés du document ») : si une initiale reste grise sans message, dis-le-moi.
 - **Les cases à cocher** posées par le programme (SÉRIES, À COMMANDER, PRÉVU-RÉALISÉ) : se cochent-elles ? Une case affiche-t-elle « FALSE » en texte ?
 - **Comparer prévu / réalisé** : la fenêtre de question, l'ouverture de l'onglet, le temps du recalcul après « Appliquer » (il doit rester sous 30 secondes).

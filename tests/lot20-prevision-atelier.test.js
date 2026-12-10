@@ -1105,12 +1105,24 @@ test('une frappe coûte moins d’allers-retours avec Google qu’avant (sur ce 
   p.g.appels = {};
   p.frappe('B0012', '2026-11-25', 't');
   // ce qui ne coûte rien chez Google (désigner une plage, lire un nom déjà connu) n'est pas compté
-  const gratuits = /^(Sheet\.getRange|Sheet\.getDataRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
+  const gratuits = /^(Sheet\.getRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
   const a = p.g.appels, cles = Object.keys(a).filter(k => !gratuits.test(k)), total = cles.reduce((s, k) => s + a[k], 0);
   const detail = cles.sort((x, y) => a[y] - a[x]).map(k => a[k] + ' ' + k).join(', ');
   if (process.env.MESURE) console.log('    MESURE ' + total + ' — ' + detail);
   assert.ok(total <= 80, 'appels coûteux : ' + total + ' — ' + detail);      // 69 après la mesure du 10/12/2026 (registre, semaines et mémoire lus en une fois)
   assert.ok((a['Range.getValues'] || 0) + (a['Range.getValue'] || 0) <= 24 && (a["Range.setValues"] || 0) <= 8, 'lectures de valeurs : ' + detail);
+});
+
+test('relecture du 10/12 au soir — le verrou a mis plus de 12 secondes à venir : la saisie reste en file (grise), rien n’est commencé ; la frappe suivante l’écrit', () => {
+  const p = installe();
+  p.ecrire('B0012', '2026-11-24', 'p');
+  p.g.pendantVerrou = () => { p.g.maintenant += 13000; };
+  const r = saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([r, file(p).length, p.cases('2026-S48', 'Paul M.')[1], texteDe(p, 'B0012', '2026-11-24')], ['en file', 1, '', GRIS]);
+  p.g.maintenant += 3000;
+  p.ecrire('B0012', '2026-11-25', 't');
+  const r2 = saisir(p, 'B0012', '2026-11-25', 't');
+  egal([r2.saisies, file(p).length, p.cases('2026-S48', 'Paul M.')[1], p.cases('2026-S48', 'Thomas R.')[2]], [2, 0, BLOC, BLOC]);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
