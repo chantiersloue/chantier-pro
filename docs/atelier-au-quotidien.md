@@ -1,6 +1,6 @@
 # L'atelier au quotidien (une page)
 
-Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planning 1.6). Le détail de chaque geste est dans `docs/guide-planning.md`.
+Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planning 1.9). Le détail de chaque geste est dans `docs/guide-planning.md`.
 
 ## Créer une série
 
@@ -23,18 +23,21 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - Fond jaune clair : la semaine du délai. Initiale rouge : placée après son délai.
 - Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de la liste).
 - Colonne **Désignation** : le type et la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier. Elle se corrige dans la colonne « Précision » de SÉRIES.
+- **« Délai ✎ » et « Heures ✎ »** se tapent ici : le délai (« 50 » ; effacé : la série descend en bas, « ⚠ sans délai ») et les heures prévues (ta valeur remplace le calcul ; effacée : le calcul revient).
+- Une série créée depuis l'appli apparaît toute seule, en 10 minutes au plus.
 - En haut à droite : **« Rien à signaler. »** ou le nombre d'écarts. Un écart se corrige à la main, puis menu **Vérifier l'atelier**.
 
 ## Suivre les commandes
 
-- Onglet **COMMANDES**, une ligne par commande. Relie-la à sa série (« b12 »). Partie : tape **a** dans « Commandée le ». ARC reçu : **a**, puis la semaine de livraison. Reçue : coche **Reçu**.
+- **Commander une série** : onglet **À COMMANDER**, coche **« Commandée »** sur sa ligne. La ligne est créée dans COMMANDES ; il te reste le fournisseur et le n° de commande. Rien à commander : coche **« Rien à commander »**.
+- Onglet **COMMANDES**, une ligne par commande (les autres familles se tapent comme avant : partie, tape **a** dans « Commandée le »). ARC reçu : **a**, puis la semaine de livraison. Reçue : coche **Reçu** et tape le **N° BL** ; avec un reliquat, écris-le : elle reste en haut, en orange.
 - L'**alerte rouge** dit le plus grave : en retard, ARC manquant, livraison après le besoin, à envoyer.
-- **À COMMANDER** : les séries sans commande partie. **CDE À RECEVOIR** : ce qui arrive, par semaine.
+- En haut de COMMANDES : les commandes en cours. En dessous : les reçues (rangées chaque nuit, ou menu **Ranger les commandes**). **CDE REÇUES** : l'historique.
 - Aucun programme n'envoie quoi que ce soit à un fournisseur.
 
 ## Finir une série
 
-- Onglet SÉRIES, colonne État : **faite**. Note l'opérateur et le temps. Sept jours après, la ligne passe dans SÉRIES FAITES.
+- Onglet SÉRIES : écris la date dans **« Faite le »**, l'opérateur et le temps réalisé. La série quitte PRÉVISION ATELIER ; sept jours après, la ligne passe dans SÉRIES FAITES.
 
 ## Imprimer l'affiche
 
@@ -45,7 +48,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 1. Lis le **point atelier** (le mail du lundi, ou menu **Point atelier : aperçu**) : séries à planifier, en retard, commandes en alerte.
 2. Ouvre PRÉVISION ATELIER : la semaine en cours est en bleu foncé. Regarde le témoin des écarts et le **reste à placer** des quatre semaines qui viennent.
 3. Onglet COMMANDES : traite les alertes rouges.
-4. Marque **faite** ce qui a été fini la semaine d'avant.
+4. Remplis **« Faite le »** pour ce qui a été fini la semaine d'avant.
 
 ## Le vendredi
 

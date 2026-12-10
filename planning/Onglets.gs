@@ -48,16 +48,16 @@ function ogConnus_() {
     // après les deux semaines, dans cet ordre (« À PLANIFIER / SÉRIES » de la demande : c'est l'onglet SÉRIES)
     tete: liste([pa.prevision, sr.series, cd.commandes, cd.aCommander, pl.affiche]),
     // puis, après les autres semaines visibles
-    suite: liste([cd.recevoir, cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
+    suite: liste([cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
     planning: liste([OG_ACCUEIL, pl.affiche]),
-    atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recevoir, cd.recues, cd.fournisseurs]),
+    atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recues, cd.fournisseurs]),
     technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire]),
     quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
       [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
       [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)'],
       [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)']].map(x => (x[0] ? x : null))),
     quoi: liste([[pa.prevision, 'Les séries à faire, jour par jour, et la charge de l’atelier'], [sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
-      [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'], [cd.recevoir, 'Les commandes attendues'],
+      [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
       [sr.anciennes, 'L’historique des séries d’avant l’appli']].map(x => (x[0] ? x : null))) };
 }

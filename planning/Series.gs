@@ -169,7 +169,7 @@ function srCodes_(texte) { return plTexte_(texte).split('|').map(plTexte_).filte
 //   numéro dans une case d'un jour à venir → « planifiée » ; dans aucune case, jamais commencée → « à planifier » ;
 //   « faite » et « annulée » (choisies par Franck), « à valider » (écrit par l'appli) : jamais touchées ; « faite » reçoit sa date.
 //   PLANNING 1.9 : « Faite le » REMPLI (une date) sur une série ouverte → elle passe « faite » : c'est le geste du chef d'atelier.
-function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
+function srCalculer_(lignes, placements, aujourdhui, premiereSemaine, sansFaiteLe) {
   const ecritures = [], remarques = [], masquer = [], vus = {};
   const limite = plDecaler_(aujourdhui, -SR_MASQUER_JOURS);
   (lignes || []).forEach((r, i) => {
@@ -194,8 +194,15 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
     if (est(SR_ETATS.annulee) || est(SR_ETATS.aValider)) return;
     // planning 1.9 : la date « Faite le » fait foi. Un texte qui n'est pas une date ne ferme rien : il est signalé.
     const faiteLe = srIso_(cel(SR_C.faiteLe));
-    if (faiteLe) { ecrire(SR_C.etat, SR_ETATS.faite); if (faiteLe <= limite) masquer.push(ligne); return; }
-    if (plTexte_(cel(SR_C.faiteLe))) remarques.push('SÉRIES, ligne ' + ligne + ' (' + lu.numero + ') : « Faite le » n’est pas une date lisible (attendu : 08/12/2026). La série reste ouverte.');
+    // sansFaiteLe : l'onglet n'a pas encore ses colonnes du planning 1.9 (« Vérifier l'atelier » pas encore lancé) : rien n'est fermé ainsi.
+    if (faiteLe && !sansFaiteLe) {
+      ecrire(SR_C.etat, SR_ETATS.faite);
+      remarques.push('SÉRIES, ' + lu.numero + ' : passée à « faite » parce que « Faite le » est rempli (' + faiteLe.slice(8, 10) + '/' + faiteLe.slice(5, 7) + '/' + faiteLe.slice(0, 4)
+        + '). Si elle n’est pas finie, efface cette date.');
+      if (faiteLe <= limite) masquer.push(ligne);
+      return;
+    }
+    if (!faiteLe && plTexte_(cel(SR_C.faiteLe))) remarques.push('SÉRIES, ligne ' + ligne + ' (' + lu.numero + ') : « Faite le » n’est pas une date lisible (attendu : 08/12/2026). La série reste ouverte.');
     const p = (placements && placements[lu.numero]) || [];
     const commencee = est(SR_ETATS.enCours) || p.some(x => x.jour <= aujourdhui);
     const nouvel = commencee ? SR_ETATS.enCours : (p.length ? SR_ETATS.planifiee : SR_ETATS.aPlanifier);
@@ -313,7 +320,7 @@ function srgCalculer_(ss, aujourdhui, options) {
   const placements = srPlacements_(lues.semaines, reg.parNumero);
   // Planning 1.6 : une série annulée ou faite encore écrite dans une case à venir est signalée (témoin de PRÉVISION ATELIER, « Vérifier l'atelier »)
   if (aVenir && typeof paFermeesPlacees_ === 'function') paFermeesPlacees_(reg.lignes, placements, aujourdhui).forEach(x => { aVenir.ecarts.push(x); remarques.push(x + '.'); });
-  const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere);
+  const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere, !reg.aSuivi);
   let ecrites = 0;
   if (r.ecritures.length) {
     // Juste avant d'écrire : les lignes sont-elles toujours à leur place (quelqu'un a pu trier, l'appli a pu ajouter une ligne) ?

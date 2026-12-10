@@ -714,6 +714,19 @@ test('« Faite le » rempli dans SÉRIES : la série passe « faite » et quitte
   const r = p.ctx.srCalculer_([['B0001', 'X', 'Socles', '', 'annulée', '', '', '', '', '', '', '', '', '', new Date(2026, 10, 1), '', 'r1', ''],
     ['B0002', 'X', 'Socles', '', 'en cours', '', '', '', '', '', '', '', '', '', new Date(2026, 10, 1), '', 'r2', '']], {}, '2026-11-19', '2026-S46');
   egal([r.ecritures.map(e => [e.ligne, e.col, e.valeur]), r.masquer], [[[3, 5, 'faite']], [3]], 'faite depuis plus de 7 jours : fermée et masquée');
+  assert.ok(r.remarques.some(x => /SÉRIES, B0002 : passée à « faite » parce que « Faite le » est rempli \(01\/11\/2026\)\. Si elle n’est pas finie, efface cette date\./.test(x)), r.remarques.join('\n'));
+  // un onglet SÉRIES qui n'a pas encore ses colonnes du planning 1.9 (« Vérifier l'atelier » pas encore lancé) : aucune série n'est fermée par sa date
+  const s = p.ctx.srCalculer_([['B0002', 'X', 'Socles', '', 'en cours', '', '', '', '', '', '', '', '', '', new Date(2026, 10, 1), '', 'r2', '']], {}, '2026-11-19', '2026-S46', true);
+  egal(s.ecritures.filter(e => e.col === 5), [], 'la série reste « en cours »');
+});
+test('une série « faite » dont l’État est remis à la main sur un état ouvert : « Faite le » est effacé (sinon elle serait refermée aussitôt)', () => {
+  const p = installe(), sh = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0103') + 1;
+  const taper = (c, v) => { const x = sh.getRange(l, c); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss }); };
+  taper(15, new Date(2026, 10, 19));
+  egal(p.serie('B0103')[4], 'faite');
+  taper(5, 'en cours');
+  egal([p.serie('B0103')[4], p.serie('B0103')[14] || ''], ['en cours', '']);
+  assert.ok(p.ligne('B0103') > 0, 'de retour dans la grille');
 });
 test('SÉRIES en onglet de suivi : titres remis (un titre changé à la main est gardé), colonnes grisées avec avertissement, « Matériaux » cachée ; relancé : rien de plus ; le serveur reconnaît toujours l’onglet', () => {
   const p = installe(), t = p.series.lignes[0], SUIVI = p.ctx.lire('SR_PROTECTION_SUIVI');

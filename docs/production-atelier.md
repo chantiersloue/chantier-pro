@@ -1,8 +1,8 @@
 # Mise en production de l'atelier — marches 3 à 6 (liste à cocher)
 
-Serveur **v11.9**, appli **10.10**, **Planning Loué 1.8** (les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas dans cette liste se lisent « v11.9 », « 10.10 » et « 1.8 »).
+Serveur **v11.9**, appli **10.10**, **Planning Loué 1.9** (les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas dans cette liste se lisent « v11.9 », « 10.10 » et « 1.9 »).
 
-**Ordre à respecter : le planning d'abord, le serveur ensuite.** Colle les deux programmes du planning 1.8 et lance **Installer les séries d'atelier** (il ajoute la colonne « Précision » à SÉRIES et le réglage du vendredi) **avant** de coller le serveur v11.9 : sinon la précision des premières fiches n'est pas écrite au registre (`verifierConfig` le dit : « la colonne « Précision » manque »), et il faudra la taper à la main pour ces séries-là.
+**Ordre à respecter : le planning d'abord, le serveur ensuite.** Colle les deux programmes du planning 1.9 et lance **Installer les séries d'atelier** (il ajoute la colonne « Précision » à SÉRIES et le réglage du vendredi) **avant** de coller le serveur v11.9 : sinon la précision des premières fiches n'est pas écrite au registre (`verifierConfig` le dit : « la colonne « Précision » manque »), et il faudra la taper à la main pour ces séries-là.
 
  À faire **seulement après** ton « essais faits » sur TEST (`docs/essais-atelier.md`, marche 2) **et mon accord**.
 Chaque marche se fait seule, se vérifie seule, et a son retour arrière. Tu peux t'arrêter entre deux marches, plusieurs jours s'il le faut.
@@ -39,7 +39,7 @@ Tout arrive **éteint** : rien ne change pour les gars tant que tu n'as pas fait
 - [ ] Menu **Installer les séries d'atelier (une seule fois)**. Vérifie dans RÉGLAGES ATELIER : environnement « **PRODUCTION** ».
 - [ ] Menu **Installer les commandes d'atelier (une seule fois)**.
 - [ ] **Si tu as écrit des notes à droite d'une semaine, dans les colonnes J à AD, déplace-les maintenant** : l'étape suivante vide ces colonnes (les anciennes listes de l'atelier).
-- [ ] Menu **Vérifier l'atelier** : les onglets **PRÉVISION ATELIER** et PLACEMENTS À VENIR sont créés.
+- [ ] Menu **Vérifier l'atelier** : les onglets **PRÉVISION ATELIER** et PLACEMENTS À VENIR sont créés. *(Planning 1.9)* Le même menu grise les colonnes de SÉRIES écrites par le programme, y ajoute quatre colonnes à droite, pose les cases à cocher des commandes, et **supprime l'onglet CDE À RECEVOIR** (une liste calculée : si tu y avais écrit quelque chose à la main, copie-le ailleurs avant).
 - [ ] Dans le projet de publication : relance **`verifierPublication`**. La ligne « Version signée dans le planning » dit « ✅ … Planning Loué 1.6 ».
 - [ ] Menu **Ranger les onglets** : la page ACCUEIL arrive, les onglets techniques se cachent.
 - [ ] Retourne dans l'éditeur du **serveur** : relance **`verifierConfig`**. La ligne « Séries d'atelier » dit maintenant « ✅ … marqué « PRODUCTION » comme ce serveur » (ou « ➖ » avec le même texte tant que la case est décochée ; jamais ❌).

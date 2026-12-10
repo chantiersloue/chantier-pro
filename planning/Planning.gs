@@ -49,7 +49,7 @@ function onEdit(e) {
     if (!e || !e.range) return;
     const sh = e.range.getSheet(), ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
     // Lot 16 : un état changé à la main dans SÉRIES (« faite ») → le calcul des états (la date « Faite le » se met seule)
-    if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
+    if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range, e.value); return; }
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     // Planning 1.9 : une case cochée dans À COMMANDER (« Commandée », « Rien à commander »), ou le type à commander
@@ -216,14 +216,15 @@ function plgCalculerSeries_(ss, aujourdhui, options) {
   finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } }
 }
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
-function plgSurEditionSeries_(ss, plage) {
+function plgSurEditionSeries_(ss, plage, valeur) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1, l1 = plage.getRow(), l2 = l1 + plage.getNumRows() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
   // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
   const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision)
     || (c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe);
   // Planning 1.9 : UNE case de commande cochée ou décochée → la ligne de COMMANDES est créée (ou retirée si rien n'y est tapé)
-  if (l1 === l2 && c1 === c2 && l1 >= 2 && (c1 === SR_C.cdePortes || c1 === SR_C.cdeVitrage)) return cdgSurCaseSeries_(ss, plage, plgAujourdhui_());
+  // … ou PLUSIEURS d'un coup (sélection cochée à la barre d'espace, collage) : chacune est prise. valeur = ce que Google dit avoir été tapé (une case seule).
+  if (l2 >= 2 && c1 >= SR_C.cdePortes && c2 <= SR_C.cdeVitrage) return cdgSurCaseSeries_(ss, plage, plgAujourdhui_(), valeur);
   // … « sans » tapé ou effacé, un collage sur ces deux colonnes, le type à commander : les commandes sont recalculées (À COMMANDER suit)
   if (l2 >= 2 && !suivi && ((c1 <= SR_C.cdeVitrage && c2 >= SR_C.cdePortes) || (c1 <= SR_X.nb && c2 >= SR_X.typePortes))) {
     try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
@@ -237,6 +238,15 @@ function plgSurEditionSeries_(ss, plage) {
       const sh = plage.getSheet(), d = Math.max(l1, 2), v = sh.getRange(d, SR_C.etat, l2 - d + 1, SR_C.faiteLe - SR_C.etat + 1).getValues();
       v.forEach((r, i) => { const le = r[SR_C.faiteLe - SR_C.etat]; if (plNorm_(r[0]) === plNorm_(SR_ETATS.faite) && !(le instanceof Date) && plTexte_(le) === '') sh.getRange(d + i, SR_C.etat).setValue(SR_ETATS.aPlanifier); });
     } catch (err) { console.error('séries, « Faite le » effacé :', err && err.message); }
+  }
+  // … et l'ÉTAT d'une série remis à la main sur un état ouvert alors que « Faite le » est rempli (cette colonne seule) : la date
+  // est effacée, sinon le calcul refermerait la série aussitôt.
+  if (c1 === SR_C.etat && c2 === SR_C.etat && l2 - l1 < 50) {
+    try {
+      const sh = plage.getSheet(), d = Math.max(l1, 2), v = sh.getRange(d, SR_C.etat, l2 - d + 1, SR_C.faiteLe - SR_C.etat + 1).getValues();
+      const ouverts = [SR_ETATS.aPlanifier, SR_ETATS.planifiee, SR_ETATS.enCours].map(plNorm_);
+      v.forEach((r, i) => { if (ouverts.indexOf(plNorm_(r[0])) > -1 && srIso_(r[SR_C.faiteLe - SR_C.etat])) sh.getRange(d + i, SR_C.faiteLe).clearContent(); });
+    } catch (err) { console.error('séries, état rouvert :', err && err.message); }
   }
   plgCalculerSeries_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
