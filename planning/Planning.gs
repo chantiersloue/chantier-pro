@@ -214,11 +214,20 @@ function plgCalculerSeries_(ss, aujourdhui, options) {
 }
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage) {
-  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1, l1 = plage.getRow(), l2 = l1 + plage.getNumRows() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
-  // … et la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER)
-  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision);
-  if (plage.getRow() + plage.getNumRows() - 1 < 2 || !suivi) return 'hors des colonnes suivies';
+  // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
+  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision)
+    || (c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe);
+  if (l2 < 2 || !suivi) return 'hors des colonnes suivies';
+  // Planning 1.9 : « Faite le » rempli → la série passe « faite » (c'est le calcul qui le fait). Le geste inverse : « Faite le »
+  // EFFACÉ (cette colonne seule) sur une série « faite » → elle est ROUVERTE (« à planifier » ; le calcul retrouve ensuite son état).
+  if (c1 === SR_C.faiteLe && c2 === SR_C.faiteLe && l2 - l1 < 50) {
+    try {
+      const sh = plage.getSheet(), d = Math.max(l1, 2), v = sh.getRange(d, SR_C.etat, l2 - d + 1, SR_C.faiteLe - SR_C.etat + 1).getValues();
+      v.forEach((r, i) => { const le = r[SR_C.faiteLe - SR_C.etat]; if (plNorm_(r[0]) === plNorm_(SR_ETATS.faite) && !(le instanceof Date) && plTexte_(le) === '') sh.getRange(d + i, SR_C.etat).setValue(SR_ETATS.aPlanifier); });
+    } catch (err) { console.error('séries, « Faite le » effacé :', err && err.message); }
+  }
   plgCalculerSeries_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
   return 'fait';
@@ -749,6 +758,8 @@ function plgVerifierAtelier_(ss) {
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
   if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
   plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));
+  // planning 1.9 : l'onglet SÉRIES en onglet de suivi (titres, colonnes grisées ; ne refait que ce qui manque)
+  try { srgSuivi_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').'); }
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
   const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);

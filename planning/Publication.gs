@@ -146,12 +146,34 @@ function pubPassage_() {
   // touche pas à la publication : elle est seulement dite dans le bilan du passage.
   try { const b = typeof btgPassage_ === 'function' ? btgPassage_(ss, pubAujourdhui_(), pubMaintenant_()) : ''; if (b) bilan.push('boîte : ' + b); }
   catch (err) { console.error('Boîte des commandes :', pubMessage_(err)); bilan.push('boîte : ⚠ ' + pubMessage_(err)); }
+  // Planning 1.9 : une série créée (ou annulée) par l'appli apparaît toute seule dans PRÉVISION ATELIER. Une panne ici ne touche
+  // pas à la publication : elle est seulement dite dans le bilan du passage.
+  try { const a = pubAtelier_(ss, etat); if (a) bilan.push('atelier : ' + a); }
+  catch (err) { console.error('Atelier :', pubMessage_(err)); bilan.push('atelier : ⚠ ' + pubMessage_(err)); }
   pubGarderEtat_(etat);
   // Lot 17 : le point atelier du lundi. Une étape À PART, après que l'état des publications est gardé : elle ne peut ni
   // empêcher une publication, ni la faire oublier.
   const point = pubPoint_(ss, etat, false);
   if (point) bilan.push(point);
   return bilan.length ? bilan.join(' ; ') : 'rien à faire';
+}
+
+// PLANNING 1.9 — LE REGISTRE A-T-IL CHANGÉ SANS FRAPPE ? L'appli écrit dans SÉRIES (une série créée, annulée) sans que personne
+// tape dans le Sheet : rien ne relançait le calcul avant la nuit. À chaque passage, pagAJour_ compare (deux lectures) les séries
+// ouvertes du registre à ce que montre PRÉVISION ATELIER. Si la grille n'est pas à jour, le calcul des états et des commandes est
+// relancé, et la grille redessinée. PLACEMENTS À VENIR est seulement LU (une saisie du planning peut y écrire au même instant).
+// UN MÊME REGISTRE N'EST ESSAYÉ QU'UNE FOIS (etat.atelier garde sa signature) : une grille qui ne pourrait jamais être mise à jour
+// ne fait pas tourner le calcul toutes les 10 minutes (les déclencheurs d'un compte gratuit n'ont que 90 minutes par jour).
+// Rend '' quand il n'y a rien à faire.
+function pubAtelier_(ss, etat) {
+  if (typeof pagAJour_ !== 'function') return '';
+  const a = pagAJour_(ss);
+  if (!a || a.ok) { if (etat.atelier) delete etat.atelier; return ''; }
+  if (etat.atelier === a.signature) return '';
+  etat.atelier = a.signature;
+  const aujourdhui = pubAujourdhui_(), r = srgCalculer_(ss, aujourdhui, { memoireLue: true });
+  try { cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('Atelier, commandes :', pubMessage_(err)); }
+  return r ? 'prévision redessinée' + (a.manquantes.length ? ' (' + a.manquantes.length + ' série(s) arrivée(s) : ' + a.manquantes.slice(0, 5).join(', ') + ')' : '') : 'pas installé';
 }
 
 // Publier UNE semaine. Rend 'publiée', ou la raison pour laquelle elle ne l'est pas. Ne lève jamais d'erreur.

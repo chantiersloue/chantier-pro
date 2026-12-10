@@ -143,9 +143,49 @@ function pagVerser_(ss, aujourdhui) {
 function pagOuverture_(ss, aujourdhui) {
   const sh = ss.getSheetByName(PA_ONGLETS.prevision);
   if (!sh || sh.getLastRow() < PA_G.ligSemaines) return 'pas installé';
-  if (pagLundiEcrit_(sh.getRange(PA_G.ligSemaines, PA_G.colLundi).getValue()) === plLundi_(aujourdhui)) return 'à jour';
+  // planning 1.9 : … ou si le registre a changé sans frappe (une série créée ou annulée par l'appli)
+  if (pagLundiEcrit_(sh.getRange(PA_G.ligSemaines, PA_G.colLundi).getValue()) === plLundi_(aujourdhui)) {
+    const a = pagAJour_(ss);
+    if (!a || a.ok) return 'à jour';
+  }
   plgCalculerSeries_(ss, aujourdhui);
+  try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, ouverture, commandes :', err && err.message); }
   return 'redessiné';
+}
+// PLANNING 1.9 — PILOTER DEPUIS LA GRILLE : le DÉLAI et les HEURES d'une série se tapent dans PRÉVISION ATELIER et sont écrits
+// dans SÉRIES (la grille n'est qu'un dessin : elle est refaite juste après, d'après SÉRIES).
+//   Délai : « 51 », « S51 », « 2026-S51 » ou une date → la semaine, écrite en entier ; effacé → plus de délai (« ⚠ sans délai », en bas).
+//   Heures : un nombre → il COMPTE (écrit dans « Heures prévues », calcul « fiche ») ; effacé → retour au calcul par forfait (les
+//            heures tapées restent écrites dans SÉRIES : rien n'est perdu).
+// cellules = [{ numero, colonne (de la grille), valeur }]. Rend { faits, refus: [texte] }. La ligne de SÉRIES est relue avant d'être écrite.
+function pagSaisieGauche_(ss, cellules, aujourdhui) {
+  const reg = srgRegistre_(ss), refus = [];
+  let faits = 0;
+  if (!reg) return { faits: 0, refus: ['le registre ' + SR_ONGLETS.series + ' est introuvable'] };
+  const ligneDe = {};
+  reg.lignes.forEach((r, i) => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && !ligneDe[lu.numero]) ligneDe[lu.numero] = i + 2; });
+  const vide = v => !(v instanceof Date) && plTexte_(v) === '';
+  const court = v => plTexte_(v instanceof Date ? srIso_(v) : v).slice(0, 20);
+  (cellules || []).forEach(x => {
+    const ligne = ligneDe[x.numero];
+    if (!ligne) { refus.push(x.numero + ' : cette série n’est plus dans le registre'); return; }
+    const lu = srLireNumero_(reg.sh.getRange(ligne, SR_C.numero).getValue());
+    if (!lu || lu.reste || lu.numero !== x.numero) { refus.push(x.numero + ' : le registre a bougé, retape ta saisie'); return; }
+    const poser = (col, v, format) => { const p = reg.sh.getRange(ligne, col); if (format) p.setNumberFormat(format); p.setValue(v); };
+    if (x.colonne === PA_G.colDelai) {
+      if (vide(x.valeur)) { poser(SR_C.semaine, '', '@'); faits++; return; }
+      const s = cdSemaine_(typeof x.valeur === 'number' ? String(x.valeur) : x.valeur, aujourdhui);
+      if (s.erreur || !s.code || s.estimee) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas une semaine (attendu : 51, S51, 2026-S51 ou une date)'); return; }
+      poser(SR_C.semaine, s.code, '@'); faits++;
+    } else if (x.colonne === PA_G.colHeures) {
+      if (reg.sh.getMaxColumns() < SR_P.calcul) { refus.push(x.numero + ' : les colonnes de la prévision ne sont pas installées (menu « Installer les séries d’atelier »)'); return; }
+      if (vide(x.valeur)) { poser(SR_P.calcul, PV_MODES.forfait, '@'); faits++; return; }
+      const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
+      if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
+      poser(SR_P.heuresFiche, n); poser(SR_P.calcul, PV_MODES.fiche, '@'); faits++;
+    }
+  });
+  return { faits: faits, refus: refus };
 }
 // UNE FRAPPE DANS PRÉVISION ATELIER (appelée par onEdit ; ne lève jamais d'erreur, n'ouvre jamais de fenêtre).
 // tapee = ce que Google dit avoir été tapé quand UNE seule case est touchée (sinon rien).
@@ -175,7 +215,24 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       || tete.some((r, i) => numeroDe(r) !== numeroDe(maintenant[i]));
     if (bouge) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
     const lig1 = entetes + 2;
-    if (l1 + nl - 1 < lig1 || c1 + nc - 1 < PA_G.colJour1) { refaire(); return 'hors des jours'; }
+    if (l1 + nl - 1 < lig1 || c1 + nc - 1 < PA_G.colJour1) {
+      // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était)
+      const gauche = [];
+      if (saisie) saisie.forEach((r, i) => r.forEach((v, k) => {
+        const L = l1 + i, C = c1 + k, lu = L >= lig1 ? srLireNumero_((tete[L - 1] || [])[PA_G.colNumero - 1]) : null;
+        if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) gauche.push({ numero: lu.numero, colonne: C, valeur: v });
+      }));
+      if (!gauche.length) { refaire(); return 'hors des jours'; }
+      // une seule case : si elle ne contient déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
+      if (nl === 1 && nc === 1 && tapee !== undefined && tapee !== null && !(saisie[0][0] instanceof Date) && plTexte_(tapee).replace(',', '.') !== plTexte_(saisie[0][0]).replace(',', '.')) {
+        refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné';
+      }
+      const fait = pagSaisieGauche_(ss, gauche, aujourdhui);
+      refaire();
+      try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, commandes :', err && err.message); }
+      if (fait.refus.length) dire('Pas pris : ' + fait.refus.slice(0, 3).join(' ; ') + (fait.refus.length > 3 ? ' ; … (' + fait.refus.length + ' en tout)' : '') + '.');
+      return { faits: fait.faits, refus: fait.refus, gauche: true };
+    }
     // LES COLONNES SONT-ELLES À LEUR PLACE ? Une colonne insérée ou supprimée décalerait tous les jours : la date écrite en tête de
     // chaque colonne tapée est comparée au jour calculé. Sinon rien n'est pris, et l'onglet est redessiné en entier.
     if (!pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1)) {

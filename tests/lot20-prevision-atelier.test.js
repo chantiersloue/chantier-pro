@@ -440,13 +440,13 @@ test('« Vérifier l’atelier » : installe ce qui manque, redessine en entier 
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal([p.caseDe('B0012', '2026-11-26'), p.pa().lignes[4][1], p.caseDe('B0012', '2026-11-24')], ['', 'Paul M.', 'P']);
   assert.ok(/B0012 Zoé X\. mer\. 25\/11 : pas encore versé dans sa semaine \(Zoé X\. n’est pas dans l’atelier de la semaine 2026-S48\)/.test(r.message), r.message);
-  assert.ok(/n’a pas encore signé sa version « Planning Loué 1.8 » dans le planning .*lance « verifierPublication »/.test(r.message), r.message);
+  assert.ok(/n’a pas encore signé sa version « Planning Loué 1.9 » dans le planning .*lance « verifierPublication »/.test(r.message), r.message);
   // le programme de publication passe (même Sheet, sans les fichiers du programme du planning) : il signe, et ne verse rien
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   p.frappe('B0103', '2026-12-08', 't');
   const nuit = pub.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
-  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.8 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
+  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.9 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
   assert.ok(!/programme de publication/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
   p.g.onglet('PLANNING', MEM).lignes[0][5] = 'Planning Loué 1.5 — 2026-11-18';
   assert.ok(/⚠ Le programme de publication est en « Planning Loué 1\.5 »/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
@@ -557,9 +557,9 @@ test('un seul des deux programmes recollé : le témoin de la grille le dit (le 
   const p = installe(), m = p.ss.getSheetByName(MEM);
   assert.ok(!/programme de publication/.test(p.temoin()), 'le jour même : on attend la nuit');
   p.g.maintenant += 86400000; p.calculer();
-  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.8 »/.test(p.temoin()), p.temoin());
+  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.9 »/.test(p.temoin()), p.temoin());
   m.getRange(1, 6).setValue('Planning Loué 1.5 — 2026-11-20'); p.calculer();
-  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.8 »/.test(p.temoin()), p.temoin());
+  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.9 »/.test(p.temoin()), p.temoin());
   // « verifierPublication » (lancée à la main après avoir recollé le programme de publication) signe tout de suite
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
@@ -633,6 +633,110 @@ test('une précision tapée dans SÉRIES (26e colonne) redessine « Désignation
   egal(p.gauche('B0012')[2].length, 'Huisseries — '.length + 80, 'une précision démesurée est coupée à 80 caractères');
   egal([p.ctx.paAlerteMateriel_('⚠ sans délai', true), p.ctx.paAlerteMateriel_('⚠ sans délai · matériel', true), p.ctx.paAlerteMateriel_('⚠ sans délai · matériel', false)],
     ['⚠ sans délai · matériel', '⚠ sans délai · matériel', '⚠ sans délai']);
+});
+
+console.log('\nPlanning 1.9 — nouvelles séries toutes seules, pilotage depuis la grille, « Faite le », SÉRIES en suivi');
+test('une série créée ou annulée par l’appli (aucune frappe) : la grille n’est plus à jour ; le passage des 10 minutes et l’ouverture du Sheet la redessinent ; un même registre n’est essayé qu’une fois', () => {
+  const p = installe();
+  egal(p.ctx.pagAJour_(p.ss).ok, true);
+  p.series.lignes.push(['B0104', 'LES TILLEULS', 'Plinthes', '2026-S49', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0004-aaaa', '']);
+  const a = p.ctx.pagAJour_(p.ss);
+  egal([a.ok, a.manquantes], [false, ['B0104']]);
+  egal(p.ligne('B0104'), 0, 'pas encore dans la grille');
+  // le programme de publication (un autre projet Apps Script, le même classeur) : son passage redessine
+  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+  const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
+  const etat = { semaines: {}, echecs: {} };
+  // PLACEMENTS À VENIR est seulement LU par ce passage : une ligne que le calcul du planning retirerait (série faite) y reste
+  p.garder([['B0050', '2026-12-08', 'Paul M.', '']]);
+  const dit = pub.pubAtelier_(p.ss, etat);
+  assert.ok(/prévision redessinée \(1 série\(s\) arrivée\(s\) : B0104\)/.test(dit), dit);
+  egal(p.gauche('B0104').slice(1, 4), ['LES TILLEULS', 'Plinthes', 'S49']);
+  egal(p.mem(), [['B0050', '2026-12-08', 'Paul M.', '']], 'la mémoire n’a pas été réécrite');
+  egal([pub.pubAtelier_(p.ss, etat), etat.atelier], ['', undefined], 'à jour : rien à faire, rien de gardé');
+  // annulée par l'appli : elle sort de la grille
+  p.serie('B0104')[4] = 'annulée';
+  assert.ok(/prévision redessinée/.test(pub.pubAtelier_(p.ss, etat)));
+  egal(p.ligne('B0104'), 0);
+  // une grille qui ne peut pas être redessinée : un seul essai pour ce registre-là (pas de calcul toutes les 10 minutes)
+  p.series.lignes.push(['B0105', 'LES LILAS', 'Socles', '', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0005-aaaa', '']);
+  const dessiner = pub.pagDessiner_; pub.pagDessiner_ = () => null;
+  assert.ok(/prévision redessinée/.test(pub.pubAtelier_(p.ss, etat)));
+  assert.ok(etat.atelier, 'la signature du registre est gardée');
+  let calculs = 0; const calculer = pub.srgCalculer_; pub.srgCalculer_ = (...x) => { calculs++; return calculer(...x); };
+  egal([pub.pubAtelier_(p.ss, etat), calculs], ['', 0], 'le même registre n’est pas réessayé');
+  pub.pagDessiner_ = dessiner;
+  // l'ouverture du Sheet (programme du planning) rattrape
+  egal(p.ctx.pagOuverture_(p.ss, p.ctx.plgAujourdhui_()), 'redessiné');
+  assert.ok(p.ligne('B0105') > 0 && /sans délai/.test(p.gauche('B0105')[10]), j(p.gauche('B0105')));
+  egal(p.ctx.pagOuverture_(p.ss, p.ctx.plgAujourdhui_()), 'à jour');
+});
+test('le délai et les heures se tapent dans la grille et sont écrits dans SÉRIES ; effacés : « sans délai », retour au forfait (rien n’est perdu) ; une colonne grisée est remise telle quelle', () => {
+  const p = installe(), sh = p.ss.getSheetByName(PA);
+  const taper = (numero, col, v) => { p.g.journal.length = 0; const x = sh.getRange(p.ligne(numero), col); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: v === '' ? undefined : String(v) }); return p.toasts(); };
+  egal(taper('B0103', 4, 49), []);
+  egal([p.serie('B0103')[3], p.gauche('B0103')[3]], ['2026-S49', 'S49']);
+  egal(taper('B0103', 4, 'S2'), []);
+  egal([p.serie('B0103')[3], p.gauche('B0103')[3]], ['2027-S02', 'S02'], 'la semaine courte prend l’année qui vient');
+  egal(taper('B0103', 4, ''), []);
+  egal(p.serie('B0103')[3], '');
+  assert.ok(/sans délai/.test(p.gauche('B0103')[10]) && p.ligne('B0103') > p.ligne('B0012'), 'sans délai : en bas, et c’est dit');
+  assert.ok(/B0103 : « bientôt » n’est pas une semaine/.test(taper('B0103', 4, 'bientôt')[0]));
+  egal([p.serie('B0103')[3], p.gauche('B0103')[3]], ['', ''], 'refusé : rien d’écrit, la case est remise');
+  // les heures : ma valeur compte ; effacées : retour au calcul par forfait, la valeur tapée reste écrite dans SÉRIES
+  egal(taper('B0103', 8, 10.5), []);
+  egal([p.serie('B0103')[18], p.serie('B0103')[20], p.gauche('B0103')[7], p.gauche('B0103')[8]], [10.5, 'fiche', 10.5, 1.5]);
+  egal(taper('B0012', 8, 14), []);
+  egal([p.serie('B0012')[18], p.gauche('B0012')[7], p.gauche('B0012')[8]], [14, 14, 2], 'une heure calculée est corrigée');
+  egal(taper('B0012', 8, ''), []);
+  egal([p.serie('B0012')[18], p.serie('B0012')[20], p.gauche('B0012')[7]], [14, 'forfait', '']);
+  assert.ok(/sans heures/.test(p.gauche('B0012')[10]));
+  assert.ok(/B0012 : « beaucoup » n’est pas un nombre d’heures/.test(taper('B0012', 8, 'beaucoup')[0]));
+  // une colonne grisée (le chantier) : rien n'est écrit dans SÉRIES, la case est redessinée
+  taper('B0012', 2, 'AUTRE');
+  egal([p.gauche('B0012')[1], p.serie('B0012')[1]], ['LES TILLEULS', 'LES TILLEULS']);
+  const l = p.ligne('B0012');
+  egal([p.pa().fonds[l + ':4'], p.pa().fonds[l + ':8'], p.pa().fonds[l + ':2'], p.pa().fonds[l + ':6']], ['#FFFFFF', '#FFFFFF', '#F3F3F3', '#F3F3F3']);
+  egal(p.erreurs(), []);
+});
+test('« Faite le » rempli dans SÉRIES : la série passe « faite » et quitte la grille ; effacé : elle est rouverte ; un texte qui n’est pas une date ne ferme rien, et c’est dit', () => {
+  const p = installe(), sh = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0103') + 1;
+  const taper = v => { const x = sh.getRange(l, 15); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss }); };
+  taper(new Date(2026, 10, 19));
+  egal([p.serie('B0103')[4], p.ligne('B0103')], ['faite', 0]);
+  taper('');
+  egal(p.serie('B0103')[4], 'à planifier');
+  assert.ok(p.ligne('B0103') > 0, 'rouverte : de retour dans la grille');
+  taper('bientôt');
+  egal(p.serie('B0103')[4], 'à planifier');
+  assert.ok(p.calculer().remarques.some(x => /B0103\) : « Faite le » n’est pas une date lisible/.test(x)));
+  // la règle seule : une série annulée ou à valider n'est jamais fermée par une date
+  const r = p.ctx.srCalculer_([['B0001', 'X', 'Socles', '', 'annulée', '', '', '', '', '', '', '', '', '', new Date(2026, 10, 1), '', 'r1', ''],
+    ['B0002', 'X', 'Socles', '', 'en cours', '', '', '', '', '', '', '', '', '', new Date(2026, 10, 1), '', 'r2', '']], {}, '2026-11-19', '2026-S46');
+  egal([r.ecritures.map(e => [e.ligne, e.col, e.valeur]), r.masquer], [[[3, 5, 'faite']], [3]], 'faite depuis plus de 7 jours : fermée et masquée');
+});
+test('SÉRIES en onglet de suivi : titres remis (un titre changé à la main est gardé), colonnes grisées avec avertissement, « Matériaux » cachée ; relancé : rien de plus ; le serveur reconnaît toujours l’onglet', () => {
+  const p = installe(), t = p.series.lignes[0], SUIVI = p.ctx.lire('SR_PROTECTION_SUIVI');
+  egal([t[0], t[7], t[8], t[14]], ['N° (écrit par le programme)', 'Temps réalisé (heures)', 'Matériaux (ne sert plus)', 'Faite le']);
+  egal(p.series.cachees, [9]);
+  egal([p.series.fonds['2:1'], p.series.fonds['2:7'], p.series.fonds['2:10'], p.series.fonds['2:15'], p.series.fonds['2:19']], ['#EFEFEF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#EFEFEF']);
+  assert.ok(p.series.protections.some(x => x.description === SUIVI));
+  egal(p.ctx.srgSuivi_(p.ss), [], 'tout y est : rien à refaire');
+  // un onglet installé avant le planning 1.9 : les titres d'avant, pas d'avertissement du suivi
+  p.ctx.lire('SR_TITRES_AVANT').forEach((x, i) => { t[i] = x; });
+  t[1] = 'Chantier (mon titre)';
+  p.series.protections = p.series.protections.filter(x => x.description !== SUIVI); p.series.cachees = [];
+  const r = p.ctx.srgSuivi_(p.ss);
+  egal([t[0], t[1], t[7], t[8]], ['N° (écrit par le programme)', 'Chantier (mon titre)', 'Temps réalisé (heures)', 'Matériaux (ne sert plus)']);
+  assert.ok(r.length === 2 && /titre\(s\) mis à jour/.test(r[0]) && /onglet de SUIVI/.test(r[1]), j(r));
+  egal(p.series.cachees, [9]);
+  assert.ok(p.ctx.plgVerifierAtelier_(p.ss).remarques.every(x => !/SUIVI/.test(x)), '« Vérifier l’atelier » ne le refait pas');
+  // les titres que le serveur de l'appli reconnaît (apps-script/Series.gs, SER_C_REPERES) gardent leur début
+  const norm = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const serveur = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Series.gs'), 'utf8');
+  const reperes = JSON.parse(/const SER_C_REPERES = (\[.*\]);/.exec(serveur)[1].replace(/'/g, '"'));
+  assert.ok(reperes.length >= 5);
+  reperes.forEach(x => assert.ok(norm(p.ctx.lire('SR_TITRES')[x[0] - 1]).indexOf(x[1]) === 0, 'colonne ' + x[0] + ' : ' + x[1]));
 });
 
 console.log('\nLot 20 — les deux programmes');

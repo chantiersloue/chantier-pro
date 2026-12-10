@@ -362,8 +362,8 @@ test('« Vérifier l’atelier » masque les séries faites depuis 7 jours (rien
   egal(p.series.masquees, { 2: true });
   egal(j(p.series.lignes.map(l => l[16])), avant, 'les lignes sont restées à leur place');
   assert.ok(r.remarques.some(x => /sans numéro/.test(x)), j(r.remarques));
-  // la série repasse « en cours » à la main : sa ligne est de nouveau visible au passage suivant
-  p.series.lignes[1][4] = 'en cours';
+  // la série est rouverte (planning 1.9 : « Faite le » fait foi, il faut donc l'effacer aussi) : sa ligne est de nouveau visible au passage suivant
+  p.series.lignes[1][4] = 'en cours'; p.series.lignes[1][14] = '';
   p.ctx.plgVerifierAtelier_(p.ss);
   egal(p.series.masquees, {});
 });

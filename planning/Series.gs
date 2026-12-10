@@ -25,8 +25,22 @@
 const SR_VERSION = 'Séries d’atelier 1.0';
 const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'ANCIENNES SÉRIES', reglages: 'RÉGLAGES ATELIER' };
 // Les colonnes de SÉRIES. Les mêmes numéros sont écrits dans le serveur de l'appli (apps-script/Series.gs) : un test les compare.
-const SR_TITRES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
+// PLANNING 1.9 (demande de Franck du 10/12/2026) — SÉRIES EST UN ONGLET DE SUIVI : le chef d'atelier n'y remplit que les colonnes
+// sur fond BLANC (SR_BLANCHES) ; les autres, grisées, sont écrites par l'appli ou par ce programme (le délai et les heures se
+// changent dans PRÉVISION ATELIER). Les titres gardent leur DÉBUT : le serveur de l'appli reconnaît l'onglet à « Chantier »,
+// « État », « Faite le », « Réf. », « Semaines prévues » (apps-script/Series.gs, SER_C_REPERES). « Matériaux » ne sert plus : la
+// colonne reste à sa place (les numéros de colonnes sont partagés avec le serveur), elle est seulement cachée.
+const SR_ECRIT = ' (écrit par le programme)';
+const SR_TITRES = ['N°' + SR_ECRIT, 'Chantier' + SR_ECRIT, 'Type' + SR_ECRIT, 'Semaine souhaitée (écrit par le programme : se change dans PRÉVISION ATELIER)', 'État' + SR_ECRIT,
+  'Prévu' + SR_ECRIT, 'Opérateur', 'Temps réalisé (heures)', 'Matériaux (ne sert plus)',
+  'Commande portes', 'Commande vitrage', 'PDF' + SR_ECRIT, 'Demandée par' + SR_ECRIT, 'Validée par' + SR_ECRIT, 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+// Les titres posés jusqu'au planning 1.8 : un onglet déjà installé est remis aux nouveaux titres, case par case, seulement là où
+// le titre est encore celui-là (un titre changé à la main n'est jamais remplacé).
+const SR_TITRES_AVANT = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+const SR_BLANCHES = [7, 8, 10, 11, 15, 16];      // opérateur, temps réalisé, les deux cases de commande, « Faite le », remarque
+const SR_FOND_PROGRAMME = '#EFEFEF';
+const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
   pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
 // Lot 17 — la prévision de charge : sept colonnes de plus (la septième, « Reste à placer », depuis le lot 19), À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
@@ -148,6 +162,7 @@ function srCodes_(texte) { return plTexte_(texte).split('|').map(plTexte_).filte
 //   numéro dans une case d'aujourd'hui ou d'un jour passé → « en cours » (jamais de retour en arrière) ;
 //   numéro dans une case d'un jour à venir → « planifiée » ; dans aucune case, jamais commencée → « à planifier » ;
 //   « faite » et « annulée » (choisies par Franck), « à valider » (écrit par l'appli) : jamais touchées ; « faite » reçoit sa date.
+//   PLANNING 1.9 : « Faite le » REMPLI (une date) sur une série ouverte → elle passe « faite » : c'est le geste du chef d'atelier.
 function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
   const ecritures = [], remarques = [], masquer = [], vus = {};
   const limite = plDecaler_(aujourdhui, -SR_MASQUER_JOURS);
@@ -171,6 +186,10 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine) {
       return;
     }
     if (est(SR_ETATS.annulee) || est(SR_ETATS.aValider)) return;
+    // planning 1.9 : la date « Faite le » fait foi. Un texte qui n'est pas une date ne ferme rien : il est signalé.
+    const faiteLe = srIso_(cel(SR_C.faiteLe));
+    if (faiteLe) { ecrire(SR_C.etat, SR_ETATS.faite); if (faiteLe <= limite) masquer.push(ligne); return; }
+    if (plTexte_(cel(SR_C.faiteLe))) remarques.push('SÉRIES, ligne ' + ligne + ' (' + lu.numero + ') : « Faite le » n’est pas une date lisible (attendu : 08/12/2026). La série reste ouverte.');
     const p = (placements && placements[lu.numero]) || [];
     const commencee = est(SR_ETATS.enCours) || p.some(x => x.jour <= aujourdhui);
     const nouvel = commencee ? SR_ETATS.enCours : (p.length ? SR_ETATS.planifiee : SR_ETATS.aPlanifier);
@@ -265,6 +284,9 @@ function srgCalculer_(ss, aujourdhui, options) {
   // sont calculés, mais rien n'est versé, PLACEMENTS À VENIR n'est pas réécrit et la grille n'est pas redessinée ici (elle est
   // marquée « à redessiner en entier » : le dessin suivant le fera).
   const sansAtelier = !!(options && options.sansAtelier);
+  // options.memoireLue (planning 1.9, passage des 10 minutes du programme de publication) : PLACEMENTS À VENIR est LU, jamais
+  // réécrit — une saisie du planning peut y écrire au même instant ; la grille, elle, est redessinée.
+  const memoireLue = sansAtelier || !!(options && options.memoireLue);
   if (typeof pagVerser_ === 'function' && !sansAtelier) {
     try { verses = pagVerser_(ss, aujourdhui).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
     catch (err) { console.error('placements à venir, versement :', err && err.message); remarques.push('Les placements gardés n’ont pas pu être écrits dans leur semaine (' + String(err && err.message).slice(0, 100) + ').'); }
@@ -275,7 +297,7 @@ function srgCalculer_(ss, aujourdhui, options) {
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
   let aVenir = null;
   if (typeof pagAVenir_ === 'function') {
-    try { aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques, sansAtelier); }
+    try { aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques, memoireLue); }
     catch (err) { console.error('placements à venir :', err && err.message); remarques.push('Les placements des semaines à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ') : ils ne sont pas comptés cette fois.'); }
   }
   const placements = srPlacements_(lues.semaines, reg.parNumero);
@@ -391,6 +413,41 @@ function srgInstaller_(ss) {
   if (typeof pagInstaller_ === 'function') pagInstaller_(ss).forEach(x => faits.push(x));
   // Lot 17 : les colonnes et les réglages de la prévision de charge (ajoutés s'ils manquent, jamais remplacés)
   if (typeof pvgInstaller_ === 'function') pvgInstaller_(ss).forEach(x => faits.push(x));
+  // Planning 1.9 : l'onglet de suivi (titres, colonnes grisées, avertissements, « Matériaux » cachée)
+  srgSuivi_(ss).forEach(x => faits.push(x));
   if (!ss.getSheetByName(SR_ONGLETS.anciennes)) faits.push('• Onglet ' + SR_ONGLETS.anciennes + ' : pas encore là (l’historique s’importe à la main, voir la procédure).');
+  return faits;
+}
+// PLANNING 1.9 — SÉRIES, ONGLET DE SUIVI (appelée par « Installer les séries d'atelier » et par « Vérifier l'atelier » ; peut être
+// relancée : elle ne refait que ce qui manque). Aucune valeur n'est touchée, aucune colonne n'est déplacée ni supprimée.
+//   1. les titres d'avant sont remis aux nouveaux (seulement une case qui porte encore le titre posé par le programme) ;
+//   2. les colonnes écrites par le programme ou par l'appli sont grisées, celles à remplir restent blanches ;
+//   3. un AVERTISSEMENT (jamais un blocage) sur les colonnes grisées ;
+//   4. la colonne « Matériaux » est cachée.
+// Rend les lignes du bilan ([] si tout y était déjà).
+function srgSuivi_(ss) {
+  const se = ss.getSheetByName(SR_ONGLETS.series), faits = [];
+  if (!se) return faits;
+  let titres = 0;
+  try {
+    const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];
+    SR_TITRES.forEach((t, i) => { if (t !== SR_TITRES_AVANT[i] && plTexte_(lus[i]) === SR_TITRES_AVANT[i]) { se.getRange(1, i + 1).setValue(t); titres++; } });
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les titres n’ont pas pu être mis à jour (' + String(err && err.message).slice(0, 80) + ').'); }
+  if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Matériaux (ne sert plus) »).');
+  let deja = false;
+  try { deja = se.getProtections(SpreadsheetApp.ProtectionType.RANGE).some(p => p.getDescription() === SR_PROTECTION_SUIVI); } catch (err) { deja = false; }
+  if (deja) return faits;
+  try {
+    const large = Math.min(SR_P.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
+    for (let c = 1; c <= large; c++) if (SR_BLANCHES.indexOf(c) < 0) grises.push(c);
+    srGroupes_(grises).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground(SR_FOND_PROGRAMME));
+    srGroupes_(SR_BLANCHES.filter(c => c <= large)).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground('#FFFFFF'));
+    try { se.hideColumns(SR_C.materiaux); } catch (err) { console.error('srgSuivi_, colonne cachée :', err && err.message); }
+    // un seul avertissement par groupe de colonnes qui n'en a pas déjà un (le numéro, les colonnes techniques et la prévision en ont un)
+    srGroupes_(grises.filter(c => c !== SR_C.numero && c !== SR_C.ref && c !== SR_C.semaines && !(c >= SR_P.heures && c <= SR_P.reste)))
+      .forEach(g => se.getRange(1, g[0], se.getMaxRows(), g[1]).protect().setDescription(SR_PROTECTION_SUIVI).setWarningOnly(true));
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : c’est maintenant un onglet de SUIVI. Les colonnes à remplir sont sur fond blanc (opérateur, temps réalisé, commandes, « Faite le », remarque) ; '
+      + 'les autres sont grisées, avec un avertissement si on y tape. La colonne « Matériaux » est cachée (elle ne sert plus).');
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi est incomplète (' + String(err && err.message).slice(0, 80) + ').'); }
   return faits;
 }
