@@ -888,6 +888,31 @@ test('… et s’il ne reste plus de temps (plus de 16 secondes depuis la frappe
   const r2 = saisir(p, 'B0103', '2026-11-26', 'p');
   egal([r2.saisies, r2.faits, commandes, file(p).length, p.cases('2026-S48', 'Thomas R.')[2], texteDe(p, 'B0012', '2026-11-25'), p.temoin()], [2, 2, 1, 0, BLOC, NOIR, 'Rien à signaler.']);
 });
+test('la limite des 30 secondes de Google : pas de tour de plus s’il ne peut pas finir à temps (un tour de 12 secondes : le suivant finirait à 24) ; après 23 secondes, les commandes sont laissées à plus tard', () => {
+  const p = installe();
+  let commandes = 0;
+  const cdg = p.ctx.cdgCalculer_, appliquer = p.ctx.pagAppliquer_;
+  p.ctx.cdgCalculer_ = function () { commandes++; return cdg.apply(this, arguments); };
+  p.ctx.pagAppliquer_ = function () {
+    p.ctx.pagAppliquer_ = appliquer;
+    p.g.maintenant += 12000;      // moins de 16 secondes depuis la frappe, mais un second tour aussi long dépasserait 21 secondes
+    p.ecrire('B0012', '2026-11-25', 't'); p.g.verrouOccupe = true; saisir(p, 'B0012', '2026-11-25', 't'); p.g.verrouOccupe = false;
+    return appliquer.apply(this, arguments);
+  };
+  p.ecrire('B0012', '2026-11-24', 'p');
+  const r = saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([r.saisies, file(p).length, p.cases('2026-S48', 'Paul M.')[1], p.cases('2026-S48', 'Thomas R.')[2], texteDe(p, 'B0012', '2026-11-25')], [1, 1, BLOC, '', GRIS], 'la seconde attend la frappe suivante');
+  // une frappe seule qui a duré 24 secondes : elle est écrite, la grille est à jour, les commandes ne sont pas recalculées cette fois
+  const q = installe();
+  let commandesQ = 0;
+  const cdgQ = q.ctx.cdgCalculer_, appliquerQ = q.ctx.pagAppliquer_;
+  q.ctx.cdgCalculer_ = function () { commandesQ++; return cdgQ.apply(this, arguments); };
+  q.ctx.pagAppliquer_ = function () { q.ctx.pagAppliquer_ = appliquerQ; q.g.maintenant += 24000; return appliquerQ.apply(this, arguments); };
+  q.ecrire('B0012', '2026-11-24', 'p');
+  const rq = saisir(q, 'B0012', '2026-11-24', 'p');
+  egal([rq.saisies, rq.faits, commandesQ, file(q).length, q.cases('2026-S48', 'Paul M.')[1], texteDe(q, 'B0012', '2026-11-24')], [1, 1, 0, 0, BLOC, NOIR]);
+  assert.ok(q.erreurs().some(x => /commandes pas recalculées cette fois/.test(String(x))), j(q.erreurs()));
+});
 test('une saisie restée en file n’est JAMAIS rejouée après 45 secondes : la semaine corrigée à la main entre-temps n’est pas défaite ; une saisie dite « pas prise » (erreur) sort de la file', () => {
   const p = installe();
   p.g.verrouOccupe = true;
@@ -1080,11 +1105,11 @@ test('une frappe coûte moins d’allers-retours avec Google qu’avant (sur ce 
   p.g.appels = {};
   p.frappe('B0012', '2026-11-25', 't');
   // ce qui ne coûte rien chez Google (désigner une plage, lire un nom déjà connu) n'est pas compté
-  const gratuits = /^(Sheet\.getRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
+  const gratuits = /^(Sheet\.getRange|Sheet\.getDataRange|Sheet\.getName|Sheet\.getRangeList|Spreadsheet\.getSheetByName|Range\.(getA1Notation|getRow|getColumn|getNumRows|getNumColumns|getSheet))$/;
   const a = p.g.appels, cles = Object.keys(a).filter(k => !gratuits.test(k)), total = cles.reduce((s, k) => s + a[k], 0);
   const detail = cles.sort((x, y) => a[y] - a[x]).map(k => a[k] + ' ' + k).join(', ');
   if (process.env.MESURE) console.log('    MESURE ' + total + ' — ' + detail);
-  assert.ok(total <= 90, 'appels coûteux : ' + total + ' — ' + detail);
+  assert.ok(total <= 80, 'appels coûteux : ' + total + ' — ' + detail);      // 69 après la mesure du 10/12/2026 (registre, semaines et mémoire lus en une fois)
   assert.ok((a['Range.getValues'] || 0) + (a['Range.getValue'] || 0) <= 24 && (a["Range.setValues"] || 0) <= 8, 'lectures de valeurs : ' + detail);
 });
 

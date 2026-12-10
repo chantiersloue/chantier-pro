@@ -175,11 +175,11 @@ function pagAppliquer_(ss, ops, ctx, o) {
 // déjà la série est sautée ; la case est écrite AVANT que la ligne soit retirée de PLACEMENTS À VENIR. Un placement qui ne peut
 // pas être versé (le gars n'est plus dans l'atelier de la semaine, il est absent, le jour est déjà passé) y reste, avec la raison.
 // La semaine EN COURS sans onglet : ses placements attendent (ils ne sont comptés nulle part) jusqu'à ce qu'elle soit créée.
-function pagVerser_(ss, aujourdhui) {
+function pagVerser_(ss, aujourdhui, regLu) {
   const r = { verses: 0, echecs: [] };
   const mem = pagMemoireLire_(ss);
   if (!mem || !mem.lignes.length) return r;
-  const reg = srgRegistre_(ss);
+  const reg = regLu || srgRegistre_(ss);      // regLu : le registre que la saisie vient de lire (pas relu)
   if (!reg) return r;
   const lundi0 = plLundi_(aujourdhui), net = paMemoire_(mem.lignes, srOuvertes_(reg.lignes), lundi0), existe = pagOngletsSemaine_(ss);
   // JAMAIS DANS UN JOUR PASSÉ (relecture du 10/12/2026) : une semaine créée après coup ne reçoit que les jours d'aujourd'hui et
@@ -355,6 +355,7 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     // JUSQU'À 3 TOURS (relecture du 10/12/2026) : une saisie arrivée en file pendant ce passage — son propre passage n'a pas eu le
     // verrou — est écrite ici, sans attendre une autre frappe, tant qu'il reste du temps (une frappe n'a que 30 secondes en tout).
     for (let tour = 0; tour < 3; tour++) {
+      const debutTour = new Date().getTime();
       const ctx = pagLire_(ss, aujourdhui);
       if (!ctx) { pagFileRetirer_(liste.map(e => e.cle).concat([cle])); dire('La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».'); return 'pas installé'; }
       // une série faite ou annulée pendant l'attente n'est plus écrite nulle part
@@ -380,13 +381,19 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       bilan.faits += r.faits; bilan.saisies += prises.length; bilan.refus = bilan.refus.concat(refus, r.refus);
       if (d.aujourdhui && r.faits) leJourMeme = true;
       reste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
-      if (!reste || !reste.length || new Date().getTime() - t0 > PA_FILE.tourMs) break;
+      // (mesure du 10/12/2026) pas de tour de plus s'il ne peut pas finir à temps : Google coupe une frappe à 30 secondes, et un
+      // tour coupé en route laisserait une semaine écrite sans que la grille soit recalculée. Un tour dure à peu près autant que le précédent.
+      const fin = new Date().getTime();
+      if (!reste || !reste.length || fin - t0 > PA_FILE.tourMs || (fin - t0) + (fin - debutTour) > PA_FILE.limiteMs) break;
       liste = reste;
     }
     // les commandes ne sont recalculées que par la dernière saisie d'une rafale : pas tant qu'une saisie toute fraîche (son passage
     // est en route) attend encore dans la file
     const maintenant = new Date().getTime();
-    if (!(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
+    // … ni quand il ne reste plus assez de temps avant la coupure de Google (elles seront recalculées par la saisie suivante,
+    // par une case cochée, ou à la prochaine ouverture du Sheet)
+    if (maintenant - t0 > PA_FILE.commandesMs) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
+    else if (!(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
     if (bilan.refus.length) dire('Pas pris : ' + bilan.refus.slice(0, 3).join(' ; ') + (bilan.refus.length > 3 ? ' ; … (' + bilan.refus.length + ' en tout)' : '') + '.');
     else if (leJourMeme) dire('Série placée aujourd’hui : elle passe « en cours ».');
     return bilan;
@@ -432,7 +439,8 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // traitée seule. Une saisie trop grosse pour une propriété (un grand collage) n'entre pas en file : elle est traitée seule aussi.
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000 };
+// limiteMs : un tour de plus n'est commencé que s'il doit finir avant. commandesMs : au-delà, le calcul des commandes est laissé à plus tard.
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });

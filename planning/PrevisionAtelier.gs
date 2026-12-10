@@ -440,8 +440,9 @@ function pagFerie_(ss) {
 function pagMemoireLire_(ss) {
   const sh = ss.getSheetByName(PA_ONGLETS.memoire);
   if (!sh) return null;
-  const n = Math.min(PA_MAX.memoire, Math.max(0, sh.getLastRow() - 1));
-  return { sh: sh, lignes: n ? sh.getRange(2, 1, n, PA_M.nbCol).getValues() : [] };
+  // une seule lecture (la ligne des titres est lue avec le reste, puis laissée de côté)
+  const lignes = sh.getDataRange().getValues().slice(1, 1 + PA_MAX.memoire).map(r => { const l = r.slice(0, PA_M.nbCol); while (l.length < PA_M.nbCol) l.push(''); return l; });
+  return { sh: sh, lignes: lignes };
 }
 // Réécrire PLACEMENTS À VENIR, seulement s'il change. entrees = [{ numero, jour, nom, probleme }] ; illisibles = lignes brutes gardées
 function pagMemoireEcrire_(mem, entrees, illisibles) {

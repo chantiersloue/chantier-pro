@@ -247,17 +247,16 @@ function srOuvertes_(lignes) {
 function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
   if (!sh) return null;
-  const n = Math.min(SR_LIGNES_MAX, Math.max(0, sh.getLastRow() - 1));
+  // (planning 1.9, mesure du 10/12/2026) UNE SEULE LECTURE : les titres et les lignes ensemble. Avant : sept allers-retours avec
+  // Google par lecture du registre, et il est relu trois ou quatre fois par frappe dans PRÉVISION ATELIER.
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
-  const large = Math.min(SR_X.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
-  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_X.nb) l.push(''); return l; }) : [];
+  const tout = sh.getDataRange().getValues(), titres = tout[0] || [];
+  const lignes = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => { const l = r.slice(0, SR_X.nb); while (l.length < SR_X.nb) l.push(''); return l; });
   // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
-  let aPrecision = false;
-  try { aPrecision = sh.getMaxColumns() >= SR_P.precision && plNorm_(sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0; } catch (err) { aPrecision = false; }
+  const aPrecision = plNorm_(titres[SR_P.precision - 1]).indexOf('precision') === 0;
   if (!aPrecision) lignes.forEach(r => { r[SR_P.precision - 1] = ''; });
   // planning 1.9 : les quatre colonnes de droite ne sont lues que si elles portent leurs titres
-  let aSuivi = false;
-  try { aSuivi = sh.getMaxColumns() >= SR_X.nb && sh.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).getValues()[0].every((x, i) => plTexte_(x) === SR_X_TITRES[i]); } catch (err) { aSuivi = false; }
+  const aSuivi = SR_X_TITRES.every((x, i) => plTexte_(titres[SR_X.suiviPortes - 1 + i]) === x);
   if (!aSuivi) lignes.forEach(r => { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) r[k - 1] = ''; });
   const parNumero = {};
   lignes.forEach(r => {
@@ -277,6 +276,12 @@ function srgReglagesLus_(ss) {
   return { env: plTexte_(sh.getRange(SR_R.ligEnv, SR_R.colValeur).getValue()).toUpperCase(),
     types: srTypes_(v.map(r => [r[SR_R.colType - 1], r[SR_R.colAbrev - 1]])), problemes: problemes };
 }
+// Les valeurs d'un onglet de semaine, en UNE lecture (deux avant : le nombre de lignes, puis les valeurs) ; null s'il est trop court.
+function plgValeursSemaine_(sh) {
+  const v = sh.getDataRange().getValues();
+  if (v.length < PL_S.lig1) return null;
+  return v.map(r => { const l = r.slice(0, PL_S.nbCol); while (l.length < PL_S.nbCol) l.push(''); return l; });
+}
 // Les semaines relues par le calcul : de la semaine PRÉCÉDENTE à la dernière créée. Un onglet illisible est sauté (et dit).
 function srgSemaines_(ss, aujourdhui, remarques) {
   const depuis = plDecaler_(plLundi_(aujourdhui), -7), semaines = [];
@@ -284,7 +289,7 @@ function srgSemaines_(ss, aujourdhui, remarques) {
     const lundi = plLundiDeNom_(sh.getName());
     if (!lundi || lundi < depuis) return;
     // (planning 1.9) pendant une frappe dans PRÉVISION ATELIER, une semaine qui n'a pas été écrite n'est lue qu'une fois
-    const valeurs = plMemo_('semaine:' + sh.getName(), () => { const nb = sh.getLastRow(); return nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null; });
+    const valeurs = plMemo_('semaine:' + sh.getName(), () => plgValeursSemaine_(sh));
     const s = valeurs ? plLireSemaine_(valeurs) : null;
     if (!s) { if (remarques) remarques.push('L’onglet « ' + sh.getName() + ' » n’est pas lisible : ses séries ne sont pas comptées (menu → Vérifier la semaine).'); return; }
     semaines.push(s);
@@ -306,7 +311,7 @@ function srgCalculer_(ss, aujourdhui, options) {
   // réécrit — une saisie du planning peut y écrire au même instant ; la grille, elle, est redessinée.
   const memoireLue = sansAtelier || !!(options && options.memoireLue);
   if (typeof pagVerser_ === 'function' && !sansAtelier) {
-    try { verses = pagVerser_(ss, aujourdhui).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
+    try { verses = pagVerser_(ss, aujourdhui, options && options.reg).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
     catch (err) { console.error('placements à venir, versement :', err && err.message); remarques.push('Les placements gardés n’ont pas pu être écrits dans leur semaine (' + String(err && err.message).slice(0, 100) + ').'); }
   }
   // options.reg (planning 1.9) : le registre que la saisie vient de lire (rien n'a écrit dans SÉRIES depuis) n'est pas relu

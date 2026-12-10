@@ -19,7 +19,7 @@ function creerFaux(options = {}) {
   const tolerant = (cible, nom) => {
     const p = new Proxy(cible, { get(t, k) {
       // g.appels : le nombre d'appels au service par méthode (« Range.getValues » : 12) — sert à mesurer ce que coûte une frappe
-      if (typeof k === 'string' && k in t && typeof t[k] === 'function') g.appels[nom + '.' + k] = (g.appels[nom + '.' + k] || 0) + 1;
+      if (typeof k === 'string' && k in t && typeof t[k] === 'function') { g.appels[nom + '.' + k] = (g.appels[nom + '.' + k] || 0) + 1; if (g.surAppel) g.surAppel(nom + '.' + k); }
       if (k in t || typeof k !== 'string') return t[k];
       if (/^(set|clear|hide|show|auto|merge|break|activate|trim|remove|add|toast|protect|copy)/.test(k)) return (...a) => { g.journal.push([nom, k, a.length ? a[0] : undefined]); return p; };
       throw new Error('faux Google : ' + nom + '.' + k + '() n’existe pas dans le faux (tests/faux-google-planning.js)');
@@ -112,7 +112,13 @@ function creerFaux(options = {}) {
       setName: n => { if (classeur.onglets.some(o => o !== f && o.nom === n)) throw new Error('A sheet with the name "' + n + '" already exists.'); f.nom = n; return f.api; },
       getIndex: () => classeur.onglets.indexOf(f) + 1,
       getRange: (r, c, nr, nc) => { if (typeof r !== 'number') throw new Error('faux Google : getRange par adresse « ' + r + ' » non géré'); return plage(r, c, nr, nc); },
-      getDataRange: () => plage(1, 1, Math.max(1, f.api.getLastRow()), Math.max(1, f.api.getLastColumn())),
+      getDataRange: () => {      // désigne une plage : ses mesures ne sont pas comptées dans g.appels
+        const pleine = v => v !== '' && v !== undefined && v !== null;
+        let nr = 0, nc = 0;
+        for (let i = f.lignes.length; i > 0 && !nr; i--) if ((f.lignes[i - 1] || []).some(pleine)) nr = i;
+        f.lignes.forEach(l => { for (let j = (l || []).length; j > nc; j--) if (pleine(l[j - 1])) { nc = j; break; } });
+        return plage(1, 1, Math.max(1, nr), Math.max(1, nc));
+      },
       getLastRow: () => { for (let i = f.lignes.length; i > 0; i--) if ((f.lignes[i - 1] || []).some(v => v !== '' && v !== undefined && v !== null)) return i; return 0; },
       getLastColumn: () => Math.max(0, ...f.lignes.map(l => { for (let j = (l || []).length; j > 0; j--) if (l[j - 1] !== '' && l[j - 1] !== undefined && l[j - 1] !== null) return j; return 0; })),
       getMaxRows: () => Math.max(f.maxLignes, f.lignes.length), getMaxColumns: () => f.maxColonnes,
