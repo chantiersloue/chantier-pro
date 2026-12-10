@@ -154,6 +154,7 @@ function verifierConfig() {
   lignes.push(verifierDemandes_());   // lot 10 : onglet Demandes, récapitulatif « À commander »
   lignes.push(verifierVendredi_());   // lot 10b : le point du vendredi
   lignes.push(verifierSeries_());     // lot 16 : le réglage, la propriété PLANNING_SHEET_ID, le registre du planning
+  lignes.push(verifierSkill_());      // un numéro de série demandé par un skill : allumé ou éteint (la clé n'est jamais affichée)
   // Outillage : les outils d'essai (porte de service et sa clé) ne doivent exister que sur la copie TEST
   const ou = environnementReel_(), porte = typeof outilTest_ === 'function', cleOutils = !!propriete_('CLE_OUTILS_TEST');
   if (ou.env === 'INCOHERENT') ok(false, 'Environnement incohérent : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose');

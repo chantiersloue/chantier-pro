@@ -375,6 +375,12 @@ function serInscrire_(ref, infos, mode) {
         && serMs_(r[COL_SJ.demandeeLe - 1]) && Utilities.formatDate(r[COL_SJ.demandeeLe - 1], 'Europe/Paris', 'yyyy-MM-dd') === jour).length;
       if (n >= SER_MAX_PAR_JOUR) { const e = new Error('Trop de fiches de fabrication aujourd’hui pour ce compte (' + SER_MAX_PAR_JOUR + ') : celle-ci reste dans le téléphone. Touchez « Réessayer » demain.'); e.occupe = true; throw e; }
     }
+    // Un plafond par jour demandé par l'appelant (le skill du PC : SeriesSkill.gs), compté ici, sous le verrou
+    if (infos.maxParJour) {
+      const jour = serAujourdhui_(), n = lignes.filter(r => String(r[COL_SJ.demandeePar - 1]) === infos.demandeePar && serMs_(r[COL_SJ.demandeeLe - 1])
+        && Utilities.formatDate(r[COL_SJ.demandeeLe - 1], 'Europe/Paris', 'yyyy-MM-dd') === jour).length;
+      if (n >= infos.maxParJour) { const e = new Error('plafond du jour atteint'); e.plafond = true; throw e; }
+    }
     const l = new Array(COL_SJ.nb).fill('');
     const poser = (k, v) => { l[COL_SJ[k] - 1] = v; };
     poser('ref', ref); poser('chantier', infos.chantier); poser('type', infos.type); poser('semaine', infos.semaine); poser('semaineFiche', infos.semaine);

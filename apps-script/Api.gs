@@ -279,6 +279,9 @@ function routerV5_(corps) {
     // Lot 14 : la réponse de la direction à une demande d'absence. Sans compte : c'est le lien signé du mail qui fait foi.
     if (corps.action === 'absenceVoir')    return absVoir_(corps);
     if (corps.action === 'absenceDecider') return absDecider_(corps);
+    // Un numéro de série demandé par un skill du PC (SeriesSkill.gs). Sans compte : c'est une clé qui fait foi. ÉTEINT tant que
+    // la propriété SERIES_CLE_SKILL n'existe pas (la réponse est alors la même quoi qu'on envoie).
+    if (corps.action === 'serieSkill') return serSkill_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
       'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
       'series', 'serieNouvelle', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };

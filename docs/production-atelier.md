@@ -69,7 +69,7 @@ Laisse passer au moins un jour entre deux lignes, pour voir l'effet de chacune.
 | ☐ | **Point atelier du lundi** | planning, RÉGLAGES ATELIER : « oui » **et** au moins une adresse | menu **Point atelier : aperçu** tout de suite ; le mail le lundi matin | « non », ou vide les adresses |
 | ☐ | **Mail unique** | propriété `MAIL_UNIQUE` = `oui` du serveur | une fiche d'essai : un seul mail au lieu de plusieurs | `non` |
 | ☐ | **Boîte des commandes** | propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` du projet de publication | `docs/lot16c-procedure.md`, seconde partie | vide les deux propriétés |
-| ☐ | **Numéro de série demandé par un skill** | propriété `SERIES_CLE_SKILL` du serveur (`docs/contrat-series.md`) | la commande d'essai du contrat | supprime la propriété |
+| ☐ | **Numéro de série demandé par un skill** (facultatif, à essayer d'abord sur TEST) | éditeur Apps Script du serveur : fonction `genererCleSkill`, puis le fichier `_prive/serie-skill.json` (`docs/contrat-series.md`, chapitre 6) | la commande d'essai du chapitre 6 ; `verifierConfig` dit « ALLUMÉ » | fonction `eteindreCleSkill`, et supprime le fichier |
 
 **Avant de cocher « Séries d'atelier »**, dis aux conducteurs et aux poseurs ce qui change : une fiche de fabrication reçoit son numéro tout de suite ; le conducteur du chantier reçoit la copie et la vérifie ; il peut annuler la série avec un motif (`docs/guide-utilisateur.md`).
 

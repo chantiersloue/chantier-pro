@@ -136,7 +136,11 @@ function changerCle() {
   }
   props.setProperty('CLE_JETON', aleatoire_(96));
   props.deleteProperty('CONFIRMER_CHANGER_CLE');
-  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.';
+  // La clé d'un skill (SeriesSkill.gs) était signée avec l'ancienne clé : elle ne serait plus reconnue. On l'éteint, et on le dit.
+  const skill = !!props.getProperty('SERIES_CLE_SKILL');
+  if (skill) props.deleteProperty('SERIES_CLE_SKILL');
+  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.'
+    + (skill ? ' La demande de numéro de série par un skill est ÉTEINTE : pour la rallumer, lancer genererCleSkill et recopier la nouvelle clé sur le PC.' : '');
   Logger.log(m); return m;
 }
 function cleJeton_() {

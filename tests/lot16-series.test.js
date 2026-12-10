@@ -687,4 +687,187 @@ test('garde-fou des colonnes : une colonne insérée dans SÉRIES → rien n’e
   egal([f.lignes.length, f.lignes[1][0], f.lignes[1][16] !== ''], [2, 'B0001', true], 'la ligne est écrite, à sa place');
 });
 
+console.log('\nNuméro de série demandé par un skill (éteint par défaut)');
+const { spawnSync } = require('child_process');
+const os = require('os');
+const ID_SK = n => 'sk-' + String(n).padStart(40, '0');
+const demandeSkill = (g, cle, extra) => poster(g, Object.assign({ action: 'serieSkill', cle: cle, id: ID_SK(1), chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49', repere: 'Bât. A' }, extra || {}));
+const cleDe = texte => (String(texte).match(/\n([0-9a-f]{48})\n/) || [])[1];
+const lignesJournal = g => (g.feuilles['Journal'] ? g.feuilles['Journal'].lignes.length - 1 : 0);
+test('éteint par défaut : sans la propriété SERIES_CLE_SKILL, la réponse est « pas en service » quoi qu’on envoie, rien n’est écrit, aucun mail ; l’action n’existe pas en GET', () => {
+  const g = environnement();
+  assert.ok(!('SERIES_CLE_SKILL' in g.proprietes));
+  const r = [demandeSkill(g, ''), demandeSkill(g, 'a'.repeat(48)), demandeSkill(g, undefined, { jeton: jeton(g, 'franck') })];
+  egal(r.map(x => [x.ok, x.code]), [[false, 'INDISPONIBLE'], [false, 'INDISPONIBLE'], [false, 'INDISPONIBLE']]);
+  egal([journal(g).length, g.mails.length, lignesJournal(g)], [0, 0, 0]);
+  assert.ok(/Numéro de série demandé par un skill : éteint/.test(g.ctx.verifierConfig()));
+  // allumé : une demande en GET (la clé serait dans l'adresse) ne fait rien
+  const cle = cleDe(g.ctx.genererCleSkill());
+  const get = g.ctx.doGet({ parameter: { action: 'serieSkill', cle: cle, id: ID_SK(1), chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49', repere: 'Bât. A' } });
+  egal([journal(g).length, /B0001/.test(String(get && get.contenu))], [0, false], 'rien n’est créé par un GET');
+});
+test('allumé par genererCleSkill : le serveur ne garde qu’une empreinte de la clé ; la bonne clé donne un numéro, comme « Nouvelle série », sans aucun mail', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  assert.ok(/^[0-9a-f]{48}$/.test(cle), 'une clé de 48 caractères');
+  assert.ok(g.proprietes.SERIES_CLE_SKILL && g.proprietes.SERIES_CLE_SKILL.indexOf(cle) < 0, 'la propriété ne contient pas la clé');
+  const r = demandeSkill(g, cle, { chantier: '  chantier   test 1 ', repere: 'Bât. A niveaux 1 et 2', quantites: '8x75 + 4x98', heures: '14' });
+  egal([r.ok, r.data.numero, r.data.chantier, r.data.type, r.data.semaine, r.data.deja, r.data.registre, r.data.voisines], [true, 'B0001', 'CHANTIER TEST 1', 'Huisseries', '2026-S49', false, true, []]);
+  assert.ok(!('jeton' in r), 'aucun jeton n’est rendu');
+  const l = journal(g)[0], f = g.classeurs.PLAN.feuilles['SÉRIES'].lignes;
+  egal([l[8], g.mails.length, f.length, f[1][0], f[1][1], f[1][12]], ['(skill)', 0, 2, 'B0001', 'CHANTIER TEST 1', 'Skill du PC']);
+  assert.ok(j(l).indexOf('Série demandée par un skill — Bât. A niveaux 1 et 2') > -1, 'le repère est gardé dans le journal');
+  egal([l[23], l[24]], [14, '8x75 + 4x98'], 'heures prévues et quantités sont gardées (elles vont au registre quand il a ses deux colonnes : même chemin que pour une fiche)');
+  // la même demande : le même numéro, pas de seconde ligne
+  const r2 = demandeSkill(g, cle, { chantier: 'CHANTIER TEST 1' });
+  egal([r2.data.numero, r2.data.deja, journal(g).length], ['B0001', true, 1]);
+  // un conducteur la voit dans ses séries récentes
+  const vues = appel(g, 'seb', 'series').data.recentes;
+  egal([vues.length, vues[0].numero, vues[0].auteur], [1, 'B0001', 'Skill du PC']);
+  assert.ok(/Numéro de série demandé par un skill : ALLUMÉ/.test(g.ctx.verifierConfig()) && g.ctx.verifierConfig().indexOf(cle) < 0, 'verifierConfig ne montre jamais la clé');
+  // le passage de 10 minutes : aucun mail pour cette série
+  g.now += 11 * MINUTE; g.ctx.traiterComptes();
+  egal(g.mails.length, 0);
+});
+test('une série du skill ANNULÉE n’est jamais redonnée comme bonne : la même demande est refusée ; avec un autre repère, un nouveau numéro', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  egal(demandeSkill(g, cle).data.numero, 'B0001');
+  egal(appel(g, 'seb', 'serieAnnuler', { ref: ID_SK(1), motif: 'essai' }).code, 'OK');
+  const r = demandeSkill(g, cle);
+  egal([r.ok, r.code, /B0001.*annulée.*change le repère/.test(r.message), journal(g).length], [false, 'SERIE_ANNULEE', true, 1]);
+  const r2 = demandeSkill(g, cle, { id: ID_SK(2), repere: 'Bât. A (bis)' });
+  egal([r2.data.numero, r2.data.voisines], ['B0002', []], 'la série annulée n’est pas une voisine');
+});
+test('voisines : la réponse donne les autres séries non annulées du même chantier, du même type et de la même semaine (un doublon possible)', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  egal(appel(g, 'seb', 'serieNouvelle', { id: idFiche(), chantier: 'CHANTIER TEST 1', type: 'Huisseries', semaine: '2026-S49' }).data.numero, 'B0001');
+  egal(demandeSkill(g, cle, { id: ID_SK(1), repere: 'Bât. A' }).data.voisines, ['B0001']);
+  egal(demandeSkill(g, cle, { id: ID_SK(2), repere: 'Bat. A' }).data.voisines, ['B0001', 'B0002'], 'le même besoin écrit autrement : un second numéro, mais c’est dit');
+  egal(demandeSkill(g, cle, { id: ID_SK(3), repere: 'Bât. B', semaine: '2026-S50' }).data.voisines, [], 'une autre semaine : pas de voisine');
+});
+test('une clé fausse : même réponse que « pas en service », rien n’est créé ; la première de la journée est notée et signalée (un mail à l’administrateur), pas les suivantes', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill()), fausse = cle.slice(0, 47) + (cle[47] === '0' ? '1' : '0');
+  const r = [demandeSkill(g, fausse), demandeSkill(g, ''), demandeSkill(g, cle.toUpperCase()), demandeSkill(g, { a: 1 }), demandeSkill(g, fausse)];
+  egal(r.map(x => j(x)), r.map(() => j({ ok: false, code: 'INDISPONIBLE', message: 'La demande de numéro par un skill n’est pas en service.' })));
+  const alertes = g.mails.filter(m => /clé refusée/.test(m.sujet));
+  egal([journal(g).length, lignesJournal(g), alertes.length, g.mails.length, alertes[0].to], [0, 1, 1, 1, FRANCK]);
+  assert.ok(g.mails.every(m => j(m).indexOf(cle) < 0), 'la clé n’est dans aucun mail');
+  assert.ok(/dernière clé fausse reçue le \d{4}-\d{2}-\d{2}/.test(g.ctx.verifierConfig()));
+  egal(demandeSkill(g, cle).data.numero, 'B0001', 'la bonne clé marche toujours');
+  // la clé secrète du serveur absente : la même réponse que « pas en service » (rien ne dit « allumé »), pas d'erreur du serveur
+  const garde = g.proprietes.CLE_JETON; delete g.proprietes.CLE_JETON;
+  egal(j(demandeSkill(g, cle)), j({ ok: false, code: 'INDISPONIBLE', message: 'La demande de numéro par un skill n’est pas en service.' }));
+  g.proprietes.CLE_JETON = garde;
+});
+test('la clé ne remplace pas les contrôles : séries éteintes, chantier inconnu, type inconnu, semaine, identifiant ou repère illisibles → refus, aucun numéro', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  const codes = [demandeSkill(g, cle, { chantier: 'CHANTIER QUI N’EXISTE PAS' }), demandeSkill(g, cle, { type: 'Charpente' }), demandeSkill(g, cle, { semaine: 'S49' }),
+    demandeSkill(g, cle, { id: 'fiche-0001-abcd' }), demandeSkill(g, cle, { chantier: '' }), demandeSkill(g, cle, { repere: '   ' }), demandeSkill(g, cle, { repere: undefined })].map(x => x.code);
+  egal(codes, ['CHANTIER_INCONNU', 'TYPE_INCONNU', 'DONNEES_INVALIDES', 'DONNEES_INVALIDES', 'CHANTIER_INCONNU', 'DONNEES_INVALIDES', 'DONNEES_INVALIDES']);
+  regler(g, R_LOT, false);
+  egal(demandeSkill(g, cle).code, 'INDISPONIBLE', 'case des séries décochée : rien');
+  egal(journal(g).length, 0);
+  // des quantités ou des heures illisibles ne sont pas prises (la série est créée sans elles)
+  regler(g, R_LOT, true);
+  const r = demandeSkill(g, cle, { quantites: '=IMPORTRANGE("x")', heures: 'beaucoup' });
+  egal([r.ok, journal(g)[0][23], journal(g)[0][24]], [true, '', '']);
+  // l'identifiant d'une série qui n'est pas celle du skill (une série du bureau) n'est pas rendu
+  const ref = 'sk-' + 'a'.repeat(40);
+  egal(appel(g, 'seb', 'serieNouvelle', { id: ref, chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S49' }).data.numero, 'B0002');
+  egal(demandeSkill(g, cle, { id: ref }).code, 'DONNEES_INVALIDES');
+});
+test('plafond du jour : 30 numéros au plus par jour pour le skill (compté sous le verrou) ; une demande déjà servie est toujours redonnée ; le lendemain, ça repart', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  for (let i = 1; i <= 30; i++) assert.strictEqual(demandeSkill(g, cle, { id: ID_SK(i), repere: 'Lot ' + i, semaine: i % 2 ? '2026-S49' : '2026-S50' }).ok, true);
+  const trop = demandeSkill(g, cle, { id: ID_SK(31), repere: 'Lot 31' });
+  egal([trop.ok, trop.code, journal(g).length], [false, 'PLAFOND', 30]);
+  egal(demandeSkill(g, cle, { id: ID_SK(7), repere: 'Lot 7' }).data.numero, 'B0007', 'une demande déjà servie est redonnée');
+  egal(appel(g, 'seb', 'serieNouvelle', { id: idFiche(), chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S49' }).data.numero, 'B0031', '« Nouvelle série » n’est pas plafonnée par le skill');
+  g.now += JOUR;
+  egal(demandeSkill(g, cle, { id: ID_SK(31), repere: 'Lot 31' }).data.numero, 'B0032');
+});
+test('éteindre : eteindreCleSkill retire la clé, l’ancienne ne marche plus ; genererCleSkill ne remplace jamais une clé en place ; changerCle éteint le skill et le dit', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  const empreinte = g.proprietes.SERIES_CLE_SKILL;
+  assert.ok(/^Refusé : une clé existe déjà/.test(g.ctx.genererCleSkill()));
+  egal([g.proprietes.SERIES_CLE_SKILL === empreinte, demandeSkill(g, cle).ok], [true, true], 'la clé en place n’a pas changé');
+  g.ctx.eteindreCleSkill();
+  egal(['SERIES_CLE_SKILL' in g.proprietes, demandeSkill(g, cle, { id: ID_SK(2) }).code, g.mails.length], [false, 'INDISPONIBLE', 0]);
+  const cle2 = cleDe(g.ctx.genererCleSkill());
+  egal([cle2 !== cle, demandeSkill(g, cle2, { id: ID_SK(2), repere: 'Bât. B' }).ok], [true, true]);
+  g.proprietes.CONFIRMER_CHANGER_CLE = 'OUI';
+  assert.ok(/demande de numéro de série par un skill est ÉTEINTE/.test(g.ctx.changerCle()));
+  egal(['SERIES_CLE_SKILL' in g.proprietes, demandeSkill(g, cle2, { id: ID_SK(3) }).code, g.mails.length], [false, 'INDISPONIBLE', 0], 'éteint proprement : pas de mail « clé fausse »');
+});
+const PYTHON = spawnSync('python', ['--version'], { encoding: 'utf8' }).status === 0;
+const OUTIL = path.join(__dirname, '..', 'outils', 'serie_skill.py');
+const ENV_PY = { encoding: 'utf8', env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) };
+test('le programme du PC (outils/serie_skill.py) : éteint sans fichier de réglages ; sa demande d’essai est celle que le serveur accepte, et la clé n’est jamais affichée', () => {
+  assert.ok(PYTHON, 'python est nécessaire pour ce test (le programme du PC est en Python)');
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'serie-skill-'));
+  const lancer = (reglages, args) => spawnSync('python', [OUTIL, '--chantier', 'CHANTIER TEST 1', '--type', 'Huisseries', '--semaine', '2026-S49', '--reglages', reglages].concat(args || []), ENV_PY);
+  try {
+    const absent = lancer(path.join(dossier, 'absent.json'), ['--essai', '--repere', 'Bât. A']);
+    egal([absent.status, JSON.parse(absent.stdout).code], [3, 'ETEINT']);
+    egal(lancer(path.join(dossier, 'absent.json'), ['--essai']).status, 2, 'sans repère : la commande est mal écrite');
+    const g = environnement({ test: true });
+    const cle = cleDe(g.ctx.genererCleSkill()), fichier = path.join(dossier, 'serie-skill.json');
+    fs.writeFileSync(fichier, '﻿' + JSON.stringify({ environnement: 'TEST', cle: cle }));      // comme enregistré par le Bloc-notes
+    const a = lancer(fichier, ['--essai', '--repere', 'Bât. A', '--quantites', '8x75 + 4x98', '--heures', '14']);
+    assert.strictEqual(a.status, 0, a.stderr);
+    assert.ok(a.stdout.indexOf(cle) < 0 && a.stderr.indexOf(cle) < 0, 'la clé n’est jamais affichée');
+    assert.ok(/^[\x20-\x7e\r\n]*$/.test(a.stdout), 'la sortie est en ASCII pur (lisible quel que soit l’encodage de la console)');
+    const d = JSON.parse(a.stdout).demande;
+    assert.ok(/^sk-[0-9a-f]{40}$/.test(d.id) && !('cle' in d));
+    const b = JSON.parse(lancer(fichier, ['--essai', '--repere', '  bât.  a ']).stdout).demande, autre = JSON.parse(lancer(fichier, ['--essai', '--repere', 'Bât. B']).stdout).demande;
+    egal([b.id === d.id, autre.id === d.id], [true, false], 'même demande, même identifiant ; un autre repère, une autre série');
+    // la demande d'essai, complétée de la clé comme le fait le programme, est acceptée telle quelle par le serveur
+    const r = poster(g, Object.assign({}, d, { cle: cle }));
+    egal([r.ok, r.data.numero, journal(g)[0][23], journal(g)[0][24]], [true, 'B0001', 14, '8x75 + 4x98']);
+    // réglages illisibles, semaine mal écrite, repère vide : refus sans rien envoyer, toujours une ligne de JSON
+    fs.writeFileSync(fichier, JSON.stringify({ environnement: 'ICI', cle: cle }));
+    egal(JSON.parse(lancer(fichier, ['--essai', '--repere', 'x']).stdout).code, 'REGLAGE');
+    fs.writeFileSync(fichier, '[1, 2]');
+    egal(JSON.parse(lancer(fichier, ['--essai', '--repere', 'x']).stdout).code, 'REGLAGE');
+    fs.writeFileSync(fichier, 'pas du JSON');
+    egal(JSON.parse(lancer(fichier, ['--essai', '--repere', 'x']).stdout).code, 'REGLAGE');
+    egal(JSON.parse(spawnSync('python', [OUTIL, '--chantier', 'X', '--type', 'Y', '--semaine', 'S49', '--repere', 'x', '--essai'], ENV_PY).stdout).code, 'DONNEES_INVALIDES');
+    egal(JSON.parse(spawnSync('python', [OUTIL, '--chantier', 'X', '--type', 'Y', '--semaine', '2026-S49', '--repere', '  ', '--essai'], ENV_PY).stdout).code, 'DONNEES_INVALIDES');
+  } finally { fs.rmSync(dossier, { recursive: true, force: true }); }
+});
+test('le programme du PC contre un faux serveur local : la redirection de Google est suivie sans renvoyer la clé ; page d’erreur, réponse coupée, refus → une ligne de JSON, jamais la clé', () => {
+  assert.ok(PYTHON, 'python est nécessaire pour ce test');
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'serie-skill-')), fichier = path.join(dossier, 'serie-skill.json'), cle = 'c'.repeat(47) + '7';
+  fs.writeFileSync(fichier, JSON.stringify({ environnement: 'TEST', cle: cle }));
+  const jouer = scenario => {
+    const r = spawnSync('python', [path.join(__dirname, 'serie-skill-faux-serveur.py'), scenario, fichier], ENV_PY);
+    assert.ok(r.stdout.indexOf(cle) < 0 && r.stderr.indexOf(cle) < 0, 'la clé n’est jamais affichée (' + scenario + ')');
+    const lignes = r.stdout.trim().split(/\r?\n/);
+    assert.strictEqual(lignes.length, 2, scenario + ' : ' + r.stdout + r.stderr);
+    return { outil: JSON.parse(lignes[0]), recu: JSON.parse(lignes[1]) };
+  };
+  try {
+    const ok = jouer('ok');
+    egal([ok.outil.ok, ok.outil.numero, ok.outil.voisines, ok.outil.environnement, ok.recu.code_de_sortie], [true, 'B0042', ['B0040'], 'TEST', 0]);
+    egal([ok.recu.posts, ok.recu.gets, ok.recu.action, ok.recu.cle_dans_le_corps_du_post, ok.recu.cle_dans_la_seconde_demande, ok.recu.corps_de_la_seconde_demande],
+      [1, 1, 'serieSkill', true, false, 0], 'la clé part dans le corps du POST, jamais dans la seconde demande');
+    const refus = jouer('refus');
+    egal([refus.outil.ok, refus.outil.code, refus.recu.code_de_sortie], [false, 'CHANTIER_INCONNU', 1]);
+    egal(['html', 'coupe'].map(s => { const x = jouer(s); return [x.outil.ok, x.outil.code, x.recu.code_de_sortie]; }), [[false, 'PANNE', 1], [false, 'PANNE', 1]]);
+  } finally { fs.rmSync(dossier, { recursive: true, force: true }); }
+});
+test('le programme du PC ne contient ni adresse de serveur ni clé ; SeriesSkill.gs ne lit aucun compte, n’ouvre ni Drive ni autre Sheet, et n’écrit un mail que par l’alerte', () => {
+  const py = fs.readFileSync(OUTIL, 'utf8');
+  assert.ok(!/macros\/s\/[A-Za-z0-9_-]{20,}/.test(py) && !/[0-9a-f]{48}/.test(py), 'ni adresse ni clé dans le programme');
+  const gs = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'SeriesSkill.gs'), 'utf8');
+  assert.ok(!/identifier_|avecJeton_|GmailApp|MailApp|DriveApp|openById/.test(gs), 'ni compte, ni mail direct, ni Drive dans SeriesSkill.gs');
+  egal((gs.match(/alerte_\(/g) || []).length, 1, 'un seul mail possible : l’alerte « clé refusée » (un par jour au plus, à l’administrateur)');
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

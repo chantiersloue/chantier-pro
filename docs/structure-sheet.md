@@ -435,7 +435,7 @@ Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'app
 |B à D|N°, Préfixe, Rang|« B0012 », « B », 12, donnés dès l'arrivée de la fiche (vides seulement sur une ancienne ligne « à valider », d'avant la v11.8). Une seule lettre pour toutes les séries (case A6 de RÉGLAGES ATELIER, « B » si elle est vide), puis 4 chiffres, sans tiret ; au-delà de 9999 : « B10000 »|
 |E à G|Chantier, Type, Semaine souhaitée|ce qui est écrit dans le registre (« 2026-S51 »)|
 |H|État|« validée » (= numérotée), « annulée » ; « à valider » : état d'avant la v11.8, plus jamais écrit (une ligne qui le porte encore s'annule dans l'appli)|
-|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates. « Validée par » : le conducteur ou l'admin qui a envoyé la fiche (vide pour la fiche d'un autre compte), puis celui qui a annulé la série ; « Validée le » : la date du numéro, puis celle de l'annulation|
+|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates. « (skill) » dans « Demandée par » : une série demandée par un skill du PC (`docs/contrat-series.md`, chapitre 6). « Validée par » : le conducteur ou l'admin qui a envoyé la fiche (vide pour la fiche d'un autre compte), puis celui qui a annulé la série ; « Validée le » : la date du numéro, puis celle de l'annulation|
 |M|PDF (identifiant Drive)|le PDF définitif, servi par l'appli au compte connecté (jamais de lien public)|
 |N|Registre|« écrit » ou « à écrire » (planning injoignable : rattrapé au passage suivant)|
 |O|Origine|« fiche », « bureau » (« fiche à valider » : avant la v11.8)|
