@@ -1,8 +1,8 @@
 # Mise en production de l'atelier — marches 3 à 6 (liste à cocher)
 
-Serveur **v11.9**, appli **10.10**, **Planning Loué 1.7** (les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas dans cette liste se lisent « v11.9 », « 10.10 » et « 1.7 »).
+Serveur **v11.9**, appli **10.10**, **Planning Loué 1.8** (les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas dans cette liste se lisent « v11.9 », « 10.10 » et « 1.8 »).
 
-**Ordre à respecter : le planning d'abord, le serveur ensuite.** Colle les deux programmes du planning 1.7 et lance **Installer les séries d'atelier** (il ajoute la colonne « Précision » à SÉRIES et le réglage du vendredi) **avant** de coller le serveur v11.9 : sinon la précision des premières fiches n'est pas écrite au registre (`verifierConfig` le dit : « la colonne « Précision » manque »), et il faudra la taper à la main pour ces séries-là.
+**Ordre à respecter : le planning d'abord, le serveur ensuite.** Colle les deux programmes du planning 1.8 et lance **Installer les séries d'atelier** (il ajoute la colonne « Précision » à SÉRIES et le réglage du vendredi) **avant** de coller le serveur v11.9 : sinon la précision des premières fiches n'est pas écrite au registre (`verifierConfig` le dit : « la colonne « Précision » manque »), et il faudra la taper à la main pour ces séries-là.
 
  À faire **seulement après** ton « essais faits » sur TEST (`docs/essais-atelier.md`, marche 2) **et mon accord**.
 Chaque marche se fait seule, se vérifie seule, et a son retour arrière. Tu peux t'arrêter entre deux marches, plusieurs jours s'il le faut.

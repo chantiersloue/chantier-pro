@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 00fda33a3f
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 628fdfd458
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.7';
+const PL_VERSION = 'Planning Loué 1.8';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -1857,6 +1857,9 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
 // vraie erreur (#REF!, #NAME?) reste visible.
+// Planning 1.8 : CHOOSECOLS est appliqué AU TABLEAU, avant FILTER, jamais à son résultat. Essayé chez Google le 10/12/2026 :
+// quand FILTER ne trouve rien (#N/A), SORT rend #N/A (IFNA écrit « (aucune) »), mais CHOOSECOLS rend #VALUE!, qu'IFNA
+// laisse passer : toutes les listes VIDES affichaient « #VALUE! ». La colonne du tri doit donc être une des colonnes montrées.
 function cdFormules_() {
   const col = n => String.fromCharCode(64 + n);
   const s = (a, b) => "'" + SR_ONGLETS.series + "'!" + col(a) + '2:' + col(b || a);
@@ -1865,17 +1868,19 @@ function cdFormules_() {
   const regl = a => "'" + SR_ONGLETS.reglages + "'!$" + col(a) + '$' + SR_R.lig1 + ':$' + col(a) + '$' + (SR_R.lig1 + SR_R.max - 1);
   const li = a => "'" + PL_ONGLETS.listes + "'!" + col(a) + PL_L.lig1 + ':' + col(a);
   const etat = c(CD_C.etat), E = CD_ETATS;
+  const rang = (colonnes, tri) => { const k = colonnes.indexOf(tri) + 1; if (!k) throw new Error('cdFormules_ : la colonne du tri doit être une des colonnes montrées'); return k; };
+  const colsSerie = [SR_C.numero, SR_C.chantier, SR_C.type, SR_C.semaine, SR_C.prevu, SR_C.remarque];
   // Une série est « à commander » : elle a un numéro ; elle n'est ni à valider, ni faite, ni annulée ; son type a la case cochée ;
   // sa case de SÉRIES ne dit pas « sans » ; aucune ligne de COMMANDES réellement partie ne porte son numéro pour cette famille.
-  const aCommander = (famille, colRegle, colCase) => '=IFNA(CHOOSECOLS(SORT(FILTER(' + s(1, SR_C.remarque) + ';' + s(SR_C.numero) + '<>"";'
+  const aCommander = (famille, colRegle, colCase) => '=IFNA(SORT(FILTER(CHOOSECOLS(' + s(1, SR_C.remarque) + ';' + colsSerie.join(';') + ');' + s(SR_C.numero) + '<>"";'
     + [SR_ETATS.aValider, SR_ETATS.faite, SR_ETATS.annulee].map(e => s(SR_C.etat) + '<>"' + e + '"').join(';') + ';'
     + 'COUNTIFS(' + regl(SR_R.colType) + ';' + s(SR_C.type) + ';' + regl(colRegle) + ';TRUE)>0;'
     + s(colCase) + '<>"' + CD_SANS + '";'
     + 'COUNTIFS(' + cFixe(CD_C.cles) + ';"*|"&' + s(SR_C.numero) + '&"|*";' + cFixe(CD_C.famille) + ';"' + famille + '";' + cFixe(CD_C.etat) + ';"<>' + E.annulee + '";'
     + cFixe(CD_C.etat) + ';"<>' + E.aCommander + '")=0);'
-    + SR_C.semaine + ';TRUE);' + [SR_C.numero, SR_C.chantier, SR_C.type, SR_C.semaine, SR_C.prevu, SR_C.remarque].join(';') + ');"(aucune)")';
-  const liste = (conditions, tri, croissant, colonnes) => '=IFNA(CHOOSECOLS(SORT(FILTER(' + c(1, CD_C.ref) + ';' + conditions.join(';') + ');' + tri + ';' + (croissant ? 'TRUE' : 'FALSE') + ');'
-    + colonnes.join(';') + ');"(aucune)")';
+    + rang(colsSerie, SR_C.semaine) + ';TRUE);"(aucune)")';
+  const liste = (conditions, tri, croissant, colonnes) => '=IFNA(SORT(FILTER(CHOOSECOLS(' + c(1, CD_C.ref) + ';' + colonnes.join(';') + ');' + conditions.join(';') + ');'
+    + rang(colonnes, tri) + ';' + (croissant ? 'TRUE' : 'FALSE') + ');"(aucune)")';
   return {
     portes: aCommander(CD_FAM.portes, CD_R.colPortes, SR_C.cdePortes),
     vitrage: aCommander(CD_FAM.vitrage, CD_R.colVitrage, SR_C.cdeVitrage),
@@ -3385,8 +3390,9 @@ function pagVersionPublication_(ss) {
   if (v.indexOf(PL_VERSION + ' ') === 0) return '';
   return v ? '⚠ Le programme de publication est en « ' + v.split(' — ')[0] + ' », pas en « ' + PL_VERSION + ' » : recolle le fichier 2-Programme-de-publication. Tant qu’il est en retard, son calcul de '
       + 'nuit ne compte pas les placements des semaines pas encore créées (ils ne sont pas perdus : le prochain calcul fait ici les remet).'
-    : '• Le programme de publication n’a pas encore fait son passage de nuit en « ' + PL_VERSION + ' » (case F1 de l’onglet ' + PA_ONGLETS.memoire + ') : à revérifier demain. '
-      + 'S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
+    : '• Le programme de publication n’a pas encore signé sa version « ' + PL_VERSION + ' » dans le planning (case F1 de l’onglet ' + PA_ONGLETS.memoire + '). '
+      + 'Si tu viens de le recoller : dans le projet de publication, lance « verifierPublication » (il signe tout de suite), puis relance « Vérifier l’atelier ». '
+      + 'Sinon il signera à son passage de cette nuit. S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
 }
 // Les gars de la grille, avec leur initiale et leur couleur : ceux des semaines créées de la fenêtre, les plus récents d'abord
 function pagGars_(lues, aVenir) {

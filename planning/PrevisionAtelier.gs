@@ -503,8 +503,9 @@ function pagVersionPublication_(ss) {
   if (v.indexOf(PL_VERSION + ' ') === 0) return '';
   return v ? '⚠ Le programme de publication est en « ' + v.split(' — ')[0] + ' », pas en « ' + PL_VERSION + ' » : recolle le fichier 2-Programme-de-publication. Tant qu’il est en retard, son calcul de '
       + 'nuit ne compte pas les placements des semaines pas encore créées (ils ne sont pas perdus : le prochain calcul fait ici les remet).'
-    : '• Le programme de publication n’a pas encore fait son passage de nuit en « ' + PL_VERSION + ' » (case F1 de l’onglet ' + PA_ONGLETS.memoire + ') : à revérifier demain. '
-      + 'S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
+    : '• Le programme de publication n’a pas encore signé sa version « ' + PL_VERSION + ' » dans le planning (case F1 de l’onglet ' + PA_ONGLETS.memoire + '). '
+      + 'Si tu viens de le recoller : dans le projet de publication, lance « verifierPublication » (il signe tout de suite), puis relance « Vérifier l’atelier ». '
+      + 'Sinon il signera à son passage de cette nuit. S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
 }
 // Les gars de la grille, avec leur initiale et leur couleur : ceux des semaines créées de la fenêtre, les plus récents d'abord
 function pagGars_(lues, aVenir) {

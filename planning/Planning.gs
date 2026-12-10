@@ -684,10 +684,25 @@ function plgInstaller_(ss) {
   } else faits.push('• Il y a déjà des semaines : aucune n’a été créée.');
   return faits;
 }
+// Le nom de l'onglet ouvert (à lire AVANT de créer un onglet : Google ouvre tout onglet qu'il crée)
+function plgActif_(ss) { try { const a = ss.getActiveSheet(); return a ? a.getName() : ''; } catch (err) { return ''; } }
+// Planning 1.8 : une commande qui vient de CRÉER un onglet (PRÉVISION ATELIER, PLACEMENTS À VENIR…) range tout de suite les
+// onglets : le nouvel onglet va à sa place, l'onglet technique est caché, sans attendre la nuit ni « Ranger les onglets ».
+// bilan = les lignes de la commande ; actif = l'onglet ouvert avant elle (il le reste). Rend les lignes à ajouter au bilan.
+function plgRangerApresCreation_(ss, actif, bilan) {
+  if (typeof oggRanger_ !== 'function' || !bilan.some(x => /^✅ Onglet .* créé/.test(x))) return [];
+  try {
+    const r = oggRanger_(ss, plgAujourdhui_(), { actif: actif || '' });
+    if (!r.ok) return [];                                  // aucune semaine dans le classeur : rien à ranger
+    return ['✅ Onglets rangés : ' + ogTexte_({ accueil: r.accueil, deplaces: r.deplaces, masques: r.masques, colores: r.colores }) + '.']
+      .concat(r.remarques.map(x => '⚠ Rangement des onglets : ' + x + '.'));
+  } catch (err) { return ['⚠ Les onglets n’ont pas pu être rangés (' + String(err && err.message).slice(0, 100) + ') : menu « Ranger les onglets ».']; }
+}
 // ── Lot 16 : les séries d'atelier ──
 function menuInstallerSeries() {
   return plgCommande_('Installer les séries d’atelier', (ss, ui) => {
-    const r = srgInstaller_(ss);
+    const actif = plgActif_(ss), r = srgInstaller_(ss);
+    plgRangerApresCreation_(ss, actif, r).forEach(x => r.push(x));
     ui.alert('Installer les séries d’atelier', r.join('\n'), ui.ButtonSet.OK);
     return r;
   });
@@ -730,9 +745,10 @@ function menuVerifierAtelier() {
 function plgVerifierAtelier_(ss) {
   if (!ss.getSheetByName(SR_ONGLETS.series)) return { ok: false, remarques: [], message: 'Les séries d’atelier ne sont pas installées : menu Planning Loué → Installer les séries d’atelier.' };
   let posees = 0;
-  const installe = [];
+  const installe = [], actif = plgActif_(ss);
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
   if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
+  plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
   const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);

@@ -258,6 +258,31 @@ test('« Ranger les onglets » : range sans masquer l’onglet ouvert, et dit ce
   assert.ok(/^Pas fait : aucune semaine/.test(m2.g.ui.alertes[0].texte));
 });
 
+console.log('\nPlanning 1.8 — une commande qui crée un onglet range aussitôt');
+test('PRÉVISION ATELIER et PLACEMENTS À VENIR viennent d’être créés (en dernier) : rangés tout de suite, l’onglet technique caché, l’onglet ouvert gardé', () => {
+  const onglets = {};
+  AVANT.forEach(n => { onglets[n] = [['contenu de ' + n]]; });
+  const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: onglets } }, actif: 'PLANNING' });
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs', 'Affiche.gs', 'Onglets.gs', 'Planning.gs']);
+  const ss = g.classeurs.PLANNING.api, cl = g.classeurs.PLANNING, noms = () => g.noms('PLANNING'), caches = () => cl.onglets.filter(o => o.cache).map(o => o.nom);
+  ctx.plgAujourdhui_ = () => MERCREDI;
+  ss.setActiveSheet(ss.getSheetByName('SÉRIES'));
+  const actif = ctx.plgActif_(ss), faits = ctx.pagInstaller_(ss);
+  egal([actif, faits.length, noms().slice(-2), ss.getActiveSheet().getName()], ['SÉRIES', 2, ['PLACEMENTS À VENIR', 'PRÉVISION ATELIER'], 'PRÉVISION ATELIER'], 'créés en dernier, et Google ouvre le dernier créé');
+  const lignes = ctx.plgRangerApresCreation_(ss, actif, faits);
+  assert.ok(/^✅ Onglets rangés : accueil créé, \d+ déplacé\(s\), \d+ masqué\(s\)/.test(lignes[0]), lignes[0]);
+  const n = noms();
+  egal(n.slice(0, 5), ['ACCUEIL', '2026-S50', '2026-S51', 'PRÉVISION ATELIER', 'SÉRIES'], 'la prévision juste après les deux semaines, devant SÉRIES');
+  egal([caches().indexOf('PLACEMENTS À VENIR') > -1, caches().indexOf('PRÉVISION ATELIER'), ss.getActiveSheet().getName()], [true, -1, 'SÉRIES']);
+  // rien de créé : rien n'est rangé (pas un geste) ; un classeur sans semaine : rien, et aucune ligne
+  const gestes = cl.deplacements || 0;
+  egal([ctx.plgRangerApresCreation_(ss, 'SÉRIES', ctx.pagInstaller_(ss)), ctx.plgRangerApresCreation_(ss, 'SÉRIES', ['• Onglet SÉRIES : il existait déjà, pas touché.']), cl.deplacements || 0], [[], [], gestes]);
+  const g2 = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { LISTES: [['x']] } } }, actif: 'PLANNING' });
+  const ctx2 = charger(g2, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs', 'Affiche.gs', 'Onglets.gs', 'Planning.gs']);
+  ctx2.plgAujourdhui_ = () => MERCREDI;
+  egal(ctx2.plgRangerApresCreation_(g2.classeurs.PLANNING.api, 'LISTES', ['✅ Onglet PRÉVISION ATELIER créé : …']), []);
+});
+
 console.log('\nPlanning 1.3 — le fichier');
 test('Onglets.gs ne supprime jamais un onglet, n’ouvre aucune fenêtre lui-même, n’utilise ni mail, ni Drive, ni réglage, ni accent grave', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Onglets.gs'), 'utf8');

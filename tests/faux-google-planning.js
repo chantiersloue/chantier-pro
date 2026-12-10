@@ -145,6 +145,7 @@ function creerFaux(options = {}) {
         if (c.onglets.some(o => o.nom === n)) throw new Error('A sheet with the name "' + n + '" already exists.');
         const o = creerOnglet(c, n, []);
         c.onglets.splice(typeof index === 'number' ? Math.max(0, Math.min(index, c.onglets.length)) : c.onglets.length, 0, o);
+        c.actif = o;                                        // comme chez Google : l'onglet créé devient l'onglet ouvert
         return o.api;
       },
       deleteSheet: api => { const i = c.onglets.findIndex(o => o.api === api); if (i < 0) throw new Error('onglet inconnu'); if (c.onglets.length === 1) throw new Error('You can\'t remove all the sheets in a document.'); c.onglets.splice(i, 1); },

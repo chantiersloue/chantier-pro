@@ -242,10 +242,13 @@ test('les formules : IFNA et non IFERROR, ni { } ni QUERY ; une série sort de �
   assert.ok(f.portes.indexOf("COUNTIFS('RÉGLAGES ATELIER'!$E$6:$E$65;'SÉRIES'!C2:C;'RÉGLAGES ATELIER'!$H$6:$H$65;TRUE)>0") > -1, f.portes);
   assert.ok(f.portes.indexOf("'SÉRIES'!J2:J<>\"sans\"") > -1 && f.vitrage.indexOf("'SÉRIES'!K2:K<>\"sans\"") > -1 && f.vitrage.indexOf('$I$6:$I$65') > -1 && f.vitrage.indexOf('"Vitrage"') > -1);
   ['à valider', 'faite', 'annulée'].forEach(e => assert.ok(f.portes.indexOf("'SÉRIES'!E2:E<>\"" + e + '"') > -1, e));
-  assert.ok(/;4;TRUE\);1;2;3;4;6;16\);"\(aucune\)"\)$/.test(f.portes), 'triée par semaine souhaitée ; N°, Chantier, Type, Souhaitée, Prévu, Remarque');
-  egal(f.bons, "=IFNA(CHOOSECOLS(SORT(FILTER('COMMANDES'!A2:U;'COMMANDES'!L2:L=\"à commander\");11;TRUE);11;2;3;4;5;6;18;13);\"(aucune)\")");
-  assert.ok(/;10;TRUE\);10;11;2;3;4;5;6;8;1;12;13;17\)/.test(f.recevoir) && ['reçue', 'annulée', 'à commander'].every(e => f.recevoir.indexOf('<>"' + e + '"') > -1), f.recevoir);
-  assert.ok(/="reçue"\);15;FALSE\);15;2;3;4;5;6;8;1;16;18;20\)/.test(f.recues), f.recues);
+  assert.ok(f.portes.indexOf("=IFNA(SORT(FILTER(CHOOSECOLS('SÉRIES'!A2:P;1;2;3;4;6;16);'SÉRIES'!A2:A<>\"\";") === 0 && /=0\);4;TRUE\);"\(aucune\)"\)$/.test(f.portes),
+    'N°, Chantier, Type, Souhaitée, Prévu, Remarque ; triée par semaine souhaitée (la 4e colonne montrée) : ' + f.portes);
+  // planning 1.8 (vu chez Google le 10/12/2026) : CHOOSECOLS(#N/A) rend #VALUE!, qu'IFNA laisse passer → jamais autour de FILTER ni de SORT
+  [f.portes, f.vitrage, f.bons, f.recevoir, f.recues].forEach(x => assert.ok(/^=IFNA\(SORT\(FILTER\(CHOOSECOLS\(/.test(x) && !/CHOOSECOLS\((SORT|FILTER)/.test(x), x));
+  egal(f.bons, "=IFNA(SORT(FILTER(CHOOSECOLS('COMMANDES'!A2:U;11;2;3;4;5;6;18;13);'COMMANDES'!L2:L=\"à commander\");1;TRUE);\"(aucune)\")");
+  assert.ok(/CHOOSECOLS\('COMMANDES'!A2:U;10;11;2;3;4;5;6;8;1;12;13;17\);/.test(f.recevoir) && /\);1;TRUE\);"\(aucune\)"\)$/.test(f.recevoir) && ['reçue', 'annulée', 'à commander'].every(e => f.recevoir.indexOf('<>"' + e + '"') > -1), f.recevoir);
+  assert.ok(/CHOOSECOLS\('COMMANDES'!A2:U;15;2;3;4;5;6;8;1;16;18;20\);/.test(f.recues) && /="reçue"\);1;FALSE\);"\(aucune\)"\)$/.test(f.recues), f.recues);
   egal(f.calcul, '="Dernier calcul des états : "&\'COMMANDES\'!Z1');
   egal(f.chantiers, "=IFNA(FILTER('LISTES'!A2:A&\" \"&'LISTES'!B2:B;'LISTES'!A2:A<>\"\";'LISTES'!B2:B<>\"\");\"\")");
   egal(Object.keys(f).sort(), ['bons', 'calcul', 'chantiers', 'portes', 'recevoir', 'recues', 'vitrage'], 'la formule « Cde portes / Cde vitrage » des semaines n’existe plus');

@@ -440,13 +440,13 @@ test('« Vérifier l’atelier » : installe ce qui manque, redessine en entier 
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal([p.caseDe('B0012', '2026-11-26'), p.pa().lignes[4][1], p.caseDe('B0012', '2026-11-24')], ['', 'Paul M.', 'P']);
   assert.ok(/B0012 Zoé X\. mer\. 25\/11 : pas encore versé dans sa semaine \(Zoé X\. n’est pas dans l’atelier de la semaine 2026-S48\)/.test(r.message), r.message);
-  assert.ok(/n’a pas encore fait son passage de nuit en « Planning Loué 1.7 »/.test(r.message), r.message);
+  assert.ok(/n’a pas encore signé sa version « Planning Loué 1.8 » dans le planning .*lance « verifierPublication »/.test(r.message), r.message);
   // le programme de publication passe (même Sheet, sans les fichiers du programme du planning) : il signe, et ne verse rien
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   p.frappe('B0103', '2026-12-08', 't');
   const nuit = pub.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
-  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.7 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
+  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.8 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
   assert.ok(!/programme de publication/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
   p.g.onglet('PLANNING', MEM).lignes[0][5] = 'Planning Loué 1.5 — 2026-11-18';
   assert.ok(/⚠ Le programme de publication est en « Planning Loué 1\.5 »/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
@@ -557,9 +557,9 @@ test('un seul des deux programmes recollé : le témoin de la grille le dit (le 
   const p = installe(), m = p.ss.getSheetByName(MEM);
   assert.ok(!/programme de publication/.test(p.temoin()), 'le jour même : on attend la nuit');
   p.g.maintenant += 86400000; p.calculer();
-  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.7 »/.test(p.temoin()), p.temoin());
+  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.8 »/.test(p.temoin()), p.temoin());
   m.getRange(1, 6).setValue('Planning Loué 1.5 — 2026-11-20'); p.calculer();
-  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.7 »/.test(p.temoin()), p.temoin());
+  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.8 »/.test(p.temoin()), p.temoin());
   // « verifierPublication » (lancée à la main après avoir recollé le programme de publication) signe tout de suite
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
