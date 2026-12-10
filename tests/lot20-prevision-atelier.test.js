@@ -59,12 +59,15 @@ test('ajouter une série dans une case : case vide, titre resté seul, après un
   egal(a('Huisseries\nB0012 finir les bâtis'), 'Huisseries\nB0012 finir les bâtis');
 });
 test('retirer une série d’une case : ses lignes, et son titre s’il ne sert plus ; le reste de la case ne bouge pas', () => {
-  const r = R(), x = avant => r.paRetirer_(avant, 'B0012', REG);
+  const r = R(), x = avant => r.paRetirer_(avant, 'Huisseries', 'B0012', REG);
   egal(x('Huisseries\nB0012 Huiss. 901'), '');
   egal(x('Huisseries\nB0012 finir les bâtis\nRangement'), 'Rangement', '« B0012 finir les bâtis » est une ligne de la série');
   egal(x('Huisseries\nB0012 Huiss. 901\nB0203 Huiss. 903'), 'Huisseries\nB0203 Huiss. 903', 'le titre sert encore à l’autre série');
   egal(x('½ Congés\nB0012 Huiss. 901'), '½ Congés');
-  egal(x('Placards\nB0012 Huiss. 901'), '', '(planning 1.9) le titre part avec la série, même s’il n’est pas la tâche de son type');
+  egal(x('Placards\nB0012 Huiss. 901'), 'Placards', 'un titre qui n’est pas la tâche de la série reste');
+  egal(x('SAV Dupont\nB0012 Huiss. 901'), 'SAV Dupont', 'un texte tapé à la main reste');
+  egal(x('Huisseries\nB0012 Huiss. 901\n901 LES TILLEULS'), 'Huisseries\n901 LES TILLEULS', '(relecture) le titre sert encore au chantier écrit dessous');
+  egal(x('Huisseries\nB0012 Huiss. 901\nB0012 finir les bâtis'), '', 'toutes ses lignes, puis son titre');
   egal(x('Rangement\nHuisseries\nB0012 Huiss. 901'), 'Rangement', 'seule la ligne juste au-dessus est son titre');
   egal(x('901 LES TILLEULS\nB0012 Huiss. 901'), '901 LES TILLEULS', 'un chantier n’est pas un titre');
   egal(x('Rangement'), 'Rangement');
@@ -514,7 +517,7 @@ test('une case en attente n’attend pas pour toujours : le témoin dit combien 
   p.frappe('B0012', '2026-11-24', 'p');
   egal(p.caseDe('B0012', '2026-11-25'), 't');
   assert.ok(/1 case\(s\) en attente/.test(p.temoin()), p.temoin());
-  assert.ok(Number(H1(p)) > 1, 'l’heure est retenue');
+  assert.ok(parseInt(H1(p), 10) > 1, 'l’heure est retenue');
   p.g.maintenant += 30000; p.frappe('B0103', '2026-11-26', 'p');       // 30 secondes après : elle attend encore
   egal([p.caseDe('B0012', '2026-11-25'), /1 case\(s\) en attente/.test(p.temoin())], ['t', true]);
   p.g.maintenant += 45000; p.frappe('B0103', '2026-11-27', 'p');       // plus d'une minute : remise à la vérité
@@ -870,25 +873,93 @@ test('une saisie qui n’a pas pu avoir le verrou reste en file, et le dit ; la 
   egal([r.saisies, r.faits, p.cases('2026-S48', 'Paul M.')[1], file(p).length, texteDe(p, 'B0012', '2026-11-24')], [2, 2, BLOC, 0, NOIR]);
   assert.ok(/^B0103/.test(p.cases('2026-S48', 'Thomas R.')[2]), p.cases('2026-S48', 'Thomas R.')[2]);
 });
-test('pendant qu’un passage écrit, une autre frappe arrive : elle est laissée telle quelle (grise, comptée par le témoin), les commandes attendent ; son passage l’écrit', () => {
+test('pendant qu’un passage écrit, une autre frappe arrive et n’a pas le verrou : le passage en cours l’écrit avant de rendre la main (second tour), sans autre frappe', () => {
   const p = installe();
   let commandes = 0;
   const cdg = p.ctx.cdgCalculer_, appliquer = p.ctx.pagAppliquer_;
   p.ctx.cdgCalculer_ = function () { commandes++; return cdg.apply(this, arguments); };
   p.ctx.pagAppliquer_ = function () {
     p.ctx.pagAppliquer_ = appliquer;
+    p.ecrire('B0012', '2026-11-25', 't'); p.g.verrouOccupe = true; egal(saisir(p, 'B0012', '2026-11-25', 't'), 'en file'); p.g.verrouOccupe = false;
+    return appliquer.apply(this, arguments);
+  };
+  p.ecrire('B0012', '2026-11-24', 'p');
+  const r = saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([r.saisies, r.faits, commandes, file(p).length, p.cases('2026-S48', 'Paul M.')[1], p.cases('2026-S48', 'Thomas R.')[2]], [2, 2, 1, 0, BLOC, BLOC]);
+  egal([p.caseDe('B0012', '2026-11-25'), texteDe(p, 'B0012', '2026-11-25'), p.temoin()], ['T', NOIR, 'Rien à signaler.']);
+});
+test('… et s’il ne reste plus de temps (plus de 16 secondes depuis la frappe) : elle est laissée telle quelle (grise, comptée par le témoin), les commandes attendent ; la frappe suivante l’écrit', () => {
+  const p = installe();
+  let commandes = 0;
+  const cdg = p.ctx.cdgCalculer_, appliquer = p.ctx.pagAppliquer_;
+  p.ctx.cdgCalculer_ = function () { commandes++; return cdg.apply(this, arguments); };
+  p.ctx.pagAppliquer_ = function () {
+    p.ctx.pagAppliquer_ = appliquer;
+    p.g.maintenant += 20000;
     p.ecrire('B0012', '2026-11-25', 't'); p.g.verrouOccupe = true; saisir(p, 'B0012', '2026-11-25', 't'); p.g.verrouOccupe = false;
     return appliquer.apply(this, arguments);
   };
   p.ecrire('B0012', '2026-11-24', 'p');
   const r = saisir(p, 'B0012', '2026-11-24', 'p');
-  egal([r.saisies, commandes, file(p).length, p.cases('2026-S48', 'Thomas R.')[2]], [1, 0, 1, ''], 'la première est écrite seule ; il reste une saisie en file : pas de calcul des commandes');
+  egal([r.saisies, commandes, file(p).length, p.cases('2026-S48', 'Thomas R.')[2]], [1, 0, 1, ''], 'la première est écrite seule ; il reste une saisie toute fraîche en file : pas de calcul des commandes');
   egal([p.caseDe('B0012', '2026-11-25'), p.fond('B0012', '2026-11-25'), texteDe(p, 'B0012', '2026-11-25')], ['T', '#C6E0B4', GRIS], 'la seconde n’est pas effacée');
   assert.ok(/⏳ 1 case\(s\) en attente/.test(p.temoin()), p.temoin());
-  // la frappe suivante (une autre case) écrit aussi celle qui attendait, et les commandes sont recalculées
   p.ecrire('B0103', '2026-11-26', 'p');
   const r2 = saisir(p, 'B0103', '2026-11-26', 'p');
   egal([r2.saisies, r2.faits, commandes, file(p).length, p.cases('2026-S48', 'Thomas R.')[2], texteDe(p, 'B0012', '2026-11-25'), p.temoin()], [2, 2, 1, 0, BLOC, NOIR, 'Rien à signaler.']);
+});
+test('une saisie restée en file n’est JAMAIS rejouée après 45 secondes : la semaine corrigée à la main entre-temps n’est pas défaite ; une saisie dite « pas prise » (erreur) sort de la file', () => {
+  const p = installe();
+  p.g.verrouOccupe = true;
+  p.ecrire('B0012', '2026-11-24', 'p');
+  egal(saisir(p, 'B0012', '2026-11-24', 'p'), 'en file');
+  p.g.verrouOccupe = false;
+  p.taper('2026-S48', 'Thomas R.', 1, BLOC);                       // Franck place lui-même Thomas dans la semaine : la grille suit
+  egal([p.caseDe('B0012', '2026-11-24'), p.fond('B0012', '2026-11-24'), texteDe(p, 'B0012', '2026-11-24')], ['T', '#C6E0B4', NOIR], 'l’initiale grise jamais écrite ne laisse ni son texte ni sa couleur');
+  p.g.maintenant += 50000;
+  p.ecrire('B0103', '2026-11-26', 'p');
+  const r = saisir(p, 'B0103', '2026-11-26', 'p');
+  egal([r.saisies, p.cases('2026-S48', 'Paul M.')[1], p.cases('2026-S48', 'Thomas R.')[1], file(p).length], [1, '', BLOC, 0], 'Paul n’est pas écrit mardi, Thomas n’est pas retiré');
+  // une erreur pendant l'écriture : « pas pu être prise » — et elle ne l'est pas plus tard
+  const appliquer = p.ctx.pagAppliquer_;
+  p.ctx.pagAppliquer_ = () => { throw new Error('panne'); };
+  p.g.journal.length = 0;
+  p.ecrire('B0103', '2026-11-27', 'p');
+  egal(saisir(p, 'B0103', '2026-11-27', 'p'), 'erreur');
+  p.ctx.pagAppliquer_ = appliquer;
+  assert.ok(/n’a pas pu être prise/.test(p.toasts()[0]), j(p.toasts()));
+  egal(file(p).length, 0);
+});
+test('une initiale grise jamais écrite (saisie restée en file, puis périmée) : le dessin suivant, même sans saisie, vide la case ET lui rend son fond', () => {
+  const p = installe();
+  p.g.verrouOccupe = true;
+  p.ecrire('B0012', '2026-11-24', 'p');
+  saisir(p, 'B0012', '2026-11-24', 'p');
+  p.g.verrouOccupe = false;
+  egal([p.caseDe('B0012', '2026-11-24'), p.fond('B0012', '2026-11-24')], ['P', '#BDD7EE']);
+  p.g.maintenant += 50000;
+  p.calculer();                                                    // (le passage des 10 minutes, ou une frappe dans une semaine)
+  egal([p.caseDe('B0012', '2026-11-24'), p.fond('B0012', '2026-11-24') === '#BDD7EE', texteDe(p, 'B0012', '2026-11-24'), p.cases('2026-S48', 'Paul M.')[1]], ['', false, NOIR, '']);
+});
+test('une longue série de frappes (plus d’une minute) : tant que les cases en attente changent, rien n’est remis à zéro sous les doigts', () => {
+  const p = installe();
+  p.ecrire('B0012', '2026-11-25', 't');                            // une case dont le passage n'est pas encore arrivé
+  p.frappe('B0012', '2026-11-24', 'p');
+  p.g.maintenant += 40000;
+  p.ecrire('B0103', '2026-11-27', 't');                            // une autre, 40 secondes après
+  p.frappe('B0103', '2026-11-26', 'p');
+  p.g.maintenant += 40000;                                         // 80 secondes après la première : les mêmes cases n'attendent que depuis 40 s
+  p.frappe('B0103', '2026-11-25', 'p');
+  egal([p.caseDe('B0012', '2026-11-25'), p.caseDe('B0103', '2026-11-27'), /2 case\(s\) en attente/.test(p.temoin())], ['t', 't', true]);
+});
+test('une série faite ou annulée pendant l’attente du verrou : la saisie n’est écrite nulle part, et c’est dit', () => {
+  const p = installe();
+  p.ecrire('B0012', '2026-11-24', 'p');
+  p.g.pendantVerrou = () => { p.serie('B0012')[4] = 'annulée'; };
+  p.g.journal.length = 0;
+  const r = saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([r.faits, p.cases('2026-S48', 'Paul M.')[1], file(p).length], [0, '', 0]);
+  assert.ok(/B0012 : cette série n’est plus à faire/.test(p.toasts()[0] || ''), j(p.toasts()));
 });
 test('la file ne répond pas (propriétés du document refusées) : la frappe est traitée seule, comme avant — rien n’est cassé', () => {
   const p = installe();
@@ -902,7 +973,7 @@ test('la file ne répond pas (propriétés du document refusées) : la frappe es
   egal(saisir(p, 'B0012', '2026-11-25', 'p'), 'occupé');
   assert.ok(/n’est pas prise/.test(p.toasts()[0]), j(p.toasts()));
 });
-test('une saisie en file trop vieille (plus de 3 minutes), d’une autre semaine ou illisible n’est jamais écrite : elle est retirée de la file', () => {
+test('une saisie en file trop vieille (plus de 45 secondes), d’une autre semaine ou illisible n’est jamais écrite : elle est retirée de la file', () => {
   const p = installe();
   const lundi = String(p.pa().lignes[1][1]), t = p.g.maintenant;
   p.g.proprietesDoc['PA_FILE_1_a'] = JSON.stringify({ t: t - 200000, lundi0: lundi, rect: { l1: 10, c1: 20, l2: 10, c2: 20 }, cases: [['B0012', '2026-11-26', 'p']] });
@@ -942,8 +1013,10 @@ test('les traits : après une saisie (la poignée de recopie emporte le trait du
   egal(p.cases('2026-S48', 'Paul M.').slice(0, 3), [BLOC, BLOC, BLOC]);
   const b = p.pa().bordures;
   egal(b.length, 2);
-  egal([b[0].l1, b[0].l2, b[0].c1, b[0].c2, b[0].a.slice(0, 6)], [l, l, 12, 11 + 120, [null, null, null, false, false, null]], 'les traits entre les jours de la ligne sont effacés…');
-  egal([b[1].liste.length, b[1].liste[1], b[1].a.slice(0, 2)], [24, 'L' + l + 'C17:L' + l + 'C17', [null, true]], '… puis posés à gauche des 24 lundis');
+  egal([b[0].l1, b[0].l2, b[0].c1, b[0].c2, b[0].a.slice(0, 6)], [l, l, 12, 11 + 120, [false, null, false, false, false, null]], 'les traits de la ligne sont effacés (entre les jours, et ceux du haut et du bas)…');
+  egal([b[1].liste.length, b[1].liste[1], b[1].a.slice(0, 2)], [24, 'Q' + l + ':Q' + l, [null, true]], '… puis posés à gauche des 24 lundis');
+  egal([b[1].liste[0], b[1].liste[23]], ['L' + l + ':L' + l, 'DW' + l + ':DW' + l]);
+  egal([12, 26, 27, 131].map(c => R().paColonneA1_(c)), ['L', 'Z', 'AA', 'EA']);
   p.pa().bordures.length = 0;
   p.ctx.plgVerifierAtelier_(p.ss);
   egal([p.pa().bordures.length, p.pa().bordures[0].l1, p.pa().bordures[0].l2 > 100], [2, 2, true], 'toute la hauteur de la grille');
@@ -979,6 +1052,9 @@ test('« Créer la semaine suivante » : le titre d’une série part avec elle 
   const r = R();
   egal(r.plSemaineSuivante_({ lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Paul M.', jours: ['Huisseries\nB0012 Huiss. 901\nHuisseries\nB0203 Huiss. 903', 'Huisseries\nB0012 Huiss. 901\nRangement', 'Huisseries', '½ Congés\nB0012 Huiss. 901', ''] }] },
     r.plIndex_([{ numero: '901', nom: 'LES TILLEULS' }], ['Absent', 'Congés'], ['Huisseries']), l => /^B\d{4}/.test(l)).atelier[0].jours, ['', 'Rangement', 'Huisseries', '', '']);
+  // (relecture) un chantier écrit sous la série garde son titre ; un texte tapé à la main au-dessus d'une série reste
+  egal(r.plSemaineSuivante_({ lundi: '2026-11-23', pose: [], atelier: [{ nom: 'Paul M.', jours: ['Huisseries\nB0012 Huiss. 901\n901 LES TILLEULS', 'SAV Dupont\nB0012 Huiss. 901', 'Huisseries\nB0012 Huiss. 901\nB0203 Huiss. 903\n901 LES TILLEULS', '', ''] }] },
+    r.plIndex_([{ numero: '901', nom: 'LES TILLEULS' }], ['Absent', 'Congés'], ['Huisseries']), l => /^B\d{4}/.test(l)).atelier[0].jours, ['Huisseries\n901 LES TILLEULS', 'SAV Dupont', 'Huisseries\n901 LES TILLEULS', '', '']);
 });
 test('les titres restés seuls après une recopie (la règle) : reconnus par la case de la semaine d’avant ; une tâche tapée seule, ou qui a encore un chantier ou une série dessous, reste', () => {
   const r = R(), x = (valeur, avant, herites) => r.paTitresRecopies_(valeur, avant, REG, herites);
@@ -993,6 +1069,8 @@ test('les titres restés seuls après une recopie (la règle) : reconnus par la 
   egal(x('Huisseries\nRangement', 'Huisseries\nB0012 Huiss. 901').texte, 'Rangement');
   egal(x('½ Congés\nHuisseries', 'Huisseries\nB0012 Huiss. 901').texte, '½ Congés');
   egal(x('Placards', 'Huisseries\nB0012 Huiss. 901').texte, 'Placards', 'un autre titre');
+  egal(r.paTitresRecopies_('SAV Dupont', 'SAV Dupont\nB0012 Huiss. 901', REG, null, ['Huisseries']).texte, 'SAV Dupont', 'avec la liste des tâches : seul un mot de la liste peut être un reste');
+  egal(r.paTitresRecopies_('Huisseries', 'Huisseries\nB0012 Huiss. 901', REG, null, ['Huisseries']).texte, '');
 });
 test('« Vérifier l’atelier » retire les titres restés seuls des semaines déjà recopiées, de semaine en semaine, et le dit ; une tâche tapée seule et les jours passés ne sont pas touchés', () => {
   const p = installe({ semaines: [['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23'], ['2026-S49', '2026-11-30']] });
@@ -1010,7 +1088,11 @@ test('« Vérifier l’atelier » retire les titres restés seuls des semaines d
   const dits = r.remarques.filter(x => /titre\(s\) de tâche/.test(x));
   egal(dits.length, 2);
   assert.ok(/Semaine 2026-S48 : 2 titre\(s\)/.test(dits[0]) && /Paul M\. ven\. 27\/11/.test(dits[0]) && /Semaine 2026-S49 : 2 titre\(s\)/.test(dits[1]), j(dits));
-  egal(p.ctx.plgVerifierAtelier_(p.ss).remarques.filter(x => /titre\(s\) de tâche/.test(x)), [], 'une seconde fois : plus rien à retirer');
+  assert.ok(r.remarques.some(x => /n’est fait qu’une fois/.test(x)), 'c’est dit');
+  // (relecture) UNE SEULE FOIS : une tâche retapée seule au même endroit, avec le même mot, n'est plus jamais retirée
+  poser('2026-S48', 'Paul M.', 4, 'Huisseries');
+  egal(p.ctx.plgVerifierAtelier_(p.ss).remarques.filter(x => /titre\(s\) de tâche|qu’une fois/.test(x)), [], 'une seconde fois : rien n’est retiré, rien n’est redit');
+  egal(p.cases('2026-S48', 'Paul M.')[4], 'Huisseries');
 });
 test('une frappe coûte moins d’allers-retours avec Google qu’avant (sur ce même jeu d’essai, en 1.8 : 115 lectures ou écritures, dont 30 lectures de valeurs et 22 écritures de valeurs ; en 1.9 : 78, 22 et 5) : garde-fou', () => {
   const p = installe();

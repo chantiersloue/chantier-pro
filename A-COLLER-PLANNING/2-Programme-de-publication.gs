@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 3e5e41f2ba
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 299d25f5de
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -497,10 +497,20 @@ function plTrier_(gars) { return gars.slice().sort((a, b) => plNorm_(a.nom).loca
 // plus seul dans la semaine suivante. Une tâche tapée seule (sans série dessous) est recopiée comme avant.
 // Les cases recopiées sont rangées comme « Vérifier la semaine » les rangerait (une ancienne semaine : « ½ » retirés).
 function plSemaineSuivante_(s, index, estSerie) {
+  // Les séries ne sont jamais recopiées. Leur TITRE (le mot de la tâche, juste au-dessus) part avec elles seulement si c'est une
+  // tâche de la liste et si, sous ses séries, il n'y a pas un chantier : « Huisseries / B0012 … / 901 LES TILLEULS » garde son
+  // titre, « SAV Dupont / B0012 … » garde « SAV Dupont » (relecture du 10/12/2026).
   const sansSeries = valeur => {
     if (typeof estSerie !== 'function') return valeur;
-    const l = plMorceaux_(valeur);
-    return l.filter((x, i) => !estSerie(x) && !(plEstTitre_(x) && l[i + 1] !== undefined && estSerie(l[i + 1]))).join('\n');
+    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).map(plNorm_);
+    const garder = l.map(x => !estSerie(x));
+    l.forEach((x, i) => {
+      if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;
+      let k = i + 1;
+      while (k < l.length && estSerie(l[k])) k++;
+      if (k >= l.length || !/^\d/.test(plTexte_(l[k]))) garder[i] = false;
+    });
+    return l.filter((x, i) => garder[i]).join('\n');
   };
   const garder = (valeur, atelier) => {
     if (!PL_RECOPIER_CHANTIERS) return '';
@@ -3656,28 +3666,33 @@ function paAjouter_(avant, tache, ligneSerie, numero, registre) {
 // RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne de texte juste au-dessus (plEstTitre_) — s'il ne
 // sert plus à une autre série écrite dessous. (planning 1.9 : le titre part même s'il n'est pas exactement la tâche du type de
 // la série ; une tâche n'a jamais à rester seule parce que sa série est partie.) Tout le reste de la case est gardé tel quel.
-function paRetirer_(avant, numero, registre) {
+function paRetirer_(avant, tache, numero, registre) {
   const lignes = plMorceaux_(avant);
-  const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; };
-  const garder = lignes.map(() => true);
+  const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
+  const garder = lignes.map(l => !estElle(l));
   lignes.forEach((l, i) => {
-    if (!estElle(l)) return;
-    garder[i] = false;
-    if (i > 0 && plEstTitre_(lignes[i - 1]) && !srSerieDe_(lignes[i - 1], registre)) {
-      const suivante = lignes[i + 1];
-      if (suivante === undefined || estElle(suivante) || !srSerieDe_(suivante, registre)) garder[i - 1] = false;
-    }
+    if (!estElle(l) || i === 0 || estElle(lignes[i - 1])) return;      // la première de ses lignes : y a-t-il son titre au-dessus ?
+    const titre = lignes[i - 1];
+    if (!plEstTitre_(titre) || estSerie(titre) || plNorm_(titre) !== plNorm_(tache)) return;
+    let k = i;
+    while (k < lignes.length && estElle(lignes[k])) k++;
+    const suivante = lignes[k];
+    // le titre sert encore à une autre série, ou à un chantier écrit dessous (« Huisseries / B0012 … / 901 LES TILLEULS »)
+    if (suivante === undefined || !(estSerie(suivante) || /^\d/.test(plTexte_(suivante)))) garder[i - 1] = false;
   });
   return lignes.filter((l, i) => garder[i]).join('\n');
 }
 // (planning 1.9) LES TITRES RESTÉS SEULS APRÈS UNE RECOPIE. Jusqu'au planning 1.8, « Créer la semaine suivante » retirait les
 // séries d'une case mais y laissait leur titre (« Huisseries » seul). Un titre de la case est un RESTE si, dans la MÊME case de la
 // semaine d'avant, il était le titre d'une série (ou y était lui-même un reste), et s'il n'a plus ni série ni chantier dessous.
-// Une tâche tapée seule à la main n'a pas ce passé : elle n'est jamais retirée.
-//   avant = la même case, la semaine d'avant ; herites = les titres trouvés en reste dans cette case-là pendant ce nettoyage.
+// Une tâche tapée seule à la main n'a pas ce passé — sauf si elle est tapée au même endroit, avec le même mot : c'est pourquoi ce
+// nettoyage n'est fait qu'UNE fois par planning (pagNettoyerTitres_), et seulement pour les mots de la liste des tâches.
+//   avant = la même case, la semaine d'avant ; herites = les titres trouvés en reste dans cette case-là pendant ce nettoyage ;
+//   taches = la liste des tâches (sans elle : tout titre).
 // Rend { texte, retires: [titres] }.
-function paTitresRecopies_(valeur, avant, registre, herites) {
-  const estSerie = l => !!srSerieDe_(l, registre), titre = l => plEstTitre_(l) && !estSerie(l);
+function paTitresRecopies_(valeur, avant, registre, herites, taches) {
+  const connues = taches ? taches.map(plNorm_) : null;
+  const estSerie = l => !!srSerieDe_(l, registre), titre = l => plEstTitre_(l) && !estSerie(l) && (!connues || connues.indexOf(plNorm_(l)) > -1);
   const la = plMorceaux_(avant), passes = (herites || []).map(plNorm_);
   la.forEach((l, i) => { if (titre(l) && la[i + 1] !== undefined && estSerie(la[i + 1])) passes.push(plNorm_(l)); });
   const lignes = plMorceaux_(valeur), retires = [];
@@ -4126,9 +4141,12 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   if (memesLignes && !force && rects) {
     for (let i = g.lig1 - 1; i < nb; i++) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (!dansSaisie(i, k) && texte(g.valeurs[i][k]) !== texte(avant[i][k])) attendues.push([i, k]);
   }
+  // (relecture du 10/12/2026) la minute ne court que si ce sont LES MÊMES cases qui attendent : pendant une longue série de
+  // frappes, les cases en attente changent à chaque passage, et rien n'est remis à zéro sous les doigts de Franck.
   let laissees = attendues.length, expire = false;
-  const depuis = Number(tech[2]) || 0, maintenant = new Date().getTime();
-  if (rects && depuis && (depuis === 1 || (laissees && maintenant - depuis > PA_ATTENTE_MS))) { expire = true; laissees = 0; }
+  const marqueAvant = String(tech[2] || ''), depuis = Number(marqueAvant.split('|')[0]) || 0, signatureAvant = marqueAvant.split('|')[1] || '', maintenant = new Date().getTime();
+  const signature = laissees ? plEmpreinte_(JSON.stringify(attendues.map(x => [texte(g.valeurs[x[0]][PA_G.colNumero - 1]), x[1], texte(avant[x[0]][x[1]])]))) : '';
+  if (rects && depuis && (depuis === 1 || (laissees && signature === signatureAvant && maintenant - depuis > PA_ATTENTE_MS))) { expire = true; laissees = 0; }
   const tout = force || expire || etendu;
   if (laissees && !tout) {
     attendues.forEach(x => {
@@ -4138,7 +4156,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     const phrase = '⏳ ' + laissees + ' case(s) en attente : une initiale grise est reçue, pas encore écrite (si elle le reste, retape-la).', k0 = PA_G.colJour1 - 1, l0 = PA_G.ligTitre - 1;
     g.valeurs[l0][k0] = g.valeurs[l0][k0] === PA_RIEN ? phrase : g.valeurs[l0][k0] + ' — ' + phrase;
   } else laissees = 0;
-  const marque = laissees ? String(depuis > 1 ? depuis : maintenant) : '';
+  const marque = laissees ? (depuis > 1 && signature === signatureAvant ? marqueAvant : maintenant + '|' + signature) : '';
   if (memSh && marque !== tech[2]) poser(PA_M.colAttente, marque);
   // l'empreinte des couleurs, APRÈS les cases en attente (elles font partie de ce qui est dessiné)
   const empreinte = plEmpreinte_(JSON.stringify([g.fonds, g.couleurs, g.gras]));
@@ -4166,7 +4184,10 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // Lignes différentes (une série est arrivée ou partie, la semaine a changé) : TOUT est écrit, en UNE fois — une saisie en attente
   // voit soit toute l'ancienne grille, soit toute la nouvelle, jamais un mélange (pagSurEdition_ la refuse alors).
   const complet = tout || !memesLignes || morceaux.length > PA_MAX.morceaux;
-  const memeFormes = !force && !etendu && avant.length === nb && plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]) === empreinte;
+  // une case de jour dont le TEXTE est réécrit (une initiale grise jamais écrite, remise à vide), ou une grille remise en entier :
+  // les couleurs sont refaites aussi, même si l'empreinte dit qu'elles n'ont pas changé (l'accusé de réception les a changées)
+  const joursChanges = morceaux.some(m => m[0] >= g.lig1 && m[1] + m[2][0].length - 1 >= PA_G.colJour1);
+  const memeFormes = !force && !etendu && !expire && memesLignes && !joursChanges && plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]) === empreinte;
   // les lignes d'une saisie dans les jours : leur présentation est TOUJOURS remise (la poignée de recopie et le copier-coller
   // emportent la couleur, le gras et les traits de la case d'origine ; l'accusé de réception a grisé l'initiale)
   const dansJours = (rects || []).filter(r => r.c2 >= PA_G.colJour1 && r.l2 >= PA_G.ligSemaines);
@@ -4335,13 +4356,20 @@ function pagPresenter_(sh) {
 // recopie et le copier-coller emportent le trait de la case d'origine : il est effacé puis remis, des lignes l1 à l2 (toutes les
 // lignes sans l1). Deux écritures, quel que soit le nombre de semaines.
 function pagTraits_(sh, l1, l2) {
-  const a = Math.max(PA_G.ligSemaines, l1 || PA_G.ligSemaines), b = Math.min(sh.getMaxRows(), l2 || sh.getMaxRows());
+  const max = sh.getMaxRows(), a = Math.max(PA_G.ligSemaines, l1 || PA_G.ligSemaines), b = Math.min(max, l2 || max);
   if (b < a) return false;
-  sh.getRange(a, PA_G.colJour1, b - a + 1, 5 * PA_SEMAINES).setBorder(null, null, null, false, false, b > a ? false : null);
+  // (la grille n'a aucun trait horizontal : ceux du haut et du bas de la bande, venus d'un copier-coller, partent aussi)
+  sh.getRange(a, PA_G.colJour1, b - a + 1, 5 * PA_SEMAINES).setBorder(a > PA_G.ligSemaines ? false : null, null, b < max ? false : null, false, false, b > a ? false : null);
   const lundis = [];
-  for (let k = 0; k < PA_SEMAINES; k++) lundis.push(sh.getRange(a, PA_G.colJour1 + 5 * k, b - a + 1, 1).getA1Notation());
+  for (let k = 0; k < PA_SEMAINES; k++) { const c = paColonneA1_(PA_G.colJour1 + 5 * k); lundis.push(c + a + ':' + c + b); }
   sh.getRangeList(lundis).setBorder(null, true, null, null, null, null, PA_TRAIT, SpreadsheetApp.BorderStyle.SOLID);
   return true;
+}
+// Les lettres d'une colonne (12 → « L », 27 → « AA ») : une adresse s'écrit sans rien demander à Google
+function paColonneA1_(colonne) {
+  let c = colonne, s = '';
+  while (c > 0) { s = String.fromCharCode(65 + (c - 1) % 26) + s; c = Math.floor((c - 1) / 26); }
+  return s;
 }
 // (planning 1.9) Des colonnes de semaines ajoutées à un onglet qui existe (il a été créé pour moins de semaines) : la même
 // présentation que les autres (largeur, texte brut, petite taille), puis les traits de toute la grille.

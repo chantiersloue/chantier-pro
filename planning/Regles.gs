@@ -493,10 +493,20 @@ function plTrier_(gars) { return gars.slice().sort((a, b) => plNorm_(a.nom).loca
 // plus seul dans la semaine suivante. Une tâche tapée seule (sans série dessous) est recopiée comme avant.
 // Les cases recopiées sont rangées comme « Vérifier la semaine » les rangerait (une ancienne semaine : « ½ » retirés).
 function plSemaineSuivante_(s, index, estSerie) {
+  // Les séries ne sont jamais recopiées. Leur TITRE (le mot de la tâche, juste au-dessus) part avec elles seulement si c'est une
+  // tâche de la liste et si, sous ses séries, il n'y a pas un chantier : « Huisseries / B0012 … / 901 LES TILLEULS » garde son
+  // titre, « SAV Dupont / B0012 … » garde « SAV Dupont » (relecture du 10/12/2026).
   const sansSeries = valeur => {
     if (typeof estSerie !== 'function') return valeur;
-    const l = plMorceaux_(valeur);
-    return l.filter((x, i) => !estSerie(x) && !(plEstTitre_(x) && l[i + 1] !== undefined && estSerie(l[i + 1]))).join('\n');
+    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).map(plNorm_);
+    const garder = l.map(x => !estSerie(x));
+    l.forEach((x, i) => {
+      if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;
+      let k = i + 1;
+      while (k < l.length && estSerie(l[k])) k++;
+      if (k >= l.length || !/^\d/.test(plTexte_(l[k]))) garder[i] = false;
+    });
+    return l.filter((x, i) => garder[i]).join('\n');
   };
   const garder = (valeur, atelier) => {
     if (!PL_RECOPIER_CHANTIERS) return '';
