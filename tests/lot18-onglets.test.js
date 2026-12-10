@@ -19,8 +19,8 @@ const FICHIERS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Onglets.gs'];
 const MERCREDI = '2026-12-09';          // semaine 2026-S50 (lundi 07/12/2026)
 // Un classeur comme celui de Franck avant le premier rangement : les semaines d'abord, puis tout dans l'ordre des installations
 const AVANT = ['2026-S52', '2026-S51', '2026-S50', '2026-S49', '2026-S48', '2026-S47', 'LISTES', 'SALARIÉS', 'AFFICHE A3', 'APPLI', 'HISTORIQUE', 'ABSENCES',
-  'SÉRIES', 'SÉRIES FAITES', 'RÉGLAGES ATELIER', 'COMMANDES', 'À COMMANDER', 'CDE À RECEVOIR', 'CDE REÇUES', 'FOURNISSEURS', 'Mes notes'];
-const VISIBLES = ['ACCUEIL', '2026-S50', '2026-S51', 'SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3', '2026-S52', '2026-S49', 'CDE À RECEVOIR', 'CDE REÇUES', 'FOURNISSEURS', 'SÉRIES FAITES', 'Mes notes'];
+  'SÉRIES', 'SÉRIES FAITES', 'RÉGLAGES ATELIER', 'COMMANDES', 'À COMMANDER', 'CDE REÇUES', 'FOURNISSEURS', 'Mes notes'];
+const VISIBLES = ['ACCUEIL', '2026-S50', '2026-S51', 'SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3', '2026-S52', '2026-S49', 'CDE REÇUES', 'FOURNISSEURS', 'SÉRIES FAITES', 'Mes notes'];
 const CACHES = ['2026-S48', '2026-S47', 'LISTES', 'SALARIÉS', 'APPLI', 'HISTORIQUE', 'ABSENCES', 'RÉGLAGES ATELIER'];
 const BLEU = '#3D85C6', ORANGE = '#E69138', GRIS = '#999999';
 
@@ -80,7 +80,7 @@ test('le passage d’une année à l’autre : en semaine 1 de 2027, la semaine 
 test('une couleur par famille : planning en bleu, atelier et commandes en orange, technique en gris ; un onglet inconnu n’est pas coloré', () => {
   const r = R(), c = r.ogPlan_(etat(['ACCUEIL'].concat(AVANT)), MERCREDI).couleurs;
   egal(['ACCUEIL', '2026-S50', '2026-S47', 'AFFICHE A3'].map(n => c[n]), [BLEU, BLEU, BLEU, BLEU]);
-  egal(['SÉRIES', 'SÉRIES FAITES', 'COMMANDES', 'À COMMANDER', 'CDE À RECEVOIR', 'CDE REÇUES', 'FOURNISSEURS'].map(n => c[n]), Array(7).fill(ORANGE));
+  egal(['SÉRIES', 'SÉRIES FAITES', 'COMMANDES', 'À COMMANDER', 'CDE REÇUES', 'FOURNISSEURS'].map(n => c[n]), Array(6).fill(ORANGE));
   egal(['LISTES', 'SALARIÉS', 'APPLI', 'HISTORIQUE', 'ABSENCES', 'RÉGLAGES ATELIER'].map(n => c[n]), Array(6).fill(GRIS));
   egal(c['Mes notes'], undefined);
   egal(r.ogFamille_('ANCIENNES SÉRIES'), 'atelier');
@@ -101,7 +101,7 @@ test('les déplacements : le moins possible (ce qui est déjà rangé ne bouge p
 test('la page d’accueil : un lien par onglet affiché que le programme connaît, dans l’ordre des onglets', () => {
   const r = R(), l = r.ogAccueil_(r.ogPlan_(etat(['ACCUEIL'].concat(AVANT)), MERCREDI));
   egal(l.map(x => x.texte), ['Semaine en cours : 2026-S50', 'Semaine suivante : 2026-S51', 'SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3', 'Semaine 2026-S52',
-    'Semaine dernière : 2026-S49', 'CDE À RECEVOIR', 'CDE REÇUES', 'FOURNISSEURS', 'SÉRIES FAITES']);
+    'Semaine dernière : 2026-S49', 'CDE REÇUES', 'FOURNISSEURS', 'SÉRIES FAITES']);
   assert.ok(/^Semaine 50/.test(l[0].quoi) && /07/.test(l[0].quoi) && /commander/.test(l[4].quoi), j(l.slice(0, 5)));
   assert.ok(l.every(x => x.onglet !== 'Mes notes' && x.onglet !== 'LISTES'), 'ni onglet inconnu, ni onglet masqué');
 });
@@ -123,7 +123,7 @@ test('la page d’accueil écrite : chaque nom est un lien vers son onglet (#gid
   const a = m.accueil(), gid = n => '#gid=' + m.g.onglet('PLANNING', n).id;
   egal(a[0][0], 'PLANNING LOUÉ — ACCUEIL');
   egal(a.slice(2, 6).map(l => [l[0], l[2]]), [['Semaine en cours : 2026-S50', gid('2026-S50')], ['Semaine suivante : 2026-S51', gid('2026-S51')], ['SÉRIES', gid('SÉRIES')], ['COMMANDES', gid('COMMANDES')]]);
-  egal(a.filter(l => l[2]).length, 12);
+  egal(a.filter(l => l[2]).length, 11);
   assert.ok(/Afficher les onglets cachés/.test(a[a.length - 1][0]), a[a.length - 1][0]);
   assert.ok(!/docs\.google\.com/.test(j(m.g.onglet('PLANNING', 'ACCUEIL').lignes) + j(m.g.onglet('PLANNING', 'ACCUEIL').liens)));
 });
@@ -140,11 +140,11 @@ test('une nouvelle semaine commence : la semaine d’avant passe derrière, la s
   const m = monde();
   m.ctx.oggRanger_(m.ss, MERCREDI);
   const r = m.ctx.oggRanger_(m.ss, '2026-12-14');          // lundi de la semaine 51
-  egal(m.noms().slice(0, 9), ['ACCUEIL', '2026-S51', '2026-S52', 'SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3', '2026-S50', 'CDE À RECEVOIR']);
+  egal(m.noms().slice(0, 9), ['ACCUEIL', '2026-S51', '2026-S52', 'SÉRIES', 'COMMANDES', 'À COMMANDER', 'AFFICHE A3', '2026-S50', 'CDE REÇUES']);
   egal(m.caches().slice().sort(), CACHES.concat(['2026-S49']).sort());
   egal([r.masques, r.colores, r.accueil, r.remarques], [1, 0, 'mis à jour', []]);
   egal(r.deplaces, 3, 'trois onglets bougent : la semaine 52 avance, la semaine 50 recule, la semaine 49 part au fond');
-  egal(m.noms().slice(12, 14), ['Mes notes', '2026-S49']);
+  egal(m.noms().slice(11, 13), ['Mes notes', '2026-S49']);
   egal(m.accueil().slice(2, 4).map(l => l[0]), ['Semaine en cours : 2026-S51', 'Semaine suivante : 2026-S52']);
   egal(m.accueil().filter(l => /2026-S49/.test(l[0])).length, 0, 'plus de lien vers une semaine masquée');
 });
@@ -210,7 +210,7 @@ test('les liens de l’accueil ne peuvent pas être posés : les noms sont écri
   assert.ok(r.remarques.some(x => /les liens n’ont pas pu être posés/.test(x)), j(r.remarques));
   m.g.contexte.SpreadsheetApp.newRichTextValue = vrai;
   const r2 = m.ctx.oggRanger_(m.ss, MERCREDI);
-  egal([r2.accueil, r2.remarques, m.accueil().filter(l => l[2]).length], ['mis à jour', [], 12]);
+  egal([r2.accueil, r2.remarques, m.accueil().filter(l => l[2]).length], ['mis à jour', [], 11]);
 });
 
 console.log('\nPlanning 1.3 — dans le Sheet : les deux commandes du menu');
@@ -247,7 +247,7 @@ test('« Ranger les onglets » : range sans masquer l’onglet ouvert, et dit ce
   const r = m.ctx.menuRangerOnglets();
   egal([r.ok, m.ss.getActiveSheet().getName(), m.caches().indexOf('RÉGLAGES ATELIER')], [true, 'RÉGLAGES ATELIER', -1]);
   const t = m.g.ui.alertes[0].texte;
-  assert.ok(/^Fait : accueil créé, \d+ déplacé\(s\), 7 masqué\(s\), 21 coloré\(s\)\./.test(t) && /« RÉGLAGES ATELIER » reste affiché/.test(t) && /sont cachés : menu/.test(t), t);
+  assert.ok(/^Fait : accueil créé, \d+ déplacé\(s\), 7 masqué\(s\), 20 coloré\(s\)\./.test(t) && /« RÉGLAGES ATELIER » reste affiché/.test(t) && /sont cachés : menu/.test(t), t);
   m.ss.setActiveSheet(m.ss.getSheetByName('2026-S50'));
   m.ctx.menuRangerOnglets();
   m.ctx.menuRangerOnglets();

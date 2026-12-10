@@ -75,11 +75,18 @@ function creerFaux(options = {}) {
         clearContent: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); }); return p; },
         // Lot 20 : effacer une plage, valeurs ET mises en forme (comme Range.clear() chez Google)
         clear: () => { chaque((l, k) => { if (cel(l, k) !== '') ecrire(l, k, ''); const c = l + ':' + k; delete f.formules[c]; delete f.fonds[c]; delete f.textes[c]; delete f.tailles[c]; delete f.riches[c]; if (f.gras) delete f.gras[c]; }); return p; },
+        // Planning 1.9 : trier les lignes de la plage sur une colonne (croissant ; les cases vides en dernier, comme chez Google)
+        sort: spec => { const col = (spec && typeof spec === 'object' ? spec.column : spec) - c, vide = v => v === '' || v === null || v === undefined;
+          if (spec && typeof spec === 'object' && spec.ascending === false) throw new Error('faux Google : tri décroissant non géré');
+          const blocs = Array.from({ length: nr }, (_, i) => ({ i: i, b: Array.from({ length: nc }, (_, j) => cel(r + i, c + j)) }));
+          blocs.sort((x, y) => { const a = x.b[col], d = y.b[col]; if (vide(a) || vide(d)) return vide(a) === vide(d) ? x.i - y.i : (vide(a) ? 1 : -1); return a < d ? -1 : (a > d ? 1 : x.i - y.i); });
+          blocs.forEach((x, i) => x.b.forEach((v, j) => { if (cel(r + i, c + j) !== v) ecrire(r + i, c + j, v); })); g.journal.push(['Range', 'sort', col + c]); return p; },
         insertCheckboxes: () => { chaque((l, k) => { f.cases[l + ':' + k] = true; if (typeof cel(l, k) !== 'boolean') ecrire(l, k, false); }); return p; },
         setDataValidation: v => { f.validations.push({ r, c, nr, nc, v }); return p; },
-        clearDataValidations: () => { f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
+        clearDataValidations: () => { chaque((l, k) => { delete f.cases[l + ':' + k]; }); f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
         setBackgrounds: m => { matrice(m, 'setBackgrounds'); chaque((l, k, i, j) => { f.fonds[l + ':' + k] = m[i][j]; }); return p; },
         setBackground: v => { chaque((l, k) => { f.fonds[l + ':' + k] = v; }); return p; },
+        getFontColors: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, k) => f.textes[(r + i) + ':' + (c + k)] || '#000000')),
         setFontColors: m => { matrice(m, 'setFontColors'); chaque((l, k, i, j) => { f.textes[l + ':' + k] = m[i][j]; }); return p; },
         setFontWeights: m => { matrice(m, 'setFontWeights'); f.gras = f.gras || {}; chaque((l, k, i, j) => { f.gras[l + ':' + k] = m[i][j]; }); return p; },
         setFontSize: n => { chaque((l, k) => { f.tailles[l + ':' + k] = n; }); return p; },

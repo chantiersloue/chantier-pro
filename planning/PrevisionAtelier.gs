@@ -670,9 +670,11 @@ function pagAlertes_(ss) {
   const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[0]) === PA_TITRES[PA_G.colNumero - 1]);
   if (entetes < 0) return { ecrites: 0 };
   const materiel = {};
-  se.getRange(2, 1, n, SR_C.cdeVitrage).getValues().forEach(r => {
+  // planning 1.9 : le rappel des commandes est dans les deux colonnes de suivi, à droite (les cases de commande sont des cases à cocher)
+  const reg = srgRegistre_(ss);
+  (reg ? reg.lignes : []).forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
-    if (lu && !lu.reste) materiel[lu.numero] = plTexte_(r[SR_C.cdePortes - 1]).charAt(0) === CD_ALERTE || plTexte_(r[SR_C.cdeVitrage - 1]).charAt(0) === CD_ALERTE;
+    if (lu && !lu.reste && materiel[lu.numero] === undefined) materiel[lu.numero] = plTexte_(r[SR_X.suiviPortes - 1]).charAt(0) === CD_ALERTE || plTexte_(r[SR_X.suiviVitrage - 1]).charAt(0) === CD_ALERTE;
   });
   let ecrites = 0;
   const k = PA_G.colAlerte - PA_G.colNumero;

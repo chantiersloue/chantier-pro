@@ -418,15 +418,15 @@ test('une série ANNULÉE (par l’appli, par exemple) encore écrite dans une c
   egal(p.temoin(), 'Rien à signaler.');
   egal(r_fermees(p), []);
 });
-test('le signal « matériel » : il suit les deux cases de commande de SÉRIES, même entre deux dessins', () => {
+test('le signal « matériel » : il suit le rappel des commandes écrit dans SÉRIES (planning 1.9 : les deux colonnes de suivi, à droite), même entre deux dessins', () => {
   const p = installe();
   p.frappe('B0012', '2026-11-24', 'p');
-  p.serie('B0012')[9] = '⚠ S50 : après le début';
+  p.serie('B0012')[26] = '⚠ S50 : après le début';
   egal(p.ctx.pagAlertes_(p.ss), { ecrites: 1 });
   egal(p.gauche('B0012')[10], '⚠ matériel');
   p.calculer();
   egal(p.gauche('B0012')[10], '⚠ matériel', 'le dessin suivant dit la même chose');
-  p.serie('B0012')[9] = 'S47 reçue';
+  p.serie('B0012')[26] = 'S47 reçue';
   p.ctx.pagAlertes_(p.ss);
   egal(p.gauche('B0012')[10], '');
 });

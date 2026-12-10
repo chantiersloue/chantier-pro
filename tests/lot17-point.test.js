@@ -88,10 +88,10 @@ test('six rubriques, tirées de ce qui est écrit dans SÉRIES et COMMANDES ; ri
     s({ 1: 'B0012', 2: 'LES TILLEULS', 3: 'Huisseries', 4: '2026-S48', 5: 'à planifier', 22: 14, 23: 2 }),
     s({ 1: 'B0103', 2: 'LES LILAS', 3: 'Étagères', 4: '2026-S46', 5: 'à planifier' }),
     s({ 1: 'B0107', 2: 'LES LILAS', 3: 'Huisseries', 4: '', 5: 'à planifier', 22: '? code « hxx » inconnu' }),
-    s({ 1: 'B0013', 2: 'LES TILLEULS', 3: 'Huisseries', 5: 'planifiée', 10: '⚠ en retard S47', 18: '|2026-S49|' }),
+    s({ 1: 'B0013', 2: 'LES TILLEULS', 3: 'Huisseries', 5: 'planifiée', 27: '⚠ en retard S47', 18: '|2026-S49|' }),
     s({ 1: 'B0014', 2: 'LES LILAS', 3: 'Huisseries', 5: 'en cours', 18: '|2026-S48|' }),
-    s({ 1: 'B0015', 2: 'LES LILAS', 3: 'Huisseries', 5: 'planifiée', 10: '▸ reçue', 18: '|2026-S48|' }),
-    s({ 1: 'B0105', 2: 'LES LILAS', 3: 'Étagères', 5: 'faite', 10: '⚠ en retard S40' }),
+    s({ 1: 'B0015', 2: 'LES LILAS', 3: 'Huisseries', 5: 'planifiée', 27: '▸ reçue', 18: '|2026-S48|' }),
+    s({ 1: 'B0105', 2: 'LES LILAS', 3: 'Étagères', 5: 'faite', 27: '⚠ en retard S40' }),
   ], [
     c({ 1: '02/11/2026', 2: 'FOURNISSEUR A', 4: '901 LES TILLEULS', 6: '12 portes', 10: '2026-S47', 12: 'ARC reçu', 13: 'en retard' }),
     c({ 1: '09/11/2026', 2: 'FOURNISSEUR B', 6: 'Paumelles', 12: 'commandée', 13: 'ARC manquant' }),

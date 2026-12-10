@@ -20,6 +20,7 @@ function onOpen() {
     .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
+    .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
     .addItem('Reprendre une liste de placements…', 'menuReprendrePlacements')
@@ -51,6 +52,8 @@ function onEdit(e) {
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
+    // Planning 1.9 : une case cochée dans À COMMANDER (« Commandée », « Rien à commander »), ou le type à commander
+    if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_()); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
@@ -219,6 +222,13 @@ function plgSurEditionSeries_(ss, plage) {
   // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
   const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision)
     || (c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe);
+  // Planning 1.9 : UNE case de commande cochée ou décochée → la ligne de COMMANDES est créée (ou retirée si rien n'y est tapé)
+  if (l1 === l2 && c1 === c2 && l1 >= 2 && (c1 === SR_C.cdePortes || c1 === SR_C.cdeVitrage)) return cdgSurCaseSeries_(ss, plage, plgAujourdhui_());
+  // … « sans » tapé ou effacé, un collage sur ces deux colonnes, le type à commander : les commandes sont recalculées (À COMMANDER suit)
+  if (l2 >= 2 && !suivi && ((c1 <= SR_C.cdeVitrage && c2 >= SR_C.cdePortes) || (c1 <= SR_X.nb && c2 >= SR_X.typePortes))) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+    return 'commandes';
+  }
   if (l2 < 2 || !suivi) return 'hors des colonnes suivies';
   // Planning 1.9 : « Faite le » rempli → la série passe « faite » (c'est le calcul qui le fait). Le geste inverse : « Faite le »
   // EFFACÉ (cette colonne seule) sur une série « faite » → elle est ROUVERTE (« à planifier » ; le calcul retrouve ensuite son état).
@@ -235,6 +245,11 @@ function plgSurEditionSeries_(ss, plage) {
 // Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
 function plgSurEditionReglages_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  // Planning 1.9 : une case « ce type demande une commande » cochée ou décochée → les cases de SÉRIES et À COMMANDER suivent
+  if (plage.getRow() + plage.getNumRows() - 1 >= SR_R.lig1 && c1 <= CD_R.colVitrage && c2 >= CD_R.colPortes) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('réglages, commandes :', err && err.message); }
+    return 'commandes';
+  }
   if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
   plgCalculerSeries_(ss, plgAujourdhui_());
   return 'fait';
@@ -726,7 +741,7 @@ function menuInstallerCommandes() {
     if (n) {
       const oui = ui.alert('Installer les commandes d’atelier', n + ' série(s) en cours n’ont pas de ligne de commande (' + cdResume_(r.aCommander) + ').\n\n'
         + 'Les marquer « ' + CD_SANS + ' » (rien à commander) ? Tu effaceras ensuite « ' + CD_SANS + ' » sur les quelques séries réellement à commander '
-        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Commande portes » et « Commande vitrage »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Portes commandées » et « Vitrage commandé »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
       faits.push(oui ? '✅ ' + cdgMarquerSans_(ss, plgAujourdhui_()) + ' case(s) marquée(s) « ' + CD_SANS + ' » dans ' + SR_ONGLETS.series + '.' : '• Les séries en cours sont laissées dans ' + CD_ONGLETS.aCommander + '.');
     }
     ui.alert('Installer les commandes d’atelier', faits.join('\n'), ui.ButtonSet.OK);
@@ -736,9 +751,20 @@ function menuInstallerCommandes() {
 function menuAfficherCommandes() {
   return plgCommande_('Afficher toutes les commandes', (ss, ui) => {
     const fait = cdgAfficherTout_(ss);
-    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues ou annulées depuis plus de ' + CD_MASQUER_JOURS
+    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues depuis plus de ' + CD_MASQUER_RECUES_JOURS + ' jours et les annulées depuis plus de ' + CD_MASQUER_JOURS
       + ' jours seront masquées de nouveau au prochain passage de nuit (ou à « Vérifier l’atelier »).' : 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.', ui.ButtonSet.OK);
     return fait;
+  });
+}
+// Planning 1.9 : ranger COMMANDES (les reçues dont le N° BL est rempli descendent sous les commandes en cours), puis le calcul
+function menuRangerCommandes() {
+  return plgCommande_('Ranger les commandes', (ss, ui) => {
+    const r = cdgSousVerrou_(() => { const x = cdgRanger_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
+    ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
+      : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
+      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues (N° BL rempli), la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
+      : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
+    return r;
   });
 }
 // Vérifier l'atelier : refait le calcul des états, masque les séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque

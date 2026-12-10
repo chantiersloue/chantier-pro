@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 753a7deac5
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ab397527c6
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1138,12 +1138,18 @@ const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'AN
 const SR_ECRIT = ' (écrit par le programme)';
 const SR_TITRES = ['N°' + SR_ECRIT, 'Chantier' + SR_ECRIT, 'Type' + SR_ECRIT, 'Semaine souhaitée (écrit par le programme : se change dans PRÉVISION ATELIER)', 'État' + SR_ECRIT,
   'Prévu' + SR_ECRIT, 'Opérateur', 'Temps réalisé (heures)', 'Matériaux (ne sert plus)',
-  'Commande portes', 'Commande vitrage', 'PDF' + SR_ECRIT, 'Demandée par' + SR_ECRIT, 'Validée par' + SR_ECRIT, 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+  'Portes commandées', 'Vitrage commandé', 'PDF' + SR_ECRIT, 'Demandée par' + SR_ECRIT, 'Validée par' + SR_ECRIT, 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
 // Les titres posés jusqu'au planning 1.8 : un onglet déjà installé est remis aux nouveaux titres, case par case, seulement là où
 // le titre est encore celui-là (un titre changé à la main n'est jamais remplacé).
 const SR_TITRES_AVANT = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
-const SR_BLANCHES = [7, 8, 10, 11, 15, 16];      // opérateur, temps réalisé, les deux cases de commande, « Faite le », remarque
+const SR_BLANCHES = [7, 8, 10, 11, 15, 16, 29, 30];      // opérateur, temps réalisé, les deux cases de commande, « Faite le », remarque, les deux types à commander
+// PLANNING 1.9 — QUATRE COLONNES DE PLUS, tout à droite (posées par « Installer les séries d'atelier » et « Vérifier l'atelier ») :
+// le rappel des commandes de la série (écrit par le programme : il était dans les deux cases de commande, devenues des cases à
+// cocher) et le type de portes / de vitrage à commander (choisi dans l'onglet À COMMANDER). Lues seulement si elles portent
+// leurs titres : une autre colonne à cette place n'est jamais prise pour elles.
+const SR_X = { suiviPortes: 27, suiviVitrage: 28, typePortes: 29, typeVitrage: 30, nb: 30 };
+const SR_X_TITRES = ['Suivi commande portes (écrit par le programme)', 'Suivi commande vitrage (écrit par le programme)', 'Type de portes à commander', 'Type de vitrage à commander'];
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -1341,18 +1347,22 @@ function srgRegistre_(ss) {
   if (!sh) return null;
   const n = Math.min(SR_LIGNES_MAX, Math.max(0, sh.getLastRow() - 1));
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
-  const large = Math.min(SR_P.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
-  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_P.nb) l.push(''); return l; }) : [];
+  const large = Math.min(SR_X.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
+  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_X.nb) l.push(''); return l; }) : [];
   // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
   let aPrecision = false;
   try { aPrecision = sh.getMaxColumns() >= SR_P.precision && plNorm_(sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0; } catch (err) { aPrecision = false; }
   if (!aPrecision) lignes.forEach(r => { r[SR_P.precision - 1] = ''; });
+  // planning 1.9 : les quatre colonnes de droite ne sont lues que si elles portent leurs titres
+  let aSuivi = false;
+  try { aSuivi = sh.getMaxColumns() >= SR_X.nb && sh.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).getValues()[0].every((x, i) => plTexte_(x) === SR_X_TITRES[i]); } catch (err) { aSuivi = false; }
+  if (!aSuivi) lignes.forEach(r => { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) r[k - 1] = ''; });
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
     if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]) };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi };
 }
 // Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
 function srgReglages_(ss) {
@@ -1533,17 +1543,31 @@ function srgInstaller_(ss) {
 function srgSuivi_(ss) {
   const se = ss.getSheetByName(SR_ONGLETS.series), faits = [];
   if (!se) return faits;
+  // 0. les quatre colonnes de droite : seulement à la suite de « Précision », et seulement sur des cases de titre vides
+  try {
+    if (se.getMaxColumns() >= SR_P.precision && plNorm_(se.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0) {
+      if (se.getMaxColumns() < SR_X.nb) se.insertColumnsAfter(se.getMaxColumns(), SR_X.nb - se.getMaxColumns());
+      const lus = se.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).getValues()[0].map(plTexte_);
+      if (lus.every(x => !x)) {
+        se.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).setValues([SR_X_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+        se.getRange(2, SR_X.suiviPortes, Math.max(1, se.getMaxRows() - 1), SR_X_TITRES.length).setNumberFormat('@');
+        try { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) se.setColumnWidth(k, 190); } catch (err) { /* largeur par défaut */ }
+        faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : quatre colonnes ajoutées tout à droite (le suivi des commandes de portes et de vitrage, écrit par le programme ; le type de portes et de vitrage à commander).');
+      } else if (lus.some((x, i) => x !== SR_X_TITRES[i])) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes AA à AD portent déjà autre chose. Vide leurs titres (ligne 1), puis relance « Vérifier l’atelier » : '
+        + 'sans elles, les cases à cocher des commandes ne sont pas posées.');
+    }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes du suivi des commandes n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];
     SR_TITRES.forEach((t, i) => { if (t !== SR_TITRES_AVANT[i] && plTexte_(lus[i]) === SR_TITRES_AVANT[i]) { se.getRange(1, i + 1).setValue(t); titres++; } });
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les titres n’ont pas pu être mis à jour (' + String(err && err.message).slice(0, 80) + ').'); }
-  if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Matériaux (ne sert plus) »).');
+  if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Portes commandées », « Vitrage commandé », « Matériaux (ne sert plus) »).');
   let deja = false;
   try { deja = se.getProtections(SpreadsheetApp.ProtectionType.RANGE).some(p => p.getDescription() === SR_PROTECTION_SUIVI); } catch (err) { deja = false; }
   if (deja) return faits;
   try {
-    const large = Math.min(SR_P.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
+    const large = Math.min(SR_X.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
     for (let c = 1; c <= large; c++) if (SR_BLANCHES.indexOf(c) < 0) grises.push(c);
     srGroupes_(grises).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground(SR_FOND_PROGRAMME));
     srGroupes_(SR_BLANCHES.filter(c => c <= large)).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground('#FFFFFF'));
@@ -1568,25 +1592,40 @@ function srgSuivi_(ss) {
 //   - COMMANDES : le suivi, une ligne par commande, toutes familles (portes, vitrage, panneaux, bois, quincaillerie…). Ce
 //     programme y complète la frappe (« b12 » → « B0012 », le chantier, le besoin, « a » → la date du jour, « 2 » → « 2027-S02 »)
 //     et y écrit DEUX colonnes en MOTS FIXES : l'état (où en est la commande) et l'alerte (ce qui ne va pas, en rouge).
-//   - À COMMANDER (les séries sans commande partie, et les bons prêts pas partis), CDE À RECEVOIR, CDE REÇUES : des formules.
+//   - À COMMANDER : les séries sans commande partie (deux listes ÉCRITES PAR LE PROGRAMME depuis le planning 1.9 : une case à
+//     cocher « Commandée » crée la ligne dans COMMANDES) et les bons prêts pas partis (une formule). CDE REÇUES : l'historique
+//     des commandes reçues (une formule). L'onglet CDE À RECEVOIR est supprimé au planning 1.9 : tout se suit dans COMMANDES.
 //   - RÉGLAGES ATELIER : colonnes H et I, deux cases à cocher par type (ce type demande une commande de portes, de vitrage) ;
 //     colonne K, la liste des familles ; M et N, le réglage de l'alerte « à envoyer » ; P, la liste des chantiers (une formule).
-//   - SÉRIES, colonnes « Commande portes » et « Commande vitrage » : un simple RAPPEL court, écrit seulement si la case est
-//     vide ou porte déjà un texte du programme (il commence par « ▸ » ou « ⚠ »). Ce que Franck y tape n'est jamais effacé.
-// RÈGLES : AUCUN programme ne déplace ni ne supprime une ligne de COMMANDES (une ligne ancienne est masquée) ; aucune date
-// n'est effacée par un calcul ; l'état et l'alerte ne sont écrits que par UN SEUL calcul (cdCalculer_), rejoué en entier.
+//   - SÉRIES, colonnes « Portes commandées » et « Vitrage commandé » (planning 1.9) : une CASE À COCHER pour les séries dont le
+//     type demande une commande. Cochée : la ligne est créée dans COMMANDES. La case suit ensuite COMMANDES (cochée = une
+//     commande réellement partie porte le numéro de la série). « sans » : rien à commander. Un autre texte tapé là n'est
+//     jamais effacé. Le RAPPEL court (« ▸ commandée », « ⚠ ARC manquant ») est écrit dans deux colonnes de suivi, à droite.
+// RÈGLES : aucun programme ne SUPPRIME une ligne de COMMANDES (une ligne ancienne est masquée) ; aucune date n'est effacée par
+// un calcul ; l'état et l'alerte ne sont écrits que par UN SEUL calcul (cdCalculer_), rejoué en entier. Les lignes ne sont
+// DÉPLACÉES que par le rangement (cdgRanger_ : les reçues sous les commandes en cours), lancé seulement aux moments calmes
+// — la nuit, « Vérifier l'atelier », le menu « Ranger les commandes » —, jamais pendant une frappe, par un tri de Google sur
+// une colonne technique « Ordre », contrôlé avant et après : aucune ligne n'est perdue ni écrasée.
 // Sans l'onglet COMMANDES (reconnu à sa ligne de titres exacte), rien de tout cela ne tourne.
 // RIEN N'EST ENVOYÉ À PERSONNE par ce programme. Aucun nom réel, aucun identifiant ici : le dépôt est public.
 // Plan : docs/lot16c-plan.md.
 // ═══════════════════════════════════════════════════════════════════════════════
-const CD_VERSION = 'Commandes d’atelier 2.1';
-const CD_ONGLETS = { commandes: 'COMMANDES', aCommander: 'À COMMANDER', recevoir: 'CDE À RECEVOIR', recues: 'CDE REÇUES', fournisseurs: 'FOURNISSEURS' };
+const CD_VERSION = 'Commandes d’atelier 3.0';
+const CD_ONGLETS = { commandes: 'COMMANDES', aCommander: 'À COMMANDER', recues: 'CDE REÇUES', fournisseurs: 'FOURNISSEURS' };
+const CD_RECEVOIR_ANCIEN = 'CDE À RECEVOIR';      // la liste par formule des versions 1.0 à 1.8 : supprimée au planning 1.9
 const CD_TITRES = ['Commandée le', 'Fournisseur', 'Famille', 'Chantier', 'Série(s)', 'Résumé', 'N° devis', 'N° cde fournisseur', 'ARC reçu le', 'Livraison (ARC)', 'Besoin',
   'État', 'Alerte', 'Reçu', 'Reçue le', 'N° BL', 'Reliquat', 'Bon', 'Annulée', 'Remarque', 'Réf.', 'Séries (ne pas modifier)', 'Signal (ne pas modifier)'];
 // Les colonnes de COMMANDES ; « calcul » : la case (ligne 1) où est notée l'heure du dernier calcul.
 // « Réf. » et « Signal » sont réservées aux commandes venues d'un skill ou d'une demande de prix (lots C3 et C4).
 const CD_C = { commandeeLe: 1, fournisseur: 2, famille: 3, chantier: 4, series: 5, resume: 6, devis: 7, numero: 8, arcLe: 9, livraison: 10, besoin: 11, etat: 12, alerte: 13,
-  recu: 14, recueLe: 15, bl: 16, reliquat: 17, bon: 18, annulee: 19, remarque: 20, ref: 21, cles: 22, signal: 23, nb: 23, installe: 24, calcul: 26 };
+  recu: 14, recueLe: 15, bl: 16, reliquat: 17, bon: 18, annulee: 19, remarque: 20, ref: 21, cles: 22, signal: 23, nb: 23, installe: 24, calcul: 26, ordre: 27 };
+// (AA, colonne 27 : « Ordre », la colonne technique du rangement — planning 1.9)
+const CD_ORDRE_TITRE = 'Ordre (ne pas modifier)';
+// Les cases qu'on remplit dans une ligne de commande : une ligne qui n'en a aucune (et ni « Reçu » ni « Annulée ») est VIDE
+const CD_SAISIE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 17, 18, 20, 21];
+const CD_SIGNAL_CASE = 'case';     // dans « Signal » : la ligne a été créée par une case à cocher (elle peut être retirée tant que rien n'y est tapé)
+const CD_AUCUNE = '(aucune)';
+const CD_FOND_PARTIELLE = '#FCE5CD';      // une commande reçue en partie (reliquat) : en orange, elle reste dans les commandes en cours
 // (X1, colonne 24 : « Installé le … », écrit quand l'installation est allée au bout ; Y1 et Z1 : l'heure du dernier calcul)
 // Les familles proposées (Franck change la liste dans RÉGLAGES ATELIER). « Portes » et « Vitrage » gardent ces deux noms :
 // ce sont eux qui relient une commande à une série.
@@ -1606,17 +1645,25 @@ const CD_SANS = 'sans';            // tapé dans « Commande portes » de SÉRIE
 const CD_SANS_RELIQUAT = ['0', 'ras', 'non', '-', '—', 'aucun', 'rien', 'neant'];   // dans « Reliquat » : il ne manque rien
 const CD_ARC_JOURS = 5;            // jours du lundi au vendredi après la commande ; au-delà, sans ARC : « ARC manquant »
 const CD_ENVOI_SEMAINES = 4;       // un bon prêt, pas parti : « à envoyer » quand le besoin est dans moins de 4 semaines (réglable)
-const CD_MASQUER_JOURS = 15;       // une commande reçue (ou annulée) depuis 15 jours : sa ligne est masquée, jamais supprimée
+const CD_MASQUER_JOURS = 15;       // une commande annulée depuis 15 jours : sa ligne est masquée, jamais supprimée
+const CD_MASQUER_RECUES_JOURS = 90; // une commande reçue depuis 3 mois : masquée dans COMMANDES (elle reste dans CDE REÇUES, l'historique)
 const CD_LIGNES_MAX = 5000;        // lignes lues dans COMMANDES, au plus ; « Vérifier l'atelier » prévient à 4 000
 // La semaine tapée en court (« 2 ») : l'année est celle qui met la semaine entre 8 semaines avant et 43 semaines après la commande
 // (52 semaines en tout : une seule année possible). Une semaine écrite en entier est acceptée jusqu'à 78 semaines après.
 const CD_FENETRE = { avant: 8, apres: 43, apresEcrit: 78 };
 // RÉGLAGES ATELIER : H, I = les deux cases à cocher des types ; K = les familles ; M, N = le réglage ; P = les chantiers (formule)
-const CD_R = { colPortes: 8, colVitrage: 9, colFamille: 11, colReglage: 13, colValeur: 14, colChantiers: 16 };
+// (planning 1.9) U, V = les listes de choix « type de portes à commander », « type de vitrage à commander »
+const CD_R = { colPortes: 8, colVitrage: 9, colFamille: 11, colReglage: 13, colValeur: 14, colChantiers: 16, colTypesPortes: 21, colTypesVitrage: 22 };
+const CD_TYPES_TITRES = ['Types de portes à commander (liste de choix)', 'Types de vitrage à commander (liste de choix)'];
+const CD_TYPES_PORTES_DEFAUT = ['Alvéolaire', 'Distribution', 'Palière + communs'];
 // Les règles posées à l'installation, d'après le nom du type (sans accent, en minuscules) : [portes, vitrage]. Franck les corrige.
 const CD_REGLES_DEFAUT = { 'huisseries': [true, false], 'portes interieures / blocs-portes': [true, false], 'portes vitrees': [true, true], 'chassis vitres': [false, true] };
 // Les onglets de listes : ligne 1 = l'heure du dernier calcul, ligne 2 = le titre, ligne 3 = les en-têtes, ligne 4 = la formule
 const CD_L = { ligInfo: 1, ligTitre: 2, ligEntetes: 3, ligFormule: 4, colVitrage: 8, colBons: 15, lignesMiseEnForme: 500 };
+// Les deux listes de À COMMANDER écrites par le programme (planning 1.9) : six colonnes, dans cet ordre
+const CD_A = { cols: 6, commandee: 0, sans: 1, numero: 2, chantier: 3, type: 4, remarque: 5, max: 300 };
+const CD_A_COMMANDEE = 'Commandée';
+const CD_PROTECTION_LISTE = 'Commandes d’atelier : liste remplie par formule (rien à y écrire)';
 const CD_MARQUE = '▸', CD_ALERTE = '⚠';
 
 // ══════════════════════════════════════════════════════════
@@ -1735,10 +1782,12 @@ function cdSignal_(texte) {
 }
 // L'ÉTAT d'une commande : le premier vrai, dans cet ordre.
 // c = { annulee, recu, reliquat, arcLe, livraisonRemplie, commandeeLe }
+// Planning 1.9 : un RELIQUAT rempli garde la commande « reçue partiellement », même « Reçu » coché : elle reste dans les
+// commandes en cours jusqu'à ce que le reliquat soit effacé (ou remplacé par « ras », « 0 »).
 function cdEtat_(c) {
   if (c.annulee) return CD_ETATS.annulee;
-  if (c.recu) return CD_ETATS.recue;                       // la case cochée fait foi
   if (c.reliquat) return CD_ETATS.partielle;
+  if (c.recu) return CD_ETATS.recue;
   if (c.arcLe || c.livraisonRemplie) return CD_ETATS.arc;
   if (c.commandeeLe) return CD_ETATS.commandee;
   return CD_ETATS.aCommander;
@@ -1764,6 +1813,25 @@ function cdAlerte_(c, etat, aujourdhui, delai) {
   if (etat === E.aCommander && c.besoin.code && cdSemainesEntre_(aujourdhui, plLundiDeNom_(c.besoin.code)) < delai) return A.aEnvoyer;
   if (reelle && c.habituelle && cdSemainesEntre_(plLundiDeNom_(c.habituelle), plLundiDeNom_(reelle)) > CD_TOLERANCE_SEMAINES) return A.plusLong;
   return '';
+}
+// Une ligne de COMMANDES vide (ou vidée) : ni « Reçu », ni « Annulée », aucune case de saisie remplie
+function cdVide_(r) { return !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1]) && !CD_SAISIE.some(k => plTexte_(r[k - 1])); }
+// PLANNING 1.9 — L'ORDRE VOULU DES LIGNES DE COMMANDES : en haut les commandes en cours (dans l'ordre où elles sont), en dessous
+// les commandes REÇUES dont le N° BL est rempli (la plus récente d'abord), puis les annulées ; les lignes vides tout en bas.
+// Une commande reçue sans N° BL, ou avec un reliquat, reste dans les commandes en cours. lignes = COMMANDES sans les titres.
+// Rend { ordre: [les lignes remplies, dans l'ordre voulu (0 = la première ligne de données)], cles: [le rang de chaque ligne,
+// '' pour une ligne vide], deplacees: le nombre de lignes qui changent de place }.
+function cdOrdre_(lignes) {
+  const remplies = [];
+  (lignes || []).forEach((r, i) => {
+    if (cdVide_(r)) return;
+    const annulee = cdVrai_(r[CD_C.annulee - 1]), recue = !annulee && cdVrai_(r[CD_C.recu - 1]) && !cdReliquat_(r[CD_C.reliquat - 1]) && !!plTexte_(r[CD_C.bl - 1]);
+    remplies.push({ i: i, groupe: annulee ? 3 : (recue ? 2 : 1), le: recue ? srIso_(r[CD_C.recueLe - 1]) : '' });
+  });
+  const voulu = remplies.slice().sort((a, b) => a.groupe - b.groupe || (a.groupe === 2 && a.le !== b.le ? (a.le < b.le ? 1 : -1) : a.i - b.i));
+  const cles = (lignes || []).map(() => '');
+  voulu.forEach((x, k) => { cles[x.i] = k + 1; });
+  return { ordre: voulu.map(x => x.i), cles: cles, deplacees: voulu.filter((x, k) => x.i !== k).length };
 }
 // Un texte écrit par le programme dans « Commande portes / vitrage » de SÉRIES (il commence par ▸ ou ⚠)
 function cdEstAffichage_(texte) { const t = plTexte_(texte); return t.charAt(0) === CD_MARQUE || t.charAt(0) === CD_ALERTE; }
@@ -1793,11 +1861,14 @@ function cdAffichage_(commandes, prochaine, finie) {
 // LE CALCUL (le seul), rejoué en entier à chaque fois. lignes = COMMANDES sans les titres (23 colonnes) ; series = SÉRIES sans
 // les titres (18 colonnes) ; regles = cdRegles_ ; aujourdhui = « AAAA-MM-JJ » ;
 // listes = { chantiers: cdChantiers_, familles: [noms], fournisseurs: frIndex_ ou null, delaiEnvoi: semaines }.
-// Rend { ecritures: [{ ligne, col, valeur, date }] (dans COMMANDES), affichages: [{ ligne, col, valeur, avant }] (dans SÉRIES),
-//        remarques, masquer: [lignes], aCommander: { Portes: [numéros], Vitrage: [numéros] }, bilan }.
+// Rend { ecritures: [{ ligne, col, valeur, date }] (dans COMMANDES), affichages: [{ ligne, col, valeur, avant }] (dans SÉRIES :
+//        le rappel, colonnes de suivi), cases: [{ ligne, col, voulue: true | false | '' (pas de case), avant }] (dans SÉRIES :
+//        les deux cases à cocher), remarques, masquer: [lignes], aCommander: { Portes: [numéros], Vitrage: [numéros] },
+//        details: { Portes: [{ numero, chantier, type, remarque, placee }], Vitrage: […] } (les lignes de À COMMANDER), bilan }.
+// listes.suivi (planning 1.9) : SÉRIES a ses colonnes de suivi ; sans elles, rien n'est écrit dans SÉRIES.
 // Une date n'est écrite que si sa case est vide (ou porte « a ») ; aucune n'est effacée.
 function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
-  const ecritures = [], affichages = [], remarques = [], masquer = [], E = CD_ETATS, A = CD_ALERTES, L = listes || {};
+  const ecritures = [], affichages = [], cases = [], remarques = [], masquer = [], E = CD_ETATS, A = CD_ALERTES, L = listes || {};
   const chantiers = L.chantiers || { parNom: {}, parNumero: {} }, familles = L.familles && L.familles.length ? L.familles : CD_FAMILLES_DEFAUT;
   const fournisseurs = L.fournisseurs && L.fournisseurs.nb ? L.fournisseurs : null, delai = L.delaiEnvoi > 0 ? L.delaiEnvoi : CD_ENVOI_SEMAINES;
   const bilan = { nb: 0, derniere: 1, bons: 0, aRecevoir: 0, recues: 0, alertes: {}, fournisseursInconnus: [], famillesInconnues: [] };   // derniere = la dernière ligne remplie
@@ -1807,20 +1878,18 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
     if (!lu || lu.reste || registre[lu.numero]) return;
     const placees = srCodes_(r[SR_C.semaines - 1]).slice().sort(), souhaitee = plTexte_(r[SR_C.semaine - 1]);
-    registre[lu.numero] = { ligne: i + 2, r: r, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), cde: {},
+    registre[lu.numero] = { ligne: i + 2, r: r, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), cde: {}, souhaitee: souhaitee,
       besoin: placees[0] || (/^\d{4}-S\d{2}$/.test(souhaitee) && plLundiDeNom_(souhaitee) ? souhaitee : '') };   // la première semaine placée, sinon la semaine souhaitée
     registre[lu.numero].cde[CD_FAM.portes] = []; registre[lu.numero].cde[CD_FAM.vitrage] = [];
     ordre.push(lu.numero);
   });
-  const limite = plDecaler_(aujourdhui, -CD_MASQUER_JOURS);
-  const aTexte = [CD_C.commandeeLe, CD_C.fournisseur, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.devis, CD_C.numero, CD_C.arcLe, CD_C.livraison, CD_C.besoin,
-    CD_C.recueLe, CD_C.bl, CD_C.reliquat, CD_C.bon, CD_C.remarque, CD_C.ref];
+  const limite = plDecaler_(aujourdhui, -CD_MASQUER_JOURS), limiteRecues = plDecaler_(aujourdhui, -CD_MASQUER_RECUES_JOURS);
   const noter = (liste, nom) => { if (liste.indexOf(nom) < 0) liste.push(nom); };
   (lignes || []).forEach((r, i) => {
     const ligne = i + 2, cel = c => r[c - 1], texte = c => plTexte_(cel(c)), ou = 'COMMANDES, ligne ' + ligne + ' : ';
     const ecrire = (col, valeur, date) => ecritures.push({ ligne: ligne, col: col, valeur: valeur, date: !!date });
     const recu = cdVrai_(cel(CD_C.recu)), annulee = cdVrai_(cel(CD_C.annulee));
-    if (!recu && !annulee && !aTexte.some(c => texte(c))) {   // une ligne vide (ou vidée) : plus rien du programme
+    if (cdVide_(r)) {   // une ligne vide (ou vidée) : plus rien du programme
       [CD_C.etat, CD_C.alerte, CD_C.cles, CD_C.signal].forEach(c => { if (texte(c)) ecrire(c, ''); });
       return;
     }
@@ -1883,7 +1952,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
-    if ((etat === E.recue && recueLe && recueLe <= limite) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
+    if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
     else if (etat !== E.annulee) bilan.aRecevoir++;
@@ -1892,10 +1961,11 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
       remarques.push(ou + 'un n° de commande du fournisseur, mais pas de date « Commandée le » (tape « a » pour aujourd’hui).');
     if (!annulee && (famille === CD_FAM.portes || famille === CD_FAM.vitrage)) connues.forEach(n => registre[n].cde[famille].push({ etat: etat, alerte: alerte, code: sem.code || '', estimee: !!sem.estimee }));
   });
-  // Les séries : le rappel court de leurs commandes, et ce qu'il reste à commander (le même calcul que la formule de À COMMANDER :
-  // une série en sort seulement quand une commande RÉELLEMENT PARTIE — ni annulée, ni encore « à commander » — porte son numéro)
-  const courante = plNomOnglet_(plLundi_(aujourdhui)), aCommander = {}, inconnus = {};
-  aCommander[CD_FAM.portes] = []; aCommander[CD_FAM.vitrage] = [];
+  // Les séries : le rappel court de leurs commandes (colonnes de suivi), la case à cocher de chaque famille, et ce qu'il reste à
+  // commander : une série en sort seulement quand une commande RÉELLEMENT PARTIE — ni annulée, ni encore « à commander » — porte
+  // son numéro, ou quand sa case dit « sans ».
+  const courante = plNomOnglet_(plLundi_(aujourdhui)), aCommander = {}, details = {}, inconnus = {};
+  aCommander[CD_FAM.portes] = []; aCommander[CD_FAM.vitrage] = []; details[CD_FAM.portes] = []; details[CD_FAM.vitrage] = [];
   const norm = e => plNorm_(e);
   ordre.forEach(n => {
     const x = registre[n], etat = norm(x.r[SR_C.etat - 1]);
@@ -1904,15 +1974,33 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const prochaine = avenir.length ? avenir[0] : (codes.length ? codes[codes.length - 1] : '');
     const g = regles && regles[norm(x.type)];
     if (active && !g && x.type) inconnus[x.type] = true;
-    [[CD_FAM.portes, SR_C.cdePortes, 'portes'], [CD_FAM.vitrage, SR_C.cdeVitrage, 'vitrage']].forEach(o => {
-      const brut = x.r[o[1] - 1], actuel = plTexte_(brut), voulu = cdAffichage_(x.cde[o[0]], prochaine, !active);
-      if ((!actuel || cdEstAffichage_(actuel)) && voulu !== actuel) affichages.push({ ligne: x.ligne, col: o[1], valeur: voulu, avant: actuel });
-      const parties = x.cde[o[0]].filter(c => c.etat !== E.aCommander).length;
-      if (active && g && g[o[2]] && !parties && String(brut === null || brut === undefined ? '' : brut).toLowerCase() !== CD_SANS) aCommander[o[0]].push(n);
+    [[CD_FAM.portes, SR_C.cdePortes, 'portes', SR_X.suiviPortes, SR_X.typePortes], [CD_FAM.vitrage, SR_C.cdeVitrage, 'vitrage', SR_X.suiviVitrage, SR_X.typeVitrage]].forEach(o => {
+      const brut = x.r[o[1] - 1], estCase = brut === true || brut === false, actuel = estCase ? '' : plTexte_(brut);
+      const sans = actuel.toLowerCase() === CD_SANS, ancien = cdEstAffichage_(actuel);       // ancien : un rappel d'avant le planning 1.9
+      const parties = x.cde[o[0]].filter(c => c.etat !== E.aCommander).length, demande = !!(g && g[o[2]]);
+      if (L.suivi) {
+        const voulu = cdAffichage_(x.cde[o[0]], prochaine, !active), ecrit = plTexte_(x.r[o[3] - 1]);
+        if (voulu !== ecrit) affichages.push({ ligne: x.ligne, col: o[3], valeur: voulu, avant: ecrit });
+        // La case : jamais sur « sans » ni sur un texte tapé par Franck. Série active dont le type demande cette commande (ou qui
+        // en a déjà une) : une case, cochée si une commande est réellement partie. Sinon : pas de case (une série finie garde la sienne).
+        let voulue = null;
+        if (estCase || !actuel || ancien) {
+          if (active && (demande || x.cde[o[0]].length)) voulue = parties > 0;
+          else if (active || ancien) voulue = '';
+        }
+        if (voulue !== null && (voulue === '' ? (estCase || actuel !== '') : brut !== voulue)) cases.push({ ligne: x.ligne, col: o[1], voulue: voulue, avant: brut });
+      }
+      if (active && demande && !parties && !sans) {
+        aCommander[o[0]].push(n);
+        const precision = plTexte_(x.r[SR_P.precision - 1]);
+        details[o[0]].push({ numero: n, chantier: [x.chantier, x.type + (precision ? ' — ' + precision : '')].filter(Boolean).join(' — '), type: plTexte_(x.r[o[4] - 1]),
+          remarque: plTexte_(x.r[SR_C.remarque - 1]), placee: codes.length > 0, tri: (/^\d{4}-S\d{2}$/.test(x.souhaitee) ? x.souhaitee : '9999-S99') + ' ' + n });
+      }
     });
   });
+  [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, remarques: remarques, masquer: masquer, aCommander: aCommander, bilan: bilan };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, bilan: bilan };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -1922,62 +2010,44 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
 // laisse passer : toutes les listes VIDES affichaient « #VALUE! ». La colonne du tri doit donc être une des colonnes montrées.
 function cdFormules_() {
   const col = n => String.fromCharCode(64 + n);
-  const s = (a, b) => "'" + SR_ONGLETS.series + "'!" + col(a) + '2:' + col(b || a);
   const c = (a, b) => "'" + CD_ONGLETS.commandes + "'!" + col(a) + '2:' + col(b || a);
-  const cFixe = a => "'" + CD_ONGLETS.commandes + "'!$" + col(a) + '$2:$' + col(a);
-  const regl = a => "'" + SR_ONGLETS.reglages + "'!$" + col(a) + '$' + SR_R.lig1 + ':$' + col(a) + '$' + (SR_R.lig1 + SR_R.max - 1);
   const li = a => "'" + PL_ONGLETS.listes + "'!" + col(a) + PL_L.lig1 + ':' + col(a);
   const etat = c(CD_C.etat), E = CD_ETATS;
   const rang = (colonnes, tri) => { const k = colonnes.indexOf(tri) + 1; if (!k) throw new Error('cdFormules_ : la colonne du tri doit être une des colonnes montrées'); return k; };
-  const colsSerie = [SR_C.numero, SR_C.chantier, SR_C.type, SR_C.semaine, SR_C.prevu, SR_C.remarque];
-  // Une série est « à commander » : elle a un numéro ; elle n'est ni à valider, ni faite, ni annulée ; son type a la case cochée ;
-  // sa case de SÉRIES ne dit pas « sans » ; aucune ligne de COMMANDES réellement partie ne porte son numéro pour cette famille.
-  const aCommander = (famille, colRegle, colCase) => '=IFNA(SORT(FILTER(CHOOSECOLS(' + s(1, SR_C.remarque) + ';' + colsSerie.join(';') + ');' + s(SR_C.numero) + '<>"";'
-    + [SR_ETATS.aValider, SR_ETATS.faite, SR_ETATS.annulee].map(e => s(SR_C.etat) + '<>"' + e + '"').join(';') + ';'
-    + 'COUNTIFS(' + regl(SR_R.colType) + ';' + s(SR_C.type) + ';' + regl(colRegle) + ';TRUE)>0;'
-    + s(colCase) + '<>"' + CD_SANS + '";'
-    + 'COUNTIFS(' + cFixe(CD_C.cles) + ';"*|"&' + s(SR_C.numero) + '&"|*";' + cFixe(CD_C.famille) + ';"' + famille + '";' + cFixe(CD_C.etat) + ';"<>' + E.annulee + '";'
-    + cFixe(CD_C.etat) + ';"<>' + E.aCommander + '")=0);'
-    + rang(colsSerie, SR_C.semaine) + ';TRUE);"(aucune)")';
   const liste = (conditions, tri, croissant, colonnes) => '=IFNA(SORT(FILTER(CHOOSECOLS(' + c(1, CD_C.ref) + ';' + colonnes.join(';') + ');' + conditions.join(';') + ');'
     + rang(colonnes, tri) + ';' + (croissant ? 'TRUE' : 'FALSE') + ');"(aucune)")';
   return {
-    portes: aCommander(CD_FAM.portes, CD_R.colPortes, SR_C.cdePortes),
-    vitrage: aCommander(CD_FAM.vitrage, CD_R.colVitrage, SR_C.cdeVitrage),
     // les bons prêts, pas partis (toutes familles) : les plus pressés en haut
     bons: liste([etat + '="' + E.aCommander + '"'], CD_C.besoin, true, [CD_C.besoin, CD_C.fournisseur, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.bon, CD_C.alerte]),
-    // les commandes parties, pas encore reçues en entier, triées par semaine de livraison (celles qui n'ont pas de semaine sont en bas)
-    recevoir: liste([etat + '<>""', etat + '<>"' + E.recue + '"', etat + '<>"' + E.annulee + '"', etat + '<>"' + E.aCommander + '"'], CD_C.livraison, true,
-      [CD_C.livraison, CD_C.besoin, CD_C.fournisseur, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.numero, CD_C.commandeeLe, CD_C.etat, CD_C.alerte, CD_C.reliquat]),
     // les commandes reçues, la plus récente en haut
     recues: liste([etat + '="' + E.recue + '"'], CD_C.recueLe, false,
       [CD_C.recueLe, CD_C.fournisseur, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.numero, CD_C.commandeeLe, CD_C.bl, CD_C.bon, CD_C.remarque]),
     calcul: '="Dernier calcul des états : "&\'' + CD_ONGLETS.commandes + '\'!' + col(CD_C.calcul) + '1',
     // la liste de choix des chantiers (« N° NOM »), dans RÉGLAGES ATELIER : les chantiers de l'onglet LISTES
     chantiers: '=IFNA(FILTER(' + li(PL_L.colNumero) + '&" "&' + li(PL_L.colNom) + ';' + li(PL_L.colNumero) + '<>"";' + li(PL_L.colNom) + '<>"");"")',
-    // dans un onglet de semaine, à droite de « Séries de la semaine » : les deux cases de commande des mêmes séries, dans le même ordre
   };
 }
 // Les onglets de listes : où est chaque formule, avec son titre et ses en-têtes. dates = les colonnes (dans la liste) qui sont
 // des jours ; rouge = la colonne (dans la liste) qui, remplie, met la ligne en rouge.
 function cdListes_() {
-  const f = cdFormules_(), serie = ['N°', 'Chantier', 'Type', 'Souhaitée', 'Prévu', 'Remarque'];
+  const f = cdFormules_(), serie = t => [CD_A_COMMANDEE, 'Rien à commander', 'N°', 'Chantier — désignation', t, 'Remarque'];
   return [
     { onglet: CD_ONGLETS.aCommander, quoi: 'ce qui n’est pas encore parti', listes: [
-      { col: 1, famille: CD_FAM.portes, titre: 'PORTES À COMMANDER (en rouge : la série est déjà placée dans le planning)', entetes: serie, formule: f.portes, dates: [], rouge: 5 },
-      { col: CD_L.colVitrage, famille: CD_FAM.vitrage, titre: 'VITRAGES À COMMANDER', entetes: serie, formule: f.vitrage, dates: [], rouge: 5 },
+      // planning 1.9 : deux listes ÉCRITES PAR LE PROGRAMME (programme: true), avec deux cases à cocher par ligne
+      { col: 1, famille: CD_FAM.portes, titre: 'PORTES À COMMANDER — coche « Commandée » : la ligne est créée dans COMMANDES (en rouge : la série est déjà placée)',
+        entetes: serie('Type de portes ✎'), programme: true, colTypes: CD_R.colTypesPortes, colCase: SR_C.cdePortes, colType: SR_X.typePortes, dates: [] },
+      { col: CD_L.colVitrage, famille: CD_FAM.vitrage, titre: 'VITRAGES À COMMANDER', entetes: serie('Type de vitrage ✎'), programme: true, colTypes: CD_R.colTypesVitrage,
+        colCase: SR_C.cdeVitrage, colType: SR_X.typeVitrage, dates: [] },
       { col: CD_L.colBons, titre: 'BONS PRÊTS, PAS PARTIS (toutes familles ; les plus pressés en haut)', entetes: ['Besoin', 'Fournisseur', 'Famille', 'Chantier', 'Série(s)', 'Résumé', 'Bon', 'Alerte'],
         formule: f.bons, compte: 'bons', dates: [], rouge: 8 }] },
-    { onglet: CD_ONGLETS.recevoir, quoi: 'les commandes parties, pas encore reçues, triées par semaine de livraison', listes: [
-      { col: 1, titre: 'COMMANDES À RECEVOIR (triées par semaine de livraison)',
-        entetes: ['Livraison (ARC)', 'Besoin', 'Fournisseur', 'Famille', 'Chantier', 'Série(s)', 'Résumé', 'N° cde fournisseur', 'Commandée le', 'État', 'Alerte', 'Reliquat'],
-        formule: f.recevoir, compte: 'aRecevoir', dates: [9], rouge: 11 }] },
-    { onglet: CD_ONGLETS.recues, quoi: 'l’archive des commandes reçues', listes: [
+    { onglet: CD_ONGLETS.recues, quoi: 'l’historique des commandes reçues', listes: [
       { col: 1, titre: 'COMMANDES REÇUES (la plus récente en haut)',
         entetes: ['Reçue le', 'Fournisseur', 'Famille', 'Chantier', 'Série(s)', 'Résumé', 'N° cde fournisseur', 'Commandée le', 'N° BL', 'Bon', 'Remarque'],
         formule: f.recues, compte: 'recues', dates: [1, 8] }] },
   ];
 }
+// La lettre d'une colonne (27 → « AA »)
+function cdCol_(n) { let s = ''; for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(65 + (k - 1) % 26) + s; return s; }
 // « 2026-12-08 » → « 08/12/2026 »
 function cdJjmmaaaa_(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4); }
 
@@ -2044,7 +2114,10 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
   const reg = srgRegistre_(ss);
   if (!reg) return null;
   const listes = cdgListes_(ss);
+  listes.suivi = !!reg.aSuivi;
   const lignes = cdgLire_(sh), r = cdCalculer_(lignes, reg.lignes, cdgRegles_(ss), aujourdhui, listes), remarques = r.remarques.slice();
+  if (!reg.aSuivi) remarques.push('Onglet ' + SR_ONGLETS.series + ' : les colonnes du planning 1.9 (suivi des commandes) ne sont pas posées. Lance « Vérifier l’atelier » : '
+    + 'd’ici là, les cases à cocher des commandes ne sont pas mises à jour.');
   let ecrites = 0, sautees = 0;
   if (r.ecritures.length) {
     const maintenant = cdgLire_(sh), changee = {};
@@ -2064,12 +2137,26 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
       ecrites++;
     });
   }
-  if (r.affichages.length && !sautees) {
-    const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.cdeVitrage).getValues();
-    const meme = a => plTexte_(maintenant[a.ligne - 2][SR_C.numero - 1]) === plTexte_(reg.lignes[a.ligne - 2][SR_C.numero - 1]) && plTexte_(maintenant[a.ligne - 2][a.col - 1]) === a.avant;
+  if ((r.affichages.length || r.cases.length) && !sautees) {
+    const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_X.suiviVitrage).getValues();
+    const memeSerie = a => plTexte_(maintenant[a.ligne - 2][SR_C.numero - 1]) === plTexte_(reg.lignes[a.ligne - 2][SR_C.numero - 1]);
+    const meme = a => memeSerie(a) && plTexte_(maintenant[a.ligne - 2][a.col - 1]) === a.avant;
     if (!r.affichages.every(meme)) remarques.push('SÉRIES a bougé pendant le calcul : le rappel des commandes n’a pas été écrit cette fois, le prochain calcul rattrapera.');
     else r.affichages.forEach(a => { reg.sh.getRange(a.ligne, a.col).setNumberFormat('@').setValue(a.valeur); ecrites++; });
+    // Planning 1.9 : les cases à cocher. Une case qui a changé depuis la lecture (Franck vient de la cocher) n'est pas touchée.
+    r.cases.forEach(a => {
+      if (!memeSerie(a) || cdgBrut_(maintenant[a.ligne - 2][a.col - 1]) !== cdgBrut_(a.avant)) return;
+      const p = reg.sh.getRange(a.ligne, a.col);
+      if (a.voulue === '') { p.clearDataValidations(); p.clearContent(); }
+      else {
+        if (a.avant !== true && a.avant !== false) { p.clearContent(); p.setNumberFormat('General'); p.insertCheckboxes(); }
+        p.setValue(a.voulue);
+      }
+      ecrites++;
+    });
   }
+  // Planning 1.9 : les deux listes de À COMMANDER (écrites seulement si elles changent)
+  if (!sautees) { try { const a = cdgACommander_(ss, r.details); if (a) ecrites += a.ecrites; } catch (err) { console.error('cdgCalculer_, À COMMANDER :', err && err.message); } }
   try {
     const heure = Utilities.formatDate(new Date(), 'Europe/Paris', 'HH') + ' h ' + Utilities.formatDate(new Date(), 'Europe/Paris', 'mm');
     sh.getRange(1, CD_C.calcul - 1, 1, 2).setValues([['Dernier calcul', cdJjmmaaaa_(aujourdhui) + ' à ' + heure]]);
@@ -2104,6 +2191,185 @@ function cdgSurEdition_(ss, plage, aujourdhui, ancien) {
     cdgCalculer_(ss, aujourdhui);
   } finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } }
   return 'fait';
+}
+// ── PLANNING 1.9 : COMMANDER PAR UNE CASE À COCHER ──────────────────────────────────────────────
+function cdgSousVerrou_(fn) {
+  let verrou = null;
+  try { verrou = LockService.getDocumentLock(); if (!verrou.tryLock(15000)) verrou = null; } catch (err) { verrou = null; }
+  try { return fn(); } finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } }
+}
+function cdgDire_(ss, texte) { if (texte) { try { ss.toast(texte, 'Commandes', 15); } catch (err) { /* pas de message possible ici */ } } }
+// La case « commandée » d'une série, pour une famille (« Portes », « Vitrage »), vient d'être cochée ou décochée — dans SÉRIES
+// ou dans À COMMANDER. COMMANDES est relu à l'instant. RIEN N'EST ENVOYÉ À PERSONNE : seule une ligne du Sheet est écrite.
+//   COCHÉE : une commande réellement partie existe déjà → rien. Un seul bon prêt (« à commander ») → il reçoit la date du jour.
+//            Sinon une ligne est écrite sur la première ligne LIBRE sous la dernière ligne remplie (jamais d'insertion) :
+//            « Commandée le » = aujourd'hui, la famille, la série, le résumé (le type à commander et la précision de la série).
+//            Le chantier, le besoin et la livraison estimée sont ensuite écrits par le calcul, comme pour une ligne tapée.
+//   DÉCOCHÉE : la ligne est VIDÉE (jamais supprimée) seulement si elle vient d'une case, ne porte que cette série, et que rien
+//            n'y a été tapé (fournisseur, n°, ARC, livraison, réception, bon, remarque, un autre résumé). Sinon : un avertissement, rien ne change.
+// Rend { fait: '' | 'datée' | 'créée' | 'retirée', ligne, message }.
+function cdgCase_(ss, numero, famille, cochee, aujourdhui) {
+  const sh = cdgOnglet_(ss), reg = srgRegistre_(ss), E = CD_ETATS, quoi = famille === CD_FAM.vitrage ? 'de vitrage' : 'de portes';
+  if (!sh || !reg) return { fait: '', message: 'Les commandes d’atelier ne sont pas installées : rien n’a été fait.' };
+  const lignes = cdgLire_(sh), siennes = [];
+  let derniere = -1;
+  lignes.forEach((r, i) => {
+    if (cdVide_(r)) return;
+    derniere = i;
+    if (cdVrai_(r[CD_C.annulee - 1]) || plNorm_(r[CD_C.famille - 1]) !== plNorm_(famille)) return;
+    const s = cdSeries_(r[CD_C.series - 1]);
+    if (s.numeros.indexOf(numero) < 0) return;
+    const etat = plTexte_(r[CD_C.etat - 1]) || (plTexte_(r[CD_C.commandeeLe - 1]) ? E.commandee : E.aCommander);
+    siennes.push({ ligne: i + 2, r: r, s: s, partie: etat !== E.aCommander });
+  });
+  const parties = siennes.filter(x => x.partie), jour = () => { const p = aujourdhui.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  const frais = ligne => sh.getRange(ligne, 1, 1, CD_C.nb).getValues()[0];
+  const meme = x => frais(x.ligne).every((v, k) => cdgBrut_(v) === cdgBrut_(x.r[k]));
+  // le résumé que le programme écrit : le type à commander et la précision de la série (bâtiment, étage, zone)
+  const serie = reg.lignes.filter(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); return lu && !lu.reste && lu.numero === numero; })[0] || [];
+  const resume = [plTexte_(serie[(famille === CD_FAM.vitrage ? SR_X.typeVitrage : SR_X.typePortes) - 1]), plTexte_(serie[SR_P.precision - 1])].filter(Boolean).join(' — ');
+  if (cochee) {
+    if (parties.length) return { fait: '', ligne: parties[0].ligne, message: numero + ' : la commande ' + quoi + ' existe déjà (COMMANDES, ligne ' + parties[0].ligne + ').' };
+    if (siennes.length > 1) return { fait: '', message: numero + ' : plusieurs bons prêts portent cette série (COMMANDES, lignes ' + siennes.map(x => x.ligne).join(', ')
+      + '). Tape « a » dans « Commandée le » sur celui qui part : rien n’a été créé.' };
+    if (siennes.length === 1) {
+      if (!meme(siennes[0])) return { fait: '', message: 'COMMANDES a bougé pendant ton geste : recoche la case.' };
+      sh.getRange(siennes[0].ligne, CD_C.commandeeLe).setNumberFormat('dd/MM/yyyy').setValue(jour());
+      return { fait: 'datée', ligne: siennes[0].ligne, message: numero + ' : le bon prêt de la ligne ' + siennes[0].ligne + ' de COMMANDES est daté d’aujourd’hui (commande ' + quoi + ').' };
+    }
+    if (lignes.length >= CD_LIGNES_MAX) return { fait: '', message: 'COMMANDES est plein (' + CD_LIGNES_MAX + ' lignes) : fais l’archive de l’année avant de créer une commande.' };
+    const ligne = derniere + 3;      // la ligne juste sous la dernière ligne remplie
+    if (ligne > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 20);
+    if (!cdVide_(frais(ligne))) return { fait: '', message: 'COMMANDES a bougé pendant ton geste : recoche la case.' };
+    sh.getRange(ligne, CD_C.commandeeLe).setNumberFormat('dd/MM/yyyy').setValue(jour());
+    sh.getRange(ligne, CD_C.famille).setNumberFormat('@').setValue(famille);
+    sh.getRange(ligne, CD_C.series).setNumberFormat('@').setValue(numero);
+    if (resume && !/^[=+\-@]/.test(resume)) sh.getRange(ligne, CD_C.resume).setNumberFormat('@').setValue(resume);
+    sh.getRange(ligne, CD_C.signal).setNumberFormat('@').setValue(CD_SIGNAL_CASE);
+    return { fait: 'créée', ligne: ligne, message: numero + ' : commande ' + quoi + ' créée, ligne ' + ligne + ' de COMMANDES, datée d’aujourd’hui. Il reste à y choisir le fournisseur et à taper le n° de commande.' };
+  }
+  if (!parties.length) return { fait: '', message: '' };
+  const x = parties[0], aTaper = [CD_C.fournisseur, CD_C.devis, CD_C.numero, CD_C.arcLe, CD_C.livraison, CD_C.recueLe, CD_C.bl, CD_C.reliquat, CD_C.bon, CD_C.remarque, CD_C.ref];
+  const retirable = parties.length === 1 && plTexte_(x.r[CD_C.signal - 1]).split('|').map(plTexte_).indexOf(CD_SIGNAL_CASE) > -1 && x.s.numeros.length === 1 && !x.s.illisibles.length
+    && !cdVrai_(x.r[CD_C.recu - 1]) && !aTaper.some(k => plTexte_(x.r[k - 1])) && (!plTexte_(x.r[CD_C.resume - 1]) || plTexte_(x.r[CD_C.resume - 1]) === resume);
+  if (!retirable) return { fait: '', ligne: x.ligne, message: numero + ' : la commande ' + quoi + ' (COMMANDES, ligne ' + x.ligne + ') a déjà été remplie : elle n’est pas retirée, et la case reste cochée. '
+    + 'Pour l’annuler, coche « Annulée » sur sa ligne.' };
+  if (!meme(x)) return { fait: '', message: 'COMMANDES a bougé pendant ton geste : décoche de nouveau la case.' };
+  [CD_C.commandeeLe, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.besoin, CD_C.etat, CD_C.alerte, CD_C.cles, CD_C.signal].forEach(k => sh.getRange(x.ligne, k).clearContent());
+  return { fait: 'retirée', ligne: x.ligne, message: numero + ' : la commande ' + quoi + ' (COMMANDES, ligne ' + x.ligne + ') est retirée : rien n’y avait été tapé.' };
+}
+// Écrit une case de la ligne d'une série dans SÉRIES (« sans », le type à commander). La ligne est retrouvée par le numéro, relu
+// juste avant d'écrire. Un texte qui commencerait comme une formule n'est jamais écrit. Rend vrai si la case a été écrite.
+function cdgEcrireSerie_(ss, numero, col, valeur) {
+  const reg = srgRegistre_(ss), texte = plTexte_(valeur);
+  if (!reg || !reg.aSuivi || /^[=+\-@]/.test(texte)) return false;
+  const i = reg.lignes.findIndex(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); return lu && !lu.reste && lu.numero === numero; });
+  if (i < 0) return false;
+  const lu = srLireNumero_(reg.sh.getRange(i + 2, SR_C.numero).getValue());
+  if (!lu || lu.reste || lu.numero !== numero) return false;
+  const p = reg.sh.getRange(i + 2, col);
+  if (col === SR_C.cdePortes || col === SR_C.cdeVitrage) p.clearDataValidations();      // « sans » remplace la case à cocher
+  p.setNumberFormat('@').setValue(texte);
+  return true;
+}
+// Une case de commande cochée ou décochée dans SÉRIES (une seule case, colonne « Portes commandées » ou « Vitrage commandé »)
+function cdgSurCaseSeries_(ss, plage, aujourdhui) {
+  const sh = plage.getSheet(), l = plage.getRow(), c = plage.getColumn(), famille = c === SR_C.cdeVitrage ? CD_FAM.vitrage : CD_FAM.portes;
+  return cdgSousVerrou_(() => {
+    const v = sh.getRange(l, 1, 1, c).getValues()[0], lu = srLireNumero_(v[SR_C.numero - 1]);
+    const r = lu && !lu.reste && (v[c - 1] === true || v[c - 1] === false) ? cdgCase_(ss, lu.numero, famille, v[c - 1], aujourdhui) : null;
+    cdgCalculer_(ss, aujourdhui);
+    if (r) cdgDire_(ss, r.message);
+    return r ? r.fait || 'rien' : 'calcul';
+  });
+}
+// Une frappe dans À COMMANDER. Les trois gestes pris (une seule case, sur la ligne d'une série) : « Commandée » cochée → la
+// commande est créée ; « Rien à commander » cochée → « sans » est écrit dans la case de la série (onglet SÉRIES) ; le type à
+// commander → il est écrit dans SÉRIES. Tout est relu à l'instant du geste : si la liste a été redessinée entre-temps, la case
+// n'est plus cochée et rien n'est fait. Puis le calcul redessine les deux listes (toute autre frappe est donc remise en état).
+function cdgSurEditionACommander_(ss, plage, aujourdhui) {
+  const sh = plage.getSheet(), l = plage.getRow(), c = plage.getColumn();
+  return cdgSousVerrou_(() => {
+    let message = '', fait = 'calcul';
+    const liste = plage.getNumRows() === 1 && plage.getNumColumns() === 1 && l >= CD_L.ligFormule
+      ? cdListes_()[0].listes.filter(x => x.programme && c >= x.col && c < x.col + CD_A.cols)[0] : null;
+    if (liste && plTexte_(sh.getRange(CD_L.ligEntetes, 1).getValue()) === CD_A_COMMANDEE) {
+      const v = sh.getRange(l, liste.col, 1, CD_A.cols).getValues()[0], lu = srLireNumero_(v[CD_A.numero]), k = c - liste.col;
+      if (lu && !lu.reste) {
+        if (k === CD_A.commandee && v[k] === true) { const r = cdgCase_(ss, lu.numero, liste.famille, true, aujourdhui); message = r.message; fait = r.fait || 'rien'; }
+        else if (k === CD_A.sans && v[k] === true) {
+          const ok = cdgEcrireSerie_(ss, lu.numero, liste.colCase, CD_SANS);
+          fait = ok ? 'sans' : 'rien';
+          message = ok ? lu.numero + ' : marquée « ' + CD_SANS + ' » (rien à commander en ' + liste.famille.toLowerCase() + '). Pour revenir en arrière : efface « ' + CD_SANS + ' » dans sa case de l’onglet ' + SR_ONGLETS.series + '.'
+            : lu.numero + ' : la case n’a pas pu être écrite dans ' + SR_ONGLETS.series + ' (lance « Vérifier l’atelier »).';
+        } else if (k === CD_A.type) fait = cdgEcrireSerie_(ss, lu.numero, liste.colType, v[k]) ? 'type' : 'rien';
+      }
+    }
+    cdgCalculer_(ss, aujourdhui);
+    cdgDire_(ss, message);
+    return fait;
+  });
+}
+// Les deux listes de À COMMANDER, écrites d'après le calcul (details = cdCalculer_().details). Une liste n'est réécrite que si
+// elle a changé. Rend { ecrites }, ou null si l'onglet n'est pas (encore) celui du planning 1.9.
+function cdgACommander_(ss, details) {
+  const sh = ss.getSheetByName(CD_ONGLETS.aCommander);
+  if (!sh || plTexte_(sh.getRange(CD_L.ligEntetes, 1).getValue()) !== CD_A_COMMANDEE) return null;
+  const re = ss.getSheetByName(SR_ONGLETS.reglages), l1 = CD_L.ligFormule, large = CD_L.colBons - 2;
+  const haut = Math.max(1, Math.min(sh.getMaxRows(), Math.max(sh.getLastRow(), l1)) - l1 + 1);
+  const vu = sh.getRange(l1, 1, haut, large).getValues();
+  // la couleur du texte dit « déjà placée » : elle est comparée aussi (une série qu'on vient de placer passe en rouge sans changer de texte)
+  let couleurs = null;
+  try { couleurs = sh.getRange(l1, 1, haut, large).getFontColors(); } catch (err) { couleurs = null; }
+  const rouge = c => String(c || '').toLowerCase() === PL_ROUGE.toLowerCase();
+  let ecrites = 0;
+  cdListes_()[0].listes.filter(x => x.programme).forEach(b => {
+    const liste = (details && details[b.famille]) || [], voulues = liste.slice(0, CD_A.max).map(x => [false, false, x.numero, x.chantier, x.type, x.remarque]);
+    const bloc = vu.map(r => r.slice(b.col - 1, b.col - 1 + CD_A.cols)), rempli = v => v !== '' && v !== null && v !== undefined;
+    let nb = bloc.length, nbTexte = bloc.length;
+    while (nb && !bloc[nb - 1].some(rempli)) nb--;                                   // la dernière ligne qui porte quelque chose (même une case décochée)
+    while (nbTexte && !bloc[nbTexte - 1].some(v => rempli(v) && v !== false)) nbTexte--;
+    const actuelles = bloc.slice(0, nbTexte);
+    const pareil = voulues.length
+      ? nb === voulues.length && voulues.every((r, i) => r.every((v, k) => (typeof v === 'boolean' ? actuelles[i] && actuelles[i][k] === v : actuelles[i] && plTexte_(actuelles[i][k]) === plTexte_(v))))
+        && (!couleurs || liste.slice(0, voulues.length).every((x, i) => rouge((couleurs[i] || [])[b.col - 1 + CD_A.numero]) === !!x.placee))
+      : nb === 1 && plTexte_(bloc[0][CD_A.numero]) === CD_AUCUNE && bloc[0].every((v, k) => k === CD_A.numero || !rempli(v));
+    if (pareil) return;
+    const zone = sh.getRange(l1, b.col, Math.max(nb, voulues.length, 1), CD_A.cols);
+    zone.clearDataValidations(); zone.clearContent(); zone.setFontColor('#000000');
+    if (!voulues.length) { sh.getRange(l1, b.col + CD_A.numero).setNumberFormat('@').setValue(CD_AUCUNE); ecrites++; return; }
+    const n = voulues.length;
+    sh.getRange(l1, b.col, n, 2).setNumberFormat('General').insertCheckboxes();
+    sh.getRange(l1, b.col + CD_A.numero, n, CD_A.cols - CD_A.numero).setNumberFormat('@');
+    sh.getRange(l1, b.col, n, CD_A.cols).setValues(voulues);
+    if (re && re.getMaxColumns() >= b.colTypes) sh.getRange(l1, b.col + CD_A.type, n, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(re.getRange(SR_R.lig1, b.colTypes, SR_R.max, 1), true).setAllowInvalid(true).build());
+    sh.getRange(l1, b.col, n, CD_A.cols).setFontColors(liste.slice(0, n).map(x => voulues[0].map(() => (x.placee ? PL_ROUGE : '#000000'))));
+    ecrites += n;
+  });
+  return { ecrites: ecrites };
+}
+// PLANNING 1.9 — RANGER COMMANDES : les commandes reçues (N° BL rempli) descendent sous les commandes en cours, la plus récente
+// d'abord. C'est le SEUL geste qui déplace des lignes de COMMANDES, et il n'est lancé qu'aux moments calmes (la nuit, « Vérifier
+// l'atelier », le menu « Ranger les commandes ») : un tri pendant une frappe ferait atterrir le texte sur une autre commande.
+// Comment : le rang voulu de chaque ligne (cdOrdre_) est écrit dans la colonne technique « Ordre », puis GOOGLE trie les lignes
+// entières sur cette colonne (un seul geste : chaque ligne garde toutes ses cases). Avant le tri, COMMANDES est relu : si une
+// case a changé, rien n'est trié cette fois. Après le tri, les lignes sont recomptées et comparées. Rien n'est jamais supprimé.
+// Rend null (pas installé), ou { rangees: le nombre de lignes déplacées, pourquoi: '' ou la raison pour laquelle rien n'a bougé }.
+function cdgRanger_(ss) {
+  const sh = cdgOnglet_(ss);
+  if (!sh) return null;
+  if (sh.getMaxColumns() < CD_C.ordre || plTexte_(sh.getRange(1, CD_C.ordre).getValue()) !== CD_ORDRE_TITRE) return { rangees: 0, pourquoi: 'la colonne « Ordre » n’est pas posée (lance « Vérifier l’atelier »)' };
+  const lignes = cdgLire_(sh), o = cdOrdre_(lignes), n = lignes.length;
+  if (!n || !o.deplacees) return { rangees: 0, pourquoi: '' };
+  sh.getRange(2, CD_C.ordre, n, 1).setNumberFormat('0').setValues(o.cles.map(k => [k]));
+  try { SpreadsheetApp.flush(); } catch (err) { /* le tri lira ce qui est écrit */ }
+  const signature = r => JSON.stringify(r.map(cdgBrut_)), avant = cdgLire_(sh);
+  if (avant.length !== n || avant.some((r, i) => signature(r) !== signature(lignes[i]))) return { rangees: 0, pourquoi: 'COMMANDES a bougé pendant le rangement : rien n’a été déplacé, le prochain passage rattrapera' };
+  sh.getRange(2, 1, n, sh.getMaxColumns()).sort({ column: CD_C.ordre, ascending: true });
+  try { SpreadsheetApp.flush(); } catch (err) { /* relu tel quel */ }
+  const apres = cdgLire_(sh), ok = o.ordre.every((i, k) => apres[k] && signature(apres[k]) === signature(lignes[i])) && apres.slice(o.ordre.length).every(cdVide_);
+  return { rangees: o.deplacees, pourquoi: ok ? '' : '⚠ après le rangement, COMMANDES n’est pas dans l’ordre attendu : regarde l’onglet (aucune ligne n’est supprimée par ce programme ; l’historique des versions de Google permet de revenir en arrière)' };
 }
 // Un onglet COMMANDES dont la ligne de titres a été changée : dit QUELLE case, et ce qu'elle doit contenir. '' si tout va bien
 // (ou s'il n'y a pas d'onglet de ce nom).
@@ -2151,21 +2417,101 @@ function cdgCreerListes_(ss, o, index) {
   o.listes.forEach(l => {
     sh.getRange(CD_L.ligTitre, l.col).setValue(l.titre).setFontWeight('bold');
     sh.getRange(CD_L.ligEntetes, l.col, 1, l.entetes.length).setValues([l.entetes]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-    srgFormule_(sh.getRange(CD_L.ligFormule, l.col), l.formule);
+    if (l.formule) srgFormule_(sh.getRange(CD_L.ligFormule, l.col), l.formule);
     try {
       const n = CD_L.lignesMiseEnForme, zone = sh.getRange(CD_L.ligFormule, l.col, n, l.entetes.length);
       zone.setWrap(false);
       (l.dates || []).forEach(d => sh.getRange(CD_L.ligFormule, l.col + d - 1, n, 1).setNumberFormat('dd/MM/yyyy'));
       if (l.rouge) regles.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$' + col(l.col + l.rouge - 1) + CD_L.ligFormule + '<>""').setFontColor(PL_ROUGE).setBold(true).setRanges([zone]).build());
-      l.entetes.forEach((t, k) => sh.setColumnWidth(l.col + k, /Chantier|Fournisseur|Remarque|Prévu|Type|Résumé/.test(t) ? 190 : 110));
+      l.entetes.forEach((t, k) => sh.setColumnWidth(l.col + k, /Chantier —/.test(t) ? 300 : (/Chantier|Fournisseur|Remarque|Prévu|Type|Résumé/.test(t) ? 190 : 110)));
     } catch (err) { console.error('cdgCreerListes_, présentation :', err && err.message); }
   });
   try {
     if (regles.length) sh.setConditionalFormatRules(regles);
     sh.setFrozenRows(CD_L.ligEntetes);
-    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).protect().setDescription('Commandes d’atelier : liste remplie par formule (rien à y écrire)').setWarningOnly(true);
+    // un onglet dont toutes les listes sont des formules : rien à y écrire (À COMMANDER, lui, a ses cases à cocher)
+    if (o.listes.every(l => l.formule)) sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).protect().setDescription(CD_PROTECTION_LISTE).setWarningOnly(true);
   } catch (err) { console.error('cdgCreerListes_, protection :', err && err.message); }
   return sh;
+}
+// PLANNING 1.9 — CE QUE LES VERSIONS D'AVANT N'AVAIENT PAS (appelée par « Installer les commandes d'atelier » et par « Vérifier
+// l'atelier » ; peut être relancée : elle ne refait que ce qui manque). Rend les lignes du bilan ([] si tout y était).
+//   1. COMMANDES : la colonne technique « Ordre » ; les commandes reçues en partie sur fond orange.
+//   2. SÉRIES : fond gris là où il n'y a pas de case à cocher ; le « ⚠ » du suivi en rouge.
+//   3. RÉGLAGES ATELIER : les deux listes de choix (type de portes, type de vitrage à commander).
+//   4. À COMMANDER : les deux listes par formule deviennent des listes écrites par le programme (avec leurs cases à cocher).
+//   5. CDE À RECEVOIR : supprimé (c'était une liste par formule ; tout se suit dans COMMANDES).
+function cdgNeuf_(ss) {
+  const faits = [], co = cdgOnglet_(ss), se = ss.getSheetByName(SR_ONGLETS.series), re = ss.getSheetByName(SR_ONGLETS.reglages);
+  if (!co || !se || !re) return faits;
+  const essai = (quoi, fn) => { try { fn(); } catch (err) { faits.push('⚠ ' + quoi + ' : pas pu être fait (' + String(err && err.message).slice(0, 100) + ').'); } };
+  const regle = formule => SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formule);
+  essai('COMMANDES, colonne « Ordre »', () => {
+    if (co.getMaxColumns() < CD_C.ordre) co.insertColumnsAfter(co.getMaxColumns(), CD_C.ordre - co.getMaxColumns());
+    if (plTexte_(co.getRange(1, CD_C.ordre).getValue())) return;
+    co.getRange(1, CD_C.ordre).setValue(CD_ORDRE_TITRE).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    co.getRange(2, CD_C.ordre, Math.max(1, co.getMaxRows() - 1), 1).setNumberFormat('0');
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : colonne technique « Ordre » ajoutée tout à droite (elle sert à ranger les commandes reçues sous les commandes en cours).');
+  });
+  essai('COMMANDES, couleur des commandes reçues en partie', () => {
+    const regles = co.getConditionalFormatRules();
+    if (regles.some(r => cdgFormuleRegle_(r).indexOf(CD_ETATS.partielle) > -1)) return;
+    co.setConditionalFormatRules(regles.concat([regle('=$' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.partielle + '"').setBackground(CD_FOND_PARTIELLE)
+      .setRanges([co.getRange(2, 1, Math.max(1, co.getMaxRows() - 1), CD_C.ref)]).build()]));
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : une commande reçue en partie (reliquat rempli) est sur fond orange.');
+  });
+  essai('SÉRIES, couleurs des cases de commande', () => {
+    const regles = se.getConditionalFormatRules(), n = Math.max(1, se.getMaxRows() - 1), ajout = [], a = cdCol_(SR_C.cdePortes), x = cdCol_(SR_X.suiviPortes);
+    if (!regles.some(r => cdgFormuleRegle_(r).indexOf('ISLOGICAL') > -1))
+      ajout.push(regle('=NOT(ISLOGICAL(' + a + '2))').setBackground(SR_FOND_PROGRAMME).setRanges([se.getRange(2, SR_C.cdePortes, n, 2)]).build());
+    if (se.getMaxColumns() >= SR_X.suiviVitrage && !regles.some(r => cdgFormuleRegle_(r).indexOf('LEFT(' + x + '2)') > -1))
+      ajout.push(regle('=LEFT(' + x + '2)="' + CD_ALERTE + '"').setFontColor(PL_ROUGE).setBold(true).setRanges([se.getRange(2, SR_X.suiviPortes, n, 2)]).build());
+    // la règle d'avant (« ⚠ » en rouge dans les deux cases de commande) ne sert plus : ces cases sont des cases à cocher
+    const gardees = regles.filter(r => cdgFormuleRegle_(r).indexOf('LEFT(' + a + '2)') < 0);
+    if (ajout.length || gardees.length !== regles.length) se.setConditionalFormatRules(gardees.concat(ajout));
+  });
+  essai('RÉGLAGES ATELIER, listes des types à commander', () => {
+    if (re.getMaxColumns() < CD_R.colTypesVitrage) re.insertColumnsAfter(re.getMaxColumns(), CD_R.colTypesVitrage - re.getMaxColumns());
+    if (re.getRange(SR_R.ligTitres, CD_R.colTypesPortes, 1, 2).getValues()[0].some(v => plTexte_(v))) return;
+    re.getRange(SR_R.ligTitres, CD_R.colTypesPortes, 1, 2).setValues([CD_TYPES_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    re.getRange(SR_R.lig1, CD_R.colTypesPortes, SR_R.max, 2).setNumberFormat('@');
+    re.getRange(SR_R.lig1, CD_R.colTypesPortes, CD_TYPES_PORTES_DEFAUT.length, 1).setValues(CD_TYPES_PORTES_DEFAUT.map(x => [x]));
+    try { re.setColumnWidth(CD_R.colTypesPortes, 260); re.setColumnWidth(CD_R.colTypesVitrage, 260); } catch (err) { /* largeur par défaut */ }
+    faits.push('✅ ' + SR_ONGLETS.reglages + ' : deux listes de choix, colonnes ' + cdCol_(CD_R.colTypesPortes) + ' et ' + cdCol_(CD_R.colTypesVitrage) + ' (types de portes et de vitrage à commander). '
+      + CD_TYPES_PORTES_DEFAUT.length + ' types de portes au départ ; la liste des vitrages est vide : à compléter.');
+  });
+  essai('À COMMANDER', () => { const x = cdgConvertirACommander_(ss); if (x) faits.push(x); });
+  essai('CDE À RECEVOIR', () => { const x = cdgRetirerRecevoir_(ss); if (x) faits.push(x); });
+  return faits;
+}
+// À COMMANDER d'avant le planning 1.9 (deux listes par formule, colonnes « Souhaitée » et « Prévu ») → les deux listes écrites
+// par le programme. Seules les colonnes des deux listes sont vidées ; la liste des bons prêts (une formule) n'est pas touchée.
+function cdgConvertirACommander_(ss) {
+  const sh = ss.getSheetByName(CD_ONGLETS.aCommander);
+  if (!sh || plTexte_(sh.getRange(CD_L.ligEntetes, 1).getValue()) === CD_A_COMMANDEE) return '';
+  if (plTexte_(sh.getRange(CD_L.ligTitre, 1).getValue()).indexOf('PORTES À COMMANDER') !== 0) return '⚠ Onglet ' + CD_ONGLETS.aCommander + ' : il ne ressemble pas à la liste du programme ; il est laissé tel quel. '
+    + 'Renomme-le, puis relance « Installer les commandes d’atelier » : un onglet neuf sera créé.';
+  try { sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(p => { if (p.getDescription() === CD_PROTECTION_LISTE) p.remove(); }); } catch (err) { console.error('À COMMANDER, protection :', err && err.message); }
+  const zone = sh.getRange(CD_L.ligTitre, 1, Math.max(1, sh.getMaxRows() - CD_L.ligTitre + 1), CD_L.colBons - 2);
+  zone.clearDataValidations(); zone.clear();
+  try { sh.setConditionalFormatRules(sh.getConditionalFormatRules().filter(r => { try { return r.getRanges().every(x => x.getColumn() >= CD_L.colBons); } catch (err) { return false; } })); }
+  catch (err) { console.error('À COMMANDER, couleurs :', err && err.message); }
+  cdListes_()[0].listes.filter(l => l.programme).forEach(l => {
+    sh.getRange(CD_L.ligTitre, l.col).setValue(l.titre).setFontWeight('bold');
+    sh.getRange(CD_L.ligEntetes, l.col, 1, l.entetes.length).setValues([l.entetes]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    try { l.entetes.forEach((x, k) => sh.setColumnWidth(l.col + k, /Chantier —/.test(x) ? 300 : (/Remarque|Type/.test(x) ? 190 : 110))); } catch (err) { /* largeur par défaut */ }
+  });
+  return '✅ Onglet ' + CD_ONGLETS.aCommander + ' : les listes « portes » et « vitrages » sont maintenant écrites par le programme, avec deux cases à cocher par série '
+    + '(« Commandée », « Rien à commander ») et le type à commander. Les colonnes « Souhaitée » et « Prévu » sont retirées.';
+}
+// CDE À RECEVOIR : supprimé, seulement s'il est bien la liste par formule du programme (son titre et sa formule sont là)
+function cdgRetirerRecevoir_(ss) {
+  const sh = ss.getSheetByName(CD_RECEVOIR_ANCIEN);
+  if (!sh) return '';
+  if (plTexte_(sh.getRange(CD_L.ligTitre, 1).getValue()).indexOf('COMMANDES À RECEVOIR') !== 0 || !plTexte_(sh.getRange(CD_L.ligFormule, 1).getFormula()))
+    return '• Onglet ' + CD_RECEVOIR_ANCIEN + ' : il ne ressemble plus à la liste du programme (titre ou formule changés) ; il n’est pas supprimé. Supprime-le toi-même s’il ne sert plus.';
+  ss.deleteSheet(sh);
+  return '✅ Onglet ' + CD_RECEVOIR_ANCIEN + ' supprimé (c’était une liste par formule : les commandes en cours se suivent dans ' + CD_ONGLETS.commandes + ', en haut de l’onglet).';
 }
 // Les listes de choix de COMMANDES (famille, chantier, fournisseur) : des AVERTISSEMENTS seulement, rien n'est jamais refusé
 function cdgValidations_(ss, co) {
@@ -2242,7 +2588,7 @@ function cdgInstaller_(ss, aujourdhui) {
     if (ss.getSheetByName(o.onglet)) { faits.push('• Onglet ' + o.onglet + ' : il existait déjà, pas touché.'); return; }
     const place = ss.getSheets().map(x => x.getName()).indexOf(CD_ONGLETS.commandes);
     cdgCreerListes_(ss, o, o.onglet === CD_ONGLETS.aCommander && place > -1 ? place : ss.getSheets().length);
-    faits.push('✅ Onglet ' + o.onglet + ' créé (' + o.quoi + ' ; des formules : rien à y écrire).');
+    faits.push('✅ Onglet ' + o.onglet + ' créé (' + o.quoi + (o.listes.every(l => l.formule) ? ' ; des formules : rien à y écrire' : '') + ').');
   });
   // 5. FOURNISSEURS (lot 16 C2), puis les listes de choix de COMMANDES. Posées tant que l'installation n'est pas allée au bout
   //    (case X1 vide) : une installation coupée en route se rattrape en la relançant.
@@ -2251,15 +2597,8 @@ function cdgInstaller_(ss, aujourdhui) {
   let finie = false;
   try { finie = !!plTexte_(co.getRange(1, CD_C.installe).getValue()); } catch (err) { finie = false; }
   if (!finie) { try { cdgValidations_(ss, co); } catch (err) { faits.push('⚠ Onglet ' + CD_ONGLETS.commandes + ' : les listes de choix n’ont pas pu être posées (' + err.message + ').'); } }
-  // 6. Dans SÉRIES : « ⚠ » en rouge dans les deux cases de commande (une seule fois)
-  try {
-    const regles = se.getConditionalFormatRules();
-    if (!regles.some(r => cdgFormuleRegle_(r).indexOf(CD_ALERTE) > -1)) {
-      const zone = se.getRange(2, SR_C.cdePortes, Math.max(1, se.getMaxRows() - 1), 2);
-      se.setConditionalFormatRules(regles.concat([SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=LEFT(' + col(SR_C.cdePortes) + '2)="' + CD_ALERTE + '"')
-        .setFontColor(PL_ROUGE).setBold(true).setRanges([zone]).build()]));
-    }
-  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la couleur du « ⚠ » n’a pas pu être posée (' + err.message + ').'); }
+  // 6. Planning 1.9 : la colonne « Ordre », les couleurs, les listes des types à commander, l'ancien onglet CDE À RECEVOIR
+  cdgNeuf_(ss).forEach(x => faits.push(x));
   // 7. Les semaines déjà créées, puis un premier calcul
   const r = cdgCalculer_(ss, aujourdhui);
   if (r) faits.push('• Premier calcul fait : à commander — ' + cdResume_(r.aCommander) + '.');
@@ -2278,8 +2617,9 @@ function cdgMarquerSans_(ss, aujourdhui) {
     r.aCommander[o[0]].forEach(x => { voulus[x] = true; });
     reg.lignes.forEach((l, i) => {
       const lu = srLireNumero_(l[SR_C.numero - 1]);
-      if (!lu || lu.reste || !voulus[lu.numero] || plTexte_(l[o[1] - 1])) return;
-      reg.sh.getRange(i + 2, o[1]).setNumberFormat('@').setValue(CD_SANS);
+      if (!lu || lu.reste || !voulus[lu.numero] || (l[o[1] - 1] !== false && plTexte_(l[o[1] - 1]))) return;      // une case décochée compte comme une case vide
+      const p = reg.sh.getRange(i + 2, o[1]);
+      p.clearDataValidations(); p.setNumberFormat('@').setValue(CD_SANS);
       voulus[lu.numero] = false; n++;
     });
   });
@@ -2295,14 +2635,19 @@ function cdResume_(aCommander) {
 // compare ce que À COMMANDER affiche à son propre calcul, et dit ce qui est à regarder. Rend null si rien n'est installé.
 function cdgVerifier_(ss, aujourdhui) {
   if (!cdgOnglet_(ss)) {
-    const restes = [CD_ONGLETS.commandes, CD_ONGLETS.aCommander, CD_ONGLETS.recevoir, CD_ONGLETS.recues].filter(n => ss.getSheetByName(n));
+    const restes = [CD_ONGLETS.commandes, CD_ONGLETS.aCommander, CD_ONGLETS.recues].filter(n => ss.getSheetByName(n));
     const fautif = cdgTitreFautif_(ss);
     return restes.length ? { ecrites: 0, masquees: 0, resume: '', remarques: [fautif || 'Onglet ' + CD_ONGLETS.commandes + ' introuvable : les commandes d’atelier ne sont plus calculées. '
       + 'Menu Planning Loué → Installer les commandes d’atelier.'] } : null;
   }
+  // planning 1.9 : ce qui manque est posé, puis les commandes reçues sont rangées sous les commandes en cours, AVANT le calcul
+  let neuf = [], rangement = null;
+  try { neuf = cdgNeuf_(ss); } catch (err) { neuf = ['⚠ Commandes : la mise à jour du planning 1.9 n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').']; }
+  try { rangement = cdgRanger_(ss); } catch (err) { rangement = { rangees: 0, pourquoi: '⚠ le rangement de COMMANDES a échoué (' + String(err && err.message).slice(0, 100) + ')' }; }
   const r = cdgCalculer_(ss, aujourdhui, { masquer: true });
   if (!r) return null;
-  const remarques = r.remarques.slice(), normal = cdgFormuleNormale_, A = CD_ALERTES, b = r.bilan;
+  const remarques = neuf.concat(r.remarques), normal = cdgFormuleNormale_, A = CD_ALERTES, b = r.bilan;
+  if (rangement && rangement.pourquoi) remarques.push('Rangement de COMMANDES : ' + rangement.pourquoi + '.');
   const dire = (alerte, texte) => { const l = b.alertes[alerte]; if (l.length) remarques.push(l.length + ' commande(s) ' + texte + ' : ' + l.slice(0, 10).join(' ; ') + (l.length > 10 ? '…' : '') + '.'); };
   dire(A.semaine, 'avec une semaine à vérifier (écris-la en entier, par exemple 2027-S02)');
   dire(A.remplacee, 'remplacée(s) par un nouveau bon : coche « Annulée »');
@@ -2333,6 +2678,7 @@ function cdgVerifier_(ss, aujourdhui) {
     const sh = ss.getSheetByName(o.onglet);
     if (!sh) { remarques.push('Onglet ' + o.onglet + ' introuvable : menu Planning Loué → Installer les commandes d’atelier (le recrée, sans rien toucher d’autre).'); return; }
     o.listes.forEach(l => {
+      if (l.programme) return;      // écrite par le calcul qui vient de tourner
       const c = sh.getRange(CD_L.ligFormule, l.col);
       if (normal(c.getFormula()) !== normal(l.formule)) {
         srgFormule_(c, l.formule);
@@ -2341,8 +2687,7 @@ function cdgVerifier_(ss, aujourdhui) {
       // Ce que la liste affiche, comparé au calcul du programme : une formule que Google calculerait mal ne passe pas inaperçue
       const n = Math.max(1, sh.getLastRow() - CD_L.ligFormule + 1), vues = sh.getRange(CD_L.ligFormule, l.col, n, 1).getDisplayValues().map(x => plTexte_(x[0])).filter(Boolean);
       if (vues.length && vues[0].charAt(0) === '=') return;                 // formule pas encore calculée
-      if (vues.length && vues[0].charAt(0) === '#') { remarques.push('Onglet ' + o.onglet + ' : une formule affiche une erreur (' + vues[0].slice(0, 12) + ').'
-        + (l.famille ? ' D’après le calcul, à commander : ' + (r.aCommander[l.famille].join(', ') || 'aucune') + '.' : '')); return; }
+      if (vues.length && vues[0].charAt(0) === '#') { remarques.push('Onglet ' + o.onglet + ' : une formule affiche une erreur (' + vues[0].slice(0, 12) + ').'); return; }
       if (!l.famille) {
         // une liste de commandes : le NOMBRE de lignes affichées doit être celui du calcul (une ligne compte dès qu'une de ses cases est remplie)
         const bloc = sh.getRange(CD_L.ligFormule, l.col, n, l.entetes.length).getDisplayValues(), nb = bloc.filter(x => x.some(y => plTexte_(y)) && plTexte_(x[0]) !== '(aucune)').length;
@@ -2350,12 +2695,11 @@ function cdgVerifier_(ss, aujourdhui) {
           + ' d’après le calcul. La formule ne donne pas la bonne liste : copie cette ligne à Claude.');
         return;
       }
-      const voulues = r.aCommander[l.famille].slice().sort(), nom = o.onglet + ' (' + l.famille.toLowerCase() + ')';
-      if (vues.filter(v => v !== '(aucune)').sort().join('|') !== voulues.join('|')) remarques.push(nom + ' n’affiche pas la même liste que le calcul. D’après le calcul, à commander : ' + (voulues.join(', ') || 'aucune') + '.');
     });
   });
   return { ecrites: r.ecrites, masquees: r.masquees, posees: 0, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
-    + ' ligne(s) ancienne(s) masquée(s). À commander — ' + cdResume_(r.aCommander) + ' ; bons prêts, pas partis : ' + b.bons + '.' };
+    + ' ligne(s) ancienne(s) masquée(s)' + (rangement && rangement.rangees && !rangement.pourquoi ? ', ' + rangement.rangees + ' ligne(s) rangée(s) (les reçues sous les commandes en cours)' : '')
+    + '. À commander — ' + cdResume_(r.aCommander) + ' ; bons prêts, pas partis : ' + b.bons + '.' };
 }
 
 // ─────────────── Fournisseurs.gs ───────────────
@@ -2810,7 +3154,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     // planning 1.6 : jours, quantités et signal « matériel » (le « ⚠ » des deux cases de commande) servent à l'onglet PRÉVISION ATELIER
     const alerte = c => typeof CD_ALERTE !== 'undefined' && plTexte_(cel(r, c)).charAt(0) === CD_ALERTE;
     const serie = { numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures, jours: heures === null ? '' : pvJours_(heures, hpj), places: 0, reste: null,
-      quantites: cel(r, SR_P.quantites), materiel: alerte(SR_C.cdePortes) || alerte(SR_C.cdeVitrage) };
+      quantites: cel(r, SR_P.quantites), materiel: alerte(SR_X.suiviPortes) || alerte(SR_X.suiviVitrage) };      // planning 1.9 : le rappel est dans les colonnes de suivi
     series.push(serie);
     voulues.push({ ligne: i + 2, numero: numero, serie: serie, pourquoi: heures === null ? p.pourquoi : '', heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
     // une série placée dans les semaines relues, commencée plus tôt : ses semaines plus anciennes comptent dans la répartition
@@ -3617,9 +3961,11 @@ function pagAlertes_(ss) {
   const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[0]) === PA_TITRES[PA_G.colNumero - 1]);
   if (entetes < 0) return { ecrites: 0 };
   const materiel = {};
-  se.getRange(2, 1, n, SR_C.cdeVitrage).getValues().forEach(r => {
+  // planning 1.9 : le rappel des commandes est dans les deux colonnes de suivi, à droite (les cases de commande sont des cases à cocher)
+  const reg = srgRegistre_(ss);
+  (reg ? reg.lignes : []).forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
-    if (lu && !lu.reste) materiel[lu.numero] = plTexte_(r[SR_C.cdePortes - 1]).charAt(0) === CD_ALERTE || plTexte_(r[SR_C.cdeVitrage - 1]).charAt(0) === CD_ALERTE;
+    if (lu && !lu.reste && materiel[lu.numero] === undefined) materiel[lu.numero] = plTexte_(r[SR_X.suiviPortes - 1]).charAt(0) === CD_ALERTE || plTexte_(r[SR_X.suiviVitrage - 1]).charAt(0) === CD_ALERTE;
   });
   let ecrites = 0;
   const k = PA_G.colAlerte - PA_G.colNumero;
@@ -3787,7 +4133,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
       const codes = srCodes_(cel(r, SR_C.semaines)), avenir = codes.filter(c => c >= courante);
       const placee = avenir.length ? avenir[0] : (codes.length ? codes[codes.length - 1] : '');
       const soucis = [];
-      [['portes', SR_C.cdePortes], ['vitrage', SR_C.cdeVitrage]].forEach(f => {
+      [['portes', SR_X.suiviPortes], ['vitrage', SR_X.suiviVitrage]].forEach(f => {      // planning 1.9 : le rappel est dans les colonnes de suivi
         const ecrit = t(r, f[1]);
         if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
         else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');
@@ -4972,6 +5318,7 @@ function onOpen() {
     .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
+    .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
     .addItem('Reprendre une liste de placements…', 'menuReprendrePlacements')
@@ -5003,6 +5350,8 @@ function onEdit(e) {
     if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range); return; }
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
+    // Planning 1.9 : une case cochée dans À COMMANDER (« Commandée », « Rien à commander »), ou le type à commander
+    if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_()); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
@@ -5171,6 +5520,13 @@ function plgSurEditionSeries_(ss, plage) {
   // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
   const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision)
     || (c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe);
+  // Planning 1.9 : UNE case de commande cochée ou décochée → la ligne de COMMANDES est créée (ou retirée si rien n'y est tapé)
+  if (l1 === l2 && c1 === c2 && l1 >= 2 && (c1 === SR_C.cdePortes || c1 === SR_C.cdeVitrage)) return cdgSurCaseSeries_(ss, plage, plgAujourdhui_());
+  // … « sans » tapé ou effacé, un collage sur ces deux colonnes, le type à commander : les commandes sont recalculées (À COMMANDER suit)
+  if (l2 >= 2 && !suivi && ((c1 <= SR_C.cdeVitrage && c2 >= SR_C.cdePortes) || (c1 <= SR_X.nb && c2 >= SR_X.typePortes))) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+    return 'commandes';
+  }
   if (l2 < 2 || !suivi) return 'hors des colonnes suivies';
   // Planning 1.9 : « Faite le » rempli → la série passe « faite » (c'est le calcul qui le fait). Le geste inverse : « Faite le »
   // EFFACÉ (cette colonne seule) sur une série « faite » → elle est ROUVERTE (« à planifier » ; le calcul retrouve ensuite son état).
@@ -5187,6 +5543,11 @@ function plgSurEditionSeries_(ss, plage) {
 // Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
 function plgSurEditionReglages_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  // Planning 1.9 : une case « ce type demande une commande » cochée ou décochée → les cases de SÉRIES et À COMMANDER suivent
+  if (plage.getRow() + plage.getNumRows() - 1 >= SR_R.lig1 && c1 <= CD_R.colVitrage && c2 >= CD_R.colPortes) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('réglages, commandes :', err && err.message); }
+    return 'commandes';
+  }
   if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
   plgCalculerSeries_(ss, plgAujourdhui_());
   return 'fait';
@@ -5678,7 +6039,7 @@ function menuInstallerCommandes() {
     if (n) {
       const oui = ui.alert('Installer les commandes d’atelier', n + ' série(s) en cours n’ont pas de ligne de commande (' + cdResume_(r.aCommander) + ').\n\n'
         + 'Les marquer « ' + CD_SANS + ' » (rien à commander) ? Tu effaceras ensuite « ' + CD_SANS + ' » sur les quelques séries réellement à commander '
-        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Commande portes » et « Commande vitrage »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Portes commandées » et « Vitrage commandé »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
       faits.push(oui ? '✅ ' + cdgMarquerSans_(ss, plgAujourdhui_()) + ' case(s) marquée(s) « ' + CD_SANS + ' » dans ' + SR_ONGLETS.series + '.' : '• Les séries en cours sont laissées dans ' + CD_ONGLETS.aCommander + '.');
     }
     ui.alert('Installer les commandes d’atelier', faits.join('\n'), ui.ButtonSet.OK);
@@ -5688,9 +6049,20 @@ function menuInstallerCommandes() {
 function menuAfficherCommandes() {
   return plgCommande_('Afficher toutes les commandes', (ss, ui) => {
     const fait = cdgAfficherTout_(ss);
-    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues ou annulées depuis plus de ' + CD_MASQUER_JOURS
+    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues depuis plus de ' + CD_MASQUER_RECUES_JOURS + ' jours et les annulées depuis plus de ' + CD_MASQUER_JOURS
       + ' jours seront masquées de nouveau au prochain passage de nuit (ou à « Vérifier l’atelier »).' : 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.', ui.ButtonSet.OK);
     return fait;
+  });
+}
+// Planning 1.9 : ranger COMMANDES (les reçues dont le N° BL est rempli descendent sous les commandes en cours), puis le calcul
+function menuRangerCommandes() {
+  return plgCommande_('Ranger les commandes', (ss, ui) => {
+    const r = cdgSousVerrou_(() => { const x = cdgRanger_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
+    ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
+      : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
+      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues (N° BL rempli), la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
+      : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
+    return r;
   });
 }
 // Vérifier l'atelier : refait le calcul des états, masque les séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque

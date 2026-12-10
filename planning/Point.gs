@@ -67,7 +67,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
       const codes = srCodes_(cel(r, SR_C.semaines)), avenir = codes.filter(c => c >= courante);
       const placee = avenir.length ? avenir[0] : (codes.length ? codes[codes.length - 1] : '');
       const soucis = [];
-      [['portes', SR_C.cdePortes], ['vitrage', SR_C.cdeVitrage]].forEach(f => {
+      [['portes', SR_X.suiviPortes], ['vitrage', SR_X.suiviVitrage]].forEach(f => {      // planning 1.9 : le rappel est dans les colonnes de suivi
         const ecrit = t(r, f[1]);
         if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
         else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');

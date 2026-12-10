@@ -33,12 +33,18 @@ const SR_ONGLETS = { series: 'SÉRIES', faites: 'SÉRIES FAITES', anciennes: 'AN
 const SR_ECRIT = ' (écrit par le programme)';
 const SR_TITRES = ['N°' + SR_ECRIT, 'Chantier' + SR_ECRIT, 'Type' + SR_ECRIT, 'Semaine souhaitée (écrit par le programme : se change dans PRÉVISION ATELIER)', 'État' + SR_ECRIT,
   'Prévu' + SR_ECRIT, 'Opérateur', 'Temps réalisé (heures)', 'Matériaux (ne sert plus)',
-  'Commande portes', 'Commande vitrage', 'PDF' + SR_ECRIT, 'Demandée par' + SR_ECRIT, 'Validée par' + SR_ECRIT, 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+  'Portes commandées', 'Vitrage commandé', 'PDF' + SR_ECRIT, 'Demandée par' + SR_ECRIT, 'Validée par' + SR_ECRIT, 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
 // Les titres posés jusqu'au planning 1.8 : un onglet déjà installé est remis aux nouveaux titres, case par case, seulement là où
 // le titre est encore celui-là (un titre changé à la main n'est jamais remplacé).
 const SR_TITRES_AVANT = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
   'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
-const SR_BLANCHES = [7, 8, 10, 11, 15, 16];      // opérateur, temps réalisé, les deux cases de commande, « Faite le », remarque
+const SR_BLANCHES = [7, 8, 10, 11, 15, 16, 29, 30];      // opérateur, temps réalisé, les deux cases de commande, « Faite le », remarque, les deux types à commander
+// PLANNING 1.9 — QUATRE COLONNES DE PLUS, tout à droite (posées par « Installer les séries d'atelier » et « Vérifier l'atelier ») :
+// le rappel des commandes de la série (écrit par le programme : il était dans les deux cases de commande, devenues des cases à
+// cocher) et le type de portes / de vitrage à commander (choisi dans l'onglet À COMMANDER). Lues seulement si elles portent
+// leurs titres : une autre colonne à cette place n'est jamais prise pour elles.
+const SR_X = { suiviPortes: 27, suiviVitrage: 28, typePortes: 29, typeVitrage: 30, nb: 30 };
+const SR_X_TITRES = ['Suivi commande portes (écrit par le programme)', 'Suivi commande vitrage (écrit par le programme)', 'Type de portes à commander', 'Type de vitrage à commander'];
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -236,18 +242,22 @@ function srgRegistre_(ss) {
   if (!sh) return null;
   const n = Math.min(SR_LIGNES_MAX, Math.max(0, sh.getLastRow() - 1));
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
-  const large = Math.min(SR_P.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
-  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_P.nb) l.push(''); return l; }) : [];
+  const large = Math.min(SR_X.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
+  const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_X.nb) l.push(''); return l; }) : [];
   // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
   let aPrecision = false;
   try { aPrecision = sh.getMaxColumns() >= SR_P.precision && plNorm_(sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0; } catch (err) { aPrecision = false; }
   if (!aPrecision) lignes.forEach(r => { r[SR_P.precision - 1] = ''; });
+  // planning 1.9 : les quatre colonnes de droite ne sont lues que si elles portent leurs titres
+  let aSuivi = false;
+  try { aSuivi = sh.getMaxColumns() >= SR_X.nb && sh.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).getValues()[0].every((x, i) => plTexte_(x) === SR_X_TITRES[i]); } catch (err) { aSuivi = false; }
+  if (!aSuivi) lignes.forEach(r => { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) r[k - 1] = ''; });
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
     if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]) };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi };
 }
 // Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
 function srgReglages_(ss) {
@@ -428,17 +438,31 @@ function srgInstaller_(ss) {
 function srgSuivi_(ss) {
   const se = ss.getSheetByName(SR_ONGLETS.series), faits = [];
   if (!se) return faits;
+  // 0. les quatre colonnes de droite : seulement à la suite de « Précision », et seulement sur des cases de titre vides
+  try {
+    if (se.getMaxColumns() >= SR_P.precision && plNorm_(se.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0) {
+      if (se.getMaxColumns() < SR_X.nb) se.insertColumnsAfter(se.getMaxColumns(), SR_X.nb - se.getMaxColumns());
+      const lus = se.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).getValues()[0].map(plTexte_);
+      if (lus.every(x => !x)) {
+        se.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).setValues([SR_X_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+        se.getRange(2, SR_X.suiviPortes, Math.max(1, se.getMaxRows() - 1), SR_X_TITRES.length).setNumberFormat('@');
+        try { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) se.setColumnWidth(k, 190); } catch (err) { /* largeur par défaut */ }
+        faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : quatre colonnes ajoutées tout à droite (le suivi des commandes de portes et de vitrage, écrit par le programme ; le type de portes et de vitrage à commander).');
+      } else if (lus.some((x, i) => x !== SR_X_TITRES[i])) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes AA à AD portent déjà autre chose. Vide leurs titres (ligne 1), puis relance « Vérifier l’atelier » : '
+        + 'sans elles, les cases à cocher des commandes ne sont pas posées.');
+    }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes du suivi des commandes n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];
     SR_TITRES.forEach((t, i) => { if (t !== SR_TITRES_AVANT[i] && plTexte_(lus[i]) === SR_TITRES_AVANT[i]) { se.getRange(1, i + 1).setValue(t); titres++; } });
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les titres n’ont pas pu être mis à jour (' + String(err && err.message).slice(0, 80) + ').'); }
-  if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Matériaux (ne sert plus) »).');
+  if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Portes commandées », « Vitrage commandé », « Matériaux (ne sert plus) »).');
   let deja = false;
   try { deja = se.getProtections(SpreadsheetApp.ProtectionType.RANGE).some(p => p.getDescription() === SR_PROTECTION_SUIVI); } catch (err) { deja = false; }
   if (deja) return faits;
   try {
-    const large = Math.min(SR_P.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
+    const large = Math.min(SR_X.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
     for (let c = 1; c <= large; c++) if (SR_BLANCHES.indexOf(c) < 0) grises.push(c);
     srGroupes_(grises).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground(SR_FOND_PROGRAMME));
     srGroupes_(SR_BLANCHES.filter(c => c <= large)).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground('#FFFFFF'));

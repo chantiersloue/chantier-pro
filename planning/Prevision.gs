@@ -327,7 +327,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     // planning 1.6 : jours, quantités et signal « matériel » (le « ⚠ » des deux cases de commande) servent à l'onglet PRÉVISION ATELIER
     const alerte = c => typeof CD_ALERTE !== 'undefined' && plTexte_(cel(r, c)).charAt(0) === CD_ALERTE;
     const serie = { numero: numero, etat: cel(r, SR_C.etat), semaine: cel(r, SR_C.semaine), heures: heures, jours: heures === null ? '' : pvJours_(heures, hpj), places: 0, reste: null,
-      quantites: cel(r, SR_P.quantites), materiel: alerte(SR_C.cdePortes) || alerte(SR_C.cdeVitrage) };
+      quantites: cel(r, SR_P.quantites), materiel: alerte(SR_X.suiviPortes) || alerte(SR_X.suiviVitrage) };      // planning 1.9 : le rappel est dans les colonnes de suivi
     series.push(serie);
     voulues.push({ ligne: i + 2, numero: numero, serie: serie, pourquoi: heures === null ? p.pourquoi : '', heures: heures === null ? (p.pourquoi ? '? ' + p.pourquoi : '') : heures, jours: heures === null ? '' : pvJours_(heures, hpj) });
     // une série placée dans les semaines relues, commencée plus tôt : ses semaines plus anciennes comptent dans la répartition

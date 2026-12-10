@@ -199,7 +199,7 @@ test('case partagée, absences, série sans heures prévues, autre chose qu’un
 console.log('\nLot 17 — dans le Sheet : l’installation');
 test('l’installation ajoute les six colonnes à SÉRIES, les deux réglages et la table des temps par épaisseur (sans heures) ; relancée, elle ne remplace rien', () => {
   const p = installe();
-  egal(p.series.lignes[0].slice(18), p.ctx.lire('SR_P_TITRES'));
+  egal(p.series.lignes[0].slice(18, 26), p.ctx.lire('SR_P_TITRES'));
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER').lignes;
   egal(re[6].slice(12, 14), ['Prévision de charge : heures de travail par jour', 7]);
   egal(re[7].slice(12, 14), ['Point atelier du lundi (mail à 7 h) : oui ou non', 'non']);
