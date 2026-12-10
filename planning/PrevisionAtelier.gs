@@ -15,7 +15,7 @@
 // Les fonctions « pa…_ » sont des règles (aucun service de Google, testées seules) ; les fonctions « pag…_ » touchent au Sheet.
 // Ce fichier est recopié dans les DEUX programmes : le passage de nuit redessine l'onglet (la fenêtre avance chaque lundi) et
 // compte les placements à venir. Il n'appelle AUCUNE fonction de Planning.gs. Tout ce qui écrit dans une semaine (la saisie,
-// le versement, la reprise) est dans PrevisionSaisie.gs, qui n'est que dans le programme du planning.
+// le versement) est dans PrevisionSaisie.gs, qui n'est que dans le programme du planning.
 // Aucun nom réel, aucun temps dans ce fichier : le dépôt est public. Plan : docs/prevision-atelier-plan.md.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PA_VERSION = 'Prévision atelier 1.0';
@@ -31,7 +31,7 @@ const PA_TITRES = ['Cdt', 'Chantier', 'Désignation', 'Délai ✎', 'Qté', 'N°
 const PA_MODIFIABLES = [4, 8];
 const PA_LARGEURS = [60, 150, 230, 42, 38, 54, 46, 48, 42, 52, 190];
 const PA_LARGEUR_DESIGNATION_AVANT = 90, PA_PRECISION_MAX = 80;      // la largeur posée par le planning 1.6 ; la précision montrée
-const PA_LARGEUR_ALERTE_AVANT = 120;     // la largeur de « Alerte » jusqu'au planning 1.8 (« ⚠ même jour que B0012 » demande plus de place)
+const PA_LARGEUR_ALERTE_AVANT = 120;     // la largeur de « Alerte » jusqu'au planning 1.8 (plusieurs alertes côte à côte demandent plus de place)
 const PA_TRAIT = '#666666';              // le trait à gauche de chaque lundi
 const PA_LARGEUR_JOUR = 26;
 // PLACEMENTS À VENIR : une ligne = une série, un jour, un gars. Trois cases techniques en ligne 1 : F1 = la version du programme
@@ -47,7 +47,7 @@ const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#D9C3E8', '#B4E5E0', '#F4
 const PA_FOND = { ferie: '#E0E0E0', delai: '#FFD400', enCours: '#1F4E79', blanc: '#FFFFFF', inconnu: '#DDDDDD', programme: '#F3F3F3' };
 const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888' };
 const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
-const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', nonVerse: 'non versé', sansDelai: 'sans délai', memeJour: 'même jour que' };
+const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', nonVerse: 'non versé', sansDelai: 'sans délai' };
 const PA_ETATS_OUVERTS = ['à planifier', 'planifiée', 'en cours'];
 const PA_TITRE = 'PRÉVISION ATELIER — tape l’initiale d’un gars dans la case d’un jour (« B+T » pour deux) ; efface pour retirer. Le délai et les heures (✎) se changent ici.';
 const PA_RIEN = 'Rien à signaler.';
@@ -315,16 +315,8 @@ function paGrille_(o) {
   const e = ligne();
   PA_TITRES.forEach((x, c) => { valeurs[e][c] = x; });
   for (let c = 0; c < nbCol; c++) { fonds[e][c] = PL_COULEUR_ENTETE; gras[e][c] = 'bold'; }
-  // (planning 1.9) LE MÊME GARS SUR DEUX SÉRIES LE MÊME JOUR, à partir d'aujourd'hui : rien n'est bloqué, c'est dit sur les deux
-  // lignes (l'initiale en rouge, « même jour que B0012 » dans Alerte). 'nom|jour' → [numéros]
-  const memeJour = {}, cleJour = p => plNorm_(p.nom) + '|' + p.jour;
-  series.forEach(x => ((o.placements && o.placements[x.numero]) || []).forEach(p => {
-    if (p.jour < o.aujourdhui) return;
-    const k = cleJour(p);
-    memeJour[k] = memeJour[k] || [];
-    if (memeJour[k].indexOf(x.numero) < 0) memeJour[k].push(x.numero);
-  }));
-  const partage = p => (memeJour[cleJour(p)] || []).length > 1;
+  // (planning 1.9, réponse de Franck du 10/12 au soir) le même gars sur deux séries le même jour : c'est courant à l'atelier. Les deux
+  // lignes s'affichent normalement : ni alerte, ni rouge, ni « ½ ». La charge, elle, compte toujours une case au plus une journée.
   // une ligne par série
   const codeCourant = plNomOnglet_(lundi0), numeros = [];
   series.forEach(x => {
@@ -341,9 +333,6 @@ function paGrille_(o) {
     if (x.materiel) alertes.push(PA_ALERTES.materiel);
     if (x.nonVerse) alertes.push(PA_ALERTES.nonVerse);
     if (x.heures === null || x.heures === undefined || x.heures === '') alertes.push(PA_ALERTES.sansHeures);
-    const doubles = [];
-    places.forEach(p => (memeJour[cleJour(p)] || []).forEach(n => { if (n !== x.numero && doubles.indexOf(n) < 0) doubles.push(n); }));
-    if (doubles.length) alertes.push(PA_ALERTES.memeJour + ' ' + doubles.sort().slice(0, 3).join(', ') + (doubles.length > 3 ? '…' : ''));
     // « Désignation » : le type et la précision de la fiche (bâtiment, étage, zone) — ce qui distingue les séries d'un même chantier
     const designation = paDesignation_(x.type, x.precision);
     const gauche = [plTexte_(x.cdt), plTexte_(x.chantier), designation, paDelaiCourt_(delai), x.qte || '', x.numero, codes.join(', '),
@@ -362,7 +351,7 @@ function paGrille_(o) {
           valeurs[i][c] = (ici.length > 1 ? '+' : '') + ici.map(p => codeDe(p.nom)).join('+');
           const g = parNom[plNorm_(ici[0].nom)];
           fonds[i][c] = g && g.couleur ? g.couleur : PA_FOND.inconnu;
-          if ((delai && code > delai) || ici.some(partage)) { couleurs[i][c] = PL_ROUGE; gras[i][c] = 'bold'; }
+          if (delai && code > delai) { couleurs[i][c] = PL_ROUGE; gras[i][c] = 'bold'; }
         } else if (ferie(jour)) fonds[i][c] = PA_FOND.ferie;
         else if (delai && code === delai) fonds[i][c] = PA_FOND.delai;
       }
@@ -435,29 +424,6 @@ function paFermeesPlacees_(lignes, placements, aujourdhui) {
     dits.push(lu.numero + ' est ' + (annulee ? 'annulée' : 'faite') + ' mais encore écrite dans ' + ou.length + ' case(s) (' + ou[0].nom + ' ' + psJour_(ou[0].jour) + (ou.length > 1 ? '…' : '') + ') : à retirer à la main');
   });
   return dits;
-}
-// Une liste collée pour la REPRISE (« n° de série, gars, jour », une ligne par jour) → les mêmes opérations qu'une saisie.
-//   lignes = [[numéro, gars, jour]] ; gars = [{ nom, code }] ; ouvertes = { numéro: true }
-function paReprise_(lignes, gars, ouvertes, aujourdhui, ferie) {
-  const ops = [], refus = [], vus = {};
-  let sansNumero = 0;
-  (lignes || []).forEach((r, i) => {
-    const brut = [0, 1, 2].map(k => plTexte_(r[k]));
-    if (!brut[0] && !brut[1] && !brut[2]) return;
-    if (!brut[0]) { sansNumero++; return; }
-    const lu = srLireNumero_(brut[0]), nom = paGarsDe_(brut[1], gars), jour = srIso_(r[2]), ou = 'ligne ' + (i + 2);
-    if (!lu || lu.reste) { if (!/^n°|^numero|^serie/.test(plNorm_(brut[0]))) refus.push(ou + ' : « ' + brut[0].slice(0, 20) + ' » n’est pas un numéro de série'); return; }
-    if (!ouvertes || !ouvertes[lu.numero]) { refus.push(ou + ' : la série ' + lu.numero + ' n’est pas ouverte dans ' + SR_ONGLETS.series); return; }
-    if (!nom) { refus.push(ou + ' : « ' + brut[1].slice(0, 20) + ' » n’est pas un gars de l’atelier'); return; }
-    if (!jour || psJourSemaine_(jour) > 4) { refus.push(ou + ' : « ' + brut[2].slice(0, 20) + ' » n’est pas un jour ouvré (exemple : 14/01/2027)'); return; }
-    if (jour < aujourdhui) { refus.push(ou + ' : ' + psJour_(jour) + ' est passé'); return; }
-    if (ferie && ferie(jour)) { refus.push(ou + ' : ' + psJour_(jour) + ' n’est pas travaillé (' + ferie(jour) + ')'); return; }
-    const cle = lu.numero + '|' + jour;
-    if (!vus[cle]) { vus[cle] = { numero: lu.numero, jour: jour, ajouter: [], retirer: [] }; ops.push(vus[cle]); }
-    if (vus[cle].ajouter.indexOf(nom) < 0) vus[cle].ajouter.push(nom);
-  });
-  if (sansNumero) refus.push(sansNumero + ' ligne(s) sans numéro de série (colonne A vide) : pas reprise(s)');
-  return { ops: ops, refus: refus };
 }
 
 // ══════════════════════════════════════════════════════════
@@ -536,7 +502,7 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
   Object.keys(partis).forEach(nom => { const quoi = nom + ' n’est plus dans l’atelier de la dernière semaine créée : ' + partis[nom] + ' placement(s) gardé(s) à son nom'; ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + ' (à replacer ou à effacer).'); });
   const lundis = [];
   for (let k = 1; k < PA_SEMAINES; k++) { const l = plDecaler_(lundi0, 7 * k); if (!existe[l]) lundis.push(l); }
-  // un placement gardé plus loin que les semaines affichées (une reprise, par exemple) : sa semaine est fabriquée aussi, pour qu'il
+  // un placement gardé plus loin que les semaines affichées (« Placer une série », par exemple) : sa semaine est fabriquée aussi, pour qu'il
   // soit compté dans les jours placés ; il se verra dans la grille quand la fenêtre l'atteindra
   const auDela = {};
   aVenir.forEach(e => { const l = plLundi_(e.jour); if (lundis.indexOf(l) < 0) { lundis.push(l); auDela[l] = true; } });

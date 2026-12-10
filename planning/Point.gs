@@ -12,7 +12,8 @@
 // est dite « heures non prévues ». Ce fichier ne fait que LIRE et composer un texte : il n'écrit rien dans le Sheet et
 // n'envoie rien. L'aperçu est dans le menu du planning ; l'envoi du lundi est fait par le programme de publication.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PT_VERSION = 'Point atelier 1.0';
+const PT_VERSION = 'Point atelier 1.1';   // 1.1 : la précision de la série (bâtiment, étage, zone) est dite
+const PT_PRECISION_MAX = 60;
 const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
 const PT_RUBRIQUES = [['fiches', 'ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries)'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
   ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
@@ -54,13 +55,15 @@ function ptPoint_(series, commandes, aujourdhui, options) {
       return;
     }
     if (!numero) return;
+    // (planning 1.9) la précision de la fiche (bâtiment, étage, zone) : ce qui distingue deux séries du même chantier
+    const precision = t(r, SR_P.precision).slice(0, PT_PRECISION_MAX);
     if (est(etat, S.aPlanifier)) {
       const h = pvNombre_(cel(r, SR_P.heures)), j = pvNombre_(cel(r, SR_P.jours)), brut = t(r, SR_P.heures);
       let prevu;
       if (h !== null && h > 0) { prevu = pvFr_(h) + ' h' + (j !== null && j > 0 ? ' (' + pvFr_(j) + ' j)' : ''); heures.total = pvDixieme_(heures.total + h); }
       else { prevu = brut.charAt(0) === '?' ? 'heures non calculées (' + brut.replace(/^\?\s*/, '').slice(0, 70) + ')' : 'heures non prévues'; heures.sans++; }
       const quand = codeSouhaitee ? 'souhaitée ' + ptCourt_(codeSouhaitee) + (codeSouhaitee < courante ? ' (dépassée)' : '') : 'sans semaine souhaitée';
-      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([numero, t(r, SR_C.chantier), t(r, SR_C.type), quand]) + ' : ' + prevu });
+      aPlanifier.push({ cle: (codeSouhaitee || '9999-S99') + ' ' + numero, texte: joindre([numero, t(r, SR_C.chantier), t(r, SR_C.type), precision, quand]) + ' : ' + prevu });
       return;
     }
     if (est(etat, S.planifiee) || est(etat, S.enCours)) {
@@ -72,7 +75,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
         if (ecrit.charAt(0) === CD_ALERTE) soucis.push(f[0] + ' : ' + ecrit.slice(1).trim());
         else if (!ecrit && sans[f[0]][numero]) soucis.push(f[0] + ' : rien de commandé');
       });
-      if (soucis.length) R.materiel.push(joindre([numero, t(r, SR_C.chantier), est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
+      if (soucis.length) R.materiel.push(joindre([numero, t(r, SR_C.chantier), precision, est(etat, S.enCours) ? 'en cours' : (placee ? 'placée ' + ptCourt_(placee) : 'placée')]) + ' — ' + soucis.join(' ; '));
     }
   });
   aPlanifier.sort((a, b) => (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0)).forEach(x => R.aPlanifier.push(x.texte));

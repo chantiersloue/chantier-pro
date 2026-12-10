@@ -85,10 +85,10 @@ test('six rubriques, tirées de ce qui est écrit dans SÉRIES et COMMANDES ; ri
   const c = (o) => { const l = Array.from({ length: 23 }, () => ''); Object.keys(o).forEach(k => { l[k - 1] = o[k]; }); return l; };
   const p = R.ptPoint_([
     s({ 2: 'LES LILAS', 3: 'Plinthes', 4: '2026-S49', 5: 'à valider', 13: 'poseur01' }),
-    s({ 1: 'B0012', 2: 'LES TILLEULS', 3: 'Huisseries', 4: '2026-S48', 5: 'à planifier', 22: 14, 23: 2 }),
+    s({ 1: 'B0012', 2: 'LES TILLEULS', 3: 'Huisseries', 4: '2026-S48', 5: 'à planifier', 22: 14, 23: 2, 26: 'Distri BAT E RDC' }),
     s({ 1: 'B0103', 2: 'LES LILAS', 3: 'Étagères', 4: '2026-S46', 5: 'à planifier' }),
     s({ 1: 'B0107', 2: 'LES LILAS', 3: 'Huisseries', 4: '', 5: 'à planifier', 22: '? code « hxx » inconnu' }),
-    s({ 1: 'B0013', 2: 'LES TILLEULS', 3: 'Huisseries', 5: 'planifiée', 27: '⚠ en retard S47', 18: '|2026-S49|' }),
+    s({ 1: 'B0013', 2: 'LES TILLEULS', 3: 'Huisseries', 5: 'planifiée', 27: '⚠ en retard S47', 18: '|2026-S49|', 26: 'Palières BAT A' }),
     s({ 1: 'B0014', 2: 'LES LILAS', 3: 'Huisseries', 5: 'en cours', 18: '|2026-S48|' }),
     s({ 1: 'B0015', 2: 'LES LILAS', 3: 'Huisseries', 5: 'planifiée', 27: '▸ reçue', 18: '|2026-S48|' }),
     s({ 1: 'B0105', 2: 'LES LILAS', 3: 'Étagères', 5: 'faite', 27: '⚠ en retard S40' }),
@@ -104,7 +104,7 @@ test('six rubriques, tirées de ce qui est écrit dans SÉRIES et COMMANDES ; ri
   ], '2026-11-23', { aCommander: { Portes: ['B0014', 'B0015'], Vitrage: [] } });
   egal(p.semaine, '2026-S48');
   egal(p.rubriques.fiches, ['LES LILAS — Plinthes — souhaitée S49 — demandée par poseur01']);
-  egal(p.rubriques.aPlanifier, ['B0103 — LES LILAS — Étagères — souhaitée S46 (dépassée) : heures non prévues', 'B0012 — LES TILLEULS — Huisseries — souhaitée S48 : 14 h (2 j)',
+  egal(p.rubriques.aPlanifier, ['B0103 — LES LILAS — Étagères — souhaitée S46 (dépassée) : heures non prévues', 'B0012 — LES TILLEULS — Huisseries — Distri BAT E RDC — souhaitée S48 : 14 h (2 j)',
     'B0107 — LES LILAS — Huisseries — sans semaine souhaitée : heures non calculées (code « hxx » inconnu)']);
   egal(p.heures, { total: 14, sans: 2 });
   egal(p.rubriques.retards, ['FOURNISSEUR A — 901 LES TILLEULS — 12 portes (ligne 2) : attendue S47, pas reçue',
@@ -112,7 +112,7 @@ test('six rubriques, tirées de ce qui est écrit dans SÉRIES et COMMANDES ; ri
   egal(p.rubriques.arc, ['FOURNISSEUR B — Paumelles (ligne 3) : commandée le 09/11, pas d’ARC']);
   egal(p.rubriques.arrivages, ['FOURNISSEUR C — Vitrages (ligne 4)', 'FOURNISSEUR D — Colle (ligne 5) — incertain : semaine estimée, pas d’ARC', 'FOURNISSEUR H — Portes (ligne 9) : reliquat attendu']);
   // une série faite n'est plus signalée ; « ▸ reçue » n'est pas un souci ; B0014 (en cours) n'a rien de commandé
-  egal(p.rubriques.materiel, ['B0013 — LES TILLEULS — placée S49 — portes : en retard S47', 'B0014 — LES LILAS — en cours — portes : rien de commandé']);
+  egal(p.rubriques.materiel, ['B0013 — LES TILLEULS — Palières BAT A — placée S49 — portes : en retard S47', 'B0014 — LES LILAS — en cours — portes : rien de commandé']);
   egal(p.autres, { 'à envoyer': 1 });
   egal(p.nb, 12);
 });

@@ -132,15 +132,6 @@ test('la grille : les titres, une ligne par série triée par délai, la couleur
   egal(r.paAlerteMateriel_('⚠ après délai · non versé', true), '⚠ après délai · matériel · non versé');
   egal(r.paAlerteMateriel_('⚠ matériel', false), '');
 });
-test('la reprise d’une liste collée : les mêmes opérations qu’une saisie, les lignes refusées sont dites', () => {
-  const r = R();
-  const x = r.paReprise_([['b12', 'p', '24/11/2026'], ['B0012', 'Thomas R.', new Date(2026, 10, 24)], ['B0012', 'paul', '2026-11-25'],
-    ['B0999', 'p', '24/11/2026'], ['B0012', 'zoé', '24/11/2026'], ['B0012', 'p', '17/11/2026'], ['B0012', 'p', 'bientôt'], ['', '', ''], ['', 'p', '24/11/2026'], ['', 'p', '25/11/2026']], GARS, { B0012: true }, '2026-11-19', () => '');
-  egal(x.ops, [{ numero: 'B0012', jour: '2026-11-24', ajouter: ['Paul M.', 'Thomas R.'], retirer: [] }, { numero: 'B0012', jour: '2026-11-25', ajouter: ['Paul M.'], retirer: [] }]);
-  egal([x.refus.length, x.refus[4]], [5, '2 ligne(s) sans numéro de série (colonne A vide) : pas reprise(s)']);      // les lignes sont comptées à partir de la ligne 2 (la ligne 1 est celle des titres)
-  egal(r.paReprise_([['N° de série', 'Gars', 'Jour']], GARS, { B0012: true }, '2026-11-19', () => ''), { ops: [], refus: [] }, 'une ligne de titres recopiée est ignorée');
-  assert.ok(/ligne 5 : la série B0999 n’est pas ouverte/.test(x.refus[0]) && /ligne 7 : mar\. 17\/11 est passé/.test(x.refus[2]), j(x.refus));
-});
 
 // ── Dans le faux Google : jeudi 19/11/2026 (semaine 2026-S47). Deux semaines créées (S47, S48), Paul M. et Thomas R. à l'atelier ──
 const LISTES = () => [
@@ -480,20 +471,7 @@ test('« Placer une série… » sur plusieurs cases sélectionnées : ces jours
   assert.ok(/mer\. 25\/11 : Thomas R\. est absent/.test(r.message), r.message);
   egal([p.cases('2026-S48', 'Thomas R.').slice(1), p.mem()], [['B0103 Étag. 903', 'Congés', 'B0103 Étag. 903', 'B0103 Étag. 903'], [['B0103', '2026-11-30', 'Thomas R.', '']]]);
 });
-test('la reprise : une liste collée dans un onglet est placée d’un coup (semaines créées et à venir) ; relancée, rien n’est écrit deux fois', () => {
-  const p = installe();
-  p.ss.insertSheet('REPRISE').getRange(1, 1, 5, 3).setValues([['N° de série', 'Gars', 'Jour'], ['B0012', 'P', '24/11/2026'], ['B0012', 'P', '25/11/2026'], ['B0103', 'Thomas R.', '08/12/2026'], ['B0999', 'P', '24/11/2026']]);
-  p.g.ui.reponses = [{ bouton: 'OK', texte: 'REPRISE' }]; p.g.ui.alertes.length = 0;
-  const r = p.ctx.menuReprendrePlacements();
-  egal([r.lues, r.faits, r.refus.length], [4, 3, 1]);
-  egal([p.cases('2026-S48', 'Paul M.').slice(1, 3), p.mem(), p.serie('B0012')[23]], [[BLOC, BLOC], [['B0103', '2026-12-08', 'Thomas R.', '']], 2]);
-  p.g.ui.reponses = [{ bouton: 'OK', texte: 'REPRISE' }];
-  const avant = p.sem('2026-S48').ecritures;
-  egal([p.ctx.menuReprendrePlacements().faits, p.sem('2026-S48').ecritures, p.mem().length], [0, avant, 1]);
-  p.g.ui.reponses = [{ bouton: 'OK', texte: 'PAS LÀ' }];
-  egal(p.ctx.menuReprendrePlacements(), null);
-});
-test('un placement gardé plus loin que les 24 semaines affichées (reprise) : compté dans les jours placés, pas encore dessiné, et c’est dit', () => {
+test('un placement gardé plus loin que les 24 semaines affichées : compté dans les jours placés, pas encore dessiné, et c’est dit', () => {
   const p = installe();
   p.garder([['B0012', '2027-05-18', 'Paul M.', '']]);      // semaine 2027-S20 : la grille s'arrête à 2027-S17
   const r = p.calculer();
@@ -802,31 +780,26 @@ test('les règles de la saisie rapide : l’accusé de réception, les gars lus 
   egal(r.lire('PA_SEMAINES'), 24);
   assert.ok(r.lire('PA_FOND').delai === '#FFD400' && r.lire('PA_COULEURS').indexOf(r.lire('PA_FOND').delai) < 0 && r.lire('PA_COULEURS').slice(0, 4).indexOf('#FFE699') < 0, 'le jaune du délai ne ressemble à la couleur d’aucun des premiers gars');
 });
-test('le même gars sur deux séries le même jour : l’initiale en rouge sur les deux lignes, « même jour que B… » dans Alerte ; plus de « ½ » ; un jour passé n’est pas signalé', () => {
+test('le même gars sur deux séries le même jour : les deux lignes s’affichent normalement — ni rouge, ni alerte, ni « ½ »', () => {
   const r = R();
   const g = r.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [{ nom: 'Paul M.', code: 'P', couleur: '#BDD7EE' }, { nom: 'Thomas R.', code: 'T', couleur: '#C6E0B4' }], ferie: () => '',
     series: [{ numero: 'B0012', chantier: 'LES TILLEULS', type: 'Huisseries', delai: '2026-S48', heures: 21, jours: 3, reste: 0 }, { numero: 'B0203', chantier: 'LES LILAS', type: 'Étagères', delai: '2026-S48', heures: 7, jours: 1, reste: 0 }],
-    placements: { B0012: [{ jour: '2026-11-17', nom: 'Paul M.' }, { jour: '2026-11-24', nom: 'Paul M.' }, { jour: '2026-11-25', nom: 'Paul M.' }, { jour: '2026-11-25', nom: 'Thomas R.' }],
-      B0203: [{ jour: '2026-11-17', nom: 'Paul M.' }, { jour: '2026-11-25', nom: 'Paul M.' }, { jour: '2026-11-26', nom: 'Thomas R.' }] }, charge: {} });
+    placements: { B0012: [{ jour: '2026-11-24', nom: 'Paul M.' }, { jour: '2026-11-25', nom: 'Paul M.' }, { jour: '2026-11-25', nom: 'Thomas R.' }],
+      B0203: [{ jour: '2026-11-25', nom: 'Paul M.' }, { jour: '2026-11-26', nom: 'Thomas R.' }] }, charge: {} });
   const c = iso => 11 + Math.floor((Date.parse(iso) - Date.parse('2026-11-16')) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
-  const a = g.lig1 - 1, b = g.lig1, rouge = r.lire('PL_ROUGE');
+  const a = g.lig1 - 1, b = g.lig1;
   egal([g.valeurs[a][5], g.valeurs[b][5]], ['B0012', 'B0203']);
-  egal([g.valeurs[a][c('2026-11-25')], g.couleurs[a][c('2026-11-25')], g.gras[a][c('2026-11-25')]], ['+P+T', rouge, 'bold'], 'deux gars : « +P+T », sans part de journée');
-  egal([g.valeurs[b][c('2026-11-25')], g.couleurs[b][c('2026-11-25')], g.gras[b][c('2026-11-25')]], ['P', rouge, 'bold']);
-  egal([g.valeurs[a][10], g.valeurs[b][10], g.couleurs[a][10]], ['⚠ même jour que B0203', '⚠ même jour que B0012', rouge]);
-  egal([g.couleurs[a][c('2026-11-24')], g.couleurs[b][c('2026-11-26')], g.couleurs[a][c('2026-11-17')]], [NOIR, NOIR, NOIR], 'un autre jour, ou un jour déjà passé : pas signalé');
-  // le signal « matériel », posé entre deux dessins, garde l'alerte du même jour
-  egal(r.paAlerteMateriel_('⚠ même jour que B0203', true), '⚠ matériel · même jour que B0203');
-  egal(r.paAlerteMateriel_('⚠ matériel · même jour que B0203', false), '⚠ même jour que B0203');
+  egal([g.valeurs[a][c('2026-11-25')], g.couleurs[a][c('2026-11-25')], g.gras[a][c('2026-11-25')]], ['+P+T', NOIR, 'normal'], 'deux gars : « +P+T », sans part de journée');
+  egal([g.valeurs[b][c('2026-11-25')], g.couleurs[b][c('2026-11-25')], g.gras[b][c('2026-11-25')]], ['P', NOIR, 'normal']);
+  egal([g.valeurs[a][10], g.valeurs[b][10]], ['', ''], 'aucune alerte');
+  assert.ok(r.lire('PA_ALERTES').memeJour === undefined);
 });
-test('le même jour, dans le Sheet : rien n’est bloqué, les deux lignes le disent ; la série retirée, l’alerte part', () => {
+test('le même jour, dans le Sheet : les deux séries sont placées, rien n’est signalé', () => {
   const p = installe();
   p.frappe('B0012', '2026-11-24', 'p'); p.frappe('B0103', '2026-11-24', 'p');
   egal([p.caseDe('B0012', '2026-11-24'), p.caseDe('B0103', '2026-11-24')], ['P', 'P'], 'les deux sont placées, sans « ½ »');
-  egal([texteDe(p, 'B0012', '2026-11-24'), texteDe(p, 'B0103', '2026-11-24')], [p.ctx.PL_ROUGE || '#CC0000', p.ctx.PL_ROUGE || '#CC0000']);
-  assert.ok(/même jour que B0103/.test(p.gauche('B0012')[10]) && /même jour que B0012/.test(p.gauche('B0103')[10]), j([p.gauche('B0012')[10], p.gauche('B0103')[10]]));
-  p.frappe('B0103', '2026-11-24', '');
-  assert.ok(!/même jour/.test(p.gauche('B0012')[10]) && texteDe(p, 'B0012', '2026-11-24') === NOIR, j(p.gauche('B0012')));
+  egal([texteDe(p, 'B0012', '2026-11-24'), texteDe(p, 'B0103', '2026-11-24')], [NOIR, NOIR]);
+  assert.ok(!/même jour/.test(p.gauche('B0012')[10]) && !/même jour/.test(p.gauche('B0103')[10]), j([p.gauche('B0012')[10], p.gauche('B0103')[10]]));
 });
 test('l’accusé de réception : avant d’attendre son tour, l’initiale est en majuscule, grise, sur la couleur du gars, et la saisie est en file ; une fois écrite, elle est noire et la file est vide', () => {
   const p = installe();

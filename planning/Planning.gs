@@ -23,7 +23,6 @@ function onOpen() {
     .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
-    .addItem('Reprendre une liste de placements…', 'menuReprendrePlacements')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
@@ -439,24 +438,6 @@ function plgRecalculerAtelier_(ss) {
   try { if (r && typeof cdgCalculer_ === 'function') cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('recalcul de l’atelier, commandes :', err && err.message); }
   return r;
 }
-// ── Planning 1.6 : la reprise. Une liste « n° de série, gars, jour » collée dans un onglet est placée d'un coup ──
-function menuReprendrePlacements() {
-  return plgCommande_('Reprendre une liste de placements', (ss, ui) => {
-    const T = 'Reprendre une liste de placements';
-    const rep = ui.prompt(T, 'Colle d’abord ta liste dans un onglet : ligne 1 = les titres, puis une ligne par jour avec, dans les colonnes A, B, C :\n'
-      + 'le n° de série (B0012), le gars de l’atelier (son nom ou son initiale), le jour (14/01/2027).\n\nNom de cet onglet ?', ui.ButtonSet.OK_CANCEL);
-    if (rep.getSelectedButton() !== ui.Button.OK) return null;
-    const nom = plTexte_(rep.getResponseText()) || 'REPRISE';
-    if (!ss.getSheetByName(nom)) { ui.alert(T, 'Pas fait : l’onglet « ' + nom.slice(0, 40) + ' » n’existe pas.', ui.ButtonSet.OK); return null; }
-    // Google ne garde pas le verrou des commandes pendant qu'une fenêtre est ouverte : il est repris ici
-    if (!LockService.getDocumentLock().tryLock(10000)) { ui.alert(T, 'Quelqu’un d’autre écrit en ce moment : rien n’a été écrit. Relance la commande dans une minute.', ui.ButtonSet.OK); return null; }
-    const r = pagReprendre_(ss, nom);
-    ui.alert(T, r.lues + ' ligne(s) lue(s), ' + r.faits + ' jour(s) placé(s).' + (r.refus.length ? '\n\nPas pris (' + r.refus.length + ') :\n' + r.refus.slice(0, 20).join('\n') + (r.refus.length > 20 ? '\n…' : '') : '')
-      + '\n\nLa commande peut être relancée : ce qui est déjà placé n’est pas écrit deux fois.', ui.ButtonSet.OK);
-    return r;
-  });
-}
-
 // ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
 function menuPointAtelier() {
   return plgCommande_('Point atelier : aperçu', (ss, ui) => {

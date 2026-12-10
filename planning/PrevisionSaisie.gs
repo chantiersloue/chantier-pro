@@ -2,11 +2,11 @@
 // PLANNING LOUÉ — lot 20 : PRÉVISION ATELIER, LA SAISIE (programme du planning seulement)
 //
 // Tout ce qui ÉCRIT dans une semaine à partir de PRÉVISION ATELIER : la frappe d'une initiale, le versement des placements gardés
-// quand leur semaine est créée, « Placer une série » sur des jours sélectionnés, la reprise d'une liste collée.
+// quand leur semaine est créée, « Placer une série » sur des jours sélectionnés.
 // Les règles et le dessin sont dans PrevisionAtelier.gs (commun aux deux programmes). Ce fichier s'appuie sur Planning.gs
 // (plgEcrireRiches_, plgColorer_, plgListes_…) : il n'entre PAS dans le programme de publication.
 //
-// LA CASE D'UN GARS, quand une série y arrive ou en part (les mêmes règles partout : frappe, versement, reprise, « Placer ») :
+// LA CASE D'UN GARS, quand une série y arrive ou en part (les mêmes règles partout : frappe, versement, « Placer ») :
 //   - ajout dans une case vide : « Huisseries » puis « B0012 Huiss. 901 » (le titre seulement si le type de la série est une tâche
 //     de la liste) ; dans une case qui ne contient QUE ce titre resté seul (recopié de la semaine d'avant) : la série se glisse dessous ;
 //     après une demi-absence : dessous ; dans une case occupée : AU-DESSUS, comme un bloc de plus (la journée est partagée) ;
@@ -25,7 +25,7 @@ function pagTexteSerie_(numero, reg, types, listes) {
 }
 // EXÉCUTER des opérations dans UN onglet de semaine. ops = [{ numero, jour, ajouter, retirer }].
 // Chaque case est lue à l'instant, écrite avec ses numéros en petit ; les hauteurs et les couleurs sont refaites.
-// Rend { faits, echecs: [{ numero, jour, nom, raison }] }. o.sansLimite : pas de limite de travaux par case (versement, reprise).
+// Rend { faits, echecs: [{ numero, jour, nom, raison }] }. o.sansLimite : pas de limite de travaux par case (versement).
 function pagAppliquerSemaine_(ss, sh, ops, o) {
   const echecs = [], echec = (op, nom, raison) => echecs.push({ numero: op.numero, jour: op.jour, nom: nom, raison: raison });
   const tous = op => op.ajouter.concat(op.retirer);
@@ -514,21 +514,4 @@ function pagPlacerSelection_(ss, ui, curseur) {
     + (tous.length ? '\n\nPas pris :\n' + tous.slice(0, 12).join('\n') + (tous.length > 12 ? '\n…' : '') : '');
   ui.alert(T, message, ui.ButtonSet.OK);
   return { ok: true, faits: r.faits, refus: tous, message: message };
-}
-// LA REPRISE : une liste « n° de série, gars, jour » collée dans un onglet (ligne 1 : les titres) est placée d'un coup, comme
-// autant de saisies. Rejouable : ce qui est déjà placé n'est pas écrit deux fois. Rend { lues, faits, refus }.
-function pagReprendre_(ss, nomOnglet) {
-  const aujourdhui = plgAujourdhui_(), sh = ss.getSheetByName(nomOnglet);
-  if (!sh) throw new Error('l’onglet « ' + nomOnglet + ' » n’existe pas');
-  const ctx = pagLire_(ss, aujourdhui);
-  if (!ctx) throw new Error('la prévision d’atelier n’est pas installée (menu « Vérifier l’atelier »)');
-  const n = Math.max(0, sh.getLastRow() - 1), lignes = n ? sh.getRange(2, 1, Math.min(n, PA_MAX.memoire), 3).getValues() : [];
-  const d = paReprise_(lignes, ctx.gars, srOuvertes_(ctx.reg.lignes), aujourdhui, ctx.ferie);
-  // ce qui est déjà placé n'est pas redemandé
-  d.ops.forEach(op => { op.ajouter = op.ajouter.filter(nom => !((ctx.placements[op.numero]) || []).some(p => p.jour === op.jour && plNorm_(p.nom) === plNorm_(nom))); });
-  const ops = d.ops.filter(op => op.ajouter.length);
-  const r = ops.length ? pagAppliquer_(ss, ops, ctx, { sansLimite: true }) : { faits: 0, refus: [] };
-  srgCalculer_(ss, aujourdhui);
-  try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('reprise, commandes :', err && err.message); }
-  return { lues: lignes.filter(x => x.some(v => plTexte_(v))).length, faits: r.faits, refus: d.refus.concat(r.refus) };
 }

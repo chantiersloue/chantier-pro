@@ -784,6 +784,7 @@ function serRegistreAPrecision_(sh) {
 // Jamais déplacée, jamais supprimée. L'appli n'écrit l'état que pour une ligne neuve ou une ligne encore « à valider » (reste
 // d'avant la v11.8) ; et « annulée », quand un conducteur annule la série dans l'appli, sur toute ligne qui n'est pas « faite »
 // (le même geste que choisir « annulée » à la main dans le registre). Les autres états sont ceux du planning : jamais touchés.
+// La semaine souhaitée : écrite à la création de la ligne seulement (v11.10).
 function serRegistreEcrire_(s, o) {
   o = o || serRegistreOuvrir_();
   const sh = o.sh;
@@ -826,7 +827,9 @@ function serRegistreEcrire_(s, o) {
       if (!ligne || String(r[SER_C.ref - 1]).trim() !== s.ref) throw new Error('le registre bouge pendant l’écriture : nouvel essai au prochain passage');
     }
     const ecrire = (col, v) => { if (String(r[col - 1]) !== String(v)) sh.getRange(ligne, col).setValue(cellule_(v)); };
-    Object.keys(voulu).forEach(c => ecrire(Number(c), voulu[c]));
+    // v11.10 : la SEMAINE SOUHAITÉE n'est écrite qu'à la création de la ligne. Ensuite elle appartient au planning : un délai
+    // tapé (ou effacé) dans PRÉVISION ATELIER ou dans SÉRIES n'est plus jamais remplacé par celui de la fiche.
+    Object.keys(voulu).forEach(c => { if (Number(c) !== SER_C.semaine) ecrire(Number(c), voulu[c]); });
     const etatLu = serNet_(r[SER_C.etat - 1]);
     if (!etatLu || etatLu === SER_ETAT_REGISTRE.aValider
       || (s.etat === SER_ETAT.annulee && etatLu !== SER_ETAT_REGISTRE.faite && etatLu !== SER_ETAT_REGISTRE.annulee)) ecrire(SER_C.etat, etat);

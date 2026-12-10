@@ -204,6 +204,21 @@ test('UN SEUL compteur pour tous les types, dans l’ordre (B0001, B0002…), sa
   g.proprietes.SERIES_DERNIERS = JSON.stringify({ B: 9999 });
   egal([n(fiche()), n(fiche())], ['B10000', 'B10001']);
 });
+test('v11.10 : la semaine souhaitée n’est écrite qu’à la création de la ligne ; changée ou effacée dans le planning, elle n’est plus jamais remplacée', () => {
+  const g = environnement();
+  const ref = 'serie-0001-abcd';
+  egal(appel(g, 'franck', 'serieNouvelle', { id: ref, chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50' }).data.numero, 'B0001');
+  const ligne = g.classeurs.PLAN.feuilles['SÉRIES'].lignes[1];
+  egal(ligne[3], '2026-S50', 'à la création : la semaine de la fiche');
+  ligne[3] = '2026-S52';                       // Franck change le délai dans PRÉVISION ATELIER
+  ligne[1] = 'CHANTIER MAL ÉCRIT';             // … les autres colonnes de l'appli, elles, sont toujours remises
+  egal(g.ctx.serRegistreSynchroniser_(ref), true);
+  egal([registre(g)[0][1], registre(g)[0][3], registre(g).length], ['CHANTIER TEST 2', '2026-S52', 1]);
+  ligne[3] = '';                               // délai effacé : la série reste « sans délai »
+  egal(g.ctx.serRegistreSynchroniser_(ref), true);
+  egal(registre(g)[0][3], '');
+  egal(journal(g).length, 1);
+});
 test('la semaine souhaitée vient du délai : « Semaine S19 » = la prochaine, « Pour le 30/11 » (un lundi) = la semaine d’avant, illisible = la semaine en cours', () => {
   const g = environnement();
   const s = (delai, jour) => g.ctx.serSemaineDuDelai_(delai, jour || '2026-11-19');
