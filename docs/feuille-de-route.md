@@ -1,9 +1,20 @@
-# Feuille de route — mise à jour du 10/12/2026, soir (atelier : planning 1.9 construit sur `lot-19`, à recoller sur TEST)
+# Feuille de route — mise à jour du 10/12/2026, nuit (atelier : planning 1.9 fini et serveur v11.10 construits sur `lot-19`, à recoller sur TEST le 11/12)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 quater. 10/12/2026 (nuit) : planning 1.9 fini, serveur v11.10 — séance d'essais du 11/12
+
+- **Les empreintes du paragraphe « 0 ter » ne sont plus les bonnes.** À recoller depuis `chantier-pro-lot16` (commit `920248e`) : programme du planning **`54e385098f`**, programme de publication **`6d7d3cd473`** (Planning Loué 1.9) ; serveur **v11.10**, empreinte **`fc35511768`** avec outils d'essai (TEST), **`b88410a472`** sans (production) ; pages de l'appli 10.10 inchangées (`2d0b72d28b`). **Rien n'a tourné chez Google. Rien sur TEST, rien en production, aucun déclencheur, aucun mail.**
+- **Dedans, en plus du « 0 ter »** : plus d'alerte « même jour » ; menu « Reprendre une liste de placements » retiré ; le serveur ne réécrit plus la semaine souhaitée après la création ; la précision dans le point atelier du lundi ; lectures allégées (une frappe : 144 → 122 allers-retours) ; **nouveau menu « Comparer prévu / réalisé… »** (onglet PRÉVU-RÉALISÉ, une case « Appliquer » par ligne).
+- **La feuille à suivre le 11/12 : `chantier-pro-lot16\docs\essais-du-11-12.md`** (blocs 0, 1, F, G, H, S, C, D, avec les durées et ce qui peut sauter). La procédure de production refaite : `docs\production-atelier.md` (le planning d'abord, le serveur après).
+- **À savoir avant la production** : mettre le serveur et l'appli 10.10 en production montre la tuile « À commander » (groupe B) aux gars, sans interrupteur. Le planning 1.9, lui, peut partir seul.
+- **Vraies données (fichiers privés, `_prive\jour1-atelier`)** : commandes en cours vérifiées avec les règles de la 1.9 (onglet APERÇU 1.9), listes des types de portes et de vitrage (onglet TYPES À COLLER), LISEZ-MOI mis à jour ; copies d'avant dans `_prive\sauvegardes`.
+- **Relecture indépendante de l'ensemble (un tour)** : aucun bug bloquant dans le code, 4 points importants et 9 mineurs corrigés (`DECISIONS.md`, D20-52 à D20-59).
+- **État de TEST** : planning 1.8, serveur v11.9 ; déclencheurs du serveur de TEST retirés (à reposer au début de la séance) ; programme de publication de TEST en marche (gestes A17 et E17 avant de recoller ; `arreterPublication` en fin d'essais).
+- **Questions posées à Franck le 10/12 (nuit)** : méthode de « Comparer » (séries d'une seule épaisseur, vitrage par estimation, mini et maxi sans numéro) ; la page Séries de l'appli montre la semaine de la fiche ; le fichier privé `reprise-placements.xlsx` à supprimer ou non ; le groupe B avant la production du serveur ; les listes de types ; les choix de la 1.9 (couleur du 4e gars, « Précision » modifiable, reçues masquées après 90 jours).
 
 ## 0 ter. 10/12/2026 (soir) : Planning Loué 1.9 construit — à recoller sur TEST demain
 
