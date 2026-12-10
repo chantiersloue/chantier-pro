@@ -20,6 +20,7 @@ function creerGoogle(options = {}) {
     f.maxLignes = f.maxLignes || 1000;
     const plage = (r, c, nr, nc) => {
       if (r < 1 || c < 1 || nr < 1 || nc < 1 || r + nr - 1 > Math.max(f.maxLignes, f.lignes.length)) throw new Error('Those rows are out of bounds.');
+      if (c + nc - 1 > Math.max(f.maxColonnes || 26, largeur())) throw new Error('Those columns are out of bounds.');
       const p = {
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => {
           const v = cellule(r + i, c + j); return v === undefined ? '' : v; })),
@@ -48,7 +49,8 @@ function creerGoogle(options = {}) {
       // Renommer un onglet, supprimer une ligne (utilisés par la porte de service de la copie TEST)
       setName: n => { if (feuilles[n]) throw new Error('Un onglet porte déjà ce nom'); delete feuilles[f.nom]; f.nom = n; feuilles[n] = f; return f.api; },
       deleteRow: r => { f.lignes.splice(r - 1, 1); },
-      getMaxColumns: () => 26, isSheetHidden: () => false,
+      getMaxColumns: () => f.maxColonnes || 26, isSheetHidden: () => false,
+      insertColumnsAfter: (apres, n) => { f.maxColonnes = (f.maxColonnes || 26) + n; f.colonnesAjoutees = (f.colonnesAjoutees || 0) + n; },
       appendRow: l => { f.ecritures = (f.ecritures || 0) + 1; f.lignes.push(l.slice()); },
       getDataRange: () => plage(1, 1, Math.max(1, f.lignes.length), largeur()),
       getRange: (r, c, nr = 1, nc = 1) => plage(r, c, nr, nc),

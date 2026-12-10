@@ -243,7 +243,7 @@ function pagPlacerSelection_(ss, ui, curseur) {
   const ops = [], refus = [];
   curseur.jours.forEach(jour => {
     if (jour < aujourdhui) { refus.push(psJour_(jour) + ' : jour passé'); return; }
-    if (ctx.ferie(jour)) { refus.push(psJour_(jour) + ' : férié'); return; }
+    if (ctx.ferie(jour)) { refus.push(psJour_(jour) + ' : ' + (ctx.ferie(jour) === PS_VENDREDI ? 'pas de fabrication le vendredi' : 'férié')); return; }
     if (ctx.absent(nom, jour)) { refus.push(psJour_(jour) + ' : ' + nom + ' est absent'); return; }
     if (((ctx.placements[curseur.numero]) || []).some(p => p.jour === jour && plNorm_(p.nom) === plNorm_(nom))) return;
     ops.push({ numero: curseur.numero, jour: jour, ajouter: [nom], retirer: [] });

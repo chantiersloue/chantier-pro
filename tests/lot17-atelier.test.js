@@ -51,7 +51,7 @@ function environnement(o = {}) {
   g.ctx.genererCle(); g.ctx.preparerOngletsLot2();
   const u = g.feuilles['Utilisateurs'];
   u.lignes.length = 1;
-  [['franck', 'Franck ESSAI', 'Admin'], ['seb', 'Sébastien ESSAI', 'Conducteur'], ['kevin', 'Kévin ESSAI', 'Poseur'], ['thomas27', 'Thomas ESSAI', 'Poseur']]
+  [['franck', 'Franck ESSAI', 'Admin'], ['seb', 'Sébastien ESSAI', 'Conducteur'], ['kevin', 'Kévin ESSAI', 'Poseur'], ['thomas27', 'Thomas ESSAI', 'Poseur']].concat(o.comptes || [])
     .forEach(x => u.lignes.push([x[0], x[1], x[2], true, false, '', '', false, false, '']));
   g.ctx.traiterComptes();
   // Kévin a le chantier 1 et « Résidence de l'Été » ; Thomas n'a aucun chantier
@@ -90,10 +90,11 @@ function test(nom, fn) {
 }
 
 console.log('Lot 17 — fiche de fabrication : le temps prévu (colonne 19) et les quantités par épaisseur (colonne 20)');
-test('la constante SER_P vaut { heuresFiche: 19, quantites: 20 } (à comparer à SR_P du planning à l’intégration) ; les colonnes 21 à 24 n’y sont pas', () => {
-  const source = lire('apps-script/Series.gs');
-  assert.ok(source.indexOf('const SER_P = { heuresFiche: 19, quantites: 20 };') > -1);
-  egal((source.match(/SER_P\.\w+/g) || []).filter(x => x !== 'SER_P.heuresFiche' && x !== 'SER_P.quantites'), []);
+test('la constante SER_P vaut { heuresFiche: 19, quantites: 20, precision: 26 } — les mêmes numéros que SR_P du planning ; les colonnes 21 à 25 (celles du planning) n’y sont pas', () => {
+  const source = lire('apps-script/Series.gs'), planning = lire('planning/Series.gs');
+  assert.ok(source.indexOf('const SER_P = { heuresFiche: 19, quantites: 20, precision: 26 };') > -1);
+  assert.ok(/const SR_P = \{ heuresFiche: 19, quantites: 20, [^}]*precision: 26, nb: 26 \};/.test(planning), 'SR_P du planning');
+  egal((source.match(/SER_P\.\w+/g) || []).filter(x => x !== 'SER_P.heuresFiche' && x !== 'SER_P.quantites' && x !== 'SER_P.precision'), []);
 });
 test('réglage ÉTEINT : le temps prévu est ignoré — ni dans le PDF, ni dans le mail, ni dans le planning', () => {
   const g = environnement({ allume: false });
@@ -210,7 +211,7 @@ test('un journal créé avant le lot 17 (23 titres) reçoit ses deux titres à l
   const jn = g.feuilles['Séries (journal)'];
   jn.lignes[0].length = 23;
   envoyer(g, 'seb', fiche({ tempsPrevu: '4' }));
-  egal([jn.lignes[0].length, jn.lignes[0][22], jn.lignes[0][23], jn.lignes[0][24], jn.lignes[1][23]], [26, 'Essais d’envoi', 'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)', 4]);
+  egal([jn.lignes[0].length, jn.lignes[0][22], jn.lignes[0][23], jn.lignes[0][24], jn.lignes[1][23]], [27, 'Essais d’envoi', 'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)', 4]);
 });
 
 console.log('Lot 17 — la vue « Atelier » d’un chantier (lecture seule)');
@@ -402,6 +403,53 @@ test('porte à oculus : le nombre d’oculus dans la case → « 2o » ; case vi
   egal([q([{ qt: '2', nature: 'Âme pleine à oculus', vitrages: '1' }]), q([{ qt: '2', nature: 'À oculus' }]), q([{ qt: '2', nature: 'À oculus', vitrages: '0' }]),
     q([{ qt: '3', nature: 'Vitrée', vitrages: '2' }, { qt: '1', nature: 'à OCULUS', vitrages: '2' }]), q([{ qt: '2', nature: 'Âme pleine' }])], ['2o', '?o', '?o', '6v + 2o', '']);
   egal(g.ctx.serQuantitesTexte_('8x90 + ?o'), '8x90 + ?o');
+});
+
+console.log('v11.9 — la précision de la fiche (bâtiment, étage, zone), le temps prévu du rôle Atelier');
+const TITRES_26 = TITRES.concat(TITRES_17, ['Reste à placer (écrit par le programme)', 'Précision (bâtiment, étage, zone)']);
+test('la « zone » de la fiche est gardée au journal (27e colonne, ajoutée à la feuille) et écrite en 26e colonne du registre, à la création de la ligne', () => {
+  const g = environnement({ titres: TITRES_26 });
+  envoyer(g, 'kevin', fiche({ zone: '  Distri   BAT E RDC ' }));
+  const jn = g.feuilles['Séries (journal)'], l = registre(g)[0];
+  egal([jn.lignes[0][26], jn.lignes[1][26], jn.api.getMaxColumns()], ['Précision (bâtiment, étage, zone)', 'Distri BAT E RDC', 27]);
+  egal([l.length, l[0], l[19], l.slice(20, 25), l[25]], [26, 'B0001', '5x75', ['', '', '', '', ''], 'Distri BAT E RDC'], 'les colonnes 21 à 25, celles du planning, restent vides');
+  // sans zone : la ligne s'arrête comme avant ; une zone démesurée ou piégée : 80 caractères, jamais une formule
+  envoyer(g, 'kevin', fiche());
+  envoyer(g, 'kevin', fiche({ zone: '=1+1 ' + 'x'.repeat(200) }));
+  egal([registre(g)[1].length, registre(g)[2][25].length <= 81, String(registre(g)[2][25]).charAt(0) !== '='], [20, true, true]);
+});
+test('un registre sans la colonne « Précision » (planning d’avant la 1.7) : rien n’y est écrit, la fiche part comme avant ; la précision reste au journal', () => {
+  const g = environnement();
+  const r = envoyer(g, 'kevin', fiche({ zone: 'Bât. B' }));
+  egal([r.code, registre(g)[0].length, journal(g)[0][26]], ['ENREGISTRE', 20, 'Bât. B']);
+});
+test('une ligne déjà là : la précision tapée ou corrigée dans le registre n’est JAMAIS remplacée ; une case vide est remplie au passage suivant', () => {
+  const g = environnement({ titres: TITRES_26 });
+  envoyer(g, 'seb', fiche({ zone: 'Bât. B' }));
+  const ref = journal(g)[0][0];
+  registre(g)[0][25] = 'Bât. B — cage 2 (corrigé au bureau)';
+  g.ctx.serRegistreSynchroniser_(ref);
+  egal(registre(g)[0][25], 'Bât. B — cage 2 (corrigé au bureau)');
+  registre(g)[0][25] = '';
+  g.ctx.serRegistreSynchroniser_(ref);
+  egal(registre(g)[0][25], 'Bât. B');
+});
+test('« Nouvelle série » : la précision (facultative) est rendue à la page, écrite au registre et montrée dans la liste', () => {
+  const g = environnement({ titres: TITRES_26 });
+  const r = appel(g, 'franck', 'serieNouvelle', { id: 'serie-0101-abcd', chantier: 'CHANTIER TEST 1', type: 'Mobilier', semaine: '2026-S50', precision: ' Bât. B,  2e étage ' });
+  egal([r.ok, r.data.numero, r.data.precision, registre(g)[0][25]], [true, 'B0001', 'Bât. B, 2e étage', 'Bât. B, 2e étage']);
+  const sans = appel(g, 'franck', 'serieNouvelle', { id: 'serie-0102-abcd', chantier: 'CHANTIER TEST 1', type: 'Mobilier', semaine: '2026-S50' });
+  egal([sans.ok, sans.data.precision, registre(g)[1].length], [true, '', 18]);
+  egal(appel(g, 'franck', 'series').data.recentes.map(x => [x.numero, x.precision]), [['B0002', ''], ['B0001', 'Bât. B, 2e étage']]);
+});
+test('temps prévu : pris d’un compte au rôle Atelier comme d’un conducteur ; toujours ignoré d’un poseur', () => {
+  const g = environnement({ comptes: [['chef', 'Chef ESSAI', 'Atelier']] });
+  envoyer(g, 'chef', fiche({ tempsPrevu: '6' }));
+  envoyer(g, 'kevin', fiche({ tempsPrevu: '6' }));
+  egal(registre(g).map(l => [l[0], l[18]]), [['B0001', 6], ['B0002', '']]);
+  assert.ok(/Temps prévu : <b[^>]*>6 h<\/b>/.test(pdfs(g)[0]) && !/Temps prévu/.test(pdfs(g)[1]));
+  const page = lire('fiche-fabrication.html');
+  assert.ok(page.indexOf("c.profil.conducteur === true || c.profil.role === 'Atelier'") > -1, 'la page montre la case au rôle Atelier');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

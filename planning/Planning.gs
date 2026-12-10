@@ -216,7 +216,8 @@ function plgCalculerSeries_(ss, aujourdhui, options) {
 function plgSurEditionSeries_(ss, plage) {
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
-  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche);
+  // … et la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER)
+  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision);
   if (plage.getRow() + plage.getNumRows() - 1 < 2 || !suivi) return 'hors des colonnes suivies';
   plgCalculerSeries_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }

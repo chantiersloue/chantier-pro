@@ -107,6 +107,8 @@ Solutions écartées : garder deux copies et comparer (il faudrait trancher à l
 6. **« +B+T »** : le « + » devant évite que Sheets propose autre chose en cours de frappe. Si la saisie semi-automatique de Sheets gêne quand même, il faudra la décocher (menu Outils → Saisie semi-automatique). À voir pendant tes essais.
 7. **Fériés travaillés** : aujourd'hui seul le lundi de Pentecôte se règle. Y a-t-il d'autres jours fériés où l'atelier travaille ?
 
+**Réponses de Franck (10/12/2026)** : 1 oui (une case compte au plus une journée) ; 2 à 5 : OK (16 semaines, le prénom, la charge en haut, une couleur fixe par gars) ; 7 : aucun autre férié travaillé que le lundi de Pentecôte (déjà réglable). Corrections demandées, faites dans le **planning 1.7** : la colonne « Désignation » montre le type **et la précision** de la fiche (bâtiment, étage, zone) ; une série sans semaine souhaitée reste en bas de la liste, avec l'alerte « ⚠ sans délai » ; **pas de fabrication le vendredi**, réglable (RÉGLAGES ATELIER, « Fabrication à l'atelier le vendredi : oui ou non », posé à « non »).
+
 ## 10. Ce que la relecture indépendante a trouvé (10/12/2026, un tour)
 
 Corrigé, avec un test pour chaque point :

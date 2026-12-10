@@ -98,7 +98,7 @@ test('ce que demande une saisie : ajout, retrait, remplacement ; refus du passé
   egal(o([{ ligne: 11, colonne: col('2026-11-19'), texte: 'p' }]).aujourdhui, true);
   const refus = t => o([{ ligne: 11, colonne: t[0], texte: t[1] }]);
   assert.ok(/passé/.test(refus([col('2026-11-17'), 'p']).refus[0]) && !refus([col('2026-11-17'), 'p']).ops.length);
-  assert.ok(/jour férié \(Noël\)/.test(refus([col('2026-12-25'), 'p']).refus[0]));
+  assert.ok(/jour non travaillé \(Noël\)/.test(refus([col('2026-12-25'), 'p']).refus[0]));
   assert.ok(/Thomas R\. est absent/.test(refus([col('2026-11-26'), 't']).refus[0]));
   assert.ok(/« z » n’est pas l’initiale/.test(refus([col('2026-11-25'), 'z']).refus[0]));
   egal(o([{ ligne: 9, colonne: col('2026-11-25'), texte: 'p' }, { ligne: 10, colonne: 5, texte: 'p' }, { ligne: 12, colonne: col('2026-11-25'), texte: 'p' }]), { ops: [], refus: [], aujourdhui: false }, 'hors des lignes de séries ou hors des jours : rien');
@@ -155,6 +155,8 @@ function installe(options) {
   const p = { g: g, ctx: ctx, ss: ss };
   (o.semaines || [['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23']]).forEach(x => { const sh = ss.insertSheet(x[0], 0); ctx.plgEcrireSemaine_(ss, sh, semaine(x[1]), ctx.plgListes_(ss)); });
   ctx.srgInstaller_(ss);
+  // ces tests ont été écrits avec un vendredi fabriqué : le réglage (posé à « non » par l'installation) est remis à « oui » ; le vendredi sans fabrication a ses propres tests
+  if (!o.vendrediFerme) ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('oui');
   p.series = g.onglet('PLANNING', 'SÉRIES');
   [['B0012', 'LES TILLEULS', 'Huisseries', '2026-S48', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
     ['B0103', 'LES LILAS', 'Étagères', '2026-S50', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
@@ -308,7 +310,7 @@ test('les refus : jour passé, initiale inconnue, jour férié, gars absent, tro
   assert.ok(/ce jour est passé/.test(p.frappe('B0012', '2026-11-17', 'p')[0]));
   egal(p.caseDe('B0012', '2026-11-17'), '');
   assert.ok(/« z » n’est pas l’initiale d’un gars/.test(p.frappe('B0012', '2026-11-24', 'z')[0]));
-  assert.ok(/jour férié \(Noël\)/.test(p.frappe('B0012', '2026-12-25', 'p')[0]));
+  assert.ok(/jour non travaillé \(Noël\)/.test(p.frappe('B0012', '2026-12-25', 'p')[0]));
   p.taper('2026-S48', 'Paul M.', 0, 'Congés');
   assert.ok(/Paul M\. est absent ce jour-là/.test(p.frappe('B0012', '2026-11-23', 'p')[0]));
   p.ss.getSheetByName('2026-S48').getRange(p.ligneDe('2026-S48', 'Thomas R.'), 3).setValue('B0103 Étag. 903\nB0050 Huiss. 903\nRangement');      // deux séries et autre chose : 3 travaux
@@ -438,13 +440,13 @@ test('« Vérifier l’atelier » : installe ce qui manque, redessine en entier 
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal([p.caseDe('B0012', '2026-11-26'), p.pa().lignes[4][1], p.caseDe('B0012', '2026-11-24')], ['', 'Paul M.', 'P']);
   assert.ok(/B0012 Zoé X\. mer\. 25\/11 : pas encore versé dans sa semaine \(Zoé X\. n’est pas dans l’atelier de la semaine 2026-S48\)/.test(r.message), r.message);
-  assert.ok(/n’a pas encore fait son passage de nuit en « Planning Loué 1\.6 »/.test(r.message), r.message);
+  assert.ok(/n’a pas encore fait son passage de nuit en « Planning Loué 1.7 »/.test(r.message), r.message);
   // le programme de publication passe (même Sheet, sans les fichiers du programme du planning) : il signe, et ne verse rien
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   p.frappe('B0103', '2026-12-08', 't');
   const nuit = pub.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
-  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.6 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
+  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.7 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
   assert.ok(!/programme de publication/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
   p.g.onglet('PLANNING', MEM).lignes[0][5] = 'Planning Loué 1.5 — 2026-11-18';
   assert.ok(/⚠ Le programme de publication est en « Planning Loué 1\.5 »/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
@@ -555,9 +557,9 @@ test('un seul des deux programmes recollé : le témoin de la grille le dit (le 
   const p = installe(), m = p.ss.getSheetByName(MEM);
   assert.ok(!/programme de publication/.test(p.temoin()), 'le jour même : on attend la nuit');
   p.g.maintenant += 86400000; p.calculer();
-  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1\.6 »/.test(p.temoin()), p.temoin());
+  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.7 »/.test(p.temoin()), p.temoin());
   m.getRange(1, 6).setValue('Planning Loué 1.5 — 2026-11-20'); p.calculer();
-  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1\.6 »/.test(p.temoin()), p.temoin());
+  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.7 »/.test(p.temoin()), p.temoin());
   // « verifierPublication » (lancée à la main après avoir recollé le programme de publication) signe tout de suite
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
@@ -575,6 +577,62 @@ test('verrou occupé pendant une frappe dans une semaine : les états sont calcu
   p.frappe('B0012', '2026-11-27', 't');
   egal([p.caseDe('B0012', '2026-11-24'), p.caseDe('B0103', '2026-11-25'), p.mem().length, H1(p)], ['P', 'T', 0, '']);
   egal(p.erreurs(), []);
+});
+
+console.log('\nPlanning 1.7 — désignation, « sans délai », vendredi sans fabrication');
+test('« Désignation » montre le type ET la précision du registre (bâtiment, étage, zone) : deux séries du même chantier se distinguent', () => {
+  const p = installe();
+  const se = p.ss.getSheetByName('SÉRIES');
+  p.series.lignes.push(['B0104', 'LES TILLEULS', 'Huisseries', '2026-S48', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0004-aaaa', '']);
+  se.getRange(p.series.lignes.findIndex(x => x[0] === 'B0012') + 1, 26).setValue('Distri BAT E RDC');
+  se.getRange(p.series.lignes.findIndex(x => x[0] === 'B0104') + 1, 26).setValue('Distri BAT E R+1');
+  p.calculer();
+  egal([p.gauche('B0012')[2], p.gauche('B0104')[2], p.gauche('B0103')[2]], ['Huisseries — Distri BAT E RDC', 'Huisseries — Distri BAT E R+1', 'Étagères'], 'sans précision : le type seul');
+  egal(p.erreurs(), []);
+});
+test('une série sans semaine souhaitée : en bas de la liste, avec l’alerte « sans délai »', () => {
+  const p = installe();
+  p.series.lignes.push(['B0001', 'LES TILLEULS', 'Mobilier', '', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0005-aaaa', '']);
+  p.calculer();
+  egal([p.ligne('B0012') < p.ligne('B0103'), p.ligne('B0103') < p.ligne('B0001')], [true, true], 'après toutes celles qui ont un délai, même avec un plus petit numéro');
+  egal([p.gauche('B0001')[3], /⚠ sans délai/.test(p.gauche('B0001')[10]), /sans délai/.test(p.gauche('B0012')[10])], ['', true, false]);
+});
+test('vendredi sans fabrication (réglage à « non ») : 4 jours disponibles, la colonne du vendredi est grisée, une initiale y est refusée et c’est dit ; à « oui », tout revient', () => {
+  const p = installe({ vendrediFerme: true });
+  egal([p.charge('Paul M.', '2026-11-23'), p.charge('Paul M.', '2026-12-21')], ['0/4', '0/4'], 'S52 : le vendredi 25/12 n’est retiré qu’une fois');
+  egal(p.fond('B0012', '2026-11-27'), '#E0E0E0', 'grisée comme un jour férié');
+  const dit = p.frappe('B0012', '2026-11-27', 'p');
+  assert.ok(/jour non travaillé \(Vendredi sans fabrication\)/.test(dit[0]), j(dit));
+  egal([p.caseDe('B0012', '2026-11-27'), p.cases('2026-S48', 'Paul M.')[4], p.serie('B0012')[4]], ['', '', 'à planifier']);
+  egal(p.frappe('B0012', '2026-11-26', 'p'), [], 'le jeudi est pris');
+  p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('oui');
+  p.calculer();
+  egal([p.charge('Paul M.', '2026-11-23'), p.frappe('B0012', '2026-11-27', 'p')], ['1/5', []]);
+  egal(p.erreurs(), []);
+});
+
+test('vendredi sans fabrication : ce qui est DÉJÀ placé un vendredi (dans une semaine, ou gardé pour une semaine pas encore créée) reste montré, compté et versé — rien ne disparaît', () => {
+  const p = installe();                                           // vendredi fabriqué : deux vendredis sont placés
+  egal(p.frappe('B0012', '2026-11-27', 'p'), []);                 // S48, créée
+  egal(p.frappe('B0012', '2026-12-04', 'p'), []);                 // S49, pas encore créée : gardé
+  egal([p.serie('B0012')[23], p.mem().map(x => x.slice(0, 3))], [2, [['B0012', '2026-12-04', 'Paul M.']]]);
+  p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('non');
+  p.calculer();
+  egal([p.serie('B0012')[23], p.caseDe('B0012', '2026-11-27'), p.caseDe('B0012', '2026-12-04'), p.charge('Paul M.', '2026-11-23'), p.charge('Paul M.', '2026-11-30')], [2, 'P', 'P', '1/4', '1/4']);
+  egal(p.mem().length, 1, 'le placement gardé est toujours là');
+  egal(p.erreurs(), []);
+});
+test('une précision tapée dans SÉRIES (26e colonne) redessine « Désignation » tout de suite ; « sans délai » et « matériel » gardent le même ordre d’un calcul à l’autre', () => {
+  const p = installe();
+  const se = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0012') + 1;
+  se.getRange(l, 26).setValue('Bât. B, 2e étage');
+  p.ctx.onEdit({ range: se.getRange(l, 26), source: p.ss });
+  egal(p.gauche('B0012')[2], 'Huisseries — Bât. B, 2e étage');
+  se.getRange(l, 26).setValue('x'.repeat(200));
+  p.ctx.onEdit({ range: se.getRange(l, 26), source: p.ss });
+  egal(p.gauche('B0012')[2].length, 'Huisseries — '.length + 80, 'une précision démesurée est coupée à 80 caractères');
+  egal([p.ctx.paAlerteMateriel_('⚠ sans délai', true), p.ctx.paAlerteMateriel_('⚠ sans délai · matériel', true), p.ctx.paAlerteMateriel_('⚠ sans délai · matériel', false)],
+    ['⚠ sans délai · matériel', '⚠ sans délai · matériel', '⚠ sans délai']);
 });
 
 console.log('\nLot 20 — les deux programmes');

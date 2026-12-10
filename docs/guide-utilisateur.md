@@ -63,7 +63,9 @@ Sans réseau : pareil. Le relevé attend dans le téléphone et part tout seul.
 
 Une **série** est un numéro de fabrication : la lettre **B** puis quatre chiffres, sans tiret : **B0012**. Le même compteur sert pour tout (huisseries, mobilier, le reste) : le type de la série est écrit à part. L'appli donne le numéro toute seule. Pour taper un numéro, **« b12 »** suffit : l'appli comprend B0012.
 
-Sur la fiche de fabrication, la case **« Temps prévu (heures) »** n'existe que pour les **conducteurs** (un poseur ne la voit pas : il n'a rien à remplir). Elle est **facultative** : si tu connais le temps de fabrication, écris-le (exemple : 12, ou 7,5) ; sinon laisse-la vide. Il s'imprime sur la fiche et sert au planning de l'atelier.
+Sur la fiche de fabrication, remplis la case **« Bâtiment / Étage / Zone »** : elle est recopiée dans le planning de l'atelier, à côté du type de la série (« Huisseries — Bât. B, 2e étage »). Sans elle, deux séries du même chantier se ressemblent.
+
+Sur la fiche de fabrication, la case **« Temps prévu (heures) »** n'existe que pour les **conducteurs** et pour un compte **Atelier** (un poseur ne la voit pas : il n'a rien à remplir). Elle est **facultative** : si tu connais le temps de fabrication, écris-le (exemple : 12, ou 7,5) ; sinon laisse-la vide. Il s'imprime sur la fiche et sert au planning de l'atelier.
 
 Sur les lignes d'**huisserie** : choisis le **type de support** (Cloison, Doublage, Tunnel, Feuillure, SAD) et son épaisseur. La case **« Section (Pd) »** montre alors en gris la profondeur de l'huisserie calculée (cloison de 72 → 90). Si ce n'est pas la bonne, tape la tienne dans la case : c'est elle qui compte.
 
@@ -83,7 +85,7 @@ Pour un **châssis** : bouton **« Châssis »** (à côté de « Huisserie seul
 - Tuile **Séries d'atelier** → **Dernières séries** : les 30 dernières, avec **Voir le PDF**.
 - **Annuler la série…** (si la fiche est fausse ou en double) : le motif est obligatoire. Le numéro n'est jamais redonné, le registre du planning passe « annulée ». **Préviens l'atelier et la personne** : l'appli n'envoie pas de message. Une série déjà notée « faite » dans le planning ne s'annule plus. Une série plus ancienne que les 30 dernières s'annule dans le planning (onglet SÉRIES, état « annulée »). Pour corriger une fiche : annule la série, et la personne renvoie une fiche juste.
 - **Anciennes fiches « à valider »** (seulement s'il en reste d'avant le changement) : elles n'ont pas de numéro ; annule-les.
-- **Nouvelle série** : chantier, type, semaine → un numéro, sans fiche (pour une fiche Excel du bureau). Recopie le numéro sur ta fiche (bouton **Copier le numéro**).
+- **Nouvelle série** : chantier, type, semaine et, si tu veux, une **précision** (bâtiment, étage, zone : c'est elle qui distingue deux séries du même chantier dans le planning) → un numéro, sans fiche (pour une fiche Excel du bureau). Recopie le numéro sur ta fiche (bouton **Copier le numéro**).
 - Il faut du réseau pour annuler une série ou demander un numéro. Sans réseau, la page montre la dernière liste connue ; ce que tu étais en train d'écrire reste à l'écran.
 - **Chantier pas dans la liste** : la page te demande de confirmer (souvent une faute de frappe).
 

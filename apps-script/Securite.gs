@@ -404,6 +404,7 @@ function alerte_(texte, sorte) {
       seriesrappel: '[Loué App] Fiches de fabrication : envoi à vérifier (rappel)',
       seriessanscompte: '[Loué App] Fiche de fabrication partie SANS numéro de série (pas de compte actif)',
       serieskill: '[Loué App] Numéro de série demandé par un skill : clé refusée',
+      serieschef: '[Loué App] Fiches de fabrication : le compte du chef d’atelier est mal réglé (l’atelier ne les reçoit pas)',
     }[sorte] || "[Loué App] Envoi refusé — voir l'onglet Journal";
     GmailApp.sendEmail(emailAdmin_(), sujet,
       texte + "\n\nLes cas suivants de la journée sont notés dans l'onglet « Journal » du Sheet, sans autre mail.\n\nLoué App",

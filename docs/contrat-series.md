@@ -104,7 +104,7 @@ Ce que le skill ne fait pas :
 python outils/serie_skill.py --chantier "901 LES TILLEULS" --type "Huisseries" --semaine 2027-S05 --repere "Bât. A niveaux 1 et 2" --quantites "8x75 + 4x98" --heures 14
 ```
 
-`--repere` est obligatoire. `--quantites` et `--heures` sont facultatifs (mêmes règles qu'aux chapitres 2 et 3 : jamais une estimation maison). La réponse est **une ligne de JSON** (les accents y sont écrits `\u00e9` : c'est normal), avec `"environnement"` (`TEST` ou `PRODUCTION`) :
+`--repere` est obligatoire ; depuis la v11.9, il sert aussi de **précision** de la série (colonne « Précision » de SÉRIES, montrée dans « Désignation » de PRÉVISION ATELIER) : écris-y le bâtiment, l'étage ou la zone, en 80 caractères au plus. `--quantites` et `--heures` sont facultatifs (mêmes règles qu'aux chapitres 2 et 3 : jamais une estimation maison). La réponse est **une ligne de JSON** (les accents y sont écrits `\u00e9` : c'est normal), avec `"environnement"` (`TEST` ou `PRODUCTION`) :
 
 | Réponse | Ce que le skill fait |
 |---|---|

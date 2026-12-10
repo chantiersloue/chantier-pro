@@ -1,6 +1,10 @@
 # Mise en production de l'atelier — marches 3 à 6 (liste à cocher)
 
-Serveur **v11.8**, appli **10.9**, **Planning Loué 1.6**. À faire **seulement après** ton « essais faits » sur TEST (`docs/essais-atelier.md`, marche 2) **et mon accord**.
+Serveur **v11.9**, appli **10.10**, **Planning Loué 1.7** (les numéros « v11.8 », « 10.9 » et « 1.6 » écrits plus bas dans cette liste se lisent « v11.9 », « 10.10 » et « 1.7 »).
+
+**Ordre à respecter : le planning d'abord, le serveur ensuite.** Colle les deux programmes du planning 1.7 et lance **Installer les séries d'atelier** (il ajoute la colonne « Précision » à SÉRIES et le réglage du vendredi) **avant** de coller le serveur v11.9 : sinon la précision des premières fiches n'est pas écrite au registre (`verifierConfig` le dit : « la colonne « Précision » manque »), et il faudra la taper à la main pour ces séries-là.
+
+ À faire **seulement après** ton « essais faits » sur TEST (`docs/essais-atelier.md`, marche 2) **et mon accord**.
 Chaque marche se fait seule, se vérifie seule, et a son retour arrière. Tu peux t'arrêter entre deux marches, plusieurs jours s'il le faut.
 Tout arrive **éteint** : rien ne change pour les gars tant que tu n'as pas fait la marche 6.
 
@@ -65,7 +69,8 @@ Laisse passer au moins un jour entre deux lignes, pour voir l'effet de chacune.
 | ☐ | Quoi | Où | Comment vérifier | Pour l'éteindre |
 |---|---|---|---|---|
 | ☐ | **Séries d'atelier** | Sheet de l'appli, onglet *Réglages* : coche la case | la tuile « Séries d'atelier » apparaît pour les conducteurs ; envoie une fiche de fabrication d'essai : « Série B00xx : fiche enregistrée », une ligne dans SÉRIES | décoche la case : les fiches repartent comme avant |
-| ☐ | **Le chef d'atelier reçoit les fiches de fabrication** | même onglet | la fiche suivante lui arrive par mail ; le mail du conducteur dit « Le chef d'atelier reçoit aussi ce mail » | décoche |
+| ☐ | **Chef d'atelier : identifiant du compte qui reçoit les fiches de fabrication** | même onglet, case B de la ligne : écris l'**identifiant du compte** (onglet *Utilisateurs*) de la personne qui tient l'atelier | `verifierConfig` dit « chef d'atelier : le compte « … » reçoit les fiches de fabrication » | vide la case : c'est de nouveau la personne cochée « chef d'atelier » dans *Contacts* |
+| ☐ | **Le chef d'atelier reçoit les fiches de fabrication** — **à cocher à la mise en service** | même onglet : coche la case | la fiche suivante arrive par mail au compte réglé à la ligne du dessus, **pour tous les chantiers** ; le mail du conducteur dit « Le chef d'atelier reçoit aussi ce mail » | décoche |
 | ☐ | **Point atelier du lundi** | planning, RÉGLAGES ATELIER : « oui » **et** au moins une adresse | menu **Point atelier : aperçu** tout de suite ; le mail le lundi matin | « non », ou vide les adresses |
 | ☐ | **Mail unique** | propriété `MAIL_UNIQUE` = `oui` du serveur | une fiche d'essai : un seul mail au lieu de plusieurs | `non` |
 | ☐ | **Boîte des commandes** | propriétés `BOITE_COMMANDES_ID` et `BOITE_TRAITES_ID` du projet de publication | `docs/lot16c-procedure.md`, seconde partie | vide les deux propriétés |

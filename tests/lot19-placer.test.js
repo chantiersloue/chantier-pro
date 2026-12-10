@@ -103,12 +103,14 @@ const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’
 const semaine = lundi => ({ lundi: lundi, publier: false, etat: '',
   pose: [{ nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }],
   atelier: [{ nom: 'Paul M.', jours: ['', '', '', '', ''] }, { nom: 'Thomas R.', jours: ['', '', '', '', ''] }] });
-function installe() {
+function installe(vendrediFerme) {
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
   const ctx = charger(g, FICHIERS), ss = g.classeurs.PLANNING.api;
   const p = { g: g, ctx: ctx, ss: ss };
   [['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23']].forEach(x => { const sh = ss.insertSheet(x[0], 0); ctx.plgEcrireSemaine_(ss, sh, semaine(x[1]), ctx.plgListes_(ss)); });
   ctx.srgInstaller_(ss);
+  // ces tests ont été écrits avec un vendredi fabriqué : le réglage (posé à « non » par l'installation) est remis à « oui » ; le vendredi sans fabrication a ses propres tests
+  if (!vendrediFerme) ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('oui');
   p.series = g.onglet('PLANNING', 'SÉRIES');
   [['B0012', 'LES TILLEULS', 'Huisseries', '2026-S48', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
     ['B0103', 'LES LILAS', 'Étagères', '2026-S48', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0002-aaaa', ''],
@@ -243,6 +245,24 @@ test('Placer.gs : ni suppression, ni création d’onglet, ni mail, ni Drive, ni
   assert.ok(code.indexOf(String.fromCharCode(96)) < 0, 'pas d’accent grave');
   const lire = f => fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
   assert.ok(lire('1-Programme-du-planning.gs').indexOf('function psgPlacer_') > -1 && lire('2-Programme-de-publication.gs').indexOf('function psgPlacer_') < 0);
+});
+
+console.log('\nPlanning 1.7 — le vendredi sans fabrication');
+test('réglage « Fabrication à l’atelier le vendredi » à « non » (posé par l’installation) : le vendredi est sauté sans être listé parmi les fériés ; à « oui », il est pris', () => {
+  const r = R(), semaines = [sem(r, '2026-11-23'), sem(r, '2026-11-30')];
+  const ferme = plan(r, { debut: '2026-11-26', jours: 3, vendrediFerme: true }, semaines), ouvert = plan(r, { debut: '2026-11-26', jours: 3 }, semaines);
+  egal([jours(ferme), ferme.sautes.feries, jours(ouvert)], [['11-26', '11-30', '12-01'], [], ['11-26', '11-27', '11-30']]);
+  egal([r.psFerie_('2026-11-27', { vendrediFerme: true }), r.psFerie_('2026-11-27', {}), r.psFerie_('2026-12-25', { vendrediFerme: true })], ['Vendredi sans fabrication', '', 'Noël']);
+  // un vendredi tapé comme jour de début : c'est dit (au lieu de commencer le lundi sans un mot) ; sans date, le lendemain d'un jeudi est le lundi
+  assert.ok(/est un vendredi : pas de fabrication le vendredi/.test(r.psDate_('27/11', '2026-11-19', { vendrediFerme: true }).erreur));
+  egal([r.psDate_('27/11', '2026-11-19', {}).iso, r.psDate_('', '2026-11-26', { vendrediFerme: true }).iso], ['2026-11-27', '2026-11-30']);
+  // dans le Sheet : l'installation pose « non » ; la commande saute le vendredi
+  const p = installe(true);
+  egal([String(p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 13).getValue()), String(p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).getValue()), p.ctx.pvgReglages_(p.ss).vendrediFerme],
+    ['Fabrication à l’atelier le vendredi : oui ou non', 'non', true]);
+  p.surSerie('B0012');
+  p.placer([{ bouton: 'OK', texte: '26/11' }, { bouton: 'OK', texte: 'pa' }, 'OK']);
+  egal(p.cases('2026-S48', 'Paul M.').map(x => S.test(x)), [false, false, false, true, false], 'jeudi pris, vendredi sauté');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -21,11 +21,15 @@ const PV_VERSION = 'Prévision de charge 1.1';
 const PV_HEURES_JOUR = 7;                  // valeur de départ, réglable (RÉGLAGES ATELIER)
 // Dans RÉGLAGES ATELIER : deux lignes de réglage sous celle des commandes (colonnes 13 et 14), et la table des temps par
 // épaisseur (colonnes 18 et 19 : R et S)
-const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, ligPentecote: 10, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
+const PV_R = { colReglage: 13, colValeur: 14, ligHeures: 7, ligPoint: 8, ligDestinataires: 9, ligPentecote: 10, ligVendredi: 11, colTranche: 18, colHeures: 19, colFin: 19, max: 40 };
 const PV_REGLAGE_HEURES = 'Prévision de charge : heures de travail par jour';
 const PV_REGLAGE_POINT = 'Point atelier du lundi (mail à 7 h) : oui ou non';
 // Décision de Franck du 09/12/2026 : ceux qui reçoivent le point du lundi sont un réglage du Sheet (comme « Adresses de la
 // direction » dans l'appli), plus une propriété du programme. Aucune adresse n'est écrite dans le code.
+// (planning 1.7) « non » : le vendredi n'est pas un jour de fabrication (compté comme un jour non travaillé : pas dans les jours
+// disponibles, sauté par « Placer une série », refusé dans PRÉVISION ATELIER). Ligne absente (avant l'installation) : comme avant, « oui ».
+const PV_REGLAGE_VENDREDI = 'Fabrication à l’atelier le vendredi : oui ou non';
+const PS_VENDREDI = 'Vendredi sans fabrication';
 const PV_REGLAGE_PENTECOTE = 'Lundi de Pentecôte travaillé : oui ou non';      // « Placer une série » : non = sauté comme un férié
 const PV_REGLAGE_DESTINATAIRES = 'Point atelier du lundi : adresses qui le reçoivent (séparées par des virgules)';
 const PV_DESTINATAIRES_MAX = 5;
@@ -167,13 +171,14 @@ function psPaques_(annee) {
   return annee + '-' + plDeux_(mois) + '-' + plDeux_(jour);
 }
 // Le nom du jour férié (France métropolitaine), ou ''. o.pentecoteTravaille (réglage de Franck) : le lundi de Pentecôte n'est pas férié.
+// o.vendrediFerme (réglage de Franck, planning 1.7) : un vendredi est rendu comme un jour non travaillé (« Vendredi sans fabrication »).
 function psFerie_(iso, o) {
   const annee = Number(iso.slice(0, 4)), paques = psPaques_(annee), f = {};
   [['01-01', 'Jour de l’an'], ['05-01', 'Fête du travail'], ['05-08', '8 mai'], ['07-14', '14 juillet'], ['08-15', 'Assomption'],
     ['11-01', 'Toussaint'], ['11-11', '11 novembre'], ['12-25', 'Noël']].forEach(x => { f[annee + '-' + x[0]] = x[1]; });
   f[plDecaler_(paques, 1)] = 'Lundi de Pâques'; f[plDecaler_(paques, 39)] = 'Ascension';
   if (!(o && o.pentecoteTravaille === true)) f[plDecaler_(paques, 50)] = 'Lundi de Pentecôte';
-  return f[iso] || '';
+  return f[iso] || (o && o.vendrediFerme === true && psJourSemaine_(iso) === 4 ? PS_VENDREDI : '');
 }
 // Des heures → des jours, au demi-jour supérieur (16 h à 7 h par jour → 2,5 j)
 function pvJours_(heures, heuresJour) { return Math.ceil(heures / heuresJour * 2 - 1e-9) / 2; }
@@ -209,8 +214,10 @@ function pvCase_(valeur, registre) {
 function pvCharge_(semaines, heuresDe, registre, heuresJour, ferie) {
   const poids = {}, parSemaine = {};
   const lues = (semaines || []).map(s => ({ lundi: s.lundi, gars: (s.atelier || []).map(g => ({ nom: plTexte_(g.nom), cases: (g.jours || []).map((v, j) => {
-    const c = pvCase_(v, registre);
-    if (ferie && ferie(plDecaler_(s.lundi, j))) c.absence = 1;
+    const c = pvCase_(v, registre), f = ferie ? ferie(plDecaler_(s.lundi, j)) : '';
+    // un vendredi sans fabrication (réglage, planning 1.7) : pas un jour disponible ; ce qui y est DÉJÀ écrit reste compté (« 5/4 » se voit)
+    if (f === PS_VENDREDI) c.ferme = true;
+    else if (f) c.absence = 1;
     return c;
   }) })) }));
   lues.forEach(s => s.gars.forEach(g => g.cases.forEach(c => {
@@ -223,7 +230,7 @@ function pvCharge_(semaines, heuresDe, registre, heuresJour, ferie) {
     const gars = s.gars.map(g => {
       let heures = 0, absence = 0;
       g.cases.forEach(c => {
-        absence += c.absence;
+        absence += c.ferme ? 1 : c.absence;
         if (c.autre) heures += c.part * heuresJour;
         c.series.forEach(num => {
           const h = heuresDe ? heuresDe[num] : null;
@@ -255,7 +262,7 @@ function pvMeme_(a, b) {
 // Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
 // Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
 function pvgReglages_(ss) {
-  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), pentecoteTravaille: false, forfaits: pvForfaits_([]), problemes: [] };
+  const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), pentecoteTravaille: false, vendrediFerme: false, forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;
   const nb = Math.min(PV_R.max, sh.getLastRow() - SR_R.lig1 + 1);
@@ -267,6 +274,14 @@ function pvgReglages_(ss) {
   r.point = pvOui_(reglage(PV_R.ligPoint));
   r.destinataires = pvAdresses_(reglage(PV_R.ligDestinataires));
   r.pentecoteTravaille = pvOui_(reglage(PV_R.ligPentecote));
+  // le vendredi : fermé seulement si la ligne du réglage existe (installée, avec SON libellé) et ne dit pas « oui »
+  const libelleV = plTexte_((v[PV_R.ligVendredi - SR_R.lig1] || [])[0]), valeurV = plTexte_(reglage(PV_R.ligVendredi));
+  if (plNorm_(libelleV) === plNorm_(PV_REGLAGE_VENDREDI)) {
+    r.vendrediFerme = !pvOui_(reglage(PV_R.ligVendredi));
+    if (valeurV && r.vendrediFerme && !/^(false|faux|non|n|0)$/i.test(valeurV)) r.problemes.push('RÉGLAGES ATELIER : « Fabrication à l’atelier le vendredi » n’est pas lisible (' + valeurV.slice(0, 12)
+      + ') : écris oui ou non. En attendant, le vendredi n’est pas compté comme un jour de fabrication.');
+  } else if (libelleV) r.problemes.push('RÉGLAGES ATELIER : la ligne ' + PV_R.ligVendredi + ' (colonne M) porte autre chose que le réglage « ' + PV_REGLAGE_VENDREDI
+    + ' » : il n’est pas lu, le vendredi est compté comme un jour de fabrication. Libère cette ligne, puis relance « Installer les séries d’atelier ».');
   r.forfaits = pvForfaits_(v.map(l => [l[PV_R.colTranche - PV_R.colReglage], l[PV_R.colHeures - PV_R.colReglage]]));
   r.forfaits.problemes.forEach(p => r.problemes.push('RÉGLAGES ATELIER, ' + p + '.'));
   return r;
@@ -322,7 +337,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
     const sh = ss.getSheetByName(code), nb = sh ? sh.getLastRow() : 0;
     return nb >= PL_S.lig1 ? plLireSemaine_(sh.getRange(1, 1, nb, PL_S.nbCol).getValues()) : null;
   }).filter(Boolean);
-  const ferie = iso => psFerie_(iso, { pentecoteTravaille: regl.pentecoteTravaille === true });
+  const ferie = iso => psFerie_(iso, { pentecoteTravaille: regl.pentecoteTravaille === true, vendrediFerme: regl.vendrediFerme === true });
   const charge = pvCharge_(vieilles.concat(lues.semaines), heuresDe, reg.parNumero, hpj, ferie);
   // 1. SÉRIES : heures, jours, jours placés
   //    Écrites EN UN SEUL BLOC (les trois colonnes, toutes les lignes) dès qu'une cellule change : un changement de forfait peut
@@ -330,7 +345,7 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
   // La colonne « Reste à placer » n'est écrite que si elle porte SON titre (posé par l'installation) : une colonne que Franck
   // aurait ajoutée lui-même à cet endroit n'est jamais écrasée.
   let avecReste = false;
-  try { avecReste = reg.sh.getMaxColumns() >= SR_P.nb && plTexte_(reg.sh.getRange(1, SR_P.reste).getValue()) === SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]; } catch (err) { avecReste = false; }
+  try { avecReste = reg.sh.getMaxColumns() >= SR_P.reste && plTexte_(reg.sh.getRange(1, SR_P.reste).getValue()) === SR_P_TITRES[SR_P.reste - SR_P.heuresFiche]; } catch (err) { avecReste = false; }
   const largeur = avecReste ? 4 : 3;
   const bloc = reg.lignes.map(r => [cel(r, SR_P.heures), cel(r, SR_P.jours), cel(r, SR_P.places), cel(r, SR_P.reste)].slice(0, largeur));
   let ecrites = 0;
@@ -373,16 +388,17 @@ function pvgInstaller_(ss) {
       se.getRange(2, SR_P.heuresFiche, n, 1).setNumberFormat('0.##');
       se.getRange(2, SR_P.quantites, n, 2).setNumberFormat('@');
       se.getRange(2, SR_P.heures, n, 4).setNumberFormat('0.##');
+      se.getRange(2, SR_P.precision, n, 1).setNumberFormat('@'); se.setColumnWidth(SR_P.precision, 220);
       se.getRange(2, SR_P.calcul, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([PV_MODES.fiche, PV_MODES.forfait], true).setAllowInvalid(true).build());
       [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100], [SR_P.reste, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
       se.getRange(1, SR_P.heures, se.getMaxRows(), 4).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
-    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les sept colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer).');
+    faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les huit colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer ; précision).');
   } else if (se) {
     // lot 19 : un onglet installé avant reçoit sa septième colonne (« Reste à placer ») si la place est libre ; rien d'autre n'est touché
-    const titreReste = SR_P_TITRES[SR_P.reste - SR_P.heuresFiche], lu = se.getMaxColumns() >= SR_P.nb ? plTexte_(se.getRange(1, SR_P.reste).getValue()) : '';
+    const titreReste = SR_P_TITRES[SR_P.reste - SR_P.heuresFiche], lu = se.getMaxColumns() >= SR_P.reste ? plTexte_(se.getRange(1, SR_P.reste).getValue()) : '';
     if (!lu) {
-      const manque = SR_P.nb - se.getMaxColumns();
+      const manque = SR_P.reste - se.getMaxColumns();
       if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
       se.getRange(1, SR_P.reste).setValue(titreReste).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
       try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
@@ -390,6 +406,17 @@ function pvgInstaller_(ss) {
     } else if (lu !== titreReste) {
       faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne à droite de « Jours placés » est déjà occupée (« ' + lu.slice(0, 30) + ' ») : le « Reste à placer » n’y est pas écrit. Déplace cette colonne plus à droite, puis relance l’installation.');
     } else faits.push('• Onglet ' + SR_ONGLETS.series + ' : les colonnes de la prévision y sont déjà.');
+    // planning 1.7 : la huitième colonne, « Précision », si la place est libre
+    const titreP = SR_P_TITRES[SR_P.precision - SR_P.heuresFiche], luP = se.getMaxColumns() >= SR_P.precision ? plTexte_(se.getRange(1, SR_P.precision).getValue()) : '';
+    if (!luP) {
+      const manqueP = SR_P.precision - se.getMaxColumns();
+      if (manqueP > 0) se.insertColumnsAfter(se.getMaxColumns(), manqueP);
+      se.getRange(1, SR_P.precision).setValue(titreP).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+      try { se.getRange(2, SR_P.precision, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('@'); se.setColumnWidth(SR_P.precision, 220); } catch (err) { /* présentation seulement */ }
+      faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Précision (bâtiment, étage, zone) » est ajoutée à droite de « Reste à placer » (l’appli la remplit pour les nouvelles fiches ; tape-la pour les séries déjà là).');
+    } else if (luP !== titreP) {
+      faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne à droite de « Reste à placer » est déjà occupée (« ' + luP.slice(0, 30) + ' ») : la « Précision » n’y est pas écrite. Déplace cette colonne plus à droite, puis relance l’installation.');
+    }
     // le titre des quantités suit la règle du jour (par Pd et par vitrage), s'il est encore celui du programme
     const tq = plTexte_(se.getRange(1, SR_P.quantites).getValue()), titreQ = SR_P_TITRES[SR_P.quantites - SR_P.heuresFiche];
     if (/^Quantités/.test(tq) && tq !== titreQ) se.getRange(1, SR_P.quantites).setValue(titreQ);
@@ -401,8 +428,11 @@ function pvgInstaller_(ss) {
     if (!plTexte_(re.getRange(SR_R.ligTitres, PV_R.colReglage).getValue())) titre(SR_R.ligTitres, PV_R.colReglage, 2, ['Réglage', 'Valeur']);
     const poses = [];
     [[PV_R.ligHeures, PV_REGLAGE_HEURES, PV_HEURES_JOUR], [PV_R.ligPoint, PV_REGLAGE_POINT, 'non'], [PV_R.ligDestinataires, PV_REGLAGE_DESTINATAIRES, ''],
-      [PV_R.ligPentecote, PV_REGLAGE_PENTECOTE, 'non']].forEach(x => {
-      if (plTexte_(re.getRange(x[0], PV_R.colReglage).getValue())) return;
+      [PV_R.ligPentecote, PV_REGLAGE_PENTECOTE, 'non'], [PV_R.ligVendredi, PV_REGLAGE_VENDREDI, 'non']].forEach(x => {
+      const dejaLa = plTexte_(re.getRange(x[0], PV_R.colReglage).getValue());
+      if (dejaLa && x[0] === PV_R.ligVendredi && plNorm_(dejaLa) !== plNorm_(x[1])) faits.push('⚠ ' + SR_ONGLETS.reglages + ' : la ligne ' + x[0] + ' (colonne M) est déjà occupée (« ' + dejaLa.slice(0, 30)
+        + ' ») : le réglage « ' + x[1] + ' » n’y est pas posé. Libère cette ligne, puis relance l’installation.');
+      if (dejaLa) return;
       re.getRange(x[0], PV_R.colReglage, 1, 2).setValues([[x[1], x[2]]]);
       poses.push('« ' + x[1] + ' »' + (x[2] === '' ? ' (vide)' : ' = ' + x[2]));
     });

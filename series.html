@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=1fc9701586">
-<link rel="stylesheet" href="commun/fiche.css?v=1fc9701586">
+<link rel="stylesheet" href="commun/style.css?v=2d0b72d28b">
+<link rel="stylesheet" href="commun/fiche.css?v=2d0b72d28b">
 <style>
 [hidden]{display:none!important;}
 #info{margin:0 0 12px;font-size:15px;line-height:1.45;}
@@ -80,6 +80,10 @@ a.btn{text-decoration:none;}
           <label class="meta-label" for="n-semaine">Semaine souhaitée <span class="oblig">*</span></label>
           <select class="meta-input" id="n-semaine"></select>
         </div>
+        <div class="meta-field meta-full">
+          <label class="meta-label" for="n-precision">Précision : bâtiment, étage, zone (facultatif)</label>
+          <input class="meta-input" id="n-precision" placeholder="Ex : Bât. B, 2e étage" autocomplete="off" maxlength="80">
+        </div>
       </div>
       <div class="msg" id="n-msg" role="status" style="margin-top:12px"></div>
       <div class="actions">
@@ -115,10 +119,10 @@ a.btn{text-decoration:none;}
   </div>
 </div>
 
-<script src="commun/config.js?v=1fc9701586"></script>
-<script src="commun/api.js?v=1fc9701586"></script>
-<script src="commun/ui.js?v=1fc9701586"></script>
-<script src="commun/hors-ligne.js?v=1fc9701586"></script>
+<script src="commun/config.js?v=2d0b72d28b"></script>
+<script src="commun/api.js?v=2d0b72d28b"></script>
+<script src="commun/ui.js?v=2d0b72d28b"></script>
+<script src="commun/hors-ligne.js?v=2d0b72d28b"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
@@ -245,7 +249,7 @@ function carteSerie(s, annulable) {
   else if (s.etat === 'à valider') titre.appendChild(el('span', 'etat attente', 'Sans numéro'));
   titre.appendChild(document.createTextNode(s.chantier || '—'));
   c.appendChild(titre);
-  c.appendChild(el('div', 'carte-info', (s.type || '—') + ' — ' + texteSemaine(s.semaine) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
+  c.appendChild(el('div', 'carte-info', (s.type || '—') + (s.precision ? ' — ' + s.precision : '') + ' — ' + texteSemaine(s.semaine) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
   if (s.etat === 'à valider' && s.resume) c.appendChild(el('div', 'carte-info', s.resume));
   if (s.etat === 'annulée' && s.motif) c.appendChild(el('div', 'carte-info', 'Motif : ' + s.motif));
   if (!annulable && s.etat === 'à valider') c.appendChild(el('div', 'carte-info', 'Fiche reçue avant le changement de règle : elle n’a pas de numéro de série. Voyez avec votre conducteur.'));
@@ -351,11 +355,12 @@ function annuler(s, bouton, msg) {
 // ── Nouvelle série (bureau) ──
 function nouvelleSerie() {
   const chantier = $('n-chantier').value.trim(), type = $('n-type').value, semaine = $('n-semaine').value;
+  const precision = $('n-precision').value.replace(/\s+/g, ' ').trim();   // ce qui distingue deux séries du même chantier
   const msg = $('n-msg'), bouton = $('n-bouton');
   $('n-chantier').classList.toggle('error', !chantier); $('n-type').classList.toggle('error', !type);
   if (!chantier || !type || !semaine) { msg.className = 'msg erreur'; msg.textContent = 'Choisissez le chantier, le type et la semaine.'; return; }
   // Le même numéro de demande tant que rien ne change : un second appui (réponse perdue) rend le même numéro de série
-  const cle = chantier + '|' + type + '|' + semaine;
+  const cle = chantier + '|' + type + '|' + semaine + '|' + precision;
   if (!ID_NOUVELLE || nouvelleSerie.cle !== cle) {
     const dejaDemande = idNouvelleGardee(cle);
     if (!dejaDemande && !chantierConfirme(chantier)) return;
@@ -365,16 +370,16 @@ function nouvelleSerie() {
   bouton.disabled = true;
   msg.className = 'msg'; msg.textContent = '⏳ Demande du numéro…';
   $('n-resultat').hidden = true;
-  LOUE.appeler({ action: 'serieNouvelle', id: ID_NOUVELLE, chantier: chantier, type: type, semaine: semaine }, 60000).then(rep => {
+  LOUE.appeler({ action: 'serieNouvelle', id: ID_NOUVELLE, chantier: chantier, type: type, semaine: semaine, precision: precision }, 60000).then(rep => {
     if (!rep || !rep.ok || !rep.data) throw Object.assign(new Error((rep && rep.message) || 'Numéro refusé'), { refus: true });
     const d = rep.data;
     $('n-numero').textContent = d.numero;
-    $('n-detail').textContent = d.chantier + ' — ' + d.type + ' — ' + texteSemaine(d.semaine) + '. '
+    $('n-detail').textContent = d.chantier + ' — ' + d.type + (d.precision ? ' — ' + d.precision : '') + ' — ' + texteSemaine(d.semaine) + '. '
       + (d.registre ? 'La série est dans le registre du planning.' : 'Le planning ne répond pas pour l’instant : la série sera inscrite au registre dans les 10 minutes.')
       + ' Recopiez ce numéro sur la fiche.';
     $('n-resultat').hidden = false;
     msg.className = 'msg ok'; msg.textContent = d.deja ? 'Numéro déjà donné pour cette demande : le même.' : '';
-    ID_NOUVELLE = ''; garderIdNouvelle('', ''); $('n-chantier').value = ''; $('n-type').value = '';
+    ID_NOUVELLE = ''; garderIdNouvelle('', ''); $('n-chantier').value = ''; $('n-type').value = ''; $('n-precision').value = '';
     $('n-resultat').scrollIntoView({ block: 'nearest' });
     charger();
   }).catch(err => {

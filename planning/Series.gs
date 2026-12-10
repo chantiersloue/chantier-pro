@@ -31,10 +31,12 @@ const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, o
   pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
 // Lot 17 — la prévision de charge : sept colonnes de plus (la septième, « Reste à placer », depuis le lot 19), À LA FIN (les 18 premières sont partagées avec le serveur de l'appli).
 // L'appli n'écrit que les deux premières (heures de la fiche, quantités) ; les quatre dernières sont écrites par le programme.
-const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, reste: 25, nb: 25 };
+// (planning 1.7) 26 = « Précision » : le bâtiment, l'étage, la zone de la fiche de fab, écrit par l'appli à la création de la ligne,
+// corrigeable à la main ; montré dans « Désignation » de PRÉVISION ATELIER pour distinguer les séries d'un même chantier.
+const SR_P = { heuresFiche: 19, quantites: 20, calcul: 21, heures: 22, jours: 23, places: 24, reste: 25, precision: 26, nb: 26 };
 const SR_P_TITRES = ['Heures prévues (fiche de fab)', 'Quantités par Pd, vitrages et oculus (forfait) : « 8x90 + 4x68 + 6v + 2o »', 'Calcul des heures (fiche ou forfait ; vide : automatique)',
   'Heures (prévision, écrit par le programme)', 'Jours (prévision, écrit par le programme)', 'Jours placés (écrit par le programme)',
-  'Reste à placer, en jours (écrit par le programme)'];
+  'Reste à placer, en jours (écrit par le programme)', 'Précision (bâtiment, étage, zone)'];
 const SR_ETATS = { aValider: 'à valider', aPlanifier: 'à planifier', planifiee: 'planifiée', enCours: 'en cours', faite: 'faite', annulee: 'annulée' };
 const SR_MASQUER_JOURS = 7;       // une série faite depuis 7 jours : sa ligne est masquée (elle se lit dans SÉRIES FAITES)
 const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
@@ -217,10 +219,14 @@ function srgRegistre_(ss) {
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
   const large = Math.min(SR_P.nb, Math.max(SR_C.nb, sh.getMaxColumns()));
   const lignes = n ? sh.getRange(2, 1, n, large).getValues().map(r => { const l = r.slice(); while (l.length < SR_P.nb) l.push(''); return l; }) : [];
+  // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
+  let aPrecision = false;
+  try { aPrecision = sh.getMaxColumns() >= SR_P.precision && plNorm_(sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') === 0; } catch (err) { aPrecision = false; }
+  if (!aPrecision) lignes.forEach(r => { r[SR_P.precision - 1] = ''; });
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
-    if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]) };
+    if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]) };
   });
   return { sh: sh, lignes: lignes, parNumero: parNumero };
 }

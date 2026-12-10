@@ -18,10 +18,11 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 
 ## Lire la charge
 
-- En haut de PRÉVISION ATELIER, par gars et par semaine : **jours pris / jours disponibles** (absences et fériés retirés). « 5/5 » : le gars est plein.
+- En haut de PRÉVISION ATELIER, par gars et par semaine : **jours pris / jours disponibles** (absences, fériés et vendredis sans fabrication retirés). « 4/4 » : le gars est plein (« 5/5 » si le vendredi est fabriqué : réglage de RÉGLAGES ATELIER).
 - **Reste à placer** : les jours des séries dont le délai tombe cette semaine-là ou avant, et qui ne sont pas encore placés. S'il dépasse ce qui reste de disponible, il faut décaler ou renforcer.
 - Fond jaune clair : la semaine du délai. Initiale rouge : placée après son délai.
-- Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures ».
+- Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de la liste).
+- Colonne **Désignation** : le type et la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier. Elle se corrige dans la colonne « Précision » de SÉRIES.
 - En haut à droite : **« Rien à signaler. »** ou le nombre d'écarts. Un écart se corrige à la main, puis menu **Vérifier l'atelier**.
 
 ## Suivre les commandes

@@ -77,7 +77,7 @@ function serSkill_(corps) {
   let r;
   try {
     r = serInscrire_(id, { chantier: chantier, type: type, semaine: semaine, demandeePar: SKILL_COMPTE, auteur: SKILL_AUTEUR,
-      resume: 'Série demandée par un skill — ' + repere, heuresFiche: corps.heures, quantites: corps.quantites, maxParJour: SKILL_MAX_PAR_JOUR }, 'bureau');
+      resume: 'Série demandée par un skill — ' + repere, precision: repere, heuresFiche: corps.heures, quantites: corps.quantites, maxParJour: SKILL_MAX_PAR_JOUR }, 'bureau');
   } catch (err) {
     if (err && err.plafond) return refus('PLAFOND', 'Déjà ' + SKILL_MAX_PAR_JOUR + ' séries demandées par un skill aujourd’hui : la suite demain, ou par l’écran « Nouvelle série ».');
     if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : relance dans un instant (pas de doublon).');

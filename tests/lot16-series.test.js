@@ -14,6 +14,7 @@ const JEUDI = new Date(2026, 10, 19, 10, 0, 0).getTime();   // jeudi 19/11/2026,
 const MINUTE = 60000, JOUR = 86400000;
 const R_LOT = 'Séries d’atelier (numéro automatique, registre)';
 const R_CHEF_RECOIT = 'Le chef d’atelier reçoit les fiches de fabrication';
+const R_CHEF_COMPTE = 'Chef d’atelier : identifiant du compte qui reçoit les fiches de fabrication';
 // Les deux libellés posés par une installation d'avant la v11.8 (copie TEST)
 const R_CHEF_RECOIT_AVANT = 'Le chef d’atelier reçoit les fiches de fabrication validées';
 const R_CHEF_VALIDE_AVANT = 'Compte du chef d’atelier qui valide lui-même (son identifiant)';
@@ -868,6 +869,89 @@ test('le programme du PC ne contient ni adresse de serveur ni clé ; SeriesSkill
   const gs = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'SeriesSkill.gs'), 'utf8');
   assert.ok(!/identifier_|avecJeton_|GmailApp|MailApp|DriveApp|openById/.test(gs), 'ni compte, ni mail direct, ni Drive dans SeriesSkill.gs');
   egal((gs.match(/alerte_\(/g) || []).length, 1, 'un seul mail possible : l’alerte « clé refusée » (un par jour au plus, à l’administrateur)');
+});
+
+console.log('v11.9 — le chef d’atelier qui reçoit les fiches est un compte réglable');
+const pour = g => g.mails.filter(x => /Fiche fabrication/.test(x.sujet)).reduce((l, m) => l.concat(String(m.to || '').split(','), String((m.opts && m.opts.bcc) || '').split(',')), []).map(x => x.trim()).filter(Boolean).sort();
+test('l’installation pose la ligne du compte (case vide), une seule fois ; case vide : la personne cochée « chef d’atelier » dans Contacts, comme avant', () => {
+  const g = environnement();
+  egal(g.feuilles['Réglages'].lignes.filter(x => x[0] === R_CHEF_COMPTE).map(x => x[1]), ['']);
+  assert.ok(/déjà en place|rien à faire|installation terminée/.test(g.ctx.installerLot16Production()));
+  egal(g.feuilles['Réglages'].lignes.filter(x => x[0] === R_CHEF_COMPTE).length, 1);
+  regler(g, R_CHEF_RECOIT, true);
+  envoyer(g, 'kevin');
+  egal(pour(g), [CHEF, SEB].sort());
+  assert.ok(/chef d’atelier : la personne cochée « chef d’atelier » dans l’onglet Contacts reçoit les fiches/.test(g.ctx.verifierSeries_()), g.ctx.verifierSeries_());
+});
+test('un identifiant dans la case : CE compte reçoit toutes les fiches (aussi celles des chantiers d’un autre conducteur), l’ancien chef des Contacts ne les reçoit plus', () => {
+  const g = environnement();
+  regler(g, R_CHEF_RECOIT, true); regler(g, R_CHEF_COMPTE, ' Franck ');
+  const r = envoyer(g, 'kevin');                                  // CHANTIER TEST 1 : le chantier de Sébastien
+  egal([r.data.serie, pour(g)], ['B0001', [FRANCK, SEB].sort()]);
+  assert.ok(g.mails.some(m => /Le chef d’atelier reçoit aussi ce mail/.test(String(m.texte || ''))));
+  g.mails.length = 0;
+  envoyer(g, 'kevin', fiche({ chantier: 'CHANTIER TEST 2' }));    // le chantier de Franck : une seule fois dans les destinataires
+  egal(pour(g), [FRANCK]);
+  assert.ok(/chef d’atelier : le compte « Franck » reçoit les fiches de fabrication/.test(g.ctx.verifierSeries_()), g.ctx.verifierSeries_());
+});
+test('case « Le chef d’atelier reçoit… » décochée : le compte réglé ne reçoit rien de plus, et le contrôle le dit', () => {
+  const g = environnement();
+  regler(g, R_CHEF_COMPTE, 'franck');
+  envoyer(g, 'kevin');
+  egal(pour(g), [SEB]);
+  assert.ok(/chef d’atelier : il ne reçoit PAS les fiches de fabrication/.test(g.ctx.verifierSeries_()));
+});
+test('identifiant inconnu, compte désactivé ou sans adresse : l’administrateur reçoit à la place (la fiche arrive toujours à quelqu’un), et le contrôle dit pourquoi', () => {
+  [['personne', /identifiant « personne » inconnu/], ['thomas27', /pas d’adresse dans l’onglet Contacts pour « Thomas ESSAI »/], ['marc', /compte désactivé/]].forEach(x => {
+    const g = environnement();
+    regler(g, R_CHEF_RECOIT, true); regler(g, R_CHEF_COMPTE, x[0]);
+    if (x[0] === 'marc') { g.feuilles['Utilisateurs'].lignes.find(l => l[0] === 'marc')[3] = false; }
+    envoyer(g, 'kevin');
+    egal(pour(g), [FRANCK, SEB].sort(), x[0]);
+    const v = g.ctx.verifierSeries_();
+    assert.ok(/⚠ chef d’atelier : le compte réglé ne peut pas recevoir les fiches/.test(v) && x[1].test(v) && /l’administrateur les reçoit à sa place/.test(v), v);
+    // le mail du conducteur ne dit PAS que le chef a reçu ; une alerte part à l'administrateur
+    const fab = g.mails.filter(m => /Fiche fabrication/.test(m.sujet));
+    assert.ok(fab.some(m => /L’atelier ne reçoit pas ce mail/.test(String(m.texte || ''))) && !fab.some(m => /Le chef d’atelier reçoit aussi ce mail/.test(String(m.texte || ''))), x[0]);
+    assert.ok(g.mails.some(m => /compte du chef d’atelier est mal réglé/.test(String(m.sujet))), 'alerte : ' + x[0]);
+    assert.ok(pour(g).indexOf(CHEF) < 0, 'jamais l’ancien chef quand un compte est réglé');
+  });
+});
+test('la ligne du compte écrite deux fois : on ne choisit pas au hasard — l’administrateur reçoit, et le contrôle le dit', () => {
+  const g = environnement();
+  regler(g, R_CHEF_RECOIT, true); regler(g, R_CHEF_COMPTE, 'franck');
+  g.feuilles['Réglages'].lignes.push([R_CHEF_COMPTE, 'seb', '']);
+  envoyer(g, 'kevin');
+  egal(pour(g), [FRANCK, SEB].sort());
+  assert.ok(/écrite plusieurs fois/.test(g.ctx.verifierSeries_()));
+});
+test('numéro demandé par un skill : le repère sert de précision (27e colonne du journal)', () => {
+  const g = environnement();
+  const cle = cleDe(g.ctx.genererCleSkill());
+  egal(demandeSkill(g, cle, { repere: 'Bât. A niveaux 1 et 2' }).ok, true);
+  egal(g.feuilles['Séries (journal)'].lignes[1][26], 'Bât. A niveaux 1 et 2');
+});
+
+test('un journal d’avant la v11.9 (26 colonnes, pas encore élargi) : la page « Séries d’atelier », le lien d’un PDF et le passage des 10 minutes le lisent sans erreur ; la fiche suivante l’élargit', () => {
+  const g = environnement();
+  envoyer(g, 'seb');
+  const jn = g.feuilles['Séries (journal)'];
+  jn.lignes.forEach(l => { l.length = 26; }); jn.maxColonnes = 26;      // comme sur une copie installée en v11.8
+  assert.throws(() => jn.api.getRange(2, 1, 1, 27).getValues(), /columns are out of bounds/, 'le faux Sheet refuse, comme Sheets, une plage plus large que la feuille');
+  const liste = appel(g, 'seb', 'series');
+  egal([liste.ok, liste.data.recentes.map(x => [x.numero, x.precision])], [true, [['B0001', '']]]);
+  assert.ok(!/erreur/.test(String(g.ctx.seriesPassage_())), String(g.ctx.seriesPassage_()));
+  assert.ok(appel(g, 'seb', 'seriePdf', { numero: 'B0001' }).code !== 'ERREUR');
+  envoyer(g, 'kevin', fiche({ zone: 'Bât. C' }));
+  egal([jn.api.getMaxColumns(), jn.lignes[2][26]], [27, 'Bât. C']);
+});
+test('le contrôle dit quand le registre du planning n’a pas encore sa colonne « Précision » (planning à recoller et à réinstaller d’abord)', () => {
+  const g = environnement();
+  assert.ok(/⚠ la colonne « Précision » manque dans l’onglet SÉRIES du planning/.test(g.ctx.verifierSeries_()));
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  while (se.lignes[0].length < 25) se.lignes[0].push('');
+  se.lignes[0][25] = 'Précision (bâtiment, étage, zone)';
+  assert.ok(!/colonne « Précision » manque/.test(g.ctx.verifierSeries_()));
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

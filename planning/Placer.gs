@@ -59,6 +59,7 @@ function psDate_(saisie, aujourdhui, o) {
   if (!vraie(d)) return { erreur: '« ' + t + ' » n’est pas une date du calendrier' };
   if (d < aujourdhui) return { erreur: 'le ' + t + ' est déjà passé : la commande ne place rien dans le passé' };
   if (psJourSemaine_(d) > 4) return { erreur: 'le ' + t + ' est un ' + (psJourSemaine_(d) === 5 ? 'samedi' : 'dimanche') };
+  if (psFerie_(d, o) === PS_VENDREDI) return { erreur: 'le ' + t + ' est un vendredi : pas de fabrication le vendredi (réglage « ' + PV_REGLAGE_VENDREDI + ' » de RÉGLAGES ATELIER)' };
   return { iso: d };
 }
 // LE PLACEMENT, sans rien écrire.
@@ -79,7 +80,9 @@ function psPlan_(o) {
     if (s.illisible) { arret = 'l’onglet ' + nom + ' n’est pas lisible (menu « Vérifier la semaine »)'; break; }
     const g = (s.atelier || []).filter(x => plNorm_(x.nom) === plNorm_(o.gars)), ligne = s.lignesDe ? s.lignesDe[plNorm_(o.gars)] : 0;
     if (g.length !== 1 || !ligne) { arret = o.gars + (g.length > 1 || (g.length === 1 && ligne === 0) ? ' est écrit deux fois dans' : ' n’est pas dans l’atelier de') + ' la semaine ' + nom; break; }
-    if (psFerie_(jour, o)) { sautes.feries.push(jour); continue; }
+    const ferme = psFerie_(jour, o);
+    if (ferme === PS_VENDREDI) continue;                       // un vendredi sans fabrication (réglage) : sauté sans le dire, c'est la règle de chaque semaine
+    if (ferme) { sautes.feries.push(jour); continue; }
     const avant = g[0].jours[j], c = pvCase_(avant, o.registre);
     if (c.absence >= 1) { sautes.absences.push(jour); continue; }
     if (c.series.indexOf(o.numero) > -1) { deja++; continue; }                              // déjà comptée dans les jours placés
@@ -149,7 +152,7 @@ function psgPlacer_(ss, ui) {
   const reg = srgRegistre_(ss), listes = plgListes_(ss), curseur = psgCurseur_(ss);
   // planning 1.6 : plusieurs cases de jours sélectionnées dans la ligne d'une série de PRÉVISION ATELIER → ces jours-là
   if (curseur.jours && typeof pagPlacerSelection_ === 'function') return pagPlacerSelection_(ss, ui, curseur);
-  const feries = { pentecoteTravaille: pvgReglages_(ss).pentecoteTravaille === true };
+  const reglages = pvgReglages_(ss), feries = { pentecoteTravaille: reglages.pentecoteTravaille === true, vendrediFerme: reglages.vendrediFerme === true };
   const cel = (r, c) => r[c - 1];
   // Le reste à placer est recalculé ici (jours prévus − jours placés) : la colonne « Reste à placer » n'est qu'un affichage
   const lireSeries = registre => registre.lignes.map(r => ({ r: r, lu: srLireNumero_(cel(r, SR_C.numero)) })).filter(x => x.lu && !x.lu.reste).map(x => {
@@ -212,7 +215,7 @@ function psgPlacer_(ss, ui) {
   if (trouve.erreur) return dire('Pas fait : ' + trouve.erreur + '.');
   gars = trouve.nom;
   // 4. Le calcul, sans rien écrire : la solution A (sauter les cases occupées) et, si des cases sont occupées, la solution B (ajouter)
-  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero, pentecoteTravaille: feries.pentecoteTravaille };
+  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero, pentecoteTravaille: feries.pentecoteTravaille, vendrediFerme: feries.vendrediFerme };
   const a = psPlan_(Object.assign({ mode: 'sauter' }, base)), b = a.sautes.occupees.length ? psPlan_(Object.assign({ mode: 'ajouter' }, base)) : null;
   const tete = 'Série ' + numero + ' ' + serie.chantier.slice(0, 30) + ' — ' + gars + ' — ' + pvFr_(jours) + ' jour(s) à placer'
     + (serie.places ? ' (déjà ' + pvFr_(serie.places) + ' jour(s) placé(s))' : '') + '.';

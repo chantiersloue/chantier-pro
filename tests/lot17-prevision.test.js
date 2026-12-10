@@ -34,6 +34,8 @@ function installe(lignes, semaines) {
     ctx.plgEcrireSemaine_(ss, sh, semaine(x[1], x[2]), ctx.plgListes_(ss));
   });
   ctx.srgInstaller_(ss);
+  // ces tests ont été écrits avec un vendredi fabriqué : le réglage (posé à « non » par l'installation) est remis à « oui » ; le vendredi sans fabrication a ses propres tests
+  ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('oui');
   p.series = g.onglet('PLANNING', 'SÉRIES');
   (lignes || [
     ['B0012', 'LES TILLEULS', 'Huisseries', '2026-S47', 'à planifier', '', '', '', '', '', '', '', 'poseur01', 'cond01', '', '', 'ref-0001-aaaa', ''],
@@ -368,6 +370,72 @@ test('oculus : « 2o » × les heures de la ligne « oculus » ; « ?o », ligne
   assert.ok(/nombre d’oculus manquant/.test(h('4x75 + ?o')), h('4x75 + ?o'));
   assert.ok(/pas de ligne « oculus »/.test(h('2o', r.pvForfaits_([['75', 2]]))) && /« oculus » n’a pas encore ses heures/.test(h('2o', r.pvForfaits_([['oculus', '']]))));
   egal(r.pvForfaits_([['oculus', 1], ['par oculus', 2]]).problemes.length, 1, 'écrite deux fois : signalée');
+});
+
+console.log('\nPlanning 1.7 — la colonne « Précision » et le vendredi sans fabrication');
+test('un onglet SÉRIES d’avant la 1.7 (25 colonnes) reçoit sa colonne « Précision » à l’installation ; une colonne déjà occupée n’est pas écrasée, et c’est dit', () => {
+  const p = installe();
+  const se = p.ss.getSheetByName('SÉRIES');
+  egal(String(se.getRange(1, 26).getValue()), 'Précision (bâtiment, étage, zone)', 'installation neuve : les huit titres');
+  se.getRange(1, 26).setValue('');                                // comme un onglet installé en 1.6
+  assert.ok(/la colonne « Précision \(bâtiment, étage, zone\) » est ajoutée/.test(p.ctx.srgInstaller_(p.ss).join('\n')));
+  egal(String(se.getRange(1, 26).getValue()), 'Précision (bâtiment, étage, zone)');
+  se.getRange(1, 26).setValue('Ma colonne');
+  const bilan = p.ctx.srgInstaller_(p.ss).join('\n');
+  assert.ok(/à droite de « Reste à placer » est déjà occupée \(« Ma colonne »\)/.test(bilan), bilan);
+  egal(String(se.getRange(1, 26).getValue()), 'Ma colonne');
+});
+test('la précision du registre est lue avec le numéro (parNumero) ; un registre plus étroit : précision vide, rien ne casse', () => {
+  const p = installe();
+  const se = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0012') + 1;
+  se.getRange(l, 26).setValue('Distri BAT E RDC');
+  egal([p.ctx.srgRegistre_(p.ss).parNumero.B0012.precision, p.ctx.srgRegistre_(p.ss).parNumero.B0103.precision], ['Distri BAT E RDC', '']);
+});
+test('le vendredi sans fabrication : la ligne du réglage absente (avant l’installation) = comme avant ; « non » : 4 jours disponibles par semaine et par gars', () => {
+  const p = installe();
+  const re = p.ss.getSheetByName('RÉGLAGES ATELIER');
+  egal(p.ctx.pvgReglages_(p.ss).vendrediFerme, false, '« oui »');
+  re.getRange(11, 14).setValue('non');
+  egal(p.ctx.pvgReglages_(p.ss).vendrediFerme, true);
+  re.getRange(11, 14).setValue('');
+  egal(p.ctx.pvgReglages_(p.ss).vendrediFerme, true, 'case vidée : pas « oui », donc pas de fabrication');
+  re.getRange(11, 13).setValue('');
+  egal(p.ctx.pvgReglages_(p.ss).vendrediFerme, false, 'ligne absente : comme avant la 1.7');
+  const r = p.ctx, s = [{ lundi: '2026-11-23', atelier: [{ nom: 'Paul M.', jours: ['B0012', '', '', '', 'B0012'] }] }];
+  const ferme = r.pvCharge_(s, { B0012: 14 }, { B0012: { numero: 'B0012' } }, 7, iso => r.psFerie_(iso, { vendrediFerme: true }));
+  egal([ferme.parSemaine['2026-11-23'].gars[0].dispo, ferme.poids.B0012, ferme.parSemaine['2026-11-23'].gars[0].jours], [4, 2, 2],
+    'le vendredi n’est pas un jour disponible, mais ce qui y est DÉJÀ écrit reste compté (rien n’est perdu quand le réglage passe à « non »)');
+  const noel = r.pvCharge_([{ lundi: '2026-12-21', atelier: [{ nom: 'Paul M.', jours: ['B0012', '', '', '', 'B0012'] }] }], { B0012: 14 }, { B0012: { numero: 'B0012' } }, 7, iso => r.psFerie_(iso, { vendrediFerme: true }));
+  egal([noel.parSemaine['2026-12-21'].gars[0].dispo, noel.poids.B0012], [4, 1], 'un vrai férié (vendredi 25/12) reste traité comme une absence, et n’est retiré qu’une fois');
+});
+
+test('dans le Sheet, réglage à « non » : une série déjà écrite un lundi ET un vendredi garde ses 2 jours placés ; le gars a 4 jours disponibles', () => {
+  const p = installe();
+  p.ss.getSheetByName('RÉGLAGES ATELIER').getRange(11, 14).setValue('non');
+  p.taper('2026-S48', 'Paul M.', 0, 'hui b12'); p.taper('2026-S48', 'Paul M.', 4, 'hui b12');
+  const charge = p.ctx.srgCalculer_(p.ss, p.ctx.plgAujourdhui_()).prevision.charge.parSemaine['2026-11-23'].gars[0];
+  egal([p.serie('B0012')[23], charge.dispo, charge.jours], [2, 4, 2]);
+});
+test('le réglage du vendredi : une valeur illisible est dite (et le vendredi reste sans fabrication) ; une ligne 11 occupée par autre chose n’est pas lue, et c’est dit', () => {
+  const p = installe();
+  const re = p.ss.getSheetByName('RÉGLAGES ATELIER');
+  re.getRange(11, 14).setValue('ouii');
+  let r = p.ctx.pvgReglages_(p.ss);
+  egal([r.vendrediFerme, r.problemes.filter(x => /vendredi » n’est pas lisible \(ouii\)/.test(x)).length], [true, 1]);
+  re.getRange(11, 14).setValue('Non');
+  egal(p.ctx.pvgReglages_(p.ss).problemes, []);
+  re.getRange(11, 13).setValue('Ma note à moi'); re.getRange(11, 14).setValue('non');
+  r = p.ctx.pvgReglages_(p.ss);
+  egal([r.vendrediFerme, r.problemes.filter(x => /la ligne 11 \(colonne M\) porte autre chose/.test(x)).length], [false, 1]);
+  assert.ok(/la ligne 11 \(colonne M\) est déjà occupée \(« Ma note à moi »\)/.test(p.ctx.srgInstaller_(p.ss).join('\n')));
+});
+test('la 26e colonne de SÉRIES n’est la précision que si elle en porte le titre : une autre colonne à cette place n’est jamais montrée', () => {
+  const p = installe();
+  const se = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0012') + 1;
+  se.getRange(l, 26).setValue('Bât. B');
+  egal(p.ctx.srgRegistre_(p.ss).parNumero.B0012.precision, 'Bât. B');
+  se.getRange(1, 26).setValue('Ma colonne');
+  egal(p.ctx.srgRegistre_(p.ss).parNumero.B0012.precision, '');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
