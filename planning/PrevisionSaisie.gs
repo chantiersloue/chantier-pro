@@ -267,7 +267,7 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
 function pagSurEdition_(ss, sh, plage, tapee) {
   const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
   const memoAvant = PL_MEMO;
-  let verrou = null, cle = '', enCours = [];
+  let verrou = null, cle = '', enCours = [], ecrites = 0;
   const t0 = new Date().getTime();
   PL_MEMO = {};
   try {
@@ -309,6 +309,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     verrou = LockService.getDocumentLock();
     if (!verrou.tryLock(15000)) {
       verrou = null;
+      // (relecture) le passage qui tenait le verrou a pu écrire cette saisie pendant l'attente : elle n'est plus en file, rien à dire
+      if (cle) { const f = pagFileLire_(lundi0, new Date().getTime()); if (f && !f.some(e => e.cle === cle)) return 'déjà écrite'; }
       dire(cle ? 'Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite (initiale grise). Elle le sera dans quelques secondes, ou avec ta prochaine saisie dans cet onglet ; si elle reste grise plus d’une minute, retape-la.'
         : 'Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (même si son initiale est grise). Retape-la dans une minute.');
       return cle ? 'en file' : 'occupé';
@@ -374,6 +376,7 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       pagFileRetirer_(enCours);
       enCours = [];
       srgCalculer_(ss, aujourdhui, { saisie: rects, cases: casesDe(prises), reg: ctx.reg });
+      ecrites += prises.length;
       bilan.faits += r.faits; bilan.saisies += prises.length; bilan.refus = bilan.refus.concat(refus, r.refus);
       if (d.aujourdhui && r.faits) leJourMeme = true;
       reste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
@@ -390,7 +393,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
   } catch (err) {
     console.error('prévision atelier, saisie :', err && err.message);
     pagFileRetirer_([cle].concat(enCours));      // une saisie dite « pas prise » n'est jamais écrite plus tard par une autre frappe
-    dire('Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».');
+    dire(ecrites ? 'Une partie des saisies est écrite ; une autre n’a pas pu l’être (' + String(err && err.message).slice(0, 80) + ') : retape les initiales restées grises. Menu « Vérifier l’atelier ».'
+      : 'Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».');
     return 'erreur';
   }
   finally { if (verrou) verrou.releaseLock(); PL_MEMO = memoAvant; }
@@ -428,7 +432,7 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // traitée seule. Une saisie trop grosse pour une propriété (un grand collage) n'entre pas en file : elle est traitée seule aussi.
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 30000, taille: 8000 };
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });

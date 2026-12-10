@@ -162,7 +162,7 @@ Avant : recolle **les deux** programmes 1.6 (planning de TEST **et** projet de p
 | N° | Tu fais | Tu dois voir |
 |---|---|---|
 | E1 | Menu **Vérifier l'atelier** | deux onglets neufs : **PRÉVISION ATELIER** (en tête) et PLACEMENTS À VENIR (caché) ; le message dit « anciennes zones retirées de n semaine(s) » ; **à droite des semaines, il n'y a plus rien** (ni listes, ni charge, plus de décalage au défilement) |
-| E2 | Onglet PRÉVISION ATELIER | une ligne par série ouverte, triée par délai ; 16 semaines de jours ; la semaine en cours en bleu foncé ; en haut, une ligne par gars avec son initiale, sa couleur et « 0/5 » ; le prénom du conducteur dans « Cdt » (vide jusqu'au premier passage de nuit du programme de publication 1.6, ou jusqu'à « Mettre à jour maintenant » dans LISTES) |
+| E2 | Onglet PRÉVISION ATELIER | une ligne par série ouverte, triée par délai ; 24 semaines de jours (16 avant le planning 1.9) ; la semaine en cours en bleu foncé ; en haut, une ligne par gars avec son initiale, sa couleur et « 0/5 » ; le prénom du conducteur dans « Cdt » (vide jusqu'au premier passage de nuit du programme de publication 1.6, ou jusqu'à « Mettre à jour maintenant » dans LISTES) |
 | E3 | Sur la ligne d'une série, dans la case d'un jour de la **semaine suivante (déjà créée)** : tape l'initiale d'un gars, en minuscule | en 1 à 3 secondes : la case passe en majuscule sur la couleur du gars ; dans l'onglet de la semaine, la case de ce gars ce jour-là porte la tâche puis « B00xx … » ; dans SÉRIES, l'état est « planifiée » ; la charge du gars passe à « 1/5 » |
 | E4 | Tire la poignée de cette case sur les deux jours suivants | les trois jours sont placés ; « Reste (j) » de la série baisse d'autant |
 | E5 | Efface une de ces cases | la série est retirée de la case du gars dans la semaine ; le reste remonte |
@@ -174,12 +174,12 @@ Avant : recolle **les deux** programmes 1.6 (planning de TEST **et** projet de p
 | E11 | Dans une semaine créée, tape « Congés » dans la case d'un gars, puis dans PRÉVISION ATELIER son initiale ce jour-là | refusé : « … est absent ce jour-là » ; sa charge de la semaine passe à « …/4 » |
 | E12 | Curseur sur la ligne d'une série, colonne d'un jour ; menu **Placer une série…** ; donne le gars | la fenêtre montre les jours ; après « OK », les cases sont remplies, y compris dans les semaines pas encore créées (« n jour(s) gardé(s) ») |
 | E13 | Sélectionne 4 cases de jours sur la ligne d'une série ; menu **Placer une série…** ; donne le gars | ces 4 jours sont placés pour ce gars (un jour férié ou d'absence est sauté et dit) |
-| E14 | Place une série **après la semaine de son délai** | l'initiale est en rouge gras ; la colonne Alerte dit « ⚠ après délai » ; la semaine du délai a un fond jaune clair |
+| E14 | Place une série **après la semaine de son délai** | l'initiale est en rouge gras ; la colonne Alerte dit « ⚠ après délai » ; la semaine du délai a un fond jaune vif (planning 1.9) |
 | E15 | Dans l'appli (page Séries), **annule** une série qui est placée dans une case à venir ; puis menu **Vérifier l'atelier** | la série quitte PRÉVISION ATELIER ; le témoin en haut dit « ⚠ 1 écart(s) : B00xx est annulée mais encore écrite dans … » ; efface la case dans la semaine : le témoin revient à « Rien à signaler. » |
 | E16 | Onglet neuf nommé REPRISE : ligne 1 des titres, puis 3 lignes « B00xx », le nom d'un gars, une date (14/01/2027) ; menu **Reprendre une liste de placements…** | « 3 ligne(s) lue(s), 3 jour(s) placé(s) » ; relancée : « 0 jour(s) placé(s) » |
 | E17 | Le lendemain matin (après le passage de nuit du programme de publication 1.6) : menu **Vérifier l'atelier** | le message ne parle pas du programme de publication (il est bien en 1.6) ; la colonne « Cdt » est remplie |
 | E18 | Tape une initiale dans une case, puis **glisse** cette case sur le jour d'à côté (ou coupe-la et colle-la) | dis-moi ce que tu vois. Attendu : la série est écrite au jour d'arrivée ; au jour de départ, la case reste vide un moment, le témoin dit « ⏳ 1 case(s) en attente », puis l'initiale y revient (la série est donc sur les deux jours : efface celui que tu ne veux pas) |
-| E19 | Tape vite quatre initiales à la suite sur quatre jours | les quatre prennent leur couleur. Si une reste sans couleur : note combien de secondes il a fallu pour les autres, et retape-la |
+| E19 | Tape vite quatre initiales à la suite sur quatre jours | *(planning 1.9 : voir G3)* chacune passe tout de suite en majuscule grise sur la couleur du gars, puis en noir ; aucune à retaper |
 
 ### F. Planning 1.9 — piloter depuis PRÉVISION ATELIER, commander par une case à cocher (25 minutes, au PC)
 
@@ -201,15 +201,31 @@ Avant : recolle **les deux** programmes 1.9 (planning de TEST **et** projet de p
 | F12 | Efface cette date | la série revient (« à planifier ») |
 | F13 | Onglet **À COMMANDER** | deux listes avec deux cases par ligne (« Commandée », « Rien à commander »), le n°, « chantier — désignation », le **type à commander ✎** ; plus de « Souhaitée » ni de « Prévu » ; en rouge : les séries déjà placées |
 | F14 | À COMMANDER : dans « Type de portes ✎ » d'une série, choisis « Alvéolaire » ; sur une autre, tape un texte libre | le texte reste (dis-moi si la liste se propose bien quand tu tapes les premières lettres) ; dans SÉRIES, tout à droite, le type est écrit sur la ligne de la série |
-| F15 | À COMMANDER : coche **« Commandée »** sur la première série | un message en bas à droite (« commande de portes créée, ligne n de COMMANDES ») ; la série **sort de la liste** ; dans COMMANDES, une ligne neuve : date du jour, « Portes », le chantier, la série, le résumé (type — précision), le besoin, état « commandée » ; dans SÉRIES, sa case « Portes commandées » est **cochée** |
+| F15 | À COMMANDER : coche **« Commandée »** sur la première série | un message en bas à droite (« commande de portes créée, ligne n de COMMANDES ») ; la ligne **reste à sa place, grisée**, avec « ✓ commandée » (elle sort de la liste à la nuit, ou au menu « Vérifier l'atelier ») ; dans COMMANDES, une ligne neuve : date du jour, « Portes », le chantier, la série, le résumé (type — précision), le besoin, état « commandée » ; dans SÉRIES, sa case « Portes commandées » est **cochée** |
 | F16 | COMMANDES : sur cette ligne, choisis le fournisseur | « Livraison (ARC) » se remplit avec une semaine suivie de « ? » (délai habituel du fournisseur) |
-| F17 | SÉRIES : coche « Portes commandées » sur une autre série, puis **décoche-la aussitôt** | cochée : une ligne dans COMMANDES ; décochée : la ligne est **vidée** (elle reste, vide), la série revient dans À COMMANDER |
+| F17 | SÉRIES : coche « Portes commandées » sur une autre série, puis **décoche-la aussitôt** | cochée : une ligne dans COMMANDES ; décochée : la ligne de COMMANDES est **vidée** (elle reste, vide) ; dans À COMMANDER, la série redevient à commander (sa ligne n'est plus grisée) |
 | F18 | Recoche-la, tape un n° de commande sur sa ligne de COMMANDES, puis décoche dans SÉRIES | message « a déjà été remplie : elle n'est pas retirée » ; la ligne reste, la case **redevient cochée** |
-| F19 | À COMMANDER : coche **« Rien à commander »** sur une série | elle sort de la liste ; dans SÉRIES, sa case porte « sans ». Efface « sans » dans SÉRIES : la case à cocher revient, la série aussi |
+| F19 | À COMMANDER : coche **« Rien à commander »** sur une série | sa ligne **se grise** (« ✓ rien à commander ») ; dans SÉRIES, sa case porte « sans ». Décoche « Rien à commander » (ou efface « sans » dans SÉRIES) : la case à cocher revient, la série redevient à commander |
 | F20 | COMMANDES : sur une commande partie, coche **Reçu** et tape un **N° BL** ; sur une autre, coche Reçu, tape un N° BL **et** un reliquat (« 2 portes ») | la première se grise (état « reçue ») ; la seconde est sur **fond orange**, état « reçue partiellement ». **Aucune ligne ne bouge** pendant que tu tapes |
 | F21 | Menu **Ranger les commandes (les reçues en bas)** | le message dit combien de lignes ont bougé ; la commande reçue est **sous** les commandes en cours ; celle au reliquat est restée **en haut**. Vérifie sur une ligne que tout a suivi (fournisseur, n°, remarque, cases cochées) |
 | F22 | Remplace le reliquat par `ras`, puis menu **Ranger les commandes** | état « reçue » ; elle descend avec les reçues, la plus récente en premier |
 | F23 | Onglet **CDE REÇUES** | les deux commandes reçues, la plus récente en haut |
+
+### G. Planning 1.9 (suite) — tes retours du bloc E : vitesse, traits, même jour, titres seuls (15 minutes, au PC)
+
+Avant : les deux programmes 1.9 sont recollés (bloc F). Lance le menu **Vérifier l'atelier** une fois.
+
+| N° | Tu fais | Tu dois voir |
+|---|---|---|
+| G1 | Menu **Vérifier l'atelier** | PRÉVISION ATELIER va maintenant jusqu'à **24 semaines** ; les traits entre les semaines sont nets partout ; le message liste, semaine par semaine, les « titre(s) de tâche resté(s) seul(s) … retiré(s) » (les « Huisseries » sans série de S52 ont disparu), et dit que ce nettoyage **n'est fait qu'une fois**. Relancé : il ne le redit pas |
+| G2 | Regarde dans les semaines les cases où tu avais tapé **une tâche seule à la main** | elles sont toujours là. Si le message en a retiré une que tu voulais garder, retape-la (elle ne sera plus jamais retirée) et dis-moi laquelle. S'il reste un « Huisseries » seul que tu ne veux pas (sa série avait été déplacée depuis), efface-le à la main |
+| G3 | Tape **vite** quatre initiales à la suite, sur quatre jours | chacune passe **tout de suite** en majuscule, **grise**, sur la couleur du gars ; puis toutes deviennent **noires** (écrites dans la semaine). Aucune à retaper. Dis-moi combien de secondes entre la frappe et le gris, puis entre le gris et le noir |
+| G4 | Tire **vite** la poignée d'une case sur quatre jours, en partant du **lundi** | les quatre jours sont pris ; **pas de trait** recopié entre les jours ; le trait à gauche de chaque lundi est là |
+| G5 | Si une initiale reste grise | attends quelques secondes : elle doit passer en noir toute seule. Si elle est encore grise après une demi-minute, tape une autre case : elle est alors **effacée** (pas prise) ; retape-la, et dis-le-moi |
+| G6 | Place le même gars sur **deux séries le même jour** (un jour à venir) | rien n'est refusé ; l'initiale est **rouge** sur les deux lignes ; la colonne Alerte des deux lignes dit « ⚠ même jour que B00xx » ; plus de « ½ ». Efface l'une des deux : l'alerte part |
+| G7 | Efface une initiale dans PRÉVISION ATELIER (une série seule dans sa case) ; puis, dans une semaine, tape « hui b00xx 901 » (une série **et** un chantier) et efface son initiale dans PRÉVISION ATELIER | 1er cas : la case du gars est **vide**, le mot de la tâche est parti avec la série. 2e cas : il reste « Huisseries » et le chantier (le mot sert encore au chantier) |
+| G8 | Menu **Créer la semaine suivante** depuis une semaine où des séries sont placées | dans la nouvelle semaine, aucun « Huisseries » seul ; une tâche que tu avais tapée seule est bien recopiée |
+| G9 | Regarde une série dont le délai est dans quelques semaines | sa semaine de délai a un **fond jaune vif**, bien visible ; une case placée dans cette semaine garde la couleur du gars |
 
 ### Ce que seul Google peut dire (regarde-le pendant ces essais)
 
@@ -222,6 +238,7 @@ Avant : recolle **les deux** programmes 1.9 (planning de TEST **et** projet de p
 - **PRÉVISION ATELIER** (bloc E) : le temps entre ta frappe et la couleur (dis-moi s'il dépasse 5 secondes) ; ce que fait Sheets quand tu tapes « b+t » (s'il propose autre chose, décoche Outils → Saisie semi-automatique et dis-le-moi) ; la poignée de recopie sur plusieurs jours ; l'onglet avec 80 colonnes de jours (lisible ? trop large ?) ; le retrait des anciennes zones à droite des semaines (rien d'autre n'a disparu).
 - **Placer une série** (gestes B19 à B21) : les fenêtres de question s'ouvrent bien l'une après l'autre, le texte des fenêtres tient à l'écran, et la case écrite a la même présentation (gras, couleur) que si tu avais tapé « b12 ».
 - **Planning 1.9** (bloc F) : les cases à cocher posées par le programme dans SÉRIES et À COMMANDER (elles se cochent bien ? une case affiche-t-elle « FALSE » ou « TRUE » en texte ?) ; le fond gris là où il n'y a pas de case ; la saisie prédictive de la liste des types ; le temps entre le clic sur « Commandée » et la ligne dans COMMANDES (dis-moi s'il dépasse 5 secondes) ; le tri de « Ranger les commandes » (les lignes masquées, les cases à cocher et les couleurs suivent-elles ?) ; la suppression de l'onglet CDE À RECEVOIR.
+- **Planning 1.9, suite** (bloc G) : la **file des saisies** s'appuie sur les « propriétés du document », jamais essayées dans une frappe chez Google (si elles sont refusées, la saisie marche quand même, une par une : dis-moi si une initiale reste grise) ; une rafale de frappes ne doit jamais dépasser les 30 secondes que Google laisse à une frappe (si des initiales restent grises sans message, dis-le-moi) ; le temps réel entre la frappe et le gris, puis le noir ; les traits remis après la poignée ; l'onglet avec 120 colonnes de jours (lisible ? plus lent à ouvrir ?) ; le jaune du délai à l'écran et à l'impression.
 
 À la fin : tu me dis « essais faits » (ou ce qui ne va pas). **Je retire les déclencheurs de TEST.**
 

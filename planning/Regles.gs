@@ -170,6 +170,8 @@ function plPart_(texte) {
 function plEstAbsence_(texte) { return PL_CAS_NON_RECOPIES.map(plNorm_).indexOf(plNorm_(texte)) > -1; }
 // (planning 1.9) Une ligne de TITRE dans une case d'atelier : du texte, sans part de journée, qui n'est ni une absence ni un
 // chantier (une ligne de chantier commence par un chiffre). Écrite juste au-dessus d'une série, c'est le titre de son bloc.
+// Une ligne de CHANTIER (elle commence par un chiffre, avec ou sans part de journée devant : « ½ 901 LES TILLEULS »)
+function plEstChantier_(ligne) { return /^\d/.test(plTexte_(plPart_(ligne).texte)); }
 function plEstTitre_(ligne) { const p = plPart_(ligne); return !!plTexte_(ligne) && !p.quarts && !plEstAbsence_(p.texte) && !/^\d/.test(plTexte_(ligne)); }
 // (planning 1.9) LA MÉMOIRE D'UNE EXÉCUTION : pendant une frappe dans PRÉVISION ATELIER, ce qui ne change pas (les réglages, les
 // absences, une semaine pas touchée) n'est lu qu'une fois. Éteinte partout ailleurs (PL_MEMO vaut null) : chaque lecture est faite.
@@ -504,7 +506,7 @@ function plSemaineSuivante_(s, index, estSerie) {
       if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;
       let k = i + 1;
       while (k < l.length && estSerie(l[k])) k++;
-      if (k >= l.length || !/^\d/.test(plTexte_(l[k]))) garder[i] = false;
+      if (k >= l.length || !plEstChantier_(l[k])) garder[i] = false;
     });
     return l.filter((x, i) => garder[i]).join('\n');
   };

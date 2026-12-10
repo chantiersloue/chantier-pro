@@ -68,6 +68,7 @@ test('retirer une série d’une case : ses lignes, et son titre s’il ne sert 
   egal(x('SAV Dupont\nB0012 Huiss. 901'), 'SAV Dupont', 'un texte tapé à la main reste');
   egal(x('Huisseries\nB0012 Huiss. 901\n901 LES TILLEULS'), 'Huisseries\n901 LES TILLEULS', '(relecture) le titre sert encore au chantier écrit dessous');
   egal(x('Huisseries\nB0012 Huiss. 901\nB0012 finir les bâtis'), '', 'toutes ses lignes, puis son titre');
+  egal(x('Huisseries\nB0012 Huiss. 901\n½ 901 LES TILLEULS'), 'Huisseries\n½ 901 LES TILLEULS', 'un chantier avec une part de journée est un chantier');
   egal(x('Rangement\nHuisseries\nB0012 Huiss. 901'), 'Rangement', 'seule la ligne juste au-dessus est son titre');
   egal(x('901 LES TILLEULS\nB0012 Huiss. 901'), '901 LES TILLEULS', 'un chantier n’est pas un titre');
   egal(x('Rangement'), 'Rangement');
@@ -866,6 +867,12 @@ test('une saisie qui n’a pas pu avoir le verrou reste en file, et le dit ; la 
   p.ecrire('B0012', '2026-11-24', 'p');
   egal(saisir(p, 'B0012', '2026-11-24', 'p'), 'en file');
   assert.ok(/reçue, pas encore écrite/.test(p.toasts()[0]), j(p.toasts()));
+  // … mais si le passage qui tenait le verrou l'a écrite pendant l'attente (elle n'est plus en file) : aucun message
+  p.g.journal.length = 0;
+  p.ecrire('B0012', '2026-11-27', 'p');
+  p.g.pendantVerrou = () => { file(p).filter(k => /2026-11-27/.test(p.g.proprietesDoc[k])).forEach(k => { delete p.g.proprietesDoc[k]; }); };
+  egal([saisir(p, 'B0012', '2026-11-27', 'p'), p.toasts()], ['déjà écrite', []]);
+  p.pa().lignes[p.ligne('B0012') - 1][p.col('2026-11-27') - 1] = '';
   egal([file(p).length, p.cases('2026-S48', 'Paul M.')[1], p.caseDe('B0012', '2026-11-24'), texteDe(p, 'B0012', '2026-11-24')], [1, '', 'P', GRIS]);
   p.g.verrouOccupe = false;
   p.ecrire('B0103', '2026-11-25', 't');

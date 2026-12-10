@@ -20,8 +20,9 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 
 - En haut de PRÉVISION ATELIER, par gars et par semaine : **jours pris / jours disponibles** (absences, fériés et vendredis sans fabrication retirés). « 4/4 » : le gars est plein (« 5/5 » si le vendredi est fabriqué : réglage de RÉGLAGES ATELIER).
 - **Reste à placer** : les jours des séries dont le délai tombe cette semaine-là ou avant, et qui ne sont pas encore placés. S'il dépasse ce qui reste de disponible, il faut décaler ou renforcer.
-- Fond jaune clair : la semaine du délai. Initiale rouge : placée après son délai.
-- Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de la liste).
+- Fond jaune vif : la semaine du délai. Initiale rouge : placée après son délai, ou le même gars sur deux séries le même jour.
+- Initiale **grise** : reçue, pas encore écrite (quelques secondes). Noire : écrite dans la semaine. Tu peux taper plusieurs cases à la suite.
+- Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ même jour que B00xx », « ⚠ sans délai » (pas de semaine souhaitée : en bas de la liste).
 - Colonne **Désignation** : le type et la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier. Elle se corrige dans la colonne « Précision » de SÉRIES.
 - **« Délai ✎ » et « Heures ✎ »** se tapent ici : le délai (« 50 » ; effacé : la série descend en bas, « ⚠ sans délai ») et les heures prévues (ta valeur remplace le calcul ; effacée : le calcul revient).
 - Une série créée depuis l'appli apparaît toute seule, en 10 minutes au plus.

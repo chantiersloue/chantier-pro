@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte d642bb2b4d
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 78be42693f
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -177,6 +177,8 @@ function plPart_(texte) {
 function plEstAbsence_(texte) { return PL_CAS_NON_RECOPIES.map(plNorm_).indexOf(plNorm_(texte)) > -1; }
 // (planning 1.9) Une ligne de TITRE dans une case d'atelier : du texte, sans part de journée, qui n'est ni une absence ni un
 // chantier (une ligne de chantier commence par un chiffre). Écrite juste au-dessus d'une série, c'est le titre de son bloc.
+// Une ligne de CHANTIER (elle commence par un chiffre, avec ou sans part de journée devant : « ½ 901 LES TILLEULS »)
+function plEstChantier_(ligne) { return /^\d/.test(plTexte_(plPart_(ligne).texte)); }
 function plEstTitre_(ligne) { const p = plPart_(ligne); return !!plTexte_(ligne) && !p.quarts && !plEstAbsence_(p.texte) && !/^\d/.test(plTexte_(ligne)); }
 // (planning 1.9) LA MÉMOIRE D'UNE EXÉCUTION : pendant une frappe dans PRÉVISION ATELIER, ce qui ne change pas (les réglages, les
 // absences, une semaine pas touchée) n'est lu qu'une fois. Éteinte partout ailleurs (PL_MEMO vaut null) : chaque lecture est faite.
@@ -511,7 +513,7 @@ function plSemaineSuivante_(s, index, estSerie) {
       if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;
       let k = i + 1;
       while (k < l.length && estSerie(l[k])) k++;
-      if (k >= l.length || !/^\d/.test(plTexte_(l[k]))) garder[i] = false;
+      if (k >= l.length || !plEstChantier_(l[k])) garder[i] = false;
     });
     return l.filter((x, i) => garder[i]).join('\n');
   };
@@ -3666,9 +3668,9 @@ function paAjouter_(avant, tache, ligneSerie, numero, registre) {
   const c = pvCase_(avant, registre);
   return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
 }
-// RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne de texte juste au-dessus (plEstTitre_) — s'il ne
-// sert plus à une autre série écrite dessous. (planning 1.9 : le titre part même s'il n'est pas exactement la tâche du type de
-// la série ; une tâche n'a jamais à rester seule parce que sa série est partie.) Tout le reste de la case est gardé tel quel.
+// RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne juste au-dessus, si elle est exactement la tâche
+// de la série — quand il ne sert plus : ni autre série, ni chantier écrit dessous. Un autre texte (« SAV Dupont », la tâche d'un
+// autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
 function paRetirer_(avant, tache, numero, registre) {
   const lignes = plMorceaux_(avant);
   const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
@@ -3681,7 +3683,7 @@ function paRetirer_(avant, tache, numero, registre) {
     while (k < lignes.length && estElle(lignes[k])) k++;
     const suivante = lignes[k];
     // le titre sert encore à une autre série, ou à un chantier écrit dessous (« Huisseries / B0012 … / 901 LES TILLEULS »)
-    if (suivante === undefined || !(estSerie(suivante) || /^\d/.test(plTexte_(suivante)))) garder[i - 1] = false;
+    if (suivante === undefined || !(estSerie(suivante) || plEstChantier_(suivante))) garder[i - 1] = false;
   });
   return lignes.filter((l, i) => garder[i]).join('\n');
 }
@@ -3702,7 +3704,7 @@ function paTitresRecopies_(valeur, avant, registre, herites, taches) {
   const garder = lignes.map((l, i) => {
     if (!titre(l)) return true;
     const suivante = lignes[i + 1];
-    if (suivante !== undefined && (estSerie(suivante) || /^\d/.test(plTexte_(suivante)))) return true;      // il sert encore
+    if (suivante !== undefined && (estSerie(suivante) || plEstChantier_(suivante))) return true;      // il sert encore
     const k = passes.indexOf(plNorm_(l));
     if (k < 0) return true;
     passes.splice(k, 1); retires.push(plTexte_(l));
@@ -5277,7 +5279,7 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
 function pagSurEdition_(ss, sh, plage, tapee) {
   const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
   const memoAvant = PL_MEMO;
-  let verrou = null, cle = '', enCours = [];
+  let verrou = null, cle = '', enCours = [], ecrites = 0;
   const t0 = new Date().getTime();
   PL_MEMO = {};
   try {
@@ -5319,6 +5321,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     verrou = LockService.getDocumentLock();
     if (!verrou.tryLock(15000)) {
       verrou = null;
+      // (relecture) le passage qui tenait le verrou a pu écrire cette saisie pendant l'attente : elle n'est plus en file, rien à dire
+      if (cle) { const f = pagFileLire_(lundi0, new Date().getTime()); if (f && !f.some(e => e.cle === cle)) return 'déjà écrite'; }
       dire(cle ? 'Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite (initiale grise). Elle le sera dans quelques secondes, ou avec ta prochaine saisie dans cet onglet ; si elle reste grise plus d’une minute, retape-la.'
         : 'Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (même si son initiale est grise). Retape-la dans une minute.');
       return cle ? 'en file' : 'occupé';
@@ -5384,6 +5388,7 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       pagFileRetirer_(enCours);
       enCours = [];
       srgCalculer_(ss, aujourdhui, { saisie: rects, cases: casesDe(prises), reg: ctx.reg });
+      ecrites += prises.length;
       bilan.faits += r.faits; bilan.saisies += prises.length; bilan.refus = bilan.refus.concat(refus, r.refus);
       if (d.aujourdhui && r.faits) leJourMeme = true;
       reste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
@@ -5400,7 +5405,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
   } catch (err) {
     console.error('prévision atelier, saisie :', err && err.message);
     pagFileRetirer_([cle].concat(enCours));      // une saisie dite « pas prise » n'est jamais écrite plus tard par une autre frappe
-    dire('Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».');
+    dire(ecrites ? 'Une partie des saisies est écrite ; une autre n’a pas pu l’être (' + String(err && err.message).slice(0, 80) + ') : retape les initiales restées grises. Menu « Vérifier l’atelier ».'
+      : 'Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».');
     return 'erreur';
   }
   finally { if (verrou) verrou.releaseLock(); PL_MEMO = memoAvant; }
@@ -5438,7 +5444,7 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // traitée seule. Une saisie trop grosse pour une propriété (un grand collage) n'entre pas en file : elle est traitée seule aussi.
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 30000, taille: 8000 };
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });

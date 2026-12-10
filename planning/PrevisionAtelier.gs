@@ -205,9 +205,9 @@ function paAjouter_(avant, tache, ligneSerie, numero, registre) {
   const c = pvCase_(avant, registre);
   return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
 }
-// RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne de texte juste au-dessus (plEstTitre_) — s'il ne
-// sert plus à une autre série écrite dessous. (planning 1.9 : le titre part même s'il n'est pas exactement la tâche du type de
-// la série ; une tâche n'a jamais à rester seule parce que sa série est partie.) Tout le reste de la case est gardé tel quel.
+// RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne juste au-dessus, si elle est exactement la tâche
+// de la série — quand il ne sert plus : ni autre série, ni chantier écrit dessous. Un autre texte (« SAV Dupont », la tâche d'un
+// autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
 function paRetirer_(avant, tache, numero, registre) {
   const lignes = plMorceaux_(avant);
   const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
@@ -220,7 +220,7 @@ function paRetirer_(avant, tache, numero, registre) {
     while (k < lignes.length && estElle(lignes[k])) k++;
     const suivante = lignes[k];
     // le titre sert encore à une autre série, ou à un chantier écrit dessous (« Huisseries / B0012 … / 901 LES TILLEULS »)
-    if (suivante === undefined || !(estSerie(suivante) || /^\d/.test(plTexte_(suivante)))) garder[i - 1] = false;
+    if (suivante === undefined || !(estSerie(suivante) || plEstChantier_(suivante))) garder[i - 1] = false;
   });
   return lignes.filter((l, i) => garder[i]).join('\n');
 }
@@ -241,7 +241,7 @@ function paTitresRecopies_(valeur, avant, registre, herites, taches) {
   const garder = lignes.map((l, i) => {
     if (!titre(l)) return true;
     const suivante = lignes[i + 1];
-    if (suivante !== undefined && (estSerie(suivante) || /^\d/.test(plTexte_(suivante)))) return true;      // il sert encore
+    if (suivante !== undefined && (estSerie(suivante) || plEstChantier_(suivante))) return true;      // il sert encore
     const k = passes.indexOf(plNorm_(l));
     if (k < 0) return true;
     passes.splice(k, 1); retires.push(plTexte_(l));
