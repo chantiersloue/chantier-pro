@@ -168,6 +168,17 @@ function plPart_(texte) {
 }
 // Une absence (congés, école, férié…) : la seule ligne qui garde sa part écrite (« ½ Congés » = une demi-journée d'absence)
 function plEstAbsence_(texte) { return PL_CAS_NON_RECOPIES.map(plNorm_).indexOf(plNorm_(texte)) > -1; }
+// (planning 1.9) Une ligne de TITRE dans une case d'atelier : du texte, sans part de journée, qui n'est ni une absence ni un
+// chantier (une ligne de chantier commence par un chiffre). Écrite juste au-dessus d'une série, c'est le titre de son bloc.
+function plEstTitre_(ligne) { const p = plPart_(ligne); return !!plTexte_(ligne) && !p.quarts && !plEstAbsence_(p.texte) && !/^\d/.test(plTexte_(ligne)); }
+// (planning 1.9) LA MÉMOIRE D'UNE EXÉCUTION : pendant une frappe dans PRÉVISION ATELIER, ce qui ne change pas (les réglages, les
+// absences, une semaine pas touchée) n'est lu qu'une fois. Éteinte partout ailleurs (PL_MEMO vaut null) : chaque lecture est faite.
+let PL_MEMO = null;
+function plMemo_(cle, lire) {
+  if (!PL_MEMO) return lire();
+  if (!(cle in PL_MEMO)) PL_MEMO[cle] = lire();
+  return PL_MEMO[cle];
+}
 // Planning 1.4 — une case où le gars n'est PAS LÀ de la journée : elle ne contient que des absences (« Congés », « ½ RTT »…).
 // Elle est écrite sur fond gris foncé, dans le planning et sur l'affiche. Une demi-journée d'absence AVEC un chantier ou un
 // autre texte (« ½ Congés » + « 901 LES TILLEULS ») n'en est pas une : le gars travaille ce jour-là, la case garde sa couleur.
@@ -478,9 +489,15 @@ function plTrier_(gars) { return gars.slice().sort((a, b) => plNorm_(a.nom).loca
 // (une exception) n'est pas recopié. La case « Publier » repart décochée.
 // estSerie (lot 16, facultatif) : dit si une ligne de tâche d'atelier porte un numéro de série ; ces lignes-là ne sont pas
 // recopiées (la série se replace à la main), les autres tâches de la case le sont.
+// (planning 1.9) Le TITRE d'une série (« Huisseries », la ligne de texte juste au-dessus d'elle) part avec elle : il ne reste
+// plus seul dans la semaine suivante. Une tâche tapée seule (sans série dessous) est recopiée comme avant.
 // Les cases recopiées sont rangées comme « Vérifier la semaine » les rangerait (une ancienne semaine : « ½ » retirés).
 function plSemaineSuivante_(s, index, estSerie) {
-  const sansSeries = valeur => (typeof estSerie === 'function' ? plMorceaux_(valeur).filter(l => !estSerie(l)).join('\n') : valeur);
+  const sansSeries = valeur => {
+    if (typeof estSerie !== 'function') return valeur;
+    const l = plMorceaux_(valeur);
+    return l.filter((x, i) => !estSerie(x) && !(plEstTitre_(x) && l[i + 1] !== undefined && estSerie(l[i + 1]))).join('\n');
+  };
   const garder = (valeur, atelier) => {
     if (!PL_RECOPIER_CHANTIERS) return '';
     const lus = plLireCase_(valeur, index).morceaux;

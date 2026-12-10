@@ -794,6 +794,11 @@ function plgVerifierAtelier_(ss) {
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
   if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
   plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));
+  // planning 1.9 : les titres de tâche restés seuls dans les semaines après une recopie (« Huisseries » sans sa série) sont retirés
+  if (typeof pagNettoyerTitres_ === 'function') {
+    try { pagNettoyerTitres_(ss, plgAujourdhui_()).forEach(x => installe.push(x)); }
+    catch (err) { installe.push('⚠ Les titres de tâche restés seuls dans les semaines n’ont pas pu être retirés (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
   // planning 1.9 : l'onglet SÉRIES en onglet de suivi (titres, colonnes grisées ; ne refait que ce qui manque)
   try { srgSuivi_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').'); }
   const reglages = srgReglages_(ss);

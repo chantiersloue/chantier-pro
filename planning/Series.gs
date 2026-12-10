@@ -267,7 +267,8 @@ function srgRegistre_(ss) {
   return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi };
 }
 // Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
-function srgReglages_(ss) {
+function srgReglages_(ss) { return plMemo_('srReglages', () => srgReglagesLus_(ss)); }      // (une seule lecture par frappe dans PRÉVISION ATELIER)
+function srgReglagesLus_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1) return { env: '', types: srTypes_(SR_TYPES_DEFAUT), problemes: [] };
   const v = sh.getRange(SR_R.lig1, 1, Math.min(SR_R.max, sh.getLastRow() - SR_R.lig1 + 1), SR_R.nbCol).getValues();
@@ -282,8 +283,8 @@ function srgSemaines_(ss, aujourdhui, remarques) {
   ss.getSheets().forEach(sh => {
     const lundi = plLundiDeNom_(sh.getName());
     if (!lundi || lundi < depuis) return;
-    const nb = sh.getLastRow();
-    const valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null;
+    // (planning 1.9) pendant une frappe dans PRÉVISION ATELIER, une semaine qui n'a pas été écrite n'est lue qu'une fois
+    const valeurs = plMemo_('semaine:' + sh.getName(), () => { const nb = sh.getLastRow(); return nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null; });
     const s = valeurs ? plLireSemaine_(valeurs) : null;
     if (!s) { if (remarques) remarques.push('L’onglet « ' + sh.getName() + ' » n’est pas lisible : ses séries ne sont pas comptées (menu → Vérifier la semaine).'); return; }
     semaines.push(s);
@@ -308,7 +309,8 @@ function srgCalculer_(ss, aujourdhui, options) {
     try { verses = pagVerser_(ss, aujourdhui).verses; if (verses) remarques.push(verses + ' placement(s) gardé(s) écrit(s) dans leur semaine, qui vient d’être créée.'); }
     catch (err) { console.error('placements à venir, versement :', err && err.message); remarques.push('Les placements gardés n’ont pas pu être écrits dans leur semaine (' + String(err && err.message).slice(0, 100) + ').'); }
   }
-  const reg = srgRegistre_(ss);
+  // options.reg (planning 1.9) : le registre que la saisie vient de lire (rien n'a écrit dans SÉRIES depuis) n'est pas relu
+  const reg = (options && options.reg) || srgRegistre_(ss);
   if (!reg) return null;
   const lues = srgSemaines_(ss, aujourdhui, remarques);
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)

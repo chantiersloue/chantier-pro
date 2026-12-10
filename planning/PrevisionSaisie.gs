@@ -12,7 +12,7 @@
 //     après une demi-absence : dessous ; dans une case occupée : AU-DESSUS, comme un bloc de plus (la journée est partagée) ;
 //     au-delà de 3 travaux dans la case : refusé à la frappe (jamais au versement : un placement gardé n'est pas perdu) ;
 //   - retrait : toutes les lignes qui commencent par le numéro de la série (« B0012 finir les bâtis » aussi), et le titre juste
-//     au-dessus s'il est exactement la tâche de la série et qu'aucune autre série ne le suit. Le reste de la case ne bouge pas.
+//     au-dessus (une ligne de texte) si aucune autre série ne le suit. Le reste de la case ne bouge pas.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 // Le titre du bloc d'une série dans une case (comme la frappe « hui b12 ») et sa ligne (« B0012 Huiss. 901 »)
@@ -32,18 +32,19 @@ function pagAppliquerSemaine_(ss, sh, ops, o) {
   const nb = sh.getLastRow(), valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : [];
   const s = valeurs.length ? plLireSemaine_(valeurs) : null;
   if (!s || plNomOnglet_(s.lundi) !== sh.getName()) { ops.forEach(op => tous(op).forEach(n => echec(op, n, 'l’onglet ' + sh.getName() + ' n’est pas lisible (menu « Vérifier la semaine »)'))); return { faits: 0, echecs: echecs }; }
-  const lignes = {};
+  const touchees = {};
   let faits = 0;
   // la ligne d'un gars de l'ATELIER : son numéro ; 0 s'il est écrit deux fois ; -1 s'il n'y est pas
   const ligneDe = nom => { const l = s.lignesDe[plNorm_(nom)]; return l === 0 ? 0 : (l && plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier ? l : -1); };
   ops.forEach(op => {
     const j = psJourSemaine_(op.jour), col = PL_S.colJour1 + j, t = pagTexteSerie_(op.numero, o.reg, o.types, o.listes);
     if (j > 4 || plDecaler_(s.lundi, j) !== op.jour || !t) { tous(op).forEach(n => echec(op, n, 'jour ou série introuvable')); return; }
-    const ecrire = (l, neuf) => { valeurs[l - 1][col - 1] = neuf; plgEcrireRiches_(sh, valeurs, o.listes.index, l, l, col, col); lignes[l] = true; faits++; };
+    // (planning 1.9) les cases sont écrites à la fin, les voisines d'une même ligne en une seule écriture
+    const ecrire = (l, neuf) => { valeurs[l - 1][col - 1] = neuf; (touchees[l] = touchees[l] || []).push(col); faits++; };
     op.retirer.forEach(nom => {
       const l = ligneDe(nom);
       if (l < 1) return;
-      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), neuf = paRetirer_(avant, t.tache, op.numero, o.reg.parNumero);
+      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), neuf = paRetirer_(avant, op.numero, o.reg.parNumero);
       if (neuf !== avant) ecrire(l, neuf);
     });
     op.ajouter.forEach(nom => {
@@ -56,12 +57,65 @@ function pagAppliquerSemaine_(ss, sh, ops, o) {
       ecrire(l, paAjouter_(avant, t.tache, t.ligne, op.numero, o.reg.parNumero));
     });
   });
-  if (faits) {
-    const largeurs = plgLargeursJours_(sh);
-    Object.keys(lignes).forEach(l => { try { sh.setRowHeight(Number(l), plHauteur_(PL_M.atelier, valeurs[Number(l) - 1], largeurs)); } catch (err) { /* présentation seulement */ } });
-    try { plgColorer_(sh, valeurs, o.listes); } catch (err) { console.error('prévision atelier, couleurs :', err && err.message); }
-  }
+  if (faits) pagEcrireCases_(sh, valeurs, o.listes, touchees);
   return { faits: faits, echecs: echecs };
+}
+// Écrire dans un onglet de semaine les cases touchées (touchees = { ligne: [colonnes] }) : les cases voisines d'une même ligne en
+// une seule écriture, puis les hauteurs et les couleurs.
+function pagEcrireCases_(sh, valeurs, listes, touchees) {
+  const lignes = Object.keys(touchees).map(Number).sort((a, b) => a - b);
+  lignes.forEach(l => {
+    const cols = touchees[l].slice().sort((a, b) => a - b).filter((c, i, t) => i === 0 || c !== t[i - 1]);
+    let debut = cols[0];
+    cols.forEach((c, i) => { if (i + 1 >= cols.length || cols[i + 1] !== c + 1) { plgEcrireRiches_(sh, valeurs, listes.index, l, l, debut, c); debut = cols[i + 1]; } });
+  });
+  if (!lignes.length) return;
+  const largeurs = plgLargeursJours_(sh);
+  lignes.forEach(l => { try { sh.setRowHeight(l, plHauteur_(PL_M.atelier, valeurs[l - 1], largeurs)); } catch (err) { /* présentation seulement */ } });
+  try { plgColorer_(sh, valeurs, listes); } catch (err) { console.error('prévision atelier, couleurs :', err && err.message); }
+  // (planning 1.9) cette semaine vient d'être écrite : sa lecture gardée pour la durée de la frappe n'est plus bonne
+  if (PL_MEMO) delete PL_MEMO['semaine:' + sh.getName()];
+}
+// (planning 1.9) « Vérifier l'atelier » : LES TITRES RESTÉS SEULS après une recopie (paTitresRecopies_) sont retirés des semaines
+// à partir d'aujourd'hui. Les semaines sont prises dans l'ordre : un reste recopié de semaine en semaine est suivi jusqu'au bout.
+// Rien d'autre n'est touché dans la case. Rend les lignes du bilan.
+function pagNettoyerTitres_(ss, aujourdhui) {
+  const bilan = [], reg = srgRegistre_(ss);
+  if (!reg) return bilan;
+  const lundi0 = plLundi_(aujourdhui), feuilles = {}, lues = {}, herites = {};
+  ss.getSheets().forEach(sh => { const l = plLundiDeNom_(sh.getName()); if (l && l >= plDecaler_(lundi0, -7)) feuilles[l] = sh; });
+  const lire = l => {
+    if (!(l in lues)) {
+      const sh = feuilles[l], nb = sh ? sh.getLastRow() : 0, v = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null, s = v ? plLireSemaine_(v) : null;
+      lues[l] = s && plNomOnglet_(s.lundi) === sh.getName() ? { v: v, s: s } : null;
+    }
+    return lues[l];
+  };
+  let listes = null;
+  Object.keys(feuilles).sort().filter(l => l >= lundi0).forEach(lundi => {
+    const veille = plDecaler_(lundi, -7), avant = lire(veille), ici = lire(lundi);
+    if (!avant || !ici) return;
+    const touchees = {}, dits = [];
+    ici.s.atelier.forEach(g => {
+      const n = plNorm_(g.nom), l = ici.s.lignesDe[n], la = avant.s.lignesDe[n];
+      if (!l || !la || plTexte_(ici.v[l - 1][PL_S.colMarque - 1]) !== PL_M.atelier || plTexte_(avant.v[la - 1][PL_S.colMarque - 1]) !== PL_M.atelier) return;
+      for (let j = 0; j < 5; j++) {
+        const jour = plDecaler_(lundi, j), col = PL_S.colJour1 + j, cle = n + '|' + j;
+        const r = paTitresRecopies_(ici.v[l - 1][col - 1], avant.v[la - 1][col - 1], reg.parNumero, (herites[veille] || {})[cle]);
+        if (!r.retires.length) continue;
+        (herites[lundi] = herites[lundi] || {})[cle] = r.retires;      // (un jour passé n'est pas corrigé, mais son reste est suivi dans la semaine d'après)
+        if (jour < aujourdhui) continue;
+        ici.v[l - 1][col - 1] = r.texte;
+        (touchees[l] = touchees[l] || []).push(col);
+        dits.push(plTexte_(g.nom) + ' ' + psJour_(jour));
+      }
+    });
+    if (!dits.length) return;
+    listes = listes || plgListes_(ss);
+    pagEcrireCases_(feuilles[lundi], ici.v, listes, touchees);
+    bilan.push('✅ Semaine ' + feuilles[lundi].getName() + ' : ' + dits.length + ' titre(s) de tâche resté(s) seul(s) après la recopie de la semaine, retiré(s) (' + dits.slice(0, 6).join(', ') + (dits.length > 6 ? '…' : '') + ').');
+  });
+  return bilan;
 }
 // EXÉCUTER des opérations, où qu'elles tombent : dans l'onglet de la semaine s'il existe, sinon dans PLACEMENTS À VENIR.
 // ctx = pagLire_(…). Rend { faits, refus: [texte] }. o.sansLimite : menus (6 minutes) — pas de limite de cases ni de travaux par case.
@@ -192,73 +246,179 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
 // LA PHOTO D'ABORD : ce qui a été tapé, le numéro de série de chaque ligne et le lundi de la grille sont lus AVANT d'attendre le
 // verrou. Un autre redessin peut passer pendant l'attente (une frappe juste avant) : la saisie est exécutée d'après la photo,
 // jamais d'après une grille redessinée entre-temps.
+// PLANNING 1.9 — VITE, ET SANS RIEN PERDRE (une frappe dans les jours) :
+//   1. la photo est traduite tout de suite en « telle série, tel jour, tel texte » (plus en « telle ligne, telle colonne ») ;
+//   2. L'ACCUSÉ DE RÉCEPTION : l'initiale passe en majuscule, en gris, sur la couleur du gars — avant d'attendre son tour ;
+//   3. LA FILE : la saisie est notée dans les propriétés du document. Le passage qui a le verrou écrit TOUTES les saisies en file,
+//      en une fois ; celles qui attendaient derrière trouvent leur saisie déjà écrite et s'arrêtent là. Une saisie qui n'a pas pu
+//      avoir le verrou reste en file : la prochaine frappe l'écrit (3 minutes au plus) ;
+//   4. ce qui ne change pas pendant une frappe (réglages, absences, semaines pas touchées) n'est lu qu'une fois (plMemo_), et les
+//      commandes ne sont recalculées que par la dernière saisie d'une rafale.
+// Si les propriétés du document ne répondent pas, rien n'est cassé : la frappe est traitée seule, comme avant.
 function pagSurEdition_(ss, sh, plage, tapee) {
   const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
+  const memoAvant = PL_MEMO;
   let verrou = null;
+  PL_MEMO = {};
   try {
     const l1 = plage.getRow(), c1 = plage.getColumn(), nl = plage.getNumRows(), nc = plage.getNumColumns();
     const aujourdhui = plgAujourdhui_(), rect = { l1: l1, c1: c1, l2: l1 + nl - 1, c2: c1 + nc - 1 };
     // le redessin d'après une saisie : son rectangle est remis au propre ; les autres cases de jours tapées entre-temps sont laissées
     const refaire = () => { srgCalculer_(ss, aujourdhui, { saisie: rect }); };
+    const commandes = () => { try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, commandes :', err && err.message); } };
     const numeroDe = r => { const lu = srLireNumero_((r || [])[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : plTexte_((r || [])[PA_G.colNumero - 1]); };
-    const nb = sh.getLastRow(), tete = nb >= 1 ? sh.getRange(1, 1, nb, PA_G.nbGauche).getValues() : [];
+    const gauche = n => (n >= 1 ? sh.getRange(1, 1, n, PA_G.nbGauche).getValues() : []);
+    const memes = (a, b) => a.length === b.length && pagLundiEcrit_((a[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]) === pagLundiEcrit_((b[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1])
+      && a.every((r, i) => numeroDe(r) === numeroDe(b[i]));
+    const tete = gauche(sh.getLastRow());
     const saisie = nl * nc <= PA_MAX.cases ? plage.getValues() : null;
-    verrou = LockService.getDocumentLock();
-    if (!verrou.tryLock(15000)) { verrou = null; dire('Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (une initiale sans couleur n’est pas prise). Retape-la dans une minute.'); return 'occupé'; }
     const lundi0 = pagLundiEcrit_((tete[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]);
     const entetes = tete.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[PA_G.colNumero - 1]) === PA_TITRES[PA_G.colNumero - 1]);
-    if (!plEstIso_(lundi0) || lundi0 !== plLundi_(aujourdhui) || entetes < 0) { srgCalculer_(ss, aujourdhui, { force: true }); dire('L’onglet vient d’être remis à jour (nouvelle semaine, ou onglet abîmé) : retape ta saisie.'); return 'redessiné'; }
-    // APRÈS LE VERROU : les lignes sont-elles toujours celles de la photo ? (une autre saisie, traitée pendant l'attente, a pu
-    // redessiner l'onglet avec une série en plus ou en moins : la saisie ne serait plus sur la bonne ligne)
-    const maintenant = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), PA_G.nbGauche).getValues();
-    const bouge = maintenant.length !== tete.length || pagLundiEcrit_((maintenant[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]) !== lundi0
-      || tete.some((r, i) => numeroDe(r) !== numeroDe(maintenant[i]));
-    if (bouge) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
-    const lig1 = entetes + 2;
-    if (l1 + nl - 1 < lig1 || c1 + nc - 1 < PA_G.colJour1) {
+    const lig1 = entetes + 2, grilleOk = plEstIso_(lundi0) && lundi0 === plLundi_(aujourdhui) && entetes >= 0;
+    const dansJours = grilleOk && l1 + nl - 1 >= lig1 && c1 + nc - 1 >= PA_G.colJour1;
+    const seule = nl === 1 && nc === 1 && tapee !== undefined && tapee !== null;
+    // ── UNE SAISIE DANS LES JOURS : la photo est contrôlée et traduite AVANT d'attendre le verrou ──
+    let colonnesOk = true, stable = true, entree = null, cle = '';
+    if (dansJours && saisie) {
+      // LES COLONNES SONT-ELLES À LEUR PLACE ? Une colonne insérée ou supprimée décalerait tous les jours : la date écrite en tête de
+      // chaque colonne tapée est comparée au jour calculé.
+      colonnesOk = pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1);
+      // LA PHOTO EST-ELLE NETTE ? Les lignes sont relues après la saisie : si un redessin est passé entre les deux lectures (une série
+      // arrivée ou partie), ce qui a été lu ne serait plus sur la bonne ligne — rien n'est pris.
+      stable = memes(tete, gauche(Math.max(1, sh.getLastRow())));
+      // une seule case : si elle ne contient déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
+      if (colonnesOk && stable && !(seule && plTexte_(tapee) !== plTexte_(saisie[0][0]))) {
+        const cellules = [];
+        saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v instanceof Date ? '' : plTexte_(v) }); }));
+        const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : ''; });
+        entree = { t: new Date().getTime(), lundi0: lundi0, rect: rect, cases: paCases_(cellules, lig1, numeros, lundi0, PA_SEMAINES) };
+        pagAccuser_(sh, saisie, rect, lig1, numeros, paGarsEcrits_(tete, entetes));
+        cle = pagFileAjouter_(entree);
+      }
+    }
+    verrou = LockService.getDocumentLock();
+    if (!verrou.tryLock(15000)) {
+      verrou = null;
+      dire(cle ? 'Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite. Elle le sera avec ta prochaine saisie dans cet onglet ; si l’initiale reste grise, retape-la.'
+        : 'Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (une initiale sans couleur n’est pas prise). Retape-la dans une minute.');
+      return cle ? 'en file' : 'occupé';
+    }
+    if (!grilleOk) { srgCalculer_(ss, aujourdhui, { force: true }); dire('L’onglet vient d’être remis à jour (nouvelle semaine, ou onglet abîmé) : retape ta saisie.'); return 'redessiné'; }
+    if (!dansJours) {
+      // APRÈS LE VERROU : les lignes sont-elles toujours celles de la photo ? (une autre saisie, traitée pendant l'attente, a pu
+      // redessiner l'onglet avec une série en plus ou en moins : la saisie ne serait plus sur la bonne ligne)
+      if (!memes(tete, gauche(Math.max(1, sh.getLastRow())))) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
       // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était)
-      const gauche = [];
+      const aGauche = [];
       if (saisie) saisie.forEach((r, i) => r.forEach((v, k) => {
         const L = l1 + i, C = c1 + k, lu = L >= lig1 ? srLireNumero_((tete[L - 1] || [])[PA_G.colNumero - 1]) : null;
-        if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) gauche.push({ numero: lu.numero, colonne: C, valeur: v });
+        if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) aGauche.push({ numero: lu.numero, colonne: C, valeur: v });
       }));
-      if (!gauche.length) { refaire(); return 'hors des jours'; }
+      if (!aGauche.length) { refaire(); return 'hors des jours'; }
       // une seule case : si elle ne contient déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
-      if (nl === 1 && nc === 1 && tapee !== undefined && tapee !== null && !(saisie[0][0] instanceof Date) && plTexte_(tapee).replace(',', '.') !== plTexte_(saisie[0][0]).replace(',', '.')) {
+      if (seule && !(saisie[0][0] instanceof Date) && plTexte_(tapee).replace(',', '.') !== plTexte_(saisie[0][0]).replace(',', '.')) {
         refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné';
       }
-      const fait = pagSaisieGauche_(ss, gauche, aujourdhui);
+      const fait = pagSaisieGauche_(ss, aGauche, aujourdhui);
       refaire();
-      try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, commandes :', err && err.message); }
+      commandes();
       if (fait.refus.length) dire('Pas pris : ' + fait.refus.slice(0, 3).join(' ; ') + (fait.refus.length > 3 ? ' ; … (' + fait.refus.length + ' en tout)' : '') + '.');
       return { faits: fait.faits, refus: fait.refus, gauche: true };
     }
-    // LES COLONNES SONT-ELLES À LEUR PLACE ? Une colonne insérée ou supprimée décalerait tous les jours : la date écrite en tête de
-    // chaque colonne tapée est comparée au jour calculé. Sinon rien n'est pris, et l'onglet est redessiné en entier.
-    if (!pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1)) {
+    if (!colonnesOk) {
       srgCalculer_(ss, aujourdhui, { force: true });
       dire('Les colonnes de l’onglet avaient bougé (une colonne ajoutée ou retirée) : rien n’a été pris. L’onglet vient d’être redessiné : retape ta saisie.');
       return 'colonnes';
     }
     if (!saisie) { refaire(); dire('Trop de cases à la fois (' + PA_MAX.cases + ' au plus) : rien n’a été pris.'); return 'trop'; }
-    // une seule case : si elle ne contenait déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
-    if (nl === 1 && nc === 1 && tapee !== undefined && tapee !== null && plTexte_(tapee) !== plTexte_(saisie[0][0])) { refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné'; }
+    if (!stable) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
+    if (!entree) { refaire(); dire('L’onglet a été redessiné pendant ta saisie : retape-la.'); return 'redessiné'; }
+    // ── LA FILE : toutes les saisies qui attendent, la plus ancienne d'abord (sans file : celle-ci seulement) ──
+    const moi = { cle: cle, t: entree.t, rect: rect, cases: entree.cases };
+    let enFile = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
+    if (enFile && !enFile.some(e => e.cle === cle)) return 'déjà écrite';      // un passage qui avait le verrou avant celui-ci l'a écrite
+    if (!enFile) enFile = [moi];
     const ctx = pagLire_(ss, aujourdhui);
-    if (!ctx) { dire('La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».'); return 'pas installé'; }
-    const cellules = [];
-    saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v }); }));
-    const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : ''; });
-    const d = paDemande_({ cellules: cellules, lig1: lig1, numeros: numeros, lundi0: lundi0, nbSemaines: PA_SEMAINES, gars: ctx.gars, aujourdhui: aujourdhui,
-      ferie: ctx.ferie, placements: ctx.placements, absent: ctx.absent });
+    if (!ctx) { pagFileRetirer_([cle]); dire('La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».'); return 'pas installé'; }
+    const demander = liste => paDemande_({ cases: paFusion_(liste.map(e => e.cases)), gars: ctx.gars, aujourdhui: aujourdhui, ferie: ctx.ferie, placements: ctx.placements, absent: ctx.absent });
+    // pas plus de PA_MAX.ecritures cases de semaines déjà créées en un passage : les saisies les plus récentes restent en file
+    const ecrituresDe = ops => ops.reduce((n, op) => n + (ctx.aVenir.existe[plLundi_(op.jour)] ? op.ajouter.length + op.retirer.length : 0), 0);
+    let k = enFile.length, d = demander(enFile);
+    while (k > 1 && ecrituresDe(d.ops) > PA_MAX.ecritures) { k--; d = demander(enFile.slice(0, k)); }
+    const prises = enFile.slice(0, k), rects = prises.map(e => e.rect);
+    if (cle && !prises.some(e => e.cle === cle)) { prises.push(moi); rects.push(rect); d.refus.push('trop de cases à la fois : ta dernière saisie n’est pas prise, retape-la'); }
     const r = d.ops.length ? pagAppliquer_(ss, d.ops, ctx) : { faits: 0, refus: [] };
-    refaire();
-    try { if (typeof cdgCalculer_ === 'function') cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('prévision atelier, commandes :', err && err.message); }
+    // les saisies écrites sortent de la file AVANT le recalcul (ce qui est écrit dans les semaines n'est jamais rejoué plus tard)
+    pagFileRetirer_(prises.map(e => e.cle));
+    srgCalculer_(ss, aujourdhui, { saisie: rects, cases: paFusion_(prises.map(e => e.cases)), reg: ctx.reg });
+    // les commandes ne sont recalculées que par la dernière saisie d'une rafale (celle qui ne laisse rien en file)
+    const reste = cle ? pagFileLire_(lundi0, new Date().getTime()) : null;
+    if (!reste || !reste.length) commandes();
     const refus = d.refus.concat(r.refus);
     if (refus.length) dire('Pas pris : ' + refus.slice(0, 3).join(' ; ') + (refus.length > 3 ? ' ; … (' + refus.length + ' en tout)' : '') + '.');
     else if (d.aujourdhui && r.faits) dire('Série placée aujourd’hui : elle passe « en cours ».');
-    return { faits: r.faits, refus: refus };
+    return { faits: r.faits, refus: refus, saisies: prises.length };
   } catch (err) { console.error('prévision atelier, saisie :', err && err.message); dire('Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».'); return 'erreur'; }
-  finally { if (verrou) verrou.releaseLock(); }
+  finally { if (verrou) verrou.releaseLock(); PL_MEMO = memoAvant; }
+}
+// L'ACCUSÉ DE RÉCEPTION (planning 1.9) : dès la frappe, avant d'attendre son tour, les cases tapées montrent l'initiale en
+// majuscule, en GRIS, sur la couleur du gars (« reçue, pas encore écrite »). Le dessin d'après l'écriture la remet en noir.
+// Rien n'est montré si une des cases n'est pas lisible ou n'est pas sur une ligne de série (la saisie sera refusée, et dite).
+function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
+  try {
+    const la = Math.max(rect.l1, lig1), lb = Math.min(rect.l2, lig1 + numeros.length - 1);
+    const ca = Math.max(rect.c1, PA_G.colJour1), cb = Math.min(rect.c2, PA_G.colJour1 + 5 * PA_SEMAINES - 1);
+    if (lb < la || cb < ca || !gars.length) return false;
+    const textes = [], fonds = [];
+    let change = false;
+    for (let l = la; l <= lb; l++) {
+      const lt = [], lf = [];
+      for (let c = ca; c <= cb; c++) {
+        const v = saisie[l - rect.l1][c - rect.c1], a = numeros[l - lig1] && !(v instanceof Date) ? paAccuse_(v, gars) : null;
+        if (!a) return false;
+        lt.push(a.texte); lf.push(a.fond);
+        if (a.texte !== String(v === null || v === undefined ? '' : v)) change = true;
+      }
+      textes.push(lt); fonds.push(lf);
+    }
+    const p = sh.getRange(la, ca, lb - la + 1, cb - ca + 1);
+    if (change) p.setValues(textes);
+    p.setBackgrounds(fonds).setFontColor(PA_TEXTE.gris).setFontWeight('normal');
+    SpreadsheetApp.flush();
+    return true;
+  } catch (err) { console.error('prévision atelier, accusé de réception :', err && err.message); return false; }
+}
+// LA FILE DES SAISIES (planning 1.9), dans les propriétés du document : une propriété par saisie, « PA_FILE_<heure>_<hasard> ».
+// Une saisie = { t (heure, en millisecondes), lundi0 (le premier lundi de la grille au moment de la frappe), rect, cases }.
+// Tout est enveloppé : si les propriétés ne répondent pas, pagFileAjouter_ rend '' et pagFileLire_ rend null — la frappe est alors
+// traitée seule. Une saisie trop grosse pour une propriété (un grand collage) n'entre pas en file : elle est traitée seule aussi.
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 180000, taille: 8000 };
+function pagFileAjouter_(entree) {
+  try {
+    const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });
+    if (texte.length > PA_FILE.taille) return '';
+    const cle = PA_FILE.prefixe + entree.t + '_' + Math.floor(Math.random() * 1000000);
+    PropertiesService.getDocumentProperties().setProperty(cle, texte);
+    return cle;
+  } catch (err) { console.error('prévision atelier, file (ajout) :', err && err.message); return ''; }
+}
+// Les saisies en file, la plus ancienne d'abord : [{ cle, t, rect, cases }]. Celles d'une autre semaine, de plus de 3 minutes ou
+// illisibles sont retirées (jamais écrites : la grille les remet alors à ce que disent les semaines). null si la file ne répond pas.
+function pagFileLire_(lundi0, maintenant) {
+  try {
+    const store = PropertiesService.getDocumentProperties(), tout = store.getProperties(), bonnes = [], perimees = [];
+    Object.keys(tout).filter(k => k.indexOf(PA_FILE.prefixe) === 0).forEach(k => {
+      let e = null;
+      try { e = JSON.parse(tout[k]); } catch (err) { e = null; }
+      if (!e || !Array.isArray(e.cases) || !e.rect || e.lundi0 !== lundi0 || !(maintenant - Number(e.t) < PA_FILE.dureeMs)) { perimees.push(k); return; }
+      bonnes.push({ cle: k, t: Number(e.t), rect: e.rect, cases: e.cases.map(c => ({ numero: plTexte_(c[0]), jour: plTexte_(c[1]), texte: plTexte_(c[2]) })).filter(c => c.numero && plEstIso_(c.jour)) });
+    });
+    perimees.forEach(k => { try { store.deleteProperty(k); } catch (err) { /* elle sera retirée au passage suivant */ } });
+    return bonnes.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.cle < b.cle ? -1 : 1)));
+  } catch (err) { console.error('prévision atelier, file (lecture) :', err && err.message); return null; }
+}
+function pagFileRetirer_(cles) {
+  (cles || []).filter(Boolean).forEach(k => { try { PropertiesService.getDocumentProperties().deleteProperty(k); } catch (err) { console.error('prévision atelier, file (retrait) :', err && err.message); } });
 }
 // Les colonnes de jours c1 à c2 portent-elles bien, en ligne 3, la date du jour que leur position désigne ?
 function pagColonnesEnPlace_(sh, lundi0, c1, c2) {

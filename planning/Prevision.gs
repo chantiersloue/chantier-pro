@@ -261,7 +261,8 @@ function pvMeme_(a, b) {
 // ══════════════════════════════════════════════════════════
 // Les réglages lus dans RÉGLAGES ATELIER : { heuresJour, point (le point du lundi est-il allumé), forfaits, problemes }.
 // Sans l'onglet, ou avant l'installation : 7 h par jour, aucun forfait, point éteint.
-function pvgReglages_(ss) {
+function pvgReglages_(ss) { return plMemo_('pvReglages', () => pvgReglagesLus_(ss)); }      // (une seule lecture par frappe dans PRÉVISION ATELIER)
+function pvgReglagesLus_(ss) {
   const r = { heuresJour: PV_HEURES_JOUR, point: false, destinataires: pvAdresses_(''), pentecoteTravaille: false, vendrediFerme: false, forfaits: pvForfaits_([]), problemes: [] };
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1 || sh.getMaxColumns() < PV_R.colFin) return r;

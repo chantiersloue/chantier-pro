@@ -12,12 +12,14 @@ const vm = require('vm');
 
 function creerFaux(options = {}) {
   let compteur = 0;
-  const g = { journal: [], classeurs: {}, fichiers: {}, dossiers: {}, proprietes: Object.assign({}, options.proprietes || {}), declencheurs: [],
+  const g = { appels: {}, proprietesDoc: {}, pendantVerrou: null, journal: [], classeurs: {}, fichiers: {}, dossiers: {}, proprietes: Object.assign({}, options.proprietes || {}), declencheurs: [],
     maintenant: options.maintenant || Date.UTC(2026, 10, 19, 15, 10), exports: [], exportCode: 200, exportErreur: null,
     ui: { reponses: [], alertes: [], menus: [], fenetres: [], fenetrePanne: false }, verrouOccupe: false, flush: 0, crees: [], mails: [], mailPanne: '', quotaMails: 100 };
 
   const tolerant = (cible, nom) => {
     const p = new Proxy(cible, { get(t, k) {
+      // g.appels : le nombre d'appels au service par méthode (« Range.getValues » : 12) — sert à mesurer ce que coûte une frappe
+      if (typeof k === 'string' && k in t && typeof t[k] === 'function') g.appels[nom + '.' + k] = (g.appels[nom + '.' + k] || 0) + 1;
       if (k in t || typeof k !== 'string') return t[k];
       if (/^(set|clear|hide|show|auto|merge|break|activate|trim|remove|add|toast|protect|copy)/.test(k)) return (...a) => { g.journal.push([nom, k, a.length ? a[0] : undefined]); return p; };
       throw new Error('faux Google : ' + nom + '.' + k + '() n’existe pas dans le faux (tests/faux-google-planning.js)');
@@ -34,7 +36,7 @@ function creerFaux(options = {}) {
   // ── Un onglet ──
   function creerOnglet(classeur, nom, lignes) {
     const f = { nom: nom, id: 1000 + (++compteur), lignes: (lignes || []).map(l => l.slice()), maxLignes: 1000, maxColonnes: 26, fonds: {}, textes: {}, tailles: {}, formules: {},
-      validations: [], protections: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, affiches: {}, texteBrut: {}, riches: {}, notes: {}, fusions: [] };
+      validations: [], protections: [], bordures: [], cachees: [], masquees: {}, regles: [], hauteurs: {}, largeurs: {}, ecritures: 0, cases: {}, affiches: {}, texteBrut: {}, riches: {}, notes: {}, fusions: [] };
     const cel = (r, c) => { const v = (f.lignes[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; };
     const ecrire = (r, c, v) => { f.ecritures++; while (f.lignes.length < r) f.lignes.push([]); f.lignes[r - 1][c - 1] = v; };
     const commeSheets = (r, c, v) => {
@@ -86,6 +88,11 @@ function creerFaux(options = {}) {
         clearDataValidations: () => { chaque((l, k) => { delete f.cases[l + ':' + k]; }); f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
         setBackgrounds: m => { matrice(m, 'setBackgrounds'); chaque((l, k, i, j) => { f.fonds[l + ':' + k] = m[i][j]; }); return p; },
         setBackground: v => { chaque((l, k) => { f.fonds[l + ':' + k] = v; }); return p; },
+        // planning 1.9 : la couleur et le gras d'une plage entière (l'accusé de réception d'une frappe), les traits
+        setFontColor: v => { chaque((l, k) => { f.textes[l + ':' + k] = v; }); return p; },
+        setFontWeight: v => { f.gras = f.gras || {}; chaque((l, k) => { f.gras[l + ':' + k] = v; }); return p; },
+        setBorder: (...a) => { f.bordures.push({ l1: r, c1: c, l2: r + nr - 1, c2: c + nc - 1, a: a }); return p; },
+        getA1Notation: () => 'L' + r + 'C' + c + ':L' + (r + nr - 1) + 'C' + (c + nc - 1),
         getFontColors: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, k) => f.textes[(r + i) + ':' + (c + k)] || '#000000')),
         setFontColors: m => { matrice(m, 'setFontColors'); chaque((l, k, i, j) => { f.textes[l + ':' + k] = m[i][j]; }); return p; },
         setFontWeights: m => { matrice(m, 'setFontWeights'); f.gras = f.gras || {}; chaque((l, k, i, j) => { f.gras[l + ':' + k] = m[i][j]; }); return p; },
@@ -120,6 +127,8 @@ function creerFaux(options = {}) {
       showRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) delete f.masquees[l + i]; return f.api; },
       getConditionalFormatRules: () => f.regles.slice(), setConditionalFormatRules: r => { f.regles = r.slice(); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
+      setColumnWidths: (c, nb, l) => { for (let i = 0; i < nb; i++) f.largeurs[c + i] = l; return f.api; },
+      getRangeList: liste => { const rl = tolerant({ setBorder: (...a) => { f.bordures.push({ liste: liste.slice(), a: a }); return rl; } }, 'RangeList'); return rl; },
       getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
@@ -223,7 +232,8 @@ function creerFaux(options = {}) {
     setLinkUrl: (a, b, u) => { v.lien = u === undefined ? a : u; return api; },
     build: () => ({ getText: () => v.texte, runs: v.runs.slice(), lien: v.lien || '', getLinkUrl: () => v.lien || null }) }; return api; };
   const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, build: () => Object.assign({}, s) }; return api; };
-  const verrou = () => ({ tryLock: () => !g.verrouOccupe, releaseLock: () => {}, waitLock: () => {} });
+  // g.pendantVerrou (planning 1.9) : une fonction, appelée une seule fois, qui joue ce qui se passe pendant qu'une frappe attend son tour
+  const verrou = () => ({ tryLock: () => { if (g.pendantVerrou) { const fn = g.pendantVerrou; g.pendantVerrou = null; fn(); } return !g.verrouOccupe; }, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => g.classeurs[options.actif].api,
@@ -247,7 +257,9 @@ function creerFaux(options = {}) {
       newTrigger: fn => { const t = { fonction: fn, regle: [] }; const b = { timeBased: () => b, everyMinutes: n => { t.regle.push('minutes:' + n); return b; }, atHour: h => { t.regle.push('heure:' + h); return b; },
         everyDays: n => { t.regle.push('jours:' + n); return b; }, create: () => { g.declencheurs.push(t); return t; } }; return b; } },
     MailApp: { sendEmail: m => { if (g.mailPanne) throw new Error(g.mailPanne); g.mails.push(m); }, getRemainingDailyQuota: () => g.quotaMails },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
+    PropertiesService: { getDocumentProperties: () => { if (g.proprietesDocPanne) throw new Error(g.proprietesDocPanne); return { getProperties: () => Object.assign({}, g.proprietesDoc),
+        getProperty: k => (k in g.proprietesDoc ? g.proprietesDoc[k] : null), setProperty: (k, v) => { g.proprietesDoc[k] = String(v); }, deleteProperty: k => { delete g.proprietesDoc[k]; } }; },
+      getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
     HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
     LockService: { getScriptLock: verrou, getDocumentLock: verrou },
     Utilities: { formatDate: formatDate },
