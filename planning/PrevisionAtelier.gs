@@ -529,8 +529,9 @@ function paEnAttente_(lignes) {
   (lignes || []).forEach((r, i) => {
     const n = plTexte_(r[SR_C.numero - 1]), ref = plTexte_(r[SR_C.ref - 1]);
     if (n.indexOf(PA_ATTENTE) !== 0 || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
+    const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
     liste.push({ etiquette: n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
-      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2 });
+      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '' });
   });
   return liste;
 }
@@ -1015,7 +1016,7 @@ function pagAJour_(ss) {
   const ouverts = PA_ETATS_OUVERTS.map(plNorm_), voulues = {}, vus = {}, colFaite = srColFaite_(reg);
   let aFermer = 0;
   // (planning 1.11) la grille montre aussi le type, la série faite depuis moins de PA_FAITE_JOURS jours, et les lignes qui attendent leur numéro
-  const aujourdhui = typeof plgAujourdhui_ === 'function' ? plgAujourdhui_() : (typeof pubAujourdhui_ === 'function' ? pubAujourdhui_() : ''), limite = aujourdhui ? plDecaler_(aujourdhui, -PA_FAITE_JOURS) : '';
+  const aujourdhui = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'), limite = plDecaler_(aujourdhui, -PA_FAITE_JOURS);
   const cle = (r, faite) => [plTexte_(r[SR_C.chantier - 1]), plTexte_(r[SR_C.type - 1]), plTexte_(r[SR_P.precision - 1]).slice(0, PA_PRECISION_MAX), paDelaiCourt_(r[SR_C.semaine - 1]), faite ? plJjmm_(faite) : ''].join('|');
   reg.lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -1027,8 +1028,8 @@ function pagAJour_(ss) {
     voulues[lu.numero] = cle(r, faite);
   });
   paEnAttente_(reg.lignes).forEach(x => { if (!voulues[x.etiquette]) voulues[x.etiquette] = cle(reg.lignes[x.ligne - 2], ''); });
-  const nb = sh.getLastRow(), grille = nb >= PA_G.ligCharge ? sh.getRange(1, 1, nb, PA_G.colFaite).getValues() : [];
-  const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.slice(0, PA_G.colFaite).every((x, k) => plTexte_(r[k]) === x));
+  const nb = sh.getLastRow(), grille = nb >= PA_G.ligCharge ? sh.getRange(1, 1, nb, PA_G.nbGauche).getValues() : [];
+  const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => plTexte_(r[k]) === x));
   const vues = {};
   for (let i = entetes + 1; entetes >= 0 && i < grille.length; i++) {
     const lu = srLireNumero_(grille[i][PA_G.colNumero - 1]), n = plTexte_(grille[i][PA_G.colNumero - 1]);

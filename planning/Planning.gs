@@ -220,6 +220,7 @@ function plgCalculerSeries_(ss, aujourdhui, options) {
 }
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage, valeur) {
+  srgDisposition_(ss);      // (planning 1.11) « Faite le » en 9e ou en 15e colonne
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1, l1 = plage.getRow(), l2 = l1 + plage.getNumRows() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
   // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
@@ -431,6 +432,18 @@ function plgCommande_(nom, fonction) {
   try { return fonction(SpreadsheetApp.getActiveSpreadsheet(), ui); }
   catch (err) { ui.alert(nom, 'Pas fait : ' + (err && err.message ? err.message : err), ui.ButtonSet.OK); return null; }
   finally { verrou.releaseLock(); }
+}
+// (planning 1.11) À LANCER DANS L'ÉDITEUR, seulement pour un retour arrière : « Faite le » revient en 15e colonne de SÉRIES (avant de
+// remettre un serveur d'avant la v11.12). Une copie de l'onglet est gardée. Le résultat est écrit dans le journal d'exécution.
+function remettreFaiteLeEnColonne15() {
+  const verrou = LockService.getDocumentLock();
+  if (!verrou.tryLock(20000)) { Logger.log('Le planning est occupé : relance dans une minute.'); return 'occupé'; }
+  try {
+    const r = srgEchanger_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_(), 'retour');
+    const texte = r.texte || (r.deja ? '« Faite le » est déjà en 15e colonne : rien à faire.' : 'Rien de fait.');
+    Logger.log(texte);
+    return texte;
+  } finally { verrou.releaseLock(); }
 }
 function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'); }
 
@@ -949,6 +962,20 @@ function plgVerifierAtelier_(ss) {
   if (!ss.getSheetByName(SR_ONGLETS.series)) return { ok: false, remarques: [], message: 'Les séries d’atelier ne sont pas installées : menu Planning Loué → Installer les séries d’atelier.' };
   let posees = 0;
   const installe = [], actif = plgActif_(ss);
+  // planning 1.11 : « Faite le » passe juste avant les cases de commande (échange des colonnes 9 et 15 de SÉRIES), quand le serveur
+  // de l'appli et le programme de publication savent la lire aux deux places
+  try { const e = srgEchanger_(ss, plgAujourdhui_(), 'aller'); if (e && e.texte) installe.push(e.texte); }
+  catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : « Faite le » n’a pas pu être déplacée (' + String(err && err.message).slice(0, 120) + ').'); }
+  // … et les séries tapées dans PRÉVISION ATELIER qui attendent leur numéro
+  try {
+    const reg0 = srgRegistre_(ss), attente = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [];
+    if (attente.length) {
+      const hier = plDecaler_(plgAujourdhui_(), -1), vieilles = attente.filter(x => x.depuis && x.depuis < hier).length;
+      installe.push((vieilles ? '⚠ ' : '• ') + attente.length + ' série(s) tapée(s) dans ' + PA_ONGLETS.prevision + ' attendent leur numéro'
+        + (vieilles ? ', dont ' + vieilles + ' depuis plus d’un jour : le serveur de l’appli passe-t-il (toutes les 10 minutes) ? Les séries sont-elles allumées dans Réglages ? Essaie le bouton « Numéroter… » de la page « Séries » de l’appli.'
+          : ' (le serveur de l’appli le donne en 10 minutes au plus).'));
+    }
+  } catch (err) { console.error('vérifier l’atelier, séries en attente :', err && err.message); }
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
   if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
   plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));

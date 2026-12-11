@@ -130,6 +130,43 @@ function creerFaux(options = {}) {
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
       clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; f.riches = {}; f.notes = {}; f.fusions = []; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
+      // planning 1.11 : comme chez Google, la ligne est ajoutée sous la dernière ligne qui contient quelque chose
+      appendRow: l => { let nb = 0; for (let i = f.lignes.length; i > 0 && !nb; i--) if ((f.lignes[i - 1] || []).some(v => v !== '' && v !== undefined && v !== null)) nb = i;
+        f.lignes.length = nb; f.lignes.push(l.slice()); f.ecritures++; return f.api; },
+      // … et moveColumns(plage, destination) : les colonnes de la plage sont insérées AVANT la colonne « destination », comptée
+      // avant le déplacement (hypothèse tirée de la documentation de Google ; le programme la vérifie lui-même avant de s'en servir)
+      moveColumns: (spec, dest) => {
+        if (g.sansDeplacement) return f.api;      // (pour un test : un Google où le déplacement ne ferait rien)
+        const c = spec.getColumn(), nc = spec.getNumColumns(), max = f.maxColonnes;
+        if (dest < 1 || dest > max + 1) throw new Error('Those columns are out of bounds.');
+        if (dest > c && dest < c + nc) throw new Error('faux Google : destination dans les colonnes déplacées');
+        const reste = [], bloc = [];
+        for (let k = 1; k <= max; k++) { if (k < c || k >= c + nc) reste.push(k); else bloc.push(k); }
+        const devant = reste.filter(k => k < dest).length, ordre = reste.slice(0, devant).concat(bloc, reste.slice(devant)), nouvelle = {};
+        ordre.forEach((ancienne, i) => { nouvelle[ancienne] = i + 1; });
+        f.lignes = f.lignes.map(l => { const r = []; (l || []).forEach((v, i) => { if (v !== undefined && nouvelle[i + 1]) r[nouvelle[i + 1] - 1] = v; }); return Array.from(r, v => (v === undefined ? '' : v)); });
+        Object.keys(f).forEach(k => {
+          const m = f[k];
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+          const cles = Object.keys(m);
+          if (!cles.length || !cles.every(x => /^\d+:\d+$/.test(x))) return;
+          const neuf = {};
+          cles.forEach(x => { const p = x.split(':'); neuf[p[0] + ':' + (nouvelle[Number(p[1])] || p[1])] = m[x]; });
+          f[k] = neuf;
+        });
+        f.cachees = f.cachees.map(k => nouvelle[k] || k);
+        const larg = {}; Object.keys(f.largeurs).forEach(k => { larg[nouvelle[k] || k] = f.largeurs[k]; }); f.largeurs = larg;
+        f.ecritures++; g.journal.push(['Sheet', 'moveColumns', c, nc, dest]);
+        return f.api;
+      },
+      // … et copyTo(classeur) : une copie de l'onglet (valeurs et mises en forme), nommée « Copie de … », ajoutée à la fin
+      copyTo: cible => {
+        const o = creerOnglet(classeur, 'Copie de ' + f.nom, f.lignes);
+        ['fonds', 'textes', 'tailles', 'formules', 'texteBrut', 'cases', 'notes', 'largeurs'].forEach(k => { o[k] = Object.assign({}, f[k]); });
+        o.cachees = f.cachees.slice(); o.maxColonnes = f.maxColonnes;
+        classeur.onglets.push(o);
+        return o.api;
+      },
       // Lot 16 : lignes masquées (jamais supprimées) et mises en forme conditionnelles
       hideRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) f.masquees[l + i] = true; return f.api; },
       showRows: (l, nb) => { for (let i = 0; i < (nb || 1); i++) delete f.masquees[l + i]; return f.api; },
@@ -270,7 +307,7 @@ function creerFaux(options = {}) {
       getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
     HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
     LockService: { getScriptLock: verrou, getDocumentLock: verrou },
-    Utilities: { formatDate: formatDate },
+    Utilities: { formatDate: formatDate, getUuid: () => { g.uuids = (g.uuids || 0) + 1; const h = ('0000000' + (g.uuids * 2654435761 % 4294967296).toString(16)).slice(-8); return h + '-0000-4000-8000-' + ('000000000000' + g.uuids).slice(-12); } },
     Session: { getScriptTimeZone: () => 'Europe/Paris' },
     Logger: { log: () => {} }, console: { log: () => {}, error: (...a) => { g.journal.push(['console', 'error', a.join(' ')]); } },
     Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(g.maintenant); } static now() { return g.maintenant; } },

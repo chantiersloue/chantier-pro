@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 89a58df0d2
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte a8165bdec6
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.10';
+const PL_VERSION = 'Planning Loué 1.11';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -1263,9 +1263,13 @@ const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
 // RÉGLAGES ATELIER : B2 = l'environnement ; B3 = le lien « Nouvelle série » ; ligne 6 : A, B, C = LE préfixe des séries (« B »),
 // son libellé et le dernier numéro donné (écrit par l'appli) ; à partir de la ligne 6 : E et G = les types (type, abréviation pour
 // le planning). La colonne F reste vide : elle portait un préfixe par type, il n'y en a plus.
-const SR_R = { ligEnv: 2, ligLien: 3, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colOrdre: 6, colAbrev: 7, colTitre: 10, nbCol: 7, nbLu: 10 };
+const SR_R = { ligEnv: 2, ligLien: 3, ligServeur: 4, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colOrdre: 6, colAbrev: 7, colTitre: 10, nbCol: 7, nbLu: 10 };
 // (planning 1.11) Colonne F : l'ORDRE du type dans PRÉVISION ATELIER (un nombre ; vide = l'ordre de la liste). Colonne J : le TITRE
 // écrit dans la case d'un gars au-dessus des séries de ce type (« Huisseries », « Préparation »…). Vide : srTitreDefaut_.
+// (planning 1.11) une série tapée dans PRÉVISION ATELIER attend son numéro : étiquette « ⏳a3f9 » à la place du numéro, référence « PLN-… »
+const SR_ATTENTE = '⏳', SR_REF_PLANNING = 'PLN-';
+const SR_SERVEUR_MIN = [11, 12];         // la version du serveur de l'appli qui sait lire « Faite le » en 9e colonne
+const SR_ESSAI_ONGLET = 'ESSAI (à supprimer)';
 const SR_TITRE_DEFAUT = 'Préparation';
 const SR_TITRES_PROPRES = ['Huisseries', 'Gaines techniques', 'Vantaux GT'];      // ces types gardent leur nom pour titre
 const SR_R_TITRES = { ordre: 'Ordre dans la prévision (1, 2, 3…)', titre: 'Titre écrit dans la semaine' };
@@ -1408,6 +1412,8 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine, sansFaiteL
     const lu = srLireNumero_(cel(SR_C.numero));
     if (!r.some(x => plTexte_(x) !== '')) return;
     if (!lu || lu.reste) {
+      // (planning 1.11) une série tapée dans PRÉVISION ATELIER, qui attend son numéro : ce n'est pas une faute
+      if (plTexte_(cel(SR_C.numero)).indexOf(SR_ATTENTE) === 0 && plTexte_(cel(SR_C.ref)).indexOf(SR_REF_PLANNING) === 0) return;
       if (plTexte_(cel(SR_C.numero))) remarques.push('SÉRIES, ligne ' + ligne + ' : « ' + plTexte_(cel(SR_C.numero)).slice(0, 20) + ' » n’est pas un numéro de série.');
       else if (etat && !est(SR_ETATS.aValider) && !est(SR_ETATS.annulee)) remarques.push('SÉRIES, ligne ' + ligne + ' : état « ' + plTexte_(cel(SR_C.etat)) + ' » sans numéro. Seule l’appli donne un numéro (écran « Nouvelle série »).');
       return;
@@ -1472,8 +1478,106 @@ function srOuvertes_(lignes) {
   (lignes || []).forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0) o[lu.numero] = true; });
   return o;
 }
-// (planning 1.11) LA COLONNE DE « Faite le » dans l'onglet SÉRIES : une seule fonction la donne (reg = ce que rend srgRegistre_)
-function srColFaite_(reg) { return (reg && reg.colFaite) || SR_C.faiteLe; }
+// ══════════════════════════════════════════════════════════
+// (planning 1.11) LA PLACE DE « Faite le » DANS SÉRIES : la 15e colonne (jusqu'au planning 1.10), ou la 9e, juste avant les cases
+// de commande, échangée avec l'ancienne colonne « Matériaux » (qui ne sert plus, cachée). UNE SEULE FONCTION le sait :
+// srDisposer_ lit la ligne des titres et règle SR_C.faiteLe et SR_C.materiaux ; tout le reste du programme passe par SR_C.
+// Elle est appelée par toute lecture du registre (srgRegistre_), et en tête des traitements qui n'en font pas.
+// ══════════════════════════════════════════════════════════
+function srDisposer_(titres) {
+  const neuve = plNorm_((titres || [])[8]).indexOf('faite le') === 0;
+  SR_C.faiteLe = neuve ? 9 : 15; SR_C.materiaux = neuve ? 15 : 9;
+  return neuve;
+}
+function srgDisposition_(ss) {
+  const sh = ss.getSheetByName(SR_ONGLETS.series);
+  if (!sh || sh.getLastRow() < 1) return srDisposer_([]);
+  return srDisposer_(sh.getRange(1, 1, 1, 15).getValues()[0]);
+}
+function srColFaite_() { return SR_C.faiteLe; }
+// Les colonnes à remplir à la main (fond blanc), et les titres, dans la disposition du moment
+function srBlanches_() { return SR_BLANCHES.map(c => (c === 15 ? SR_C.faiteLe : c)); }
+function srEntetes_(base) { const t = (base || SR_TITRES).slice(); if (SR_C.faiteLe === 9) { const x = t[8]; t[8] = t[14]; t[14] = x; } return t; }
+// La version du serveur de l'appli, signée par lui dans RÉGLAGES ATELIER (case B4) : suffit-elle ? (11.12 ou plus)
+function srVersionSuffit_(texte) {
+  const m = /^v?(\d+)\.(\d+)/.exec(plTexte_(texte));
+  return !!m && (Number(m[1]) > SR_SERVEUR_MIN[0] || (Number(m[1]) === SR_SERVEUR_MIN[0] && Number(m[2]) >= SR_SERVEUR_MIN[1]));
+}
+// Le déplacement d'une colonne fait-il bien ce que le programme croit ? Essayé sur un onglet de brouillon (créé puis supprimé),
+// jamais sur des données : la 15e colonne avant la 9e, puis la 10e derrière la 15e.
+function srgEssaiDeplacement_(ss) {
+  let t = ss.getSheetByName(SR_ESSAI_ONGLET);
+  if (t) ss.deleteSheet(t);
+  t = ss.insertSheet(SR_ESSAI_ONGLET, ss.getSheets().length);
+  try {
+    const n = 18, avant = []; for (let i = 1; i <= n; i++) avant.push(i);
+    t.getRange(1, 1, 1, n).setValues([avant]);
+    t.moveColumns(t.getRange(1, 15, 1, 1), 9);
+    t.moveColumns(t.getRange(1, 10, 1, 1), 16);
+    SpreadsheetApp.flush();
+    const lu = t.getRange(1, 1, 1, n).getValues()[0].map(Number);
+    return JSON.stringify(lu) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 15, 10, 11, 12, 13, 14, 9, 16, 17, 18]);
+  } finally { try { ss.deleteSheet(t); } catch (err) { console.error('onglet d’essai :', err && err.message); } }
+}
+// L'ÉCHANGE des colonnes 9 et 15 de SÉRIES, par deux déplacements de colonne entière (jamais par recopie : les valeurs, les formats,
+// les cases à cocher et les formules des autres onglets suivent). sens : 'aller' (« Faite le » en 9e) ou 'retour' (comme avant).
+// Avant : le déplacement est essayé sur un brouillon, puis l'onglet est copié (copie cachée, jamais supprimée par le programme).
+// Après : les titres sont relus ; s'ils ne sont pas où ils doivent être, c'est dit, avec le nom de la copie.
+// Rend { fait, deja, attend, texte }. L'appelant tient le verrou du document.
+function srgEchanger_(ss, aujourdhui, sens) {
+  const sh = ss.getSheetByName(SR_ONGLETS.series);
+  if (!sh) return { fait: false, texte: '' };
+  const aller = sens !== 'retour', large = SR_C.nb;
+  const titres = sh.getRange(1, 1, 1, large).getValues()[0], neuve = srDisposer_(titres);
+  if (neuve === aller) return { fait: false, deja: true, texte: '' };
+  const cle = i => plNorm_(titres[i - 1]);
+  const enPlace = aller ? (cle(15).indexOf('faite le') === 0 && cle(9).indexOf('materiaux') === 0) : (cle(9).indexOf('faite le') === 0 && cle(15).indexOf('materiaux') === 0);
+  if (!enPlace) return { fait: false, texte: '⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes 9 et 15 ne portent pas les titres attendus (« Matériaux… » et « Faite le ») : « Faite le » n’est pas déplacée.' };
+  if (sh.getMaxColumns() < 16) return { fait: false, texte: '⚠ Onglet ' + SR_ONGLETS.series + ' : il n’a pas assez de colonnes, « Faite le » n’est pas déplacée.' };
+  if (aller) {
+    // le serveur de l'appli et le programme de publication doivent déjà savoir lire les deux dispositions
+    const re = ss.getSheetByName(SR_ONGLETS.reglages), serveur = re ? plTexte_(re.getRange(SR_R.ligServeur, SR_R.colValeur).getValue()) : '';
+    if (!srVersionSuffit_(serveur)) return { fait: false, attend: true, texte: '• « Faite le » reste en 15e colonne de ' + SR_ONGLETS.series + ' pour l’instant : le serveur de l’appli n’a pas encore signé sa version '
+      + SR_SERVEUR_MIN.join('.') + ' (ou plus) dans ' + SR_ONGLETS.reglages + ' (case B' + SR_R.ligServeur + (serveur ? ' : « ' + serveur.slice(0, 20) + ' »' : ' : vide') + '). Il la signe à son passage des 10 minutes, une fois le nouveau serveur envoyé. '
+      + 'Relance « Vérifier l’atelier » ensuite : la colonne sera déplacée juste avant les cases de commande.' };
+    const pub = typeof pagVersionPublication_ === 'function' ? pagVersionPublication_(ss) : '';
+    if (pub) return { fait: false, attend: true, texte: '• « Faite le » reste en 15e colonne de ' + SR_ONGLETS.series + ' pour l’instant : le programme de publication doit d’abord être en « ' + PL_VERSION + ' » (voir la ligne sur la publication).' };
+  }
+  let essai = false;
+  try { essai = srgEssaiDeplacement_(ss); } catch (err) { console.error('essai du déplacement :', err && err.message); essai = false; }
+  if (!essai) return { fait: false, texte: '⚠ « Faite le » n’est pas déplacée dans ' + SR_ONGLETS.series + ' : l’essai du déplacement d’une colonne (fait sur un onglet de brouillon, pas sur tes données) n’a pas donné '
+    + 'le résultat attendu. Rien n’est changé. Dis-le à Claude.' };
+  // la copie de sauvegarde
+  let nom = '', k = 1;
+  do { nom = SR_ONGLETS.series + ' copie ' + aujourdhui + (k > 1 ? ' n°' + k : ''); k++; } while (ss.getSheetByName(nom) && k < 30);
+  const copie = sh.copyTo(ss);
+  copie.setName(nom);
+  try { copie.hideSheet(); } catch (err) { console.error('copie de SÉRIES :', err && err.message); }
+  sh.moveColumns(sh.getRange(1, 15, 1, 1), 9);       // la 15e passe devant la 9e : 9 → 10, 10 → 11 … 14 → 15
+  sh.moveColumns(sh.getRange(1, 10, 1, 1), 16);      // l'ancienne 9e (maintenant 10e) passe derrière la 15e
+  SpreadsheetApp.flush();
+  const relus = sh.getRange(1, 1, 1, large).getValues()[0];
+  const attendu = titres.slice(); attendu[8] = titres[14]; attendu[14] = titres[8];
+  if (JSON.stringify(relus.map(plTexte_)) !== JSON.stringify(attendu.map(plTexte_))) {
+    srDisposer_(relus);
+    return { fait: false, texte: '⚠⚠ Onglet ' + SR_ONGLETS.series + ' : après le déplacement de « Faite le », les titres ne sont pas où ils devraient être. NE TOUCHE À RIEN dans cet onglet et dis-le à Claude : '
+      + 'l’onglet d’avant est gardé en entier dans la copie cachée « ' + nom + ' ».' };
+  }
+  srDisposer_(relus);
+  // l'onglet des séries faites montre les mêmes colonnes : ses titres et le format de la date suivent
+  try {
+    const fa = ss.getSheetByName(SR_ONGLETS.faites);
+    if (fa) {
+      fa.getRange(1, 1, 1, SR_C.remarque).setValues([srEntetes_().slice(0, SR_C.remarque)]);
+      const nb = Math.max(1, fa.getMaxRows() - 1);
+      fa.getRange(2, SR_C.materiaux, nb, 1).setNumberFormat('@');
+      fa.getRange(2, SR_C.faiteLe, nb, 1).setNumberFormat('dd/MM/yyyy');
+    }
+  } catch (err) { console.error('séries faites, titres :', err && err.message); }
+  return { fait: true, copie: nom, texte: aller
+    ? '✅ Onglet ' + SR_ONGLETS.series + ' : « Faite le » est maintenant juste avant les cases de commande (9e colonne). L’onglet d’avant est gardé dans la copie cachée « ' + nom + ' » (à supprimer quand tu veux).'
+    : '✅ Onglet ' + SR_ONGLETS.series + ' : « Faite le » est revenue à sa place d’avant (15e colonne). L’onglet d’avant est gardé dans la copie cachée « ' + nom + ' ».' };
+}
 // Le registre : null si l'onglet SÉRIES n'existe pas (lot pas installé : rien ne change dans le planning)
 function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
@@ -1482,6 +1586,7 @@ function srgRegistre_(ss) {
   // Google par lecture du registre, et il est relu trois ou quatre fois par frappe dans PRÉVISION ATELIER.
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
   const tout = sh.getDataRange().getValues(), titres = tout[0] || [];
+  srDisposer_(titres);      // (planning 1.11) « Faite le » en 9e ou en 15e colonne : SR_C le sait pour toute la suite
   const lignes = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => { const l = r.slice(0, SR_X.nb); while (l.length < SR_X.nb) l.push(''); return l; });
   // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
   const aPrecision = plNorm_(titres[SR_P.precision - 1]).indexOf('precision') === 0;
@@ -1494,7 +1599,7 @@ function srgRegistre_(ss) {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
     if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]) };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi, aPrecision: aPrecision };
 }
 // Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
 function srgReglages_(ss) { return plMemo_('srReglages', () => srgReglagesLus_(ss)); }      // (une seule lecture par frappe dans PRÉVISION ATELIER)
@@ -1639,6 +1744,7 @@ function srgFormule_(cellule, formule) {
 }
 // Installer les séries (une seule fois) : crée ce qui manque, ne remplace JAMAIS un onglet qui existe. Rend les lignes du bilan.
 function srgInstaller_(ss) {
+  srgDisposition_(ss);
   const faits = [], f = srFormules_('');
   const env = /TEST/i.test(ss.getName()) ? 'TEST' : 'PRODUCTION';
   let se = ss.getSheetByName(SR_ONGLETS.series);
@@ -1674,7 +1780,7 @@ function srgInstaller_(ss) {
   let fa = ss.getSheetByName(SR_ONGLETS.faites);
   if (!fa) {
     fa = ss.insertSheet(SR_ONGLETS.faites, ss.getSheets().length);
-    fa.getRange(1, 1, 1, SR_C.remarque).setValues([SR_TITRES.slice(0, SR_C.remarque)]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+    fa.getRange(1, 1, 1, SR_C.remarque).setValues([srEntetes_().slice(0, SR_C.remarque)]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
     fa.setFrozenRows(1);
     try { fa.getRange(2, SR_C.faiteLe, Math.max(1, fa.getMaxRows() - 1), 1).setNumberFormat('dd/MM/yyyy'); } catch (err) {}
     srgFormule_(fa.getRange(2, 1), f.faites);
@@ -1735,7 +1841,8 @@ function srgSuivi_(ss) {
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];
-    SR_TITRES.forEach((t, i) => { if (t !== SR_TITRES_AVANT[i] && plTexte_(lus[i]) === SR_TITRES_AVANT[i]) { se.getRange(1, i + 1).setValue(t); titres++; } });
+    const avantT = srEntetes_(SR_TITRES_AVANT);
+    srEntetes_().forEach((t, i) => { if (t !== avantT[i] && plTexte_(lus[i]) === avantT[i]) { se.getRange(1, i + 1).setValue(t); titres++; } });
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les titres n’ont pas pu être mis à jour (' + String(err && err.message).slice(0, 80) + ').'); }
   if (titres) faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + titres + ' titre(s) mis à jour (« écrit par le programme », « Temps réalisé (heures) », « Portes commandées », « Vitrage commandé », « Matériaux (ne sert plus) »).');
   let deja = false;
@@ -1743,9 +1850,9 @@ function srgSuivi_(ss) {
   if (deja) return faits;
   try {
     const large = Math.min(SR_X.nb, se.getMaxColumns()), n = Math.max(1, se.getMaxRows() - 1), grises = [];
-    for (let c = 1; c <= large; c++) if (SR_BLANCHES.indexOf(c) < 0) grises.push(c);
+    for (let c = 1; c <= large; c++) if (srBlanches_().indexOf(c) < 0) grises.push(c);
     srGroupes_(grises).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground(SR_FOND_PROGRAMME));
-    srGroupes_(SR_BLANCHES.filter(c => c <= large)).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground('#FFFFFF'));
+    srGroupes_(srBlanches_().filter(c => c <= large)).forEach(g => se.getRange(2, g[0], n, g[1]).setBackground('#FFFFFF'));
     try { se.hideColumns(SR_C.materiaux); } catch (err) { console.error('srgSuivi_, colonne cachée :', err && err.message); }
     // un seul avertissement par groupe de colonnes qui n'en a pas déjà un (le numéro, les colonnes techniques et la prévision en ont un)
     srGroupes_(grises.filter(c => c !== SR_C.numero && c !== SR_C.ref && c !== SR_C.semaines && !(c >= SR_P.heures && c <= SR_P.reste)))
@@ -4185,8 +4292,9 @@ function paEnAttente_(lignes) {
   (lignes || []).forEach((r, i) => {
     const n = plTexte_(r[SR_C.numero - 1]), ref = plTexte_(r[SR_C.ref - 1]);
     if (n.indexOf(PA_ATTENTE) !== 0 || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
+    const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
     liste.push({ etiquette: n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
-      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2 });
+      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '' });
   });
   return liste;
 }
@@ -4671,7 +4779,7 @@ function pagAJour_(ss) {
   const ouverts = PA_ETATS_OUVERTS.map(plNorm_), voulues = {}, vus = {}, colFaite = srColFaite_(reg);
   let aFermer = 0;
   // (planning 1.11) la grille montre aussi le type, la série faite depuis moins de PA_FAITE_JOURS jours, et les lignes qui attendent leur numéro
-  const aujourdhui = typeof plgAujourdhui_ === 'function' ? plgAujourdhui_() : (typeof pubAujourdhui_ === 'function' ? pubAujourdhui_() : ''), limite = aujourdhui ? plDecaler_(aujourdhui, -PA_FAITE_JOURS) : '';
+  const aujourdhui = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'), limite = plDecaler_(aujourdhui, -PA_FAITE_JOURS);
   const cle = (r, faite) => [plTexte_(r[SR_C.chantier - 1]), plTexte_(r[SR_C.type - 1]), plTexte_(r[SR_P.precision - 1]).slice(0, PA_PRECISION_MAX), paDelaiCourt_(r[SR_C.semaine - 1]), faite ? plJjmm_(faite) : ''].join('|');
   reg.lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -4683,8 +4791,8 @@ function pagAJour_(ss) {
     voulues[lu.numero] = cle(r, faite);
   });
   paEnAttente_(reg.lignes).forEach(x => { if (!voulues[x.etiquette]) voulues[x.etiquette] = cle(reg.lignes[x.ligne - 2], ''); });
-  const nb = sh.getLastRow(), grille = nb >= PA_G.ligCharge ? sh.getRange(1, 1, nb, PA_G.colFaite).getValues() : [];
-  const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.slice(0, PA_G.colFaite).every((x, k) => plTexte_(r[k]) === x));
+  const nb = sh.getLastRow(), grille = nb >= PA_G.ligCharge ? sh.getRange(1, 1, nb, PA_G.nbGauche).getValues() : [];
+  const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => plTexte_(r[k]) === x));
   const vues = {};
   for (let i = entetes + 1; entetes >= 0 && i < grille.length; i++) {
     const lu = srLireNumero_(grille[i][PA_G.colNumero - 1]), n = plTexte_(grille[i][PA_G.colNumero - 1]);
