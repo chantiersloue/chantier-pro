@@ -336,7 +336,9 @@
       }
       // Refus définitifs : la fiche elle-même est invalide. Tout le reste (serveur occupé, erreur passagère…) sera retenté.
       var definitif = ['TYPE_INCONNU', 'DONNEES_INVALIDES', 'ACTION_INCONNUE'].indexOf(rep.code) > -1;
-      throw Object.assign(new Error(rep.message || 'Refusée par le serveur'), { definitif: definitif });
+      // 10.11 : « attend » = le bureau n'a pas encore mis la fonction en service (« À commander » éteint) : ce n'est pas un refus,
+      // l'essai n'est pas compté — sinon, au 12e, la demande passait « à vérifier » et ne repartait plus toute seule
+      throw Object.assign(new Error(rep.message || 'Refusée par le serveur'), { definitif: definitif, attend: !definitif && rep.attend === true });
     });
   }
 
@@ -425,7 +427,7 @@
             }
             el.attendConnexion = false;
             var reseau = erreurReseau(err), aConfirmer = !!err.aConfirmer;
-            if (!reseau && !aConfirmer) el.refusServeur = (el.refusServeur || 0) + 1;
+            if (!reseau && !aConfirmer && !err.attend) el.refusServeur = (el.refusServeur || 0) + 1;
             var definitif = err.definitif || (el.refusServeur || 0) >= ESSAIS_MAX;
             el.etat = definitif ? 'erreur' : 'en attente';
             // cet envoi repartira (ou c'est un ajout refusé) : ce qui suit sur le même élément attend
@@ -441,7 +443,7 @@
             } else {
               el.confirmations = 0;
               var delais = reseau ? DELAIS_RESEAU_MIN : DELAIS_MIN;
-              el.prochainEssai = Date.now() + delais[Math.min(el.essais, delais.length - 1)] * 60000;
+              el.prochainEssai = Date.now() + (err.attend ? 15 : delais[Math.min(el.essais, delais.length - 1)]) * 60000;
             }
             // Fiche disparue de la file pendant l'essai : un autre onglet l'a envoyée, rien à signaler
             return ecrireSiPresente(el).then(function (encore) { if (encore) LOUE.signaler({ type: el.etat, element: el }); });

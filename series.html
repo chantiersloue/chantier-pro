@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=2d0b72d28b">
-<link rel="stylesheet" href="commun/fiche.css?v=2d0b72d28b">
+<link rel="stylesheet" href="commun/style.css?v=c7d12c5827">
+<link rel="stylesheet" href="commun/fiche.css?v=c7d12c5827">
 <style>
 [hidden]{display:none!important;}
 #info{margin:0 0 12px;font-size:15px;line-height:1.45;}
@@ -119,10 +119,10 @@ a.btn{text-decoration:none;}
   </div>
 </div>
 
-<script src="commun/config.js?v=2d0b72d28b"></script>
-<script src="commun/api.js?v=2d0b72d28b"></script>
-<script src="commun/ui.js?v=2d0b72d28b"></script>
-<script src="commun/hors-ligne.js?v=2d0b72d28b"></script>
+<script src="commun/config.js?v=c7d12c5827"></script>
+<script src="commun/api.js?v=c7d12c5827"></script>
+<script src="commun/ui.js?v=c7d12c5827"></script>
+<script src="commun/hors-ligne.js?v=c7d12c5827"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
@@ -169,6 +169,8 @@ function el(balise, classe, texte) {
   return e;
 }
 const quand = ms => new Date(ms).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// 10.11 : la semaine montrée est le délai du planning ; si elle diffère de la fiche, la semaine demandée est rappelée
+const delaiTexte = s => (s.semaine ? texteSemaine(s.semaine) : (s.semaineFiche ? 'sans délai' : texteSemaine(s.semaine))) + (s.semaineFiche ? ' (demandée : ' + texteSemaine(s.semaineFiche) + ')' : '');
 const texteSemaine = code => { const m = /^(\d{4})-S(\d{2})$/.exec(String(code || '')); return m ? 'semaine ' + Number(m[2]) + ' (' + m[1] + ')' : String(code || '—'); };
 function clair(err) { return String(LOUE.messageClair(err)).replace(/,? nouvel essai automatique/, '').replace(/[.\s]+$/, ''); }
 
@@ -249,7 +251,7 @@ function carteSerie(s, annulable) {
   else if (s.etat === 'à valider') titre.appendChild(el('span', 'etat attente', 'Sans numéro'));
   titre.appendChild(document.createTextNode(s.chantier || '—'));
   c.appendChild(titre);
-  c.appendChild(el('div', 'carte-info', (s.type || '—') + (s.precision ? ' — ' + s.precision : '') + ' — ' + texteSemaine(s.semaine) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
+  c.appendChild(el('div', 'carte-info', (s.type || '—') + (s.precision ? ' — ' + s.precision : '') + ' — ' + delaiTexte(s) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
   if (s.etat === 'à valider' && s.resume) c.appendChild(el('div', 'carte-info', s.resume));
   if (s.etat === 'annulée' && s.motif) c.appendChild(el('div', 'carte-info', 'Motif : ' + s.motif));
   if (!annulable && s.etat === 'à valider') c.appendChild(el('div', 'carte-info', 'Fiche reçue avant le changement de règle : elle n’a pas de numéro de série. Voyez avec votre conducteur.'));

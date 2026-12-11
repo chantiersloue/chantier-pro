@@ -23,7 +23,8 @@ function environnement(o = {}) {
     quota: o.quota,
     proprietes: Object.assign({ DRIVE_ROOT_ID: 'RACINE', DRIVE_PLANNING_ID: 'PLANNING', HACHAGE_ITERATIONS: '200', EMAIL_ADMIN: 'bureau@loue.test' },
       o.test ? { ENVIRONNEMENT: 'TEST' } : {}, o.proprietes || {}),
-    feuilles: Object.assign({
+    // v11.11 : sans installation, l'interrupteur « À commander » est posé ALLUMÉ à la main (sauf o.eteint) — sinon tout serait refusé
+    feuilles: Object.assign(o.sansInstallation && !o.eteint ? { 'Réglages': [['Réglage', 'Allumé', 'État (écrit par l’appli)'], ['À commander (petit matériel)', true, '']] } : {}, {
       'Contacts': [['Nom', 'Role', 'Email', 'ChefEquipe', 'Destinataire', 'ConducteurDefaut', 'ChefAtelier', 'absenceNotif'],
         ['Conducteur Essai', 'Conducteur de travaux', 'bureau@loue.test', 'O', 'N', 'O', 'N', 'O']],
       'Contacts notes': [['Nom', 'Email']],
@@ -42,6 +43,8 @@ function environnement(o = {}) {
   u.lignes[3] = ['bureau', 'Conducteur Essai', 'Admin', true, false, '', '', false, false, ''];
   g.ctx.traiterComptes();
   if (!o.sansInstallation) { const t = (o.test ? g.ctx.installerLot10Test : g.ctx.installerLot10Production)(); assert.ok(/installation terminée/.test(t), t); }
+  // v11.11 : « À commander » arrive ÉTEINT ; les tests l'allument (sauf o.eteint), comme Franck coche la case de l'onglet Réglages
+  if (!o.sansInstallation && !o.eteint) g.feuilles['Réglages'].lignes.find(l => l[0] === 'À commander (petit matériel)')[1] = true;
   g.mails.length = 0;
   return g;
 }
@@ -656,7 +659,7 @@ test('onglet « Articles » ILLISIBLE (panne de lecture) : « Mes demandes » r�
 test('installation relancée : un onglet « Articles » déjà rempli n’est JAMAIS touché ; verifierConfig dit s’il est absent (ce n’est pas une erreur)', () => {
   const g = environnement({ sansInstallation: true, feuilles: { 'Articles': [['Mes articles à moi'], ['Vis 4×40'], ['Chevilles 8 mm']] } });
   const t = g.ctx.installerLot10Production();
-  assert.ok(/2\/3 Onglet « Articles » .* : déjà fait/.test(t) && /installation terminée/.test(t) && /Onglet « Articles » : facultatif\. Un article par ligne dans la colonne A \(500 au plus, 80 caractères au plus\)/.test(t), t);
+  assert.ok(/2\/4 Onglet « Articles » .* : déjà fait/.test(t) && /installation terminée/.test(t) && /Onglet « Articles » : facultatif\. Un article par ligne dans la colonne A \(500 au plus, 80 caractères au plus\)/.test(t), t);
   assert.deepStrictEqual(j(g.feuilles['Articles'].lignes), j([['Mes articles à moi'], ['Vis 4×40'], ['Chevilles 8 mm']]));
   const h = environnement({ sansInstallation: true });
   assert.ok(/➖ Onglet « Articles » : absent \(facultatif/.test(h.ctx.verifierConfig()));
@@ -669,24 +672,24 @@ test('installerLot10Production : crée l’onglet avec ses titres ; relancée : 
   const g = environnement({ sansInstallation: true });
   assert.ok(!g.feuilles['Demandes']);
   const t1 = g.ctx.installerLot10Production();
-  assert.ok(/✅ 1\/3 Onglet « Demandes » : fait — onglet créé/.test(t1) && /✅ 2\/3 Onglet « Articles » .* : fait — onglet créé, vide/.test(t1) && /✅ 3\/3 Réveil des 10 minutes .* : fait/.test(t1) && /installation terminée/.test(t1) && /après 15 h 45/.test(t1), t1);
+  assert.ok(/✅ 1\/4 Onglet « Demandes » : fait — onglet créé/.test(t1) && /✅ 2\/4 Onglet « Articles » .* : fait — onglet créé, vide/.test(t1) && /✅ 4\/4 Réveil des 10 minutes .* : fait/.test(t1) && /installation terminée/.test(t1) && /après 15 h 45/.test(t1), t1);
   assert.deepStrictEqual(j(g.feuilles['Demandes'].lignes), j([TITRES]));
   assert.ok(g.declencheurs.indexOf('traiterComptes') > -1);
   envoyer(g, 'poseura', demande());
   const t2 = g.ctx.installerLot10Production();
-  assert.ok(/1\/3 Onglet « Demandes » : déjà fait/.test(t2) && /2\/3 Onglet « Articles » .* : déjà fait/.test(t2) && /3\/3 .* : déjà fait/.test(t2), t2);
+  assert.ok(/1\/4 Onglet « Demandes » : déjà fait/.test(t2) && /2\/4 Onglet « Articles » .* : déjà fait/.test(t2) && /4\/4 .* : déjà fait/.test(t2), t2);
   assert.strictEqual(D(g).length, 1, 'rien n’est effacé');
   assert.ok(/Refusé : cette fonction est prévue pour TEST/.test(g.ctx.installerLot10Test()));
 });
 test('installerLot10Test : onglet créé, AUCUN réveil posé ; refuse en production ; un onglet « Demandes » aux autres titres n’est jamais réécrit', () => {
   const g = environnement({ test: true, sansInstallation: true });
   const t = g.ctx.installerLot10Test();
-  assert.ok(/✅ 1\/3 Onglet « Demandes » : fait/.test(t) && /✅ 2\/3 Onglet « Articles »/.test(t) && /➖ 3\/3 .* non concerné sur TEST/.test(t) && /retirerDeclencheurs/.test(t), t);
+  assert.ok(/✅ 1\/4 Onglet « Demandes » : fait/.test(t) && /✅ 2\/4 Onglet « Articles »/.test(t) && /➖ 4\/4 .* non concerné sur TEST/.test(t) && /retirerDeclencheurs/.test(t), t);
   assert.strictEqual(g.declencheurs.length, 0);
   assert.ok(/Refusé/.test(g.ctx.installerLot10Production()));
   const h = environnement({ sansInstallation: true, feuilles: { 'Demandes': [['Autre', 'Chose'], ['donnée', 'gardée']] } });
   const t2 = h.ctx.installerLot10Production();
-  assert.ok(/❌ 1\/3 Onglet « Demandes » : un onglet « Demandes » existe déjà avec d’autres titres/.test(t2), t2);
+  assert.ok(/❌ 1\/4 Onglet « Demandes » : un onglet « Demandes » existe déjà avec d’autres titres/.test(t2), t2);
   assert.deepStrictEqual(j(h.feuilles['Demandes'].lignes), j([['Autre', 'Chose'], ['donnée', 'gardée']]));
   // onglet vide créé à la main : les titres y sont écrits
   const k = environnement({ sansInstallation: true, feuilles: { 'Demandes': [] } });
@@ -737,9 +740,62 @@ test('livraison : le serveur à coller contient les lots 10a-1 et 10a-2, dans la
   g.ctx.traiterComptes();
   assert.ok(/installation terminée/.test(g.ctx.installerLot10Production()));
   assert.strictEqual(g.ctx.doGet({ parameter: {} }).contenu, 'Loué App API ' + VERSION_SERVEUR + ' OK');
+  assert.strictEqual(envoyer(g, 'poseura', demande()).code, 'SERVEUR_OCCUPE', 'v11.11 : livré ÉTEINT');
+  g.feuilles['Réglages'].lignes.find(l => l[0] === 'À commander (petit matériel)')[1] = true;
   assert.ok(envoyer(g, 'poseura', demande()).ok);
   reveil(g, P(MARDI + ' 15:50'));
   assert.strictEqual(recaps(g)[0].sujet, 'À commander — mardi 17/11 (1 demande)');
+});
+
+// ── v11.11 : l'interrupteur « À commander (petit matériel) » de l'onglet Réglages ──
+test('v11.11 — « À commander » arrive ÉTEINT : la ligne est posée case décochée, « moi » dit éteint, une demande attend dans le téléphone (rien d’écrit), la liste est vide', () => {
+  const g = environnement({ eteint: true });
+  const ligne = g.feuilles['Réglages'].lignes.find(l => l[0] === 'À commander (petit matériel)');
+  assert.ok(ligne && ligne[1] !== true, 'la ligne existe, case décochée');
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false });
+  const avant = g.feuilles['Demandes'].lignes.length, envois = (g.feuilles['Envois'] || { lignes: [] }).lignes.length;
+  const r = envoyer(g, 'poseura');
+  assert.strictEqual(r.code, 'SERVEUR_OCCUPE', JSON.stringify(r));
+  assert.strictEqual(r.attend, true, 'le téléphone ne compte pas cet essai : la demande attend sans limite (relecture du 11/12)');
+  assert.ok(/n’est pas encore en service/.test(r.message), r.message);
+  assert.strictEqual(g.feuilles['Demandes'].lignes.length, avant, 'rien dans « Demandes »');
+  assert.strictEqual((g.feuilles['Envois'] || { lignes: [] }).lignes.length, envois, 'rien dans « Envois » : le téléphone garde la demande et réessaie');
+  const l = mes(g, 'poseura');
+  assert.deepStrictEqual([l.ok, l.data.allume, l.data.demandes], [true, false, []]);
+  assert.ok(/➖ « À commander » : éteint \(case décochée/.test(g.ctx.verifierConfig()), g.ctx.verifierConfig());
+  assert.strictEqual(g.mails.length, 0);
+});
+test('v11.11 — case cochée : « moi » dit allumé, la même demande part ; décochée ensuite : de nouveau éteint ; l’installation relancée ne touche pas à la case', () => {
+  const g = environnement({ eteint: true });
+  const ligne = g.feuilles['Réglages'].lignes.find(l => l[0] === 'À commander (petit matériel)');
+  const id = idFiche();
+  assert.strictEqual(envoyer(g, 'poseura', demande(), id).code, 'SERVEUR_OCCUPE');
+  ligne[1] = true;
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: true });
+  const r = envoyer(g, 'poseura', demande(), id);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(mes(g, 'poseura').data.demandes.length, 1);
+  assert.strictEqual(mes(g, 'poseura').data.allume, true);
+  assert.ok(/✅ « À commander » : ALLUMÉ/.test(g.ctx.verifierConfig()));
+  assert.ok(/installation terminée/.test(g.ctx.installerLot10Production()));
+  assert.strictEqual(ligne[1], true, 'la case cochée reste cochée');
+  assert.strictEqual(g.feuilles['Réglages'].lignes.filter(l => l[0] === 'À commander (petit matériel)').length, 1, 'pas de seconde ligne');
+  ligne[1] = false;
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false });
+  assert.strictEqual(envoyer(g, 'poseura').code, 'SERVEUR_OCCUPE');
+});
+test('v11.11 — une case qui contient autre chose qu’une coche, la ligne en double ou absente : ÉTEINT, et « Vérifier » le dit', () => {
+  const g = environnement({ eteint: true });
+  const lignes = g.feuilles['Réglages'].lignes, ligne = lignes.find(l => l[0] === 'À commander (petit matériel)');
+  ligne[1] = 'oui';
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false }, 'un texte n’allume pas');
+  ligne[1] = true;
+  lignes.push(['À commander (petit matériel)', true, '']);
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false }, 'deux lignes : éteint');
+  assert.ok(/❌ « À commander » : .* plusieurs lignes/.test(g.ctx.verifierConfig()));
+  lignes.splice(lignes.indexOf(ligne), 1); lignes.pop();
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false }, 'ligne absente : éteint');
+  assert.ok(/➖ « À commander » : éteint \(la ligne .* manque/.test(g.ctx.verifierConfig()));
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

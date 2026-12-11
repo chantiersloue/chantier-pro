@@ -139,6 +139,7 @@ Une commande d'essai se supprime en vidant ses cases (sélectionne la ligne, tou
 ## Bloc D — groupe B (40 minutes) — peut sauter demain, à faire avant la production du serveur
 
 « À commander » (le petit matériel) et le point du vendredi. Compte de **poseur** d'essai, appli « Loué ESSAI », « À propos » = **10.10**.
+**Avec le serveur v11.11 (livraison suivante, `docs/essais-1-10.md`)** : coche d'abord la case « À commander (petit matériel) » de l'onglet *Réglages* du Sheet « ChantierPro TEST », sinon la tuile reste cachée.
 Si la tuile « À commander » n'apparaît pas, ou si le Sheet « ChantierPro TEST » n'a pas d'onglet *Demandes* : dis-le-moi, je lance l'installation.
 
 | N° | Tu fais | Tu dois voir |

@@ -50,7 +50,7 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 
 ## 5 bis. À commander : vis, consommables, outil en panne
 
-1. Sur l'**accueil**, touche **À commander** (pas besoin de choisir un chantier).
+1. Sur l'**accueil**, touche **À commander** (pas besoin de choisir un chantier). Si la tuile n'y est pas, ce n'est pas encore en service : demande au bureau comme d'habitude.
 2. Écris **quoi** et la **quantité**. Pour un outil cassé, touche d'abord **Outil en panne**.
 3. Touche **Demander**. Un article à la fois.
 

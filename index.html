@@ -6,7 +6,7 @@
 <title>Loué App</title>
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun/style.css?v=2d0b72d28b">
+<link rel="stylesheet" href="commun/style.css?v=c7d12c5827">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -255,7 +255,7 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
     <div class="home-tiles">
 
       <!-- Lot 10 : petit matériel des poseurs (rattaché à aucun chantier) -->
-      <div class="home-tile" id="tuile-commander" style="border-color:#B8DCC6" onclick="location.href='commander.html'">
+      <div class="home-tile" id="tuile-commander" style="border-color:#B8DCC6" onclick="location.href='commander.html'" hidden>
         <div class="tile-icon" style="background:var(--green-l)">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.2L21 7H6"/></svg>
         </div>
@@ -556,13 +556,13 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
 </div>
 
 
-<script src="commun/config.js?v=2d0b72d28b"></script>
-<script src="commun/api.js?v=2d0b72d28b"></script>
-<script src="commun/ui.js?v=2d0b72d28b"></script>
-<script src="commun/favoris.js?v=2d0b72d28b"></script>
-<script src="commun/notes.js?v=2d0b72d28b"></script>
-<script src="commun/commander.js?v=2d0b72d28b"></script>
-<script src="commun/hors-ligne.js?v=2d0b72d28b"></script>
+<script src="commun/config.js?v=c7d12c5827"></script>
+<script src="commun/api.js?v=c7d12c5827"></script>
+<script src="commun/ui.js?v=c7d12c5827"></script>
+<script src="commun/favoris.js?v=c7d12c5827"></script>
+<script src="commun/notes.js?v=c7d12c5827"></script>
+<script src="commun/commander.js?v=c7d12c5827"></script>
+<script src="commun/hors-ligne.js?v=c7d12c5827"></script>
 <script>
 // ── Accueil (lot 2) : connexion, « Mes chantiers », fiches du chantier avec le chantier pré-rempli ──
 // Rien ici n'empêche de remplir une fiche : « Remplir une fiche sans être connecté » est toujours proposé,
@@ -735,6 +735,7 @@ function rafraichirCompte() {
     if (perime()) return;
     if (rep.ok) {
       garderSeries(rep.data.series);            // lot 16 : la tuile « Séries d'atelier » (cachée tant que le réglage est éteint)
+      garderCommander(rep.data.commander);      // 10.11 : la tuile « À commander » (cachée tant que l'interrupteur du bureau est éteint)
       CHANTIERS = rep.data.chantiers || []; renderChantiers();
       chargerBadgesNotes();                    // lot 3 : nombre de notes nouvelles par chantier
       LOUE.chargerListes().catch(() => {});   // gardées dans le téléphone pour les fiches, même plus tard sans réseau
@@ -801,6 +802,7 @@ function renderChantiers() {
   $('tuile-signalements-accueil').hidden = MODE !== 'compte';   // lot 7 : le suivi demande un compte
   $('tuile-notes-accueil').hidden = !compte;   // lot 13 : « Mes notes », pour tout compte (les conducteurs y retrouvent la vue « tous chantiers »)
   majTuileSeries(compte);                      // lot 16
+  majTuileCommander(compte);                   // 10.11
   majBadgesNotes();
   majFavoris();
   const rg = LOUE.favoris.ranger(FAVORIS, CHANTIERS);
@@ -938,6 +940,19 @@ function seriesEnService(quoi) {
   const c = LOUE.compte();
   try { const g = JSON.parse(localStorage.getItem('loue_series_accueil_' + (LOUE.env || 'prod')) || 'null'); return !!(g && c && g.id === c.profil.id && g.series && g.series.allume === true && (quoi !== 'atelier' || g.series.atelier === true)); }
   catch (e) { return false; }
+}
+// 10.11 — « À commander » : la tuile n'est montrée que si le bureau a allumé l'interrupteur (onglet Réglages). La dernière réponse
+// du serveur est gardée dans le téléphone, par compte : la tuile reste en place sans réseau. Un serveur plus ancien ne dit rien : cachée.
+const CLE_COMMANDER = 'loue_commander_accueil_' + (LOUE.env || 'prod');
+function garderCommander(commander) {
+  const c = LOUE.compte();
+  try { if (c) localStorage.setItem(CLE_COMMANDER, JSON.stringify({ id: c.profil.id, allume: !!(commander && commander.allume === true) })); } catch (e) {}
+}
+function majTuileCommander(compte) {
+  let allume = false;
+  const c = LOUE.compte();
+  try { const g = JSON.parse(localStorage.getItem(CLE_COMMANDER) || 'null'); allume = !!(g && c && g.id === c.profil.id && g.allume === true); } catch (e) {}
+  $('tuile-commander').hidden = !(compte && allume);
 }
 function majTuileSeries(compte) {
   let s = null;

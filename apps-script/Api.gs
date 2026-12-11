@@ -263,6 +263,7 @@ function routerV5_(corps) {
     UTILISATEURS_ = null;   // l'onglet Utilisateurs est relu à chaque requête (un changement agit tout de suite)
     REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;   // lot 12 : le réglage « tous les chantiers » et l'onglet Planifiés aussi
     SERIES_LU_ = null;                                // lot 16 : les réglages des séries d'atelier aussi
+    DEM_ALLUME_LU_ = null;                            // v11.11 : l'interrupteur « À commander » aussi
     if (corps.action === 'ping') {
       let fin = null;
       try { fin = finTransition_(); } catch (e) {}
@@ -515,7 +516,7 @@ function recevoirFiche_(corps, compte) {
     let refusNote;
     // onglet des notes aux titres changés : même réponse pour un ajout et pour un geste (le téléphone garde et réessaie)
     try { refusNote = estDemande ? refusDemande_(donnees, compte, corps.id) : refusNote_(donnees, compte); }
-    catch (err) { if (err && err.occupe) return { ok: false, code: 'SERVEUR_OCCUPE', message: err.message }; throw err; }
+    catch (err) { if (err && err.occupe) return Object.assign({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, err.attend ? { attend: true } : {}); throw err; }
     if (refusNote) return { ok: false, code: refusNote.code, message: refusNote.message };
   }
   // « rangée par » est déclaré par le téléphone (information, pas une preuve) ; le compte qui envoie est vérifié par le jeton

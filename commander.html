@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=2d0b72d28b">
-<link rel="stylesheet" href="commun/fiche.css?v=2d0b72d28b">
+<link rel="stylesheet" href="commun/style.css?v=c7d12c5827">
+<link rel="stylesheet" href="commun/fiche.css?v=c7d12c5827">
 <style>
 [hidden]{display:none!important;}   /* un élément caché le reste, même s'il a une mise en forme « flex » */
 /* Sur cette page, toutes les zones à toucher font 48 px au moins (gants) */
@@ -119,12 +119,12 @@ body.dem-clavier.loue-test .dem-champ{scroll-margin-top:46px;}
 
 </div>
 
-<script src="commun/config.js?v=2d0b72d28b"></script>
-<script src="commun/api.js?v=2d0b72d28b"></script>
-<script src="commun/ui.js?v=2d0b72d28b"></script>
-<script src="commun/commander.js?v=2d0b72d28b"></script>
-<script src="commun/brouillon.js?v=2d0b72d28b"></script>
-<script src="commun/hors-ligne.js?v=2d0b72d28b"></script>
+<script src="commun/config.js?v=c7d12c5827"></script>
+<script src="commun/api.js?v=c7d12c5827"></script>
+<script src="commun/ui.js?v=c7d12c5827"></script>
+<script src="commun/commander.js?v=c7d12c5827"></script>
+<script src="commun/brouillon.js?v=c7d12c5827"></script>
+<script src="commun/hors-ligne.js?v=c7d12c5827"></script>
 <script>
 'use strict';
 const DEM = LOUE.demandes;
@@ -300,6 +300,8 @@ function afficherListe() {
     const info = champ('dem-info'), vide = champ('dem-vide');
     let texteInfo = '', texteVide = '';
     if (!LOUE.compte()) texteVide = attente.length ? '' : 'Connecte-toi depuis l’accueil pour voir tes demandes.';
+    // 10.11 : l'interrupteur du bureau est éteint (le serveur le dit) — ce qui est tapé attend dans le téléphone
+    else if (LISTE && !LISTE.depuisLeTelephone && LISTE.donnees.allume === false) texteInfo = '« À commander » n’est pas encore en service : ce que tu envoies attend dans le téléphone.';
     else if (LISTE && LISTE.depuisLeTelephone) texteInfo = lectureEnCours ? 'Liste gardée dans le téléphone (mise à jour en cours…).'
       : 'Pas de réseau : liste du ' + quand(LISTE.date) + ' gardée dans le téléphone.';
     else if (!LISTE) texteVide = lectureEnCours ? 'Chargement…' : (etatLecture || 'Pas de réseau, et aucune liste gardée dans le téléphone pour l’instant.');

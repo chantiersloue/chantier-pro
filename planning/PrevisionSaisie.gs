@@ -159,7 +159,12 @@ function pagAppliquer_(ss, ops, ctx, o) {
       entrees = entrees.filter(e => !(e.numero === op.numero && e.jour === op.jour && dans(op.retirer, e.nom)));
       if (entrees.length !== n) { change = true; faits += n - entrees.length; }
       op.ajouter.forEach(nom => {
-        if (av.garsAVenir.length && !dans(av.garsAVenir, nom)) { refus.push(ou(op) + ' : ' + nom + ' n’est pas dans l’atelier de la dernière semaine créée'); return; }
+        // (planning 1.10) les gars de CETTE semaine-là : un renfort n'est à l'atelier que les semaines de son renfort
+        const la = av.garsDe ? av.garsDe(plLundi_(op.jour)) : av.garsAVenir;
+        if (la.length && !dans(la, nom)) {
+          const rf = (av.renforts || []).filter(x => plNorm_(x.nom) === plNorm_(nom))[0];
+          refus.push(ou(op) + ' : ' + nom + (rf ? ' n’est en renfort à l’atelier que de ' + rf.de + ' à ' + rf.a : ' n’est pas dans l’atelier de la dernière semaine créée')); return;
+        }
         const a = av.absences[plNorm_(nom)] ? av.absences[plNorm_(nom)][op.jour] : '';
         if (a && !plPart_(a).quarts) { refus.push(ou(op) + ' : ' + nom + ' est absent ce jour-là (' + a + ')'); return; }
         if (entrees.some(e => e.numero === op.numero && e.jour === op.jour && plNorm_(e.nom) === plNorm_(nom))) return;
@@ -216,6 +221,8 @@ function pagOuverture_(ss, aujourdhui) {
 }
 // PLANNING 1.9 — PILOTER DEPUIS LA GRILLE : le DÉLAI et les HEURES d'une série se tapent dans PRÉVISION ATELIER et sont écrits
 // dans SÉRIES (la grille n'est qu'un dessin : elle est refaite juste après, d'après SÉRIES).
+//   Précision (planning 1.10, colonne « Désignation ») : ce qui suit le type → la colonne « Précision » de SÉRIES ; vidée → plus de
+//            précision. Le serveur n'écrit la précision que dans une case vide : une précision changée ici n'est jamais écrasée.
 //   Délai : « 51 », « S51 », « 2026-S51 » ou une date → la semaine, écrite en entier ; effacé → plus de délai (« ⚠ sans délai », en bas).
 //   Heures : un nombre → il COMPTE (écrit dans « Heures prévues », calcul « fiche ») ; effacé → retour au calcul par forfait (les
 //            heures tapées restent écrites dans SÉRIES : rien n'est perdu).
@@ -245,6 +252,13 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
       if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
       poser(SR_P.heuresFiche, n); poser(SR_P.calcul, PV_MODES.fiche, '@'); faits++;
+    } else if (x.colonne === PA_G.colType) {
+      if (reg.sh.getMaxColumns() < SR_P.precision || plNorm_(reg.sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') !== 0) { refus.push(x.numero + ' : la colonne « Précision » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Installer les séries d’atelier »)'); return; }
+      if (Object.prototype.toString.call(x.valeur) === '[object Date]') { refus.push(x.numero + ' : la précision a été lue comme une date ; écris-la en toutes lettres (exemple : Bât. B, 2e étage)'); return; }
+      // (relecture du 11/12) la grille ne montre que le début d'une précision très longue : la retaper ici en perdrait la fin
+      if (!vide(x.valeur) && plTexte_(reg.sh.getRange(ligne, SR_P.precision).getValue()).length > PA_PRECISION_MAX) { refus.push(x.numero + ' : sa précision est plus longue que ce que la grille montre ; change-la dans l’onglet '
+        + SR_ONGLETS.series + ', colonne « Précision »'); return; }
+      poser(SR_P.precision, paPrecisionTapee_(reg.sh.getRange(ligne, SR_C.type).getValue(), x.valeur), '@'); faits++;
     }
   });
   return { faits: faits, refus: refus };
@@ -302,7 +316,10 @@ function pagSurEdition_(ss, sh, plage, tapee) {
         saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v instanceof Date ? '' : plTexte_(v) }); }));
         const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : ''; });
         entree = { t: new Date().getTime(), lundi0: lundi0, rect: rect, cases: paCases_(cellules, lig1, numeros, lundi0, PA_SEMAINES) };
-        pagAccuser_(sh, saisie, rect, lig1, numeros, paGarsEcrits_(tete, entetes));
+        // (planning 1.10) la couleur de chaque gars est lue dans la grille (une petite lecture : la colonne A des lignes de la charge)
+        let fondsGars = null;
+        try { if (entetes >= PA_G.ligCharge) fondsGars = sh.getRange(PA_G.ligCharge, 1, entetes - PA_G.ligCharge + 1, 1).getBackgrounds().map(x => x[0]); } catch (err) { fondsGars = null; }
+        pagAccuser_(sh, saisie, rect, lig1, numeros, paGarsEcrits_(tete, entetes, fondsGars));
         cle = pagFileAjouter_(entree);
       }
     }
@@ -320,7 +337,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       // APRÈS LE VERROU : les lignes sont-elles toujours celles de la photo ? (une autre saisie, traitée pendant l'attente, a pu
       // redessiner l'onglet avec une série en plus ou en moins : la saisie ne serait plus sur la bonne ligne)
       if (!memes(tete, gauche(Math.max(1, sh.getLastRow())))) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
-      // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était)
+      // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était) ;
+      // planning 1.10 : la précision aussi (colonne « Désignation »)
       const aGauche = [];
       if (saisie) saisie.forEach((r, i) => r.forEach((v, k) => {
         const L = l1 + i, C = c1 + k, lu = L >= lig1 ? srLireNumero_((tete[L - 1] || [])[PA_G.colNumero - 1]) : null;

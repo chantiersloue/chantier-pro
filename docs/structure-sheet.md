@@ -473,3 +473,19 @@ Mêmes colonnes que les autres réceptions support (aucune colonne ajoutée). Po
 |J — Observations|le compte entre crochets, puis les observations saisies|[20 huisserie(s) : 18 conforme(s) · 2 non conforme(s)] Paliers encombrés|
 
 Le détail (cotes de chaque huisserie) n'est pas dans le Sheet : il est dans le PDF, rangé dans `05 - CHANTIER/OPR - RESERVES - QUITUS`.
+
+## Ajouts du planning 1.10, du serveur v11.11 (11/12/2026)
+
+**Onglet SALARIÉS du planning, colonnes E à G** (posées par le menu « Vérifier l'atelier », seulement si les trois colonnes sont vides ; la colonne D « Compte de l'appli » n'est jamais écrite) :
+
+| Colonne | Titre | Contenu |
+|---|---|---|
+| E | Initiales à l'atelier | l'initiale du gars dans PRÉVISION ATELIER (1 à 4 lettres : « B », « Ba », « Be »). Écrite par le programme si la case est vide ; jamais réécrite ensuite |
+| F | Couleur à l'atelier (1 à 8) | le numéro de sa couleur. Écrit par le programme si la case est vide |
+| G | Renfort à l'atelier (écrit par le menu) | « 2027-S02 à 2027-S03 » ou « 2027-S02 à 2027-S03, puis pose ». Vide : pas de renfort (un gars de l'atelier y reste) |
+
+Les deux programmes (planning, publication) lisent ces colonnes ; seuls les menus du planning les écrivent (« Vérifier l'atelier », « Ajouter un gars », « Renfort à l'atelier »).
+
+**Onglet « Réglages » du Sheet de l'appli, ligne « À commander (petit matériel) »** (posée par `installerLot10Test` / `installerLot10Production`, **case décochée**) : cochée, la tuile « À commander » est montrée aux gars et le serveur enregistre les demandes ; décochée, la tuile est cachée, la liste des demandes est vide, et une demande reçue est refusée comme « serveur occupé » (rien n'est écrit ; le téléphone la garde et réessaie). Plusieurs lignes de ce nom : éteint, et `verifierConfig` le dit.
+
+**Page « Séries d'atelier » de l'appli** : la semaine montrée est le **délai du registre** (onglet SÉRIES du planning, colonne « Semaine souhaitée »), pas celle de la fiche ; si elles diffèrent, la semaine de la fiche est rappelée entre parenthèses ; délai effacé dans le planning : « sans délai ».

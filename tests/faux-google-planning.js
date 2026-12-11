@@ -88,6 +88,8 @@ function creerFaux(options = {}) {
         clearDataValidations: () => { chaque((l, k) => { delete f.cases[l + ':' + k]; }); f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
         setBackgrounds: m => { matrice(m, 'setBackgrounds'); chaque((l, k, i, j) => { f.fonds[l + ':' + k] = m[i][j]; }); return p; },
         setBackground: v => { chaque((l, k) => { f.fonds[l + ':' + k] = v; }); return p; },
+        // planning 1.10 : les fonds d'une plage (la couleur fixe de chaque gars, lue dans la grille) ; blanc quand rien n'est posé
+        getBackgrounds: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => f.fonds[(r + i) + ':' + (c + j)] || '#ffffff')),
         // planning 1.9 : la couleur et le gras d'une plage entière (l'accusé de réception d'une frappe), les traits
         setFontColor: v => { chaque((l, k) => { f.textes[l + ':' + k] = v; }); return p; },
         setFontWeight: v => { f.gras = f.gras || {}; chaque((l, k) => { f.gras[l + ':' + k] = v; }); return p; },

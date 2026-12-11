@@ -416,6 +416,7 @@ function moi_(compte) {
     profil: { id: compte.id, nom: compte.nom, role: compte.role, tous: compte.tous, conducteur: compte.conducteur },
     chantiers: chantiersVisibles_(compte),
     series: serPourAccueil_(compte),   // lot 16 : { allume, atelier, conducteur } (la tuile « Séries d'atelier » de l'accueil)
+    commander: demPourAccueil_(),      // v11.11 : { allume } (la tuile « À commander », cachée tant que l'interrupteur est éteint)
     transitionJusquau: finTransition_() } }, compte);
 }
 function listes_(compte) {

@@ -147,6 +147,8 @@ Dans un chantier, touche **Signaler**.
 
 ## À commander : vis, consommables, outil en panne
 
+> **La tuile « À commander » n'apparaît qu'une fois mise en service par Franck** (Sheet de l'appli, onglet *Réglages*, ligne « À commander (petit matériel) » : case cochée). Tant qu'elle est décochée, la tuile est cachée ; une demande déjà dans un téléphone attend, elle n'est pas perdue.
+
 Sur l'accueil, sous « Hors chantier », touche **À commander**. Il n'y a pas de chantier à choisir. Il faut être connecté : ton nom est celui de ton compte.
 
 1. **À commander** est déjà choisi. Pour un outil cassé, touche **Outil en panne**.

@@ -89,6 +89,10 @@ ctx.installerLot3Production();   // lot 3 : onglets des notes de chantier
 console.log(ctx.installerLot7Production().split(String.fromCharCode(10)).filter(l => /installation terminée|❌|Refusé/.test(l)).join(' ') || 'Lot 7 : installation non confirmée');   // lot 7 : onglet Signalements
 if (typeof ctx.installerLot8Production === 'function') ctx.installerLot8Production();   // lot 8b : onglet « Comptes rendus » (absent d'un ancien serveur)
 if (typeof ctx.installerLot10Production === 'function') ctx.installerLot10Production();   // lot 10 : onglet « Demandes » (absent d'un ancien serveur)
+// v11.11 : « À commander » est livré ÉTEINT ; le faux serveur l'ALLUME (les essais des pages le supposent en service).
+// GET /reglage?mode=commander&valeur=0|1 l'éteint ou le rallume.
+const ligneCommander = () => (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => String(x[0]) === 'À commander (petit matériel)');
+if (ligneCommander()) ligneCommander()[1] = true;
 if (typeof ctx.installerLot8dProduction === 'function') ctx.installerLot8dProduction();   // lot 8d : colonne « Texte de la note » (absente d'un ancien serveur)
 U.lignes.slice(1).filter(l => l[0]).forEach(l => {
   if (l[0] === 'nouveau1') { console.log('Compte « nouveau1 » : mot de passe provisoire ' + l[5]); return; }
@@ -170,6 +174,11 @@ http.createServer((req, res) => {
         ctx.traiterComptes();
       }
       res.writeHead(200, entetes); return res.end('{"lot12":true}');
+    }
+    if (m === 'commander') {
+      const l = ligneCommander();
+      if (l) l[1] = url.searchParams.get('valeur') === '1';
+      res.writeHead(200, entetes); return res.end('{"reglage":' + !!l + '}');
     }
     if (m === 'tous-chantiers') {
       const l = (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => /Tous les comptes/.test(String(x[0])));

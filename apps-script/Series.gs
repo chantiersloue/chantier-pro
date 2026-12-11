@@ -693,8 +693,16 @@ function serLister_(compte) {
   const toutes = sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : [];
   const le = v => (serMs_(v) ? texteDate_(serMs_(v)) : '');
   const limite = maintenant_() - 60 * 86400000;
-  const carte = s => ({ ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: s.semaine, etat: s.etat, auteur: s.auteur, le: le(s.demandeeLe),
-    resume: s.resume, motif: s.motif, precision: s.precision, pdf: s.etat === SER_ETAT.validee && !!s.pdf });
+  // v11.11 (demande de Franck du 11/12/2026) : la semaine montrée est le DÉLAI DU REGISTRE (celui du planning, que Franck change
+  // dans PRÉVISION ATELIER), pas la semaine demandée sur la fiche. « semaineFiche » n'est rendue que si elle diffère. Registre
+  // illisible, ou série sans ligne au registre : la semaine de la fiche, comme avant.
+  let delais = null;
+  try { delais = serRegistreDelais_(); } catch (err) { console.error('Séries, délais du registre :', err.message); }
+  const carte = s => {
+    const connu = !!delais && Object.prototype.hasOwnProperty.call(delais, s.ref), delai = connu ? delais[s.ref] : s.semaine;
+    return { ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: delai, semaineFiche: connu && delai !== s.semaine ? s.semaine : '', etat: s.etat,
+      auteur: s.auteur, le: le(s.demandeeLe), resume: s.resume, motif: s.motif, precision: s.precision, pdf: s.etat === SER_ETAT.validee && !!s.pdf };
+  };
   const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
   return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
     allume: true, conducteur: bureau,
@@ -758,6 +766,20 @@ function serRegistreOuvrir_() {
       + '… » : une colonne a été ajoutée, retirée ou déplacée. Rien n’est écrit tant que les colonnes ne sont pas remises');
   });
   return { sh: sh, regl: regl };
+}
+// v11.11 — Les DÉLAIS du registre : { référence de la série : sa semaine souhaitée telle qu'elle est écrite dans le planning
+// (« 2026-S51 », ou '' si Franck l'a effacée) }. Lecture seule, une seule lecture. Lève une erreur si le planning ne s'ouvre pas.
+function serRegistreDelais_() {
+  const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1, o = {};
+  if (n < 1) return o;
+  const v = sh.getRange(2, 1, n, SER_C.nb).getValues();
+  for (let i = 0; i < n; i++) {
+    const ref = String(v[i][SER_C.ref - 1]).trim(), brut = v[i][SER_C.semaine - 1];
+    if (!ref || Object.prototype.hasOwnProperty.call(o, ref)) continue;
+    // une date tapée à la main dans la colonne (rare) : sa semaine ; sinon le texte tel quel
+    o[ref] = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim().slice(0, 20);
+  }
+  return o;
 }
 // L'état écrit dans le registre pour une série (texte en minuscules, '' si sa ligne n'y est pas). Lecture seule.
 function serRegistreEtat_(ref) {

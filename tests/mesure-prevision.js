@@ -18,7 +18,8 @@ const COMMUNS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'P
 const FICHIERS = COMMUNS.concat(['Affiche.gs', 'PrevisionSaisie.gs', 'Placer.gs', 'Planning.gs']);
 const PUBLICATION = COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']);
 const NB_SERIES = Number(process.env.SERIES) || 60, NB_SEMAINES = Number(process.env.SEMAINES) || 10, SECONDE_PAR_APPEL = 0.1;
-const GARS = ['Paul M.', 'Thomas R.', 'Bruno K.', 'Luc D.'];
+// planning 1.10 : jusqu'à 8 gars d'atelier — « NB_GARS=6 node tests/mesure-prevision.js » (4 sans rien préciser)
+const GARS = ['Paul M.', 'Thomas R.', 'Bruno K.', 'Luc D.', 'Marc V.', 'Noé P.', 'Oscar Q.', 'Hugo H.'].slice(0, Math.min(8, Math.max(1, +process.env.NB_GARS || 4)));
 const POSEURS = ['Kévin L.', 'Marc A.', 'Rémi B.', 'Hugo C.', 'Yann D.', 'Loïc E.', 'Enzo F.', 'Noé G.'];
 const CHANTIERS = [['901', 'LES TILLEULS'], ['903', 'LES LILAS'], ['905', 'LES CHÊNES'], ['907', 'LES ÉRABLES'], ['909', 'LES FRÊNES'], ['911', 'LES SAULES']];
 const TYPES = ['Huisseries', 'Étagères', 'Plinthes', 'Divers'];

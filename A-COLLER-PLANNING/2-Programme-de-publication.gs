@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 6d7d3cd473
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 27ba80c5c2
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.9';
+const PL_VERSION = 'Planning Loué 1.10';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -41,7 +41,7 @@ const PL_S = { ligTitre: 1, ligPublier: 2, ligEntetes: 3, lig1: 4, colVehicule: 
   colVerifLibelle: 5, colVerif: 6, colVerifEtat: 7 }; // ligne 2 : E2 = « Vérifier la semaine », F2 = la case à cocher, G2 = le résultat
 // Ce que dit la colonne H de chaque ligne
 const PL_M = { titre: 'T', pose: 'P', vehicule: 'V', atelier: 'A' };
-const PL_MAX_POSE = 20, PL_MAX_ATELIER = 7;        // au-delà, l'affiche A3 n'est plus lisible
+const PL_MAX_POSE = 20, PL_MAX_ATELIER = 8;        // au-delà, l'affiche A3 n'est plus lisible
 const PL_PARTS = { 1: '¼', 2: '½', 3: '¾' };       // en quarts de journée ; écrites seulement devant une ABSENCE (« ½ Congés »)
 const PL_LARGEURS = [110, 140, 230, 230, 230, 230, 230];   // largeurs de départ des 7 colonnes (ensuite, celles que Franck règle sont gardées)
 const PL_LARGEURS_1_0 = [110, 130, 190, 190, 190, 190, 190];   // celles que posait le programme 1.0 : un onglet resté ainsi prend les nouvelles
@@ -549,6 +549,68 @@ function plRetirerGars_(s, nom) {
   s.atelier = s.atelier.filter(g => plNorm_(g.nom) !== n);
   return { ok: true, message: '« ' + plTexte_(nom) + ' » est retiré de cette semaine.', semaine: s, avaitDesSaisies: saisies };
 }
+// ══ PLANNING 1.10 — LE RENFORT À L'ATELIER ══
+// Un gars (un poseur, un intérimaire) vient à l'atelier pour quelques semaines. La marque est écrite par le menu « Renfort à
+// l'atelier… » dans SALARIÉS (colonne G) : « 2027-S02 à 2027-S03 », ou « 2027-S02 à 2027-S03, puis pose » pour un poseur.
+// SANS MARQUE, RIEN NE CHANGE : un gars de l'atelier y reste, semaine après semaine, comme avant.
+function plRenfortLire_(texte) {
+  const t = plTexte_(texte), m = t.match(/(\d{4}-S\d{2})\s*(?:à|a|au|-|–|→)\s*(\d{4}-S\d{2})/i);
+  if (!m) return null;
+  const de = m[1].toUpperCase(), a = m[2].toUpperCase();      // (relecture du 11/12) une marque tapée à la main en minuscules se compare comme les autres
+  if (de > a) return null;
+  return { de: de, a: a, pose: /pose/i.test(t.slice(m.index + m[0].length)) };
+}
+function plRenfortEcrire_(r) { return r && r.de && r.a && r.de <= r.a ? r.de + ' à ' + r.a + (r.pose ? ', puis pose' : '') : ''; }
+function plRenfortActif_(r, lundi) { const code = plNomOnglet_(lundi); return !!r && r.de <= code && code <= r.a; }
+// Ce qui est tapé dans le menu : « 3 » (la semaine 3 seule), « 3 à 5 », « S3 à S5 », « 2027-S03 à 2027-S05 » ; « 0 » ou « fin » :
+// terminer le renfort. semaine(texte) rend le code de la semaine (« 2027-S03 ») ou ''. Rend { de, a }, { fin: true } ou { erreur }.
+function plRenfortSaisie_(texte, semaine) {
+  const t = plTexte_(texte);
+  if (!t) return { erreur: 'aucune semaine n’est écrite' };
+  if (/^(0|fin|terminer|stop)$/i.test(t)) return { fin: true };
+  const m = t.match(/^(.+?)\s+(?:à|a|au)\s+(.+)$/i) || t.match(/^(.+?)\s*[–→]\s*(.+)$/);
+  const de = semaine(m ? m[1] : t), a = semaine(m ? m[2] : t);
+  if (!de || !a) return { erreur: '« ' + t.slice(0, 30) + ' » n’est pas une semaine, ni deux semaines (attendu : 3, ou 3 à 5)' };
+  if (de > a) return { erreur: 'la première semaine (' + de + ') est après la dernière (' + a + ')' };
+  return { de: de, a: a };
+}
+// UNE SEMAINE MISE D'ACCORD AVEC LES RENFORTS. renforts = [{ nom, de, a, pose, vehicule }].
+//   Semaine DANS le renfort : le gars a sa ligne à l'atelier (sa ligne de pose, vide ou « Atelier », est retirée).
+//   Semaine APRÈS le renfort : sa ligne d'atelier est retirée ; « puis pose » : il retrouve une ligne de pose (son véhicule habituel).
+//   Semaine AVANT le renfort : rien — sauf si elle était dans l'ANCIEN renfort (r.ancien = { de, a } : un renfort raccourci ou déplacé) :
+//   elle est alors défaite comme une semaine d'après (relecture du 11/12 : sinon le gars y restait à l'atelier pour toujours).
+// JAMAIS une ligne qui porte quelque chose n'est effacée : elle est laissée, et c'est dit (remarques). Seule exception, creation :
+// la semaine vient d'être recopiée de la précédente — ce que ses lignes portent n'est qu'une recopie, pas une saisie de Franck.
+// Rend { semaine, faits: [texte], remarques: [texte] }.
+function plAppliquerRenforts_(s, renforts, creation) {
+  const code = plNomOnglet_(s.lundi), faits = [], remarques = [], cinq = () => ['', '', '', '', ''];
+  const libre = g => g.jours.every(x => { const t = plNorm_(x); return !t || t === 'atelier'; });
+  (renforts || []).forEach(r => {
+    const n = plNorm_(r.nom);
+    if (!n || !r.de || !r.a) return;
+    const avant = code < r.de;
+    if (avant && !(r.ancien && r.ancien.de <= code && code <= r.ancien.a)) return;
+    const aPose = s.pose.filter(g => plNorm_(g.nom) === n)[0], aAtelier = s.atelier.filter(g => plNorm_(g.nom) === n)[0];
+    if (!avant && code <= r.a) {
+      if (aAtelier) return;
+      if (aPose && !creation && !libre(aPose)) { remarques.push(code + ' : la ligne de pose de ' + aPose.nom + ' n’est pas vide ; il n’est pas passé à l’atelier cette semaine-là (vide ses cases, puis relance le menu)'); return; }
+      if (s.atelier.length >= PL_MAX_ATELIER) { remarques.push(code + ' : déjà ' + PL_MAX_ATELIER + ' gars à l’atelier ; ' + plTexte_(r.nom) + ' n’a pas été ajouté'); return; }
+      if (aPose) s.pose = s.pose.filter(g => g !== aPose);
+      s.atelier = plTrier_(s.atelier.concat([{ nom: aPose ? aPose.nom : plTexte_(r.nom), jours: cinq() }]));
+      faits.push(code + ' : ' + (aPose ? aPose.nom + ' passe de la pose à l’atelier' : plTexte_(r.nom) + ' est ajouté à l’atelier'));
+    } else {
+      if (!aAtelier) return;
+      if (!creation && aAtelier.jours.some(x => plTexte_(x))) { remarques.push(code + ' : la ligne d’atelier de ' + aAtelier.nom + ' n’est pas vide ; elle est laissée (retire d’abord ce qui y est écrit, puis relance le menu)'); return; }
+      // (relecture du 11/12) la pose est pleine : il est laissé à l'atelier, et c'est dit (avant, il disparaissait du planning)
+      if (r.pose && !aPose && s.pose.length >= PL_MAX_POSE) { remarques.push(code + ' : la pose a déjà ' + PL_MAX_POSE + ' gars ; ' + aAtelier.nom + ' est laissé à l’atelier (libère une ligne de pose, puis relance le menu)'); return; }
+      s.atelier = s.atelier.filter(g => g !== aAtelier);
+      const retour = !!r.pose && !aPose;
+      if (retour) s.pose = plTrier_(s.pose.concat([{ nom: aAtelier.nom, vehicule: plTexte_(r.vehicule), jours: cinq(), vehiculesJour: cinq() }]));
+      faits.push(code + ' : ' + aAtelier.nom + (retour ? ' revient à la pose' : (avant ? ' n’est plus à l’atelier (avant son renfort)' : ' n’est plus à l’atelier (renfort terminé)')));
+    }
+  });
+  return { semaine: s, faits: faits, remarques: remarques };
+}
 // Ce que « Vérifier la semaine » trouve : la semaine remise d'aplomb (saisies complétées, gars triés), et la liste des remarques
 function plVerifier_(s, index) {
   const remarques = [], noms = {}, hors = {}, horsListe = [];
@@ -888,6 +950,10 @@ const PL_L_TITRES = ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie 
   'Autres cas', '', 'Tâches de l’atelier', '', 'Liste des chantiers', 'jamais mise à jour'];
 // L'onglet SALARIÉS : A nom (prénom + initiale), B équipe (Pose / Atelier), C véhicule habituel, D compte de l'appli (verrouillée)
 const PL_SAL_TITRES = ['Nom (prénom et initiale)', 'Équipe (Pose ou Atelier)', 'Véhicule habituel', 'Compte de l’appli (réservé à Franck)'];
+// (planning 1.10) SALARIÉS, colonnes E à G : l'initiale et la couleur FIXES de chaque gars de l'atelier, et son renfort (écrit par le
+// menu « Renfort à l'atelier… »). Posées par « Vérifier l'atelier », seulement sur trois colonnes vides. reperes : le début de chaque titre.
+const PL_SAL_A = { colCode: 5, colCouleur: 6, colRenfort: 7, titres: ['Initiales à l’atelier', 'Couleur à l’atelier (1 à 8)', 'Renfort à l’atelier (écrit par le menu)'],
+  reperes: ['initiales', 'couleur', 'renfort'] };
 const PL_COULEUR_DEFAUT = '#FFFFFF', PL_COULEUR_SECTION = '#1A4A8A', PL_COULEUR_ENTETE = '#E8EEF7', PL_ROUGE = '#CC0000';
 // Planning 1.4 — deux gris qui se distinguent d'un coup d'œil, à l'écran et imprimés : GRIS CLAIR, le jour où le gars prend un
 // véhicule qui n'est le véhicule de la semaine de personne ; GRIS FONCÉ (texte blanc), le jour où il n'est pas là (absence).
@@ -3494,9 +3560,10 @@ const PA_MAX = { cases: 400, ecritures: 60, series: 300, memoire: 3000, morceaux
 const PA_G = { ligTitre: 1, ligSemaines: 2, ligDates: 3, ligJours: 4, ligCharge: 5, colCdt: 1, colChantier: 2, colType: 3, colDelai: 4, colQte: 5, colNumero: 6,
   colGars: 7, colHeures: 8, colJours: 9, colReste: 10, colAlerte: 11, nbGauche: 11, colJour1: 12, colLundi: 2, colEmpreinte: 3 };
 // (planning 1.9) « ✎ » : les deux colonnes qui se tapent ICI (délai, heures) ; elles sont sur fond blanc, les autres sont grisées
-const PA_TITRES = ['Cdt', 'Chantier', 'Désignation', 'Délai ✎', 'Qté', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste (j)', 'Alerte'];
-const PA_MODIFIABLES = [4, 8];
-const PA_LARGEURS = [60, 150, 230, 42, 38, 54, 46, 48, 42, 52, 190];
+const PA_TITRES = ['Cdt', 'Chantier', 'Désignation ✎', 'Délai ✎', 'Qté', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste (j)', 'Alerte'];
+const PA_MODIFIABLES = [3, 4, 8];        // (planning 1.10) la précision se tape aussi dans la colonne « Désignation »
+const PA_LARGEURS = [60, 150, 230, 42, 38, 54, 64, 48, 42, 52, 190];
+const PA_LARGEUR_GARS_AVANT = 46;        // la largeur de « Gars » jusqu'au planning 1.9 (des initiales à deux lettres demandent plus de place)
 const PA_LARGEUR_DESIGNATION_AVANT = 90, PA_PRECISION_MAX = 80;      // la largeur posée par le planning 1.6 ; la précision montrée
 const PA_LARGEUR_ALERTE_AVANT = 120;     // la largeur de « Alerte » jusqu'au planning 1.8 (plusieurs alertes côte à côte demandent plus de place)
 const PA_TRAIT = '#666666';              // le trait à gauche de chaque lundi
@@ -3508,7 +3575,9 @@ const PA_M = { colNumero: 1, colJour: 2, colGars: 3, colProbleme: 4, nbCol: 4, c
 const PA_ATTENTE_MS = 60000;             // une case restée « en attente » plus d'une minute est remise à ce que disent les semaines
 const PA_M_TITRES = ['N° de série', 'Jour (AAAA-MM-JJ)', 'Gars (comme dans la semaine)', 'Problème (écrit par le programme)'];
 // une couleur par gars (planning 1.9 : le jaune pâle est passé en dernier, pour ne pas être confondu avec la semaine du délai)
-const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#D9C3E8', '#B4E5E0', '#F4B6C2', '#D6D6A8', '#FFE699'];
+// (planning 1.10) 8 couleurs, une par NUMÉRO de gars (SALARIÉS, colonne « Couleur à l'atelier ») : bleu, vert, orange, violet, rose,
+// turquoise — les six premières sont bien séparées —, puis olive et brun clair pour un 7e et un 8e gars. Plus de jaune : c'est le délai.
+const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#D9C3E8', '#F7A8C4', '#8FD9D0', '#D6D6A8', '#CDB79E'];
 // delai : un jaune d'or soutenu (planning 1.9 ; « #FFF2CC » ne se voyait pas) — il se voit à l'écran, et en gris moyen sur une
 // impression en noir et blanc ; il n'est posé que sur les cases VIDES de la semaine du délai (une initiale garde la couleur du gars)
 const PA_FOND = { ferie: '#E0E0E0', delai: '#FFD400', enCours: '#1F4E79', blanc: '#FFFFFF', inconnu: '#DDDDDD', programme: '#F3F3F3' };
@@ -3516,7 +3585,7 @@ const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888' };
 const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
 const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', nonVerse: 'non versé', sansDelai: 'sans délai' };
 const PA_ETATS_OUVERTS = ['à planifier', 'planifiée', 'en cours'];
-const PA_TITRE = 'PRÉVISION ATELIER — tape l’initiale d’un gars dans la case d’un jour (« B+T » pour deux) ; efface pour retirer. Le délai et les heures (✎) se changent ici.';
+const PA_TITRE = 'PRÉVISION ATELIER — tape l’initiale d’un gars dans la case d’un jour (« B+T » pour deux) ; efface pour retirer. La précision, le délai et les heures (✎) se changent ici.';
 const PA_RIEN = 'Rien à signaler.';
 
 // ══════════════════════════════════════════════════════════
@@ -3551,6 +3620,56 @@ function paCodes_(noms) {
     return { nom: nom, code: code };
   });
 }
+// (planning 1.10) LES INITIALES ET LES COULEURS FIXES. noms = les gars affichés, dans l'ordre ; fiche = { nom sans majuscules :
+// { code, numero } } (onglet SALARIÉS, colonnes « Initiales à l'atelier » et « Couleur à l'atelier »).
+//   - une initiale écrite dans la fiche est gardée telle qu'elle est écrite (« Ba », « Be ») ; deux gars avec la même : le premier la garde ;
+//   - un gars sans initiale reçoit la plus courte écriture qui le distingue des autres ET qui n'est pas déjà prise : l'arrivée d'un
+//     « Bruno » ne change plus le « B » de Bastien ;
+//   - une couleur (1 à 8) écrite dans la fiche est gardée ; sans numéro, ou numéro déjà porté par un gars affiché : la première libre ;
+//   - l'initiale et la couleur d'un gars de la fiche qui n'est pas affiché (reparti) ne sont pas données à un autre.
+// Rend [{ nom, code, couleur, numero, fixe: { code, numero } (vrai : la valeur vient de la fiche) }].
+function paGarsFixes_(noms, fiche) {
+  const liste = [], f = fiche || {}, N = PA_COULEURS.length;
+  (noms || []).map(plTexte_).filter(Boolean).forEach(n => { if (!liste.some(x => plNorm_(x) === plNorm_(n))) liste.push(n); });
+  const codes = {}, pris = {}, numeros = {}, tenus = {}, fixe = {};
+  liste.forEach(n => {
+    const k = plNorm_(n), x = f[k] || {}, c = plTexte_(x.code).replace(/[^0-9A-Za-zÀ-ÿ]/g, '').slice(0, 4), num = Math.round(Number(plTexte_(x.numero)));
+    fixe[k] = { code: false, numero: false };
+    if (c && !pris[plNorm_(c)]) { pris[plNorm_(c)] = true; codes[k] = c; fixe[k].code = true; }
+    if (plTexte_(x.numero) && num >= 1 && num <= N && !tenus[num]) { tenus[num] = true; numeros[k] = num; fixe[k].numero = true; }
+  });
+  // (relecture du 11/12) l'initiale et la couleur d'un gars NOTÉ dans la fiche mais pas affiché (un intérimaire reparti) restent les
+  // siennes : un nouveau ne les reçoit pas — sinon, au retour du premier, l'initiale et la couleur du second changeaient toutes seules
+  const gardes = {}, numerosGardes = {};
+  Object.keys(f).forEach(k => {
+    if (fixe[k]) return;
+    const x = f[k] || {}, c = plTexte_(x.code).replace(/[^0-9A-Za-zÀ-ÿ]/g, '').slice(0, 4), num = Math.round(Number(plTexte_(x.numero)));
+    if (c) gardes[plNorm_(c)] = true;
+    if (plTexte_(x.numero) && num >= 1 && num <= N) numerosGardes[num] = true;
+  });
+  const auto = {};
+  paCodes_(liste).forEach(g => { auto[plNorm_(g.nom)] = g.code; });
+  liste.forEach((n, i) => {
+    const k = plNorm_(n);
+    if (!codes[k]) {
+      // la plus courte écriture d'abord ; prise ou gardée : une lettre de plus du prénom (« A » → « Al » → « Alb »), puis un chiffre
+      const base = auto[k] || '?', prenom = (plNorm_(n).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean)[0] || '').toUpperCase();
+      const occupe = c => pris[plNorm_(c)] || gardes[plNorm_(c)];
+      let c = base;
+      for (let l = base.length + 1; occupe(c) && prenom.indexOf(base) === 0 && l <= Math.min(4, prenom.length); l++) c = prenom.slice(0, l);
+      for (let x = 2; occupe(c); x++) c = base + x;
+      pris[plNorm_(c)] = true;
+      codes[k] = c.charAt(0) + c.slice(1).toLowerCase();      // écrite comme Franck l'écrit : « Ba », « Be » (une seule lettre : « B »)
+    }
+    if (!numeros[k]) {
+      let num = 1; while (num <= N && (tenus[num] || numerosGardes[num])) num++;
+      if (num > N) { num = 1; while (num <= N && tenus[num]) num++; }      // toutes gardées par des gars repartis : la première libre à l'écran
+      if (num > N) num = (i % N) + 1;
+      tenus[num] = true; numeros[k] = num;
+    }
+  });
+  return liste.map(n => { const k = plNorm_(n); return { nom: n, code: codes[k], couleur: PA_COULEURS[numeros[k] - 1], numero: numeros[k], fixe: fixe[k] }; });
+}
 // Le gars désigné par un mot tapé : son initiale exacte, sinon le début de son nom s'il ne désigne qu'un gars. Rend le nom, ou ''.
 function paGarsDe_(mot, gars) {
   const t = plNorm_(mot);
@@ -3582,12 +3701,15 @@ function paAccuse_(texte, gars) {
 }
 // Les gars tels que la grille les montre (les lignes de la charge : l'initiale en A, le nom en B), avec leur couleur — sans rien
 // relire d'autre. tete = les colonnes de gauche de la grille ; entetes = l'indice de la ligne des titres.
-function paGarsEcrits_(tete, entetes) {
+function paGarsEcrits_(tete, entetes, fonds) {
   const gars = [];
   for (let i = PA_G.ligCharge - 1; i < entetes; i++) {
     const code = plTexte_((tete[i] || [])[0]), nom = plTexte_((tete[i] || [])[1]);
     if (!code || !nom) break;
-    gars.push({ nom: nom, code: code, couleur: PA_COULEURS[gars.length % PA_COULEURS.length] });
+    // (planning 1.10) la couleur d'un gars est FIXE : c'est celle de sa case, dans la grille (fonds = les fonds de la colonne A, à
+    // partir de la première ligne de la charge) ; sans cette lecture, la couleur de son rang, comme avant
+    const f = fonds && fonds[gars.length] ? String(fonds[gars.length]).toUpperCase() : '';
+    gars.push({ nom: nom, code: code, couleur: /^#[0-9A-F]{6}$/.test(f) && f !== '#FFFFFF' ? f : PA_COULEURS[gars.length % PA_COULEURS.length] });
   }
   return gars;
 }
@@ -3632,7 +3754,7 @@ function paSemainesAVenir_(o) {
   const lundis = (o.lundis || []).slice();
   (o.entrees || []).forEach(e => { const l = plLundi_(e.jour); if (lundis.indexOf(l) < 0) lundis.push(l); });
   return lundis.sort().map(lundi => {
-    const noms = (o.gars || []).slice();
+    const noms = (o.garsDe ? o.garsDe(lundi) : (o.gars || [])).slice();      // (planning 1.10) garsDe : les gars de CETTE semaine (renforts)
     (o.entrees || []).forEach(e => { if (plLundi_(e.jour) === lundi && !noms.some(n => plNorm_(n) === plNorm_(e.nom))) noms.push(e.nom); });
     const s = { lundi: lundi, virtuelle: true, atelier: noms.map(nom => ({ nom: nom, jours: PL_JOURS.map((x, j) => {
       const jour = plDecaler_(lundi, j);
@@ -3718,6 +3840,18 @@ function paTitresRecopies_(valeur, avant, registre, herites, taches) {
 }
 // « Désignation » et « Délai » tels que la grille les montre (les mêmes textes servent à savoir si la grille est à jour)
 function paDesignation_(type, precision) { return plTexte_(type) + (plTexte_(precision) ? ' — ' + plTexte_(precision).slice(0, PA_PRECISION_MAX) : ''); }
+// (planning 1.10) LA PRÉCISION TAPÉE dans la colonne « Désignation » : la case montre « Huisseries — Bât. B, 2e étage ». Ce qui est
+// tapé après le type (et son tiret) est la précision ; tapé sans le type, tout le texte est la précision ; le type seul, ou une
+// case vidée : plus de précision. Le TYPE, lui, ne se change jamais ici (il vient de la fiche).
+function paPrecisionTapee_(type, texte) {
+  let t = plTexte_(texte).replace(/\s+/g, ' ');
+  const ty = plTexte_(type);
+  if (ty && plNorm_(t.slice(0, ty.length)) === plNorm_(ty)) {
+    const reste = t.slice(ty.length);
+    if (!plTexte_(reste) || /^\s*[—–\-:,·]/.test(reste)) t = reste.replace(/^[\s—–\-:,·]+/, '');
+  }
+  return plTexte_(t).slice(0, 200);
+}
 function paDelaiCourt_(delai) { const d = plTexte_(delai); return d ? 'S' + d.slice(6) : ''; }
 // LA GRILLE, entière. Rien n'est lu ni écrit ici.
 //   o = { aujourdhui, nbSemaines, heuresJour, gars: [{ nom, code, couleur }], ferie: iso → nom ou '',
@@ -3965,9 +4099,22 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
   const reelles = lues.semaines.filter(s => !s.virtuelle), derniere = reelles.length ? reelles[reelles.length - 1] : null;
   // (aucune semaine créée depuis la semaine dernière — un retour de congés — : ceux du dernier onglet de semaine, quel que soit son âge)
   const garsAVenir = derniere ? derniere.atelier.map(g => plTexte_(g.nom)).filter(Boolean) : pagAtelierAncien_(ss, existe);
+  // (planning 1.10) LES RENFORTS (SALARIÉS, colonne G) : un gars en renfort n'est à l'atelier que les semaines de son renfort. Une
+  // semaine pas encore créée a donc SES gars : ceux de la dernière semaine créée, moins ceux dont le renfort est fini, plus ceux dont
+  // le renfort couvre cette semaine-là. Sans marque de renfort, rien ne change.
+  const sal = pagSalaries_(ss), renforts = pagRenforts_(sal), renfortDe = {};
+  renforts.forEach(r => { renfortDe[plNorm_(r.nom)] = r; });
+  const garsDe = lundi => {
+    const code = plNomOnglet_(lundi), noms = garsAVenir.filter(n => { const r = renfortDe[plNorm_(n)]; return !r || code <= r.a; });
+    renforts.forEach(r => { if (r.de <= code && code <= r.a && !noms.some(n => plNorm_(n) === plNorm_(r.nom))) noms.push(r.nom); });
+    return noms;
+  };
+  if (derniere) derniere.atelier.forEach(g => { const r = renfortDe[plNorm_(g.nom)], code = plNomOnglet_(derniere.lundi); if (r && code > r.a) remarques.push('Renfort : ' + g.nom + ' est encore à l’atelier dans la semaine ' + code
+    + ' alors que son renfort s’arrête à ' + r.a + ' (menu « Renfort à l’atelier… » pour le prolonger ou le terminer ; pour le garder à l’atelier, efface sa case « Renfort » dans ' + PL_ONGLETS.salaries + ').'); });
   const partis = {};
-  aVenir.forEach(e => { if (garsAVenir.length && !garsAVenir.some(n => plNorm_(n) === plNorm_(e.nom))) partis[e.nom] = (partis[e.nom] || 0) + 1; });
-  Object.keys(partis).forEach(nom => { const quoi = nom + ' n’est plus dans l’atelier de la dernière semaine créée : ' + partis[nom] + ' placement(s) gardé(s) à son nom'; ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + ' (à replacer ou à effacer).'); });
+  aVenir.forEach(e => { const la = garsDe(plLundi_(e.jour)); if (la.length && !la.some(n => plNorm_(n) === plNorm_(e.nom))) partis[e.nom] = (partis[e.nom] || 0) + 1; });
+  Object.keys(partis).forEach(nom => { const rf = renfortDe[plNorm_(nom)], quoi = nom + (rf ? ' n’est en renfort à l’atelier que de ' + rf.de + ' à ' + rf.a : ' n’est plus dans l’atelier de la dernière semaine créée')
+    + ' : ' + partis[nom] + ' placement(s) gardé(s) à son nom' + (rf ? ' en dehors de ces semaines' : ''); ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + ' (à replacer ou à effacer).'); });
   const lundis = [];
   for (let k = 1; k < PA_SEMAINES; k++) { const l = plDecaler_(lundi0, 7 * k); if (!existe[l]) lundis.push(l); }
   // un placement gardé plus loin que les semaines affichées (« Placer une série », par exemple) : sa semaine est fabriquée aussi, pour qu'il
@@ -3978,9 +4125,9 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
   const absences = pagAbsences_(ss);
   // une série gardée un jour d'absence entière du gars : elle ne compte pas (comme dans une semaine), et c'est signalé
   aVenir.forEach(e => { const a = absences[plNorm_(e.nom)] ? absences[plNorm_(e.nom)][e.jour] : ''; if (a && !plPart_(a).quarts) { const quoi = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : ' + e.nom + ' est absent (' + a + ')'; ecarts.push(quoi); remarques.push(PA_ONGLETS.memoire + ' : ' + quoi + '.'); } });
-  const virtuelles = paSemainesAVenir_({ entrees: aVenir, lundis: lundis, gars: garsAVenir, ferie: pagFerie_(ss), absences: absences });
+  const virtuelles = paSemainesAVenir_({ entrees: aVenir, lundis: lundis, gars: garsAVenir, garsDe: garsDe, ferie: pagFerie_(ss), absences: absences });
   lues.semaines = lues.semaines.concat(virtuelles).sort((a, b) => (a.lundi < b.lundi ? -1 : 1));
-  return { mem: mem, entrees: net.entrees, enAttente: enAttente, garsAVenir: garsAVenir, lundi0: lundi0, existe: existe, absences: absences, ecarts: ecarts };
+  return { mem: mem, entrees: net.entrees, enAttente: enAttente, garsAVenir: garsAVenir, garsDe: garsDe, renforts: renforts, fiche: sal.parNom, lundi0: lundi0, existe: existe, absences: absences, ecarts: ecarts };
 }
 // Le programme de publication signe sa version (case F1 de PLACEMENTS À VENIR) : à chaque calcul de nuit, et à « verifierPublication »
 // (lancée à la main juste après avoir recollé le programme : pas besoin d'attendre la nuit). Rend false si l'onglet n'existe pas.
@@ -4024,13 +4171,45 @@ function pagVersionPublication_(ss) {
       + 'Si tu viens de le recoller : dans le projet de publication, lance « verifierPublication » (il signe tout de suite), puis relance « Vérifier l’atelier ». '
       + 'Sinon il signera à son passage de cette nuit. S’il n’a pas été recollé, son calcul de nuit ne compte pas les placements des semaines pas encore créées.';
 }
+// (planning 1.10) L'ONGLET SALARIÉS, POUR L'ATELIER : l'initiale et la couleur fixes de chacun, son renfort, son véhicule habituel.
+// Les colonnes E à G ne sont LUES que si leurs titres sont ceux du programme (posés par « Vérifier l'atelier ») : sinon tout reste
+// comme avant (initiales calculées, couleurs dans l'ordre). Lu par les deux programmes ; écrit par les menus du planning seulement.
+// Rend { installe, parNom: { nom sans majuscules : { nom, ligne, vehicule, code, numero, renfort: { de, a, pose } ou null } } }.
+function pagSalaries_(ss) { return plMemo_('salaries', () => pagSalariesLus_(ss)); }
+function pagSalariesLus_(ss) {
+  const o = { installe: false, parNom: {} };
+  let sh = null;
+  try { sh = ss.getSheetByName(PL_ONGLETS.salaries); } catch (err) { sh = null; }
+  if (!sh) return o;
+  const A = PL_SAL_A, n = sh.getLastRow(), large = Math.min(sh.getMaxColumns(), A.colRenfort);
+  if (n < 1 || large < 3) return o;
+  const v = sh.getRange(1, 1, n, large).getValues();
+  o.installe = large >= A.colRenfort && A.reperes.every((r, k) => plNorm_(v[0][A.colCode - 1 + k]).indexOf(r) === 0);
+  for (let i = 1; i < n; i++) {
+    const nom = plTexte_(v[i][0]), k = plNorm_(nom);
+    if (!k || o.parNom[k]) continue;
+    o.parNom[k] = { nom: nom, ligne: i + 1, vehicule: plTexte_(v[i][2]), code: o.installe ? plTexte_(v[i][A.colCode - 1]) : '', numero: o.installe ? plTexte_(v[i][A.colCouleur - 1]) : '',
+      renfort: o.installe ? plRenfortLire_(v[i][A.colRenfort - 1]) : null };
+  }
+  return o;
+}
+function pagRenforts_(sal) {
+  const p = (sal && sal.parNom) || {};
+  return Object.keys(p).map(k => p[k]).filter(x => x.renfort).map(x => ({ nom: x.nom, de: x.renfort.de, a: x.renfort.a, pose: x.renfort.pose, vehicule: x.vehicule }));
+}
 // Les gars de la grille, avec leur initiale et leur couleur : ceux des semaines créées de la fenêtre, les plus récents d'abord
+// (planning 1.10 : l'initiale et la couleur sont celles de SALARIÉS quand elles y sont écrites ; un renfort prévu dans les semaines
+// affichées a sa ligne de charge, même si aucune de ses semaines n'est encore créée)
 function pagGars_(lues, aVenir) {
   const noms = [], ajouter = n => { const t = plTexte_(n); if (t && !noms.some(x => plNorm_(x) === plNorm_(t))) noms.push(t); };
   ((aVenir && aVenir.garsAVenir) || []).forEach(ajouter);
   const lundi0 = aVenir ? aVenir.lundi0 : '';
   lues.semaines.filter(s => !s.virtuelle && s.lundi >= lundi0).slice().reverse().forEach(s => (s.atelier || []).forEach(g => ajouter(g.nom)));
-  return paCodes_(noms).map((g, i) => ({ nom: g.nom, code: g.code, couleur: PA_COULEURS[i % PA_COULEURS.length] }));
+  if (aVenir && aVenir.renforts && lundi0) {
+    const debut = plNomOnglet_(lundi0), fin = plNomOnglet_(plDecaler_(lundi0, 7 * (PA_SEMAINES - 1)));
+    aVenir.renforts.forEach(r => { if (r.a >= debut && r.de <= fin) ajouter(r.nom); });
+  }
+  return paGarsFixes_(noms, aVenir && aVenir.fiche).map(g => ({ nom: g.nom, code: g.code, couleur: g.couleur }));
 }
 // Le conducteur de chaque chantier (onglet LISTES, colonne « Conducteur », recopiée de l'appli chaque nuit) : { nom du chantier : prénom }
 function pagConducteurs_(ss) {
@@ -4176,6 +4355,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     try {
       if (sh.getColumnWidth(3) === PA_LARGEUR_DESIGNATION_AVANT) sh.setColumnWidth(3, PA_LARGEURS[2]);
       if (sh.getColumnWidth(PA_G.colAlerte) === PA_LARGEUR_ALERTE_AVANT) sh.setColumnWidth(PA_G.colAlerte, PA_LARGEURS[PA_G.colAlerte - 1]);
+      if (sh.getColumnWidth(PA_G.colGars) === PA_LARGEUR_GARS_AVANT) sh.setColumnWidth(PA_G.colGars, PA_LARGEURS[PA_G.colGars - 1]);
       sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@');
     } catch (err) { console.error('prévision atelier, format :', err && err.message); }
   }
@@ -4197,8 +4377,9 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // (planning 1.9) LES TRAITS entre les semaines : remis sur les lignes de la saisie ; partout à « Vérifier l'atelier »
   try { if (force || etendu) pagTraits_(sh); else if (bande && bande.l2 >= bande.l1) pagTraits_(sh, bande.l1, bande.l2); }
   catch (err) { console.error('prévision atelier, traits :', err && err.message); }
-  // les lignes figées suivent le nombre de gars (les titres restent à l'écran) ; jamais plus de 14 lignes figées
-  try { const gel = g.ligEntetes <= 14 ? g.ligEntetes : PA_G.ligJours; if (sh.getFrozenRows() !== gel) sh.setFrozenRows(gel); } catch (err) { console.error('prévision atelier, lignes figées :', err && err.message); }
+  // les lignes figées suivent le nombre de gars (les titres restent à l'écran) ; jamais plus de 18 lignes figées (planning 1.10 :
+  // 14 jusque-là — avec 8 gars à l'atelier, les titres sont à la ligne 15)
+  try { const gel = g.ligEntetes <= 18 ? g.ligEntetes : PA_G.ligJours; if (sh.getFrozenRows() !== gel) sh.setFrozenRows(gel); } catch (err) { console.error('prévision atelier, lignes figées :', err && err.message); }
   return { ecrit: true, grille: g, complet: complet, laissees: laissees };
 }
 // PLANNING 1.9 — LA GRILLE DIT-ELLE BIEN LES SÉRIES OUVERTES DU REGISTRE ? Une série créée (ou annulée) par l'appli n'est pas une

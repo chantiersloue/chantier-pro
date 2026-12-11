@@ -15,6 +15,8 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - Plusieurs jours d'un coup : curseur sur la ligne de la série → menu **Placer une série…**
 - Tu peux toujours écrire dans la semaine comme avant (« hui b12 ») : PRÉVISION ATELIER suit tout seul.
 - Semaine pas encore créée : le placement est gardé, et écrit dans la semaine le jour où tu la crées.
+- **Deux gars avec la même première lettre** : leurs initiales sont dans l'onglet SALARIÉS (« Ba », « Be »). Tape « ba », ou « ba+be » pour les deux. Tu peux changer une initiale ou une couleur dans SALARIÉS, puis menu **Vérifier l'atelier**.
+- **Un coup de bourre** : menu **Renfort à l'atelier…** — le nom du poseur ou de l'intérimaire, puis les semaines (« 3 », ou « 3 à 5 »). Il est à l'atelier ces semaines-là seulement ; « 0 » pour arrêter. Jusqu'à 8 gars à l'atelier.
 
 ## Lire la charge
 
@@ -23,7 +25,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - Fond jaune vif : la semaine du délai. Initiale rouge : placée après son délai. Deux séries le même jour pour un gars : c'est permis, rien ne le signale.
 - Initiale **grise** : reçue, pas encore écrite (quelques secondes). Noire : écrite dans la semaine. Tu peux taper plusieurs cases à la suite.
 - Colonne **Alerte** : « ⚠ après délai », « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de la liste).
-- Colonne **Désignation** : le type et la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier. Elle se corrige dans la colonne « Précision » de SÉRIES.
+- Colonne **Désignation** : le type et la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier. La précision se tape ici (« Désignation ✎ » : ce que tu écris après le tiret) ; elle est gardée dans la colonne « Précision » de SÉRIES.
 - **« Délai ✎ » et « Heures ✎ »** se tapent ici : le délai (« 50 » ; effacé : la série descend en bas, « ⚠ sans délai ») et les heures prévues (ta valeur remplace le calcul ; effacée : le calcul revient).
 - Une série créée depuis l'appli apparaît toute seule, en 10 minutes au plus.
 - En haut à droite : **« Rien à signaler. »** ou le nombre d'écarts. Un écart se corrige à la main, puis menu **Vérifier l'atelier**.

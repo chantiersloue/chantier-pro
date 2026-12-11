@@ -42,6 +42,11 @@ const DEM_PROP_PASSAGE = 'DEMANDES_PASSAGE';   // « aaaa-mm-jj » du dernier jo
 const DEM_PROP_ENVOI = 'DEMANDES_ENVOI';       // { jour, ms } : le mail de ce jour-là est parti à cet instant (même si les dates n'ont pas pu être écrites)
 const DEM_PROP_REPORT = 'DEMANDES_REPORT';    // { jour, ms } : récapitulatif abandonné ce jour-là, à cet instant
 // Lot 10a-2 : la liste d'articles que Franck propose à tous (facultative)
+// v11.11 — L'INTERRUPTEUR (demande de Franck du 11/12/2026) : une ligne de l'onglet « Réglages », case DÉCOCHÉE à l'installation.
+// Éteint : la tuile « À commander » est cachée aux gars, et une demande qui arriverait quand même attend dans le téléphone.
+const DEM_REGLAGE = 'À commander (petit matériel)';
+const DEM_ETEINT = '« À commander » n’est pas encore en service : la demande est gardée dans le téléphone';
+let DEM_ALLUME_LU_ = null;   // lu une fois par exécution
 const SHEET_ARTICLES = 'Articles';
 const ART_TITRE = 'Article';         // titre de la colonne A (posé par l'installation ; la liste marche aussi sans lui)
 const ART_MAX = 500;                 // articles donnés au téléphone, au plus (les 500 premiers)
@@ -162,11 +167,35 @@ function demEtatFiche_(idFiche) {
   } catch (e) { return null; }
 }
 
+// Les lignes de l'onglet « Réglages » qui portent le libellé de l'interrupteur : [{ ligne, coche }]
+function demReglageLignes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES), l = [];
+  if (!sh || sh.getLastRow() < 2) return l;
+  const net = x => String(x === null || x === undefined ? '' : x).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues().forEach((r, i) => { if (net(r[0]) === net(DEM_REGLAGE)) l.push({ ligne: i + 2, coche: r[1] === true }); });
+  return l;
+}
+// Vrai seulement si la case de la ligne « À commander (petit matériel) » est cochée. Ligne absente, en double, ou case qui
+// contient autre chose : ÉTEINT. Une panne de lecture du Sheet remonte (le téléphone réessaie).
+function demAllume_() {
+  if (DEM_ALLUME_LU_ !== null) return DEM_ALLUME_LU_;
+  const l = demReglageLignes_();
+  DEM_ALLUME_LU_ = l.length === 1 && l[0].coche === true;
+  return DEM_ALLUME_LU_;
+}
+// Pour l'accueil (action « moi ») : { allume } ; illisible : éteint.
+function demPourAccueil_() {
+  try { return { allume: demAllume_() }; } catch (err) { console.error('demPourAccueil_ :', err.message); return { allume: false }; }
+}
+
 // ── Contrôle AVANT tout traitement : null si tout va bien, sinon { code, message } ──
 // DONNEES_INVALIDES = refus définitif (la demande reste dans le téléphone, marquée « à vérifier ») ;
 // CONNEXION_REQUISE = elle attend dans le téléphone que la personne se connecte (jamais de demande sans nom).
 // Peut lever une erreur « occupé » (onglet aux titres changés) : le téléphone garde la demande et réessaie.
 function refusDemande_(d, compte, idFiche) {
+  // v11.11 : interrupteur éteint → rien n'est noté ; le téléphone GARDE la demande et réessaie (elle partira quand ce sera allumé)
+  // « attend » (relecture du 11/12) : ce n'est pas une panne — le téléphone ne compte pas cet essai, la demande attend sans limite
+  if (!demAllume_()) throw Object.assign(new Error(DEM_ETEINT), { occupe: true, attend: true });
   d = d || {};
   const refus = m => ({ code: 'DONNEES_INVALIDES', message: m });
   const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
@@ -231,6 +260,8 @@ function demObjet_(r) {
     etatTexte: commande ? '✓ Commandé' : (recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif') };
 }
 function listerDemandes_(compte, corps) {
+  // v11.11 : interrupteur éteint → une liste vide, et « allume: false » (la page le dit)
+  if (!demAllume_()) return avecJeton_({ ok: true, code: 'OK', message: DEM_ETEINT, data: { allume: false, demandes: [], plein: false, heure: maintenant_() } }, compte);
   let sh;
   try { sh = demFeuilleLue_(); }
   catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
@@ -239,7 +270,7 @@ function listerDemandes_(compte, corps) {
     .filter(r => String(r[COL_DEM.compte - 1]) === compte.id && demMs_(r[COL_DEM.date - 1]) >= limite)
     .map((r, i) => ({ r: r, i: i })).sort((a, b) => (demMs_(b.r[COL_DEM.date - 1]) - demMs_(a.r[COL_DEM.date - 1])) || (b.i - a.i)).map(x => x.r);
   const prochain = demProchain_();
-  const data = { demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
+  const data = { allume: true, demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
     prochain: { aujourdhui: prochain.aujourdhui, jour: prochain.jour }, heure: maintenant };
   // Lot 10a-2 : la liste « Articles ». Le téléphone dit quelle liste il garde déjà (corps.articles : son empreinte, '' s'il
   // n'en a pas) ; elle n'est renvoyée que si elle a changé. Une page d'avant le lot 10a-2 ne dit rien : rien de plus pour elle.
@@ -405,6 +436,10 @@ function demRecapituler_() {
 // ── Contrôles du lot 10, ajoutés à verifierConfig() ──
 function verifierDemandes_() {
   const lignes = [];
+  const regl = demReglageLignes_();
+  lignes.push(regl.length === 1 ? (regl[0].coche ? '✅ « À commander » : ALLUMÉ (la tuile est montrée aux comptes)' : '➖ « À commander » : éteint (case décochée dans l’onglet « ' + SHEET_REGLAGES + ' » : la tuile est cachée aux gars)')
+    : (regl.length ? '❌ « À commander » : l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une (éteint en attendant)'
+      : '➖ « À commander » : éteint (la ligne « ' + DEM_REGLAGE + ' » manque dans l’onglet « ' + SHEET_REGLAGES + ' » : lancer installerLot10Test ou installerLot10Production)'));
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
   const bon = !!sh && noteTitresBons_(sh, DEM_ENTETES);
   lignes.push((bon ? '✅ ' : '❌ ') + 'Onglet « ' + SHEET_DEMANDES + ' » (sinon lancer installerLot10Test ou installerLot10Production)');
@@ -453,6 +488,18 @@ function etapesLot10_() {
       try { sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@'); sh.setColumnWidth(1, 360); } catch (e) {}
       return 'onglet créé, vide : un article par ligne, dans la colonne A';
     } },
+  // v11.11 : l'interrupteur, case DÉCOCHÉE (jamais touchée ensuite)
+  { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + DEM_REGLAGE + ' » (case décochée)',
+    fait: () => demReglageLignes_().length === 1,
+    action: () => {
+      if (demReglageLignes_().length) throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une');
+      const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES), ligne = sh.getLastRow() + 1;
+      sh.getRange(ligne, 1).setValue(DEM_REGLAGE);
+      sh.getRange(ligne, 2).insertCheckboxes();
+      sh.getRange(ligne, 3).setValue('Décochée : la tuile « À commander » est cachée aux gars. Cochée : elle est montrée à tous les comptes');
+      DEM_ALLUME_LU_ = null;
+      return 'ligne ajoutée (case décochée)';
+    } },
   // Le récapitulatif est lancé par le réveil des 10 minutes. Sur TEST, les réveils ne sont posés que pendant les essais
   // (les 90 minutes par jour sont partagées avec la production).
   { nom: 'Réveil des 10 minutes (traiterComptes), qui lance le récapitulatif', seulement: 'PRODUCTION',
@@ -463,7 +510,8 @@ function installerLot10_(attendu) {
   const r = installer_('Lot 10', attendu, etapesLot10_());
   let infos = '';
   if (r.ok) {
-    infos = '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
+    infos = '\n« À commander » arrive ÉTEINT : pour le montrer aux gars, coche la case de la ligne « ' + DEM_REGLAGE + ' » dans l’onglet « ' + SHEET_REGLAGES + ' ».'
+      + '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
       + ' (heure de Paris), un mail à l’adresse du bureau. Aucun mail s’il n’y a aucune demande.'
       + '\nOnglet « ' + SHEET_ARTICLES + ' » : facultatif. Un article par ligne dans la colonne A (' + ART_MAX + ' au plus, ' + DEM_MAX_QUOI
       + ' caractères au plus) : ils sont proposés aux poseurs pendant la frappe. Vide, tout marche quand même.'

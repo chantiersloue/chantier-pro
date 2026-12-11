@@ -263,6 +263,58 @@ function scenarioB() {
 }`;
 }
 
+// v11.11 / 10.11 — l'interrupteur « À commander (petit matériel) » du bureau
+function scenarioC() {
+  return `async page => {
+  ${OUTILS}
+  await reglage('normal'); await reglage('horloge&quand=${HEURE('10:00', '19')}'); await reglage('oublier-passage');
+  const tuile = () => page.evaluate(() => { const t = document.getElementById('tuile-commander'); return !!t && !t.hidden && t.offsetParent !== null; });
+  const renvoi = async () => { await page.goto(BASE + 'signaler.html?' + q); await page.waitForTimeout(1500);
+    return page.evaluate(() => { const p = document.getElementById('aide-commander'); return !!p && !p.hidden; }); };
+  await reglage('commander&valeur=0');
+  r.connexion = await connecter('poseur1');
+  await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(3000);
+  r.tuileEteinte = await tuile();
+  r.renvoiEteint = await renvoi();
+  // la page ouverte quand même (ancien raccourci) : elle le dit, et la demande reste dans le téléphone
+  await ouvrir(); await sansBrouillon();
+  r.infoEteint = (await ecran()).info;
+  await demander('Rondelles de 8', '1 boîte');
+  await page.waitForTimeout(3000);
+  r.fileEteint = await fileN();
+  r.elEteint = await page.evaluate(() => LOUE.stockage.tout('file').then(l => l.map(e => [e.etat, e.refusServeur || 0])));
+  r.listeEteint = (await ecran()).lignes;
+  let etat = await etatServeur();
+  r.serveurEteint = etat.demandes.slice(1).filter(l => /Rondelles de 8/.test(String(l[3]))).length;
+  // hors réseau, la tuile reste cachée (dernière réponse gardée)
+  await ctx.setOffline(true);
+  await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(2500);
+  r.tuileEteinteHorsReseau = await tuile();
+  await ctx.setOffline(false);
+  // le bureau coche la case
+  await reglage('commander&valeur=1');
+  await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(3000);
+  r.tuileAllumee = await tuile();
+  await page.evaluate(() => LOUE.stockage.tout('file').then(l => Promise.all(l.map(e => LOUE.reessayer(e.id)))));
+  r.partie = await attendreFileVide(40);
+  etat = await etatServeur();
+  r.serveurAllume = etat.demandes.slice(1).filter(l => /Rondelles de 8/.test(String(l[3]))).length;
+  await ctx.setOffline(true);
+  await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(2500);
+  r.tuileAllumeeHorsReseau = await tuile();
+  await ctx.setOffline(false);
+  r.renvoiAllume = await renvoi();
+  await ouvrir();
+  r.infoAllume = (await ecran()).info;
+  // sans compte : la tuile reste cachée
+  await page.evaluate(() => LOUE.deconnecter());
+  await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(2500);
+  r.tuileSansCompte = await tuile();
+  await reglage('horloge&quand=reel');
+  return JSON.stringify(r);
+}`;
+}
+
 function lancer(nom, texte) {
   const f = path.join(dossier, 'scenario-' + nom + '.js');
   fs.writeFileSync(f, texte);
@@ -354,6 +406,17 @@ const AUJOURDHUI = '✓ Elle part dans le récapitulatif d’aujourd’hui (vers
     verifier('… après la connexion, elle part sous le nom du compte', b.connexion4 === 'CONNECTE' && b.partieApresConnexion === true && b.lignesServeur.indexOf('Thomas TEST | Écrite sans être connecté') > -1
       && b.apresConnexion.lignes.some(l => /^Écrite sans être connecté/.test(l)) && !b.apresConnexion.nonConnecte, j([b.lignesServeur, b.apresConnexion]));
     verifier('aucune erreur dans la page', b.erreursJs.length === 0, j(b.erreursJs));
+
+    console.log('10.11 — l’interrupteur « À commander (petit matériel) » du bureau');
+    const c = lancer('c', scenarioC());
+    verifier('éteint : la tuile de l’accueil est cachée (aussi hors réseau), le renvoi de « Signaler » aussi', c.connexion === 'CONNECTE' && c.tuileEteinte === false && c.tuileEteinteHorsReseau === false
+      && c.renvoiEteint === false, j([c.tuileEteinte, c.tuileEteinteHorsReseau, c.renvoiEteint]));
+    verifier('éteint, page ouverte quand même : elle le dit, la demande reste dans le téléphone, rien au bureau', /n’est pas encore en service/.test(c.infoEteint) && c.fileEteint === 1
+      && c.serveurEteint === 0 && /^Rondelles de 8 — 1 boîte/.test(c.listeEteint[0] || ''), j([c.infoEteint, c.fileEteint, c.serveurEteint, c.listeEteint.slice(0, 2)]));
+    verifier('… et cet essai n’est pas compté comme un refus du serveur : la demande attend sans limite d’essais', j(c.elEteint) === j([['en attente', 0]]), j(c.elEteint));
+    verifier('case cochée : la tuile revient (aussi hors réseau), le renvoi aussi, la demande gardée part une seule fois', c.tuileAllumee === true && c.tuileAllumeeHorsReseau === true && c.renvoiAllume === true
+      && c.partie === true && c.serveurAllume === 1 && !/pas encore en service/.test(c.infoAllume), j([c.tuileAllumee, c.tuileAllumeeHorsReseau, c.renvoiAllume, c.partie, c.serveurAllume, c.infoAllume]));
+    verifier('sans compte : la tuile reste cachée ; aucune erreur dans la page', c.tuileSansCompte === false && c.erreursJs.length === 0, j([c.tuileSansCompte, c.erreursJs]));
   } catch (e) { echecs++; console.log('  ✗ ' + e.message); }
   spawnSync('playwright-cli', [SESSION, 'close'], { shell: true });
   site.kill(); faux.kill();

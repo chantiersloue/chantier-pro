@@ -43,6 +43,8 @@ function environnement(o = {}) {
   u.lignes[2] = ['poseurb', 'Poseur B', 'Poseur', true, false, '', '', false, false, ''];
   g.ctx.traiterComptes();
   if (!o.sansInstallation) assert.ok(/installation terminée/.test((o.test ? g.ctx.installerLot10Test : g.ctx.installerLot10Production)()));
+  // v11.11 : « À commander » arrive ÉTEINT ; les tests l'allument (sauf o.eteint), comme Franck coche la case de l'onglet Réglages
+  if (!o.sansInstallation && !o.eteint) g.feuilles['Réglages'].lignes.find(l => l[0] === 'À commander (petit matériel)')[1] = true;
   if (!o.arrete) assert.ok(/mis en service/.test(g.ctx.demarrerPointDuVendredi()));
   g.mails.length = 0;
   return g;

@@ -219,6 +219,28 @@ test('v11.10 : la semaine souhaitée n’est écrite qu’à la création de la 
   egal(registre(g)[0][3], '');
   egal(journal(g).length, 1);
 });
+test('v11.11 : la page « Séries » montre le DÉLAI DU REGISTRE (celui du planning), pas la semaine de la fiche ; « semaineFiche » seulement si elle diffère ; registre illisible : la fiche', () => {
+  const g = environnement();
+  const ref = 'serie-0001-abcd';
+  egal(appel(g, 'franck', 'serieNouvelle', { id: ref, chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50' }).data.numero, 'B0001');
+  const vue = () => appel(g, 'seb', 'series').data.recentes.map(s => [s.numero, s.semaine, s.semaineFiche]);
+  egal(vue(), [['B0001', '2026-S50', '']], 'même semaine : rien de plus');
+  const ligne = g.classeurs.PLAN.feuilles['SÉRIES'].lignes[1];
+  ligne[3] = '2026-S52';                       // Franck change le délai dans PRÉVISION ATELIER
+  egal(vue(), [['B0001', '2026-S52', '2026-S50']]);
+  ligne[3] = '';                               // délai effacé : « sans délai », la semaine de la fiche est rappelée
+  egal(vue(), [['B0001', '', '2026-S50']]);
+  // le registre ne s'ouvre pas (une colonne déplacée : garde-fou) : la semaine de la fiche, comme avant, et la page s'ouvre
+  ligne[3] = '2026-S52';
+  const titres = g.classeurs.PLAN.feuilles['SÉRIES'].lignes[0], t1 = titres[1];
+  titres[1] = 'Autre chose';                   // la colonne 2 (« Chantier ») est un des cinq titres repères
+  egal(vue(), [['B0001', '2026-S50', '']]);
+  titres[1] = t1;
+  egal(vue(), [['B0001', '2026-S52', '2026-S50']], 'colonnes remises : de nouveau le délai du planning');
+  // une série sans ligne au registre (registre en panne à la création) : la semaine de la fiche
+  g.classeurs.PLAN.feuilles['SÉRIES'].lignes.splice(1, 1);
+  egal(vue(), [['B0001', '2026-S50', '']]);
+});
 test('la semaine souhaitée vient du délai : « Semaine S19 » = la prochaine, « Pour le 30/11 » (un lundi) = la semaine d’avant, illisible = la semaine en cours', () => {
   const g = environnement();
   const s = (delai, jour) => g.ctx.serSemaineDuDelai_(delai, jour || '2026-11-19');

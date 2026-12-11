@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur b88410a472 (pages 2d0b72d28b)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 1f587fd704 (pages c7d12c5827)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = 'b88410a472';
+const EMPREINTE_SERVEUR = '1f587fd704';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@ const EMPREINTE_SERVEUR = 'b88410a472';
 // Loué Menuiserie
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION_API = 'v11.10';   // 11.10 : la semaine souhaitée d'une série n'est écrite au registre qu'à la création de sa ligne (un délai tapé dans le planning n'est plus remplacé) ; 11.9 : la précision de la fiche (bâtiment, étage, zone) va au registre des séries ; le chef d'atelier qui reçoit les fiches est un compte réglable ; le rôle Atelier donne le temps prévu ; 11.8 : plus d'étape « à valider » (toute fiche de fabrication d'un compte actif reçoit son numéro tout de suite, copie au conducteur du chantier, un conducteur annule une série avec un motif), temps prévu réservé aux conducteurs et aux admins, verifierConfig contrôle la propriété PLANNING_SHEET_ID ; 11.7 : lots 16 et 17, par-dessus le mail unique — séries d'atelier (numéro automatique « B0001 », registre dans le planning, heures et quantités par épaisseur pour la prévision de charge) et vue « Atelier » d'un chantier ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée ; 11.6 : mail unique (lot 5b : un seul mail par fiche pour les adresses connues, ÉTEINT par défaut : propriété MAIL_UNIQUE), par-dessus le groupe B ; 11.5 : groupe B, par-dessus le groupe A — lots 10a-1 (« À commander » : onglet « Demandes », un mail par jour), 10a-2 (onglet « Articles », propositions pendant la frappe) et 10b (le point du vendredi : un mail par semaine à Franck) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
+const VERSION_API = 'v11.11';   // 11.11 : la page Séries montre le délai du registre (celui du planning) ; interrupteur « À commander (petit matériel) » dans Réglages, éteint à l'installation ; 11.10 : la semaine souhaitée d'une série n'est écrite au registre qu'à la création de sa ligne (un délai tapé dans le planning n'est plus remplacé) ; 11.9 : la précision de la fiche (bâtiment, étage, zone) va au registre des séries ; le chef d'atelier qui reçoit les fiches est un compte réglable ; le rôle Atelier donne le temps prévu ; 11.8 : plus d'étape « à valider » (toute fiche de fabrication d'un compte actif reçoit son numéro tout de suite, copie au conducteur du chantier, un conducteur annule une série avec un motif), temps prévu réservé aux conducteurs et aux admins, verifierConfig contrôle la propriété PLANNING_SHEET_ID ; 11.7 : lots 16 et 17, par-dessus le mail unique — séries d'atelier (numéro automatique « B0001 », registre dans le planning, heures et quantités par épaisseur pour la prévision de charge) et vue « Atelier » d'un chantier ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée ; 11.6 : mail unique (lot 5b : un seul mail par fiche pour les adresses connues, ÉTEINT par défaut : propriété MAIL_UNIQUE), par-dessus le groupe B ; 11.5 : groupe B, par-dessus le groupe A — lots 10a-1 (« À commander » : onglet « Demandes », un mail par jour), 10a-2 (onglet « Articles », propositions pendant la frappe) et 10b (le point du vendredi : un mail par semaine à Franck) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
 
 // ── CONFIGURATION ──
 const SHEET_CONTACTS      = 'Contacts';
@@ -966,6 +966,7 @@ function moi_(compte) {
     profil: { id: compte.id, nom: compte.nom, role: compte.role, tous: compte.tous, conducteur: compte.conducteur },
     chantiers: chantiersVisibles_(compte),
     series: serPourAccueil_(compte),   // lot 16 : { allume, atelier, conducteur } (la tuile « Séries d'atelier » de l'accueil)
+    commander: demPourAccueil_(),      // v11.11 : { allume } (la tuile « À commander », cachée tant que l'interrupteur est éteint)
     transitionJusquau: finTransition_() } }, compte);
 }
 function listes_(compte) {
@@ -1614,6 +1615,7 @@ function routerV5_(corps) {
     UTILISATEURS_ = null;   // l'onglet Utilisateurs est relu à chaque requête (un changement agit tout de suite)
     REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;   // lot 12 : le réglage « tous les chantiers » et l'onglet Planifiés aussi
     SERIES_LU_ = null;                                // lot 16 : les réglages des séries d'atelier aussi
+    DEM_ALLUME_LU_ = null;                            // v11.11 : l'interrupteur « À commander » aussi
     if (corps.action === 'ping') {
       let fin = null;
       try { fin = finTransition_(); } catch (e) {}
@@ -1866,7 +1868,7 @@ function recevoirFiche_(corps, compte) {
     let refusNote;
     // onglet des notes aux titres changés : même réponse pour un ajout et pour un geste (le téléphone garde et réessaie)
     try { refusNote = estDemande ? refusDemande_(donnees, compte, corps.id) : refusNote_(donnees, compte); }
-    catch (err) { if (err && err.occupe) return { ok: false, code: 'SERVEUR_OCCUPE', message: err.message }; throw err; }
+    catch (err) { if (err && err.occupe) return Object.assign({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, err.attend ? { attend: true } : {}); throw err; }
     if (refusNote) return { ok: false, code: refusNote.code, message: refusNote.message };
   }
   // « rangée par » est déclaré par le téléphone (information, pas une preuve) ; le compte qui envoie est vérifié par le jeton
@@ -3737,6 +3739,11 @@ const DEM_PROP_PASSAGE = 'DEMANDES_PASSAGE';   // « aaaa-mm-jj » du dernier jo
 const DEM_PROP_ENVOI = 'DEMANDES_ENVOI';       // { jour, ms } : le mail de ce jour-là est parti à cet instant (même si les dates n'ont pas pu être écrites)
 const DEM_PROP_REPORT = 'DEMANDES_REPORT';    // { jour, ms } : récapitulatif abandonné ce jour-là, à cet instant
 // Lot 10a-2 : la liste d'articles que Franck propose à tous (facultative)
+// v11.11 — L'INTERRUPTEUR (demande de Franck du 11/12/2026) : une ligne de l'onglet « Réglages », case DÉCOCHÉE à l'installation.
+// Éteint : la tuile « À commander » est cachée aux gars, et une demande qui arriverait quand même attend dans le téléphone.
+const DEM_REGLAGE = 'À commander (petit matériel)';
+const DEM_ETEINT = '« À commander » n’est pas encore en service : la demande est gardée dans le téléphone';
+let DEM_ALLUME_LU_ = null;   // lu une fois par exécution
 const SHEET_ARTICLES = 'Articles';
 const ART_TITRE = 'Article';         // titre de la colonne A (posé par l'installation ; la liste marche aussi sans lui)
 const ART_MAX = 500;                 // articles donnés au téléphone, au plus (les 500 premiers)
@@ -3857,11 +3864,35 @@ function demEtatFiche_(idFiche) {
   } catch (e) { return null; }
 }
 
+// Les lignes de l'onglet « Réglages » qui portent le libellé de l'interrupteur : [{ ligne, coche }]
+function demReglageLignes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES), l = [];
+  if (!sh || sh.getLastRow() < 2) return l;
+  const net = x => String(x === null || x === undefined ? '' : x).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues().forEach((r, i) => { if (net(r[0]) === net(DEM_REGLAGE)) l.push({ ligne: i + 2, coche: r[1] === true }); });
+  return l;
+}
+// Vrai seulement si la case de la ligne « À commander (petit matériel) » est cochée. Ligne absente, en double, ou case qui
+// contient autre chose : ÉTEINT. Une panne de lecture du Sheet remonte (le téléphone réessaie).
+function demAllume_() {
+  if (DEM_ALLUME_LU_ !== null) return DEM_ALLUME_LU_;
+  const l = demReglageLignes_();
+  DEM_ALLUME_LU_ = l.length === 1 && l[0].coche === true;
+  return DEM_ALLUME_LU_;
+}
+// Pour l'accueil (action « moi ») : { allume } ; illisible : éteint.
+function demPourAccueil_() {
+  try { return { allume: demAllume_() }; } catch (err) { console.error('demPourAccueil_ :', err.message); return { allume: false }; }
+}
+
 // ── Contrôle AVANT tout traitement : null si tout va bien, sinon { code, message } ──
 // DONNEES_INVALIDES = refus définitif (la demande reste dans le téléphone, marquée « à vérifier ») ;
 // CONNEXION_REQUISE = elle attend dans le téléphone que la personne se connecte (jamais de demande sans nom).
 // Peut lever une erreur « occupé » (onglet aux titres changés) : le téléphone garde la demande et réessaie.
 function refusDemande_(d, compte, idFiche) {
+  // v11.11 : interrupteur éteint → rien n'est noté ; le téléphone GARDE la demande et réessaie (elle partira quand ce sera allumé)
+  // « attend » (relecture du 11/12) : ce n'est pas une panne — le téléphone ne compte pas cet essai, la demande attend sans limite
+  if (!demAllume_()) throw Object.assign(new Error(DEM_ETEINT), { occupe: true, attend: true });
   d = d || {};
   const refus = m => ({ code: 'DONNEES_INVALIDES', message: m });
   const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
@@ -3926,6 +3957,8 @@ function demObjet_(r) {
     etatTexte: commande ? '✓ Commandé' : (recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif') };
 }
 function listerDemandes_(compte, corps) {
+  // v11.11 : interrupteur éteint → une liste vide, et « allume: false » (la page le dit)
+  if (!demAllume_()) return avecJeton_({ ok: true, code: 'OK', message: DEM_ETEINT, data: { allume: false, demandes: [], plein: false, heure: maintenant_() } }, compte);
   let sh;
   try { sh = demFeuilleLue_(); }
   catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
@@ -3934,7 +3967,7 @@ function listerDemandes_(compte, corps) {
     .filter(r => String(r[COL_DEM.compte - 1]) === compte.id && demMs_(r[COL_DEM.date - 1]) >= limite)
     .map((r, i) => ({ r: r, i: i })).sort((a, b) => (demMs_(b.r[COL_DEM.date - 1]) - demMs_(a.r[COL_DEM.date - 1])) || (b.i - a.i)).map(x => x.r);
   const prochain = demProchain_();
-  const data = { demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
+  const data = { allume: true, demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
     prochain: { aujourdhui: prochain.aujourdhui, jour: prochain.jour }, heure: maintenant };
   // Lot 10a-2 : la liste « Articles ». Le téléphone dit quelle liste il garde déjà (corps.articles : son empreinte, '' s'il
   // n'en a pas) ; elle n'est renvoyée que si elle a changé. Une page d'avant le lot 10a-2 ne dit rien : rien de plus pour elle.
@@ -4100,6 +4133,10 @@ function demRecapituler_() {
 // ── Contrôles du lot 10, ajoutés à verifierConfig() ──
 function verifierDemandes_() {
   const lignes = [];
+  const regl = demReglageLignes_();
+  lignes.push(regl.length === 1 ? (regl[0].coche ? '✅ « À commander » : ALLUMÉ (la tuile est montrée aux comptes)' : '➖ « À commander » : éteint (case décochée dans l’onglet « ' + SHEET_REGLAGES + ' » : la tuile est cachée aux gars)')
+    : (regl.length ? '❌ « À commander » : l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une (éteint en attendant)'
+      : '➖ « À commander » : éteint (la ligne « ' + DEM_REGLAGE + ' » manque dans l’onglet « ' + SHEET_REGLAGES + ' » : lancer installerLot10Test ou installerLot10Production)'));
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
   const bon = !!sh && noteTitresBons_(sh, DEM_ENTETES);
   lignes.push((bon ? '✅ ' : '❌ ') + 'Onglet « ' + SHEET_DEMANDES + ' » (sinon lancer installerLot10Test ou installerLot10Production)');
@@ -4148,6 +4185,18 @@ function etapesLot10_() {
       try { sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@'); sh.setColumnWidth(1, 360); } catch (e) {}
       return 'onglet créé, vide : un article par ligne, dans la colonne A';
     } },
+  // v11.11 : l'interrupteur, case DÉCOCHÉE (jamais touchée ensuite)
+  { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + DEM_REGLAGE + ' » (case décochée)',
+    fait: () => demReglageLignes_().length === 1,
+    action: () => {
+      if (demReglageLignes_().length) throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une');
+      const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES), ligne = sh.getLastRow() + 1;
+      sh.getRange(ligne, 1).setValue(DEM_REGLAGE);
+      sh.getRange(ligne, 2).insertCheckboxes();
+      sh.getRange(ligne, 3).setValue('Décochée : la tuile « À commander » est cachée aux gars. Cochée : elle est montrée à tous les comptes');
+      DEM_ALLUME_LU_ = null;
+      return 'ligne ajoutée (case décochée)';
+    } },
   // Le récapitulatif est lancé par le réveil des 10 minutes. Sur TEST, les réveils ne sont posés que pendant les essais
   // (les 90 minutes par jour sont partagées avec la production).
   { nom: 'Réveil des 10 minutes (traiterComptes), qui lance le récapitulatif', seulement: 'PRODUCTION',
@@ -4158,7 +4207,8 @@ function installerLot10_(attendu) {
   const r = installer_('Lot 10', attendu, etapesLot10_());
   let infos = '';
   if (r.ok) {
-    infos = '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
+    infos = '\n« À commander » arrive ÉTEINT : pour le montrer aux gars, coche la case de la ligne « ' + DEM_REGLAGE + ' » dans l’onglet « ' + SHEET_REGLAGES + ' ».'
+      + '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
       + ' (heure de Paris), un mail à l’adresse du bureau. Aucun mail s’il n’y a aucune demande.'
       + '\nOnglet « ' + SHEET_ARTICLES + ' » : facultatif. Un article par ligne dans la colonne A (' + ART_MAX + ' au plus, ' + DEM_MAX_QUOI
       + ' caractères au plus) : ils sont proposés aux poseurs pendant la frappe. Vide, tout marche quand même.'
@@ -6482,8 +6532,16 @@ function serLister_(compte) {
   const toutes = sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : [];
   const le = v => (serMs_(v) ? texteDate_(serMs_(v)) : '');
   const limite = maintenant_() - 60 * 86400000;
-  const carte = s => ({ ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: s.semaine, etat: s.etat, auteur: s.auteur, le: le(s.demandeeLe),
-    resume: s.resume, motif: s.motif, precision: s.precision, pdf: s.etat === SER_ETAT.validee && !!s.pdf });
+  // v11.11 (demande de Franck du 11/12/2026) : la semaine montrée est le DÉLAI DU REGISTRE (celui du planning, que Franck change
+  // dans PRÉVISION ATELIER), pas la semaine demandée sur la fiche. « semaineFiche » n'est rendue que si elle diffère. Registre
+  // illisible, ou série sans ligne au registre : la semaine de la fiche, comme avant.
+  let delais = null;
+  try { delais = serRegistreDelais_(); } catch (err) { console.error('Séries, délais du registre :', err.message); }
+  const carte = s => {
+    const connu = !!delais && Object.prototype.hasOwnProperty.call(delais, s.ref), delai = connu ? delais[s.ref] : s.semaine;
+    return { ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: delai, semaineFiche: connu && delai !== s.semaine ? s.semaine : '', etat: s.etat,
+      auteur: s.auteur, le: le(s.demandeeLe), resume: s.resume, motif: s.motif, precision: s.precision, pdf: s.etat === SER_ETAT.validee && !!s.pdf };
+  };
   const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
   return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
     allume: true, conducteur: bureau,
@@ -6547,6 +6605,20 @@ function serRegistreOuvrir_() {
       + '… » : une colonne a été ajoutée, retirée ou déplacée. Rien n’est écrit tant que les colonnes ne sont pas remises');
   });
   return { sh: sh, regl: regl };
+}
+// v11.11 — Les DÉLAIS du registre : { référence de la série : sa semaine souhaitée telle qu'elle est écrite dans le planning
+// (« 2026-S51 », ou '' si Franck l'a effacée) }. Lecture seule, une seule lecture. Lève une erreur si le planning ne s'ouvre pas.
+function serRegistreDelais_() {
+  const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1, o = {};
+  if (n < 1) return o;
+  const v = sh.getRange(2, 1, n, SER_C.nb).getValues();
+  for (let i = 0; i < n; i++) {
+    const ref = String(v[i][SER_C.ref - 1]).trim(), brut = v[i][SER_C.semaine - 1];
+    if (!ref || Object.prototype.hasOwnProperty.call(o, ref)) continue;
+    // une date tapée à la main dans la colonne (rare) : sa semaine ; sinon le texte tel quel
+    o[ref] = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim().slice(0, 20);
+  }
+  return o;
 }
 // L'état écrit dans le registre pour une série (texte en minuscules, '' si sa ligne n'y est pas). Lecture seule.
 function serRegistreEtat_(ref) {

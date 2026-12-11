@@ -4,6 +4,7 @@
 > La branche `lot-10b` (dossier `chantier-pro-lot10a2`) contient le groupe A **et** les trois lots 10 : **10a-1** (« À commander » : le petit matériel), **10a-2** (les articles habituels, les propositions pendant la frappe, l'onglet *Articles*) et **10b** (le point du vendredi, un mail par semaine à toi).
 > Serveur **v11.5**, appli **10.6**. **Seulement après le groupe A en production.**
 > **Un envoi sur la copie TEST, une séance d'essais (environ 40 minutes), une mise en production.** Le détail de chaque lot reste dans `docs/lot10-procedure.md` (ses numéros de version sont ceux d'avant le regroupement : ne regarde que ceux de cette page).
+> **Depuis le serveur v11.11 (11/12/2026)** : « À commander » a un interrupteur, **éteint** à l'installation. Avant ces essais, sur TEST : Sheet « ChantierPro TEST », onglet *Réglages*, coche la case de la ligne **« À commander (petit matériel) »**. Sans cela, la tuile reste cachée et rien n'est enregistré.
 > **Ne passe à la partie suivante que si la précédente est bonne.** Sinon : arrête-toi et envoie-moi une capture.
 
 ## Partie 1 — toi, au PC (5 minutes)

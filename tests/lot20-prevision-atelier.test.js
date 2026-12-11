@@ -438,13 +438,13 @@ test('« Vérifier l’atelier » : installe ce qui manque, redessine en entier 
   const r = p.ctx.plgVerifierAtelier_(p.ss);
   egal([p.caseDe('B0012', '2026-11-26'), p.pa().lignes[4][1], p.caseDe('B0012', '2026-11-24')], ['', 'Paul M.', 'P']);
   assert.ok(/B0012 Zoé X\. mer\. 25\/11 : pas encore versé dans sa semaine \(Zoé X\. n’est pas dans l’atelier de la semaine 2026-S48\)/.test(r.message), r.message);
-  assert.ok(/n’a pas encore signé sa version « Planning Loué 1.9 » dans le planning .*lance « verifierPublication »/.test(r.message), r.message);
+  assert.ok(/n’a pas encore signé sa version « Planning Loué 1.10 » dans le planning .*lance « verifierPublication »/.test(r.message), r.message);
   // le programme de publication passe (même Sheet, sans les fichiers du programme du planning) : il signe, et ne verse rien
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   p.frappe('B0103', '2026-12-08', 't');
   const nuit = pub.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
-  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.9 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
+  egal([nuit.verses, p.serie('B0103')[4], p.g.onglet('PLANNING', MEM).lignes[0][5]], [0, 'planifiée', 'Planning Loué 1.10 — 2026-11-19'], 'le placement à venir est compté par le calcul de nuit');
   assert.ok(!/programme de publication/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
   p.g.onglet('PLANNING', MEM).lignes[0][5] = 'Planning Loué 1.5 — 2026-11-18';
   assert.ok(/⚠ Le programme de publication est en « Planning Loué 1\.5 »/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
@@ -542,9 +542,9 @@ test('un seul des deux programmes recollé : le témoin de la grille le dit (le 
   const p = installe(), m = p.ss.getSheetByName(MEM);
   assert.ok(!/programme de publication/.test(p.temoin()), 'le jour même : on attend la nuit');
   p.g.maintenant += 86400000; p.calculer();
-  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.9 »/.test(p.temoin()), p.temoin());
+  assert.ok(/n’a fait aucun passage de nuit en « Planning Loué 1.10 »/.test(p.temoin()), p.temoin());
   m.getRange(1, 6).setValue('Planning Loué 1.5 — 2026-11-20'); p.calculer();
-  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.9 »/.test(p.temoin()), p.temoin());
+  assert.ok(/est en « Planning Loué 1\.5 », pas en « Planning Loué 1.10 »/.test(p.temoin()), p.temoin());
   // « verifierPublication » (lancée à la main après avoir recollé le programme de publication) signe tout de suite
   const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
@@ -682,6 +682,25 @@ test('le délai et les heures se tapent dans la grille et sont écrits dans SÉR
   egal([p.gauche('B0012')[1], p.serie('B0012')[1]], ['LES TILLEULS', 'LES TILLEULS']);
   const l = p.ligne('B0012');
   egal([p.pa().fonds[l + ':4'], p.pa().fonds[l + ':8'], p.pa().fonds[l + ':2'], p.pa().fonds[l + ':6']], ['#FFFFFF', '#FFFFFF', '#F3F3F3', '#F3F3F3']);
+  egal(p.erreurs(), []);
+});
+test('planning 1.10 — la précision se tape dans « Désignation » : écrite dans SÉRIES (26e colonne), le type ne change jamais ; vidée : plus de précision', () => {
+  const p = installe(), sh = p.ss.getSheetByName(PA), r = p.ctx;
+  egal([r.paPrecisionTapee_('Huisseries', 'Huisseries — Bât. B, 2e étage'), r.paPrecisionTapee_('Huisseries', 'huisseries - RDC'), r.paPrecisionTapee_('Huisseries', 'Bât. C'),
+    r.paPrecisionTapee_('Huisseries', 'Huisseries'), r.paPrecisionTapee_('Huisseries', ''), r.paPrecisionTapee_('Huisseries', 'Huisseries palières A'), r.paPrecisionTapee_('', '  Zone  nord ')],
+    ['Bât. B, 2e étage', 'RDC', 'Bât. C', '', '', 'Huisseries palières A', 'Zone nord']);
+  const taper = (numero, v) => { p.g.journal.length = 0; const x = sh.getRange(p.ligne(numero), 3); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: v === '' || v instanceof Date ? undefined : String(v) }); return p.toasts(); };
+  egal(p.pa().lignes[p.pa().lignes.findIndex(x => x[5] === 'N°')][2], 'Désignation ✎');
+  egal(taper('B0012', 'Huisseries — Bât. B, 2e étage'), []);
+  egal([p.serie('B0012')[25], p.serie('B0012')[2], p.gauche('B0012')[2]], ['Bât. B, 2e étage', 'Huisseries', 'Huisseries — Bât. B, 2e étage']);
+  egal(taper('B0012', 'Bât. C'), []);
+  egal([p.serie('B0012')[25], p.serie('B0012')[2], p.gauche('B0012')[2]], ['Bât. C', 'Huisseries', 'Huisseries — Bât. C'], 'tapé sans le type : tout est la précision');
+  egal(taper('B0012', ''), []);
+  egal([p.serie('B0012')[25], p.gauche('B0012')[2]], ['', 'Huisseries'], 'case vidée : plus de précision, le type est redessiné');
+  assert.ok(/lue comme une date/.test(taper('B0012', new Date(2026, 0, 2))[0]));
+  egal(p.serie('B0012')[25], '', 'une date : refusée, rien d’écrit');
+  const l = p.ligne('B0012');
+  egal(p.pa().fonds[l + ':3'], '#FFFFFF', 'la case de la désignation est sur fond blanc (elle se tape)');
   egal(p.erreurs(), []);
 });
 test('« Faite le » rempli dans SÉRIES : la série passe « faite » et quitte la grille ; effacé : elle est rouverte ; un texte qui n’est pas une date ne ferme rien, et c’est dit', () => {
@@ -1123,6 +1142,294 @@ test('relecture du 10/12 au soir — le verrou a mis plus de 12 secondes à veni
   p.ecrire('B0012', '2026-11-25', 't');
   const r2 = saisir(p, 'B0012', '2026-11-25', 't');
   egal([r2.saisies, file(p).length, p.cases('2026-S48', 'Paul M.')[1], p.cases('2026-S48', 'Thomas R.')[2]], [2, 0, BLOC, BLOC]);
+});
+
+console.log('\nPlanning 1.10 — l’atelier jusqu’à 8 gars : initiales et couleurs fixes, renfort à l’atelier');
+test('les initiales et les couleurs fixes : la fiche est gardée (« Ba », « Be »), un nouveau prend la plus courte écriture libre, une couleur par numéro ; « b+be » désigne deux gars', () => {
+  const r = R(), C = r.lire('PA_COULEURS'), court = l => l.map(g => [g.nom, g.code, g.numero]);
+  egal([C.length, new Set(C).size, C.indexOf(r.lire('PA_FOND').delai), C.indexOf(r.lire('PA_FOND').ferie), C.indexOf(r.lire('PA_FOND').programme)], [8, 8, -1, -1, -1], '8 couleurs différentes, aucune n’est le jaune du délai ni un gris');
+  egal(court(r.paGarsFixes_(['Paul M.', 'Thomas R.'], {})), [['Paul M.', 'P', 1], ['Thomas R.', 'T', 2]], 'sans fiche : comme avant');
+  // Bastien a « B » et la couleur 3 ; Bruno arrive : « BR », la première couleur libre ; le « B » de Bastien ne change pas
+  const fiche = { 'bastien t.': { code: 'B', numero: '3' } };
+  const g1 = r.paGarsFixes_(['Bastien T.', 'Bruno K.', 'Paul M.'], fiche);
+  egal(court(g1), [['Bastien T.', 'B', 3], ['Bruno K.', 'Br', 1], ['Paul M.', 'P', 2]]);
+  egal([g1[0].couleur, g1[0].fixe, g1[1].fixe], [C[2], { code: true, numero: true }, { code: false, numero: false }]);
+  egal(r.paLireSaisie_('b+br', g1), { noms: ['Bastien T.', 'Bruno K.'], inconnus: [] });
+  // deux lettres, comme Franck les écrit ; « b » seul ne désigne alors personne (deux noms commencent par b)
+  const deux = r.paGarsFixes_(['Bastien T.', 'Benoît R.'], { 'bastien t.': { code: 'Ba', numero: 1 }, 'benoit r.': { code: 'Be', numero: 2 } });
+  egal([court(deux), r.paLireSaisie_('ba+be', deux), r.paLireSaisie_('b', deux)], [[['Bastien T.', 'Ba', 1], ['Benoît R.', 'Be', 2]], { noms: ['Bastien T.', 'Benoît R.'], inconnus: [] }, { noms: [], inconnus: ['b'] }]);
+  egal(r.paAccuse_('ba+be', deux), { texte: '+Ba+Be', fond: C[0] });
+  const bbe = r.paGarsFixes_(['Bastien T.', 'Benoît R.'], { 'bastien t.': { code: 'B', numero: 1 }, 'benoit r.': { code: 'Be', numero: 2 } });
+  egal(r.paLireSaisie_('b+be', bbe), { noms: ['Bastien T.', 'Benoît R.'], inconnus: [] }, '« b+be » : l’initiale exacte passe avant le début du nom');
+  // la même initiale ou la même couleur écrite deux fois : le premier la garde, l'autre reçoit une valeur libre (et ce n'est pas « fixe »)
+  const memes = r.paGarsFixes_(['Bastien T.', 'Benoît R.'], { 'bastien t.': { code: 'B', numero: 4 }, 'benoit r.': { code: 'b', numero: 4 } });
+  egal([court(memes), memes[1].fixe], [[['Bastien T.', 'B', 4], ['Benoît R.', 'Be', 1]], { code: false, numero: false }]);
+  egal(r.paGarsFixes_(['Paul M.'], { 'paul m.': { code: '', numero: '12' } })[0].numero, 1, 'un numéro hors de 1 à 8 n’est pas pris');
+  // 8 gars : 8 couleurs différentes ; un 9e (un gars parti, encore dans une semaine affichée) reçoit quand même une initiale et une couleur
+  const huit = ['Alain A.', 'Bruno B.', 'Carl C.', 'Denis D.', 'Eric E.', 'Farid F.', 'Gilles G.', 'Hugo H.'];
+  egal(new Set(r.paGarsFixes_(huit, {}).map(g => g.couleur)).size, 8);
+  const neuf = r.paGarsFixes_(huit.concat(['Ivan I.']), {});
+  egal([neuf.length, new Set(neuf.map(g => g.code)).size, !!neuf[8].couleur], [9, 9, true]);
+  // la couleur lue dans la grille (les fonds de la colonne A des lignes de la charge) : elle suit le gars, pas son rang
+  const tete = [[], [], [], [], ['B', 'Bastien T.'], ['Be', 'Benoît R.'], ['Atelier', '']];
+  egal(r.paGarsEcrits_(tete, 7, ['#f8cbad', '#BDD7EE', '#ffffff']), [{ nom: 'Bastien T.', code: 'B', couleur: '#F8CBAD' }, { nom: 'Benoît R.', code: 'Be', couleur: '#BDD7EE' }]);
+});
+test('le renfort, les règles : la marque lue et écrite, ce qui est tapé (« 3 », « 3 à 5 », « 0 »), une semaine mise d’accord sans jamais effacer une ligne occupée', () => {
+  const r = R(), sem = x => { const n = +String(x).replace(/\D/g, ''); return n >= 1 && n <= 53 ? '2027-S' + (n < 10 ? '0' : '') + n : ''; };
+  egal([r.plRenfortLire_('2027-S02 à 2027-S03, puis pose'), r.plRenfortLire_('2027-S02 à 2027-S02'), r.plRenfortLire_(''), r.plRenfortLire_('2027-S05 à 2027-S03'), r.plRenfortLire_('bientôt')],
+    [{ de: '2027-S02', a: '2027-S03', pose: true }, { de: '2027-S02', a: '2027-S02', pose: false }, null, null, null]);
+  egal([r.plRenfortEcrire_({ de: '2027-S02', a: '2027-S03', pose: true }), r.plRenfortEcrire_({ de: '2027-S02', a: '2027-S02' }), r.plRenfortEcrire_({ de: '2027-S04', a: '2027-S02' }), r.plRenfortEcrire_(null)],
+    ['2027-S02 à 2027-S03, puis pose', '2027-S02 à 2027-S02', '', '']);
+  egal([r.plRenfortActif_({ de: '2026-S48', a: '2026-S49' }, '2026-11-23'), r.plRenfortActif_({ de: '2026-S48', a: '2026-S49' }, '2026-12-07'), r.plRenfortActif_(null, '2026-11-23')], [true, false, false]);
+  egal([r.plRenfortSaisie_('3', sem), r.plRenfortSaisie_('3 à 5', sem), r.plRenfortSaisie_('S3 au S5', sem), r.plRenfortSaisie_('0', sem), r.plRenfortSaisie_(' fin ', sem)],
+    [{ de: '2027-S03', a: '2027-S03' }, { de: '2027-S03', a: '2027-S05' }, { de: '2027-S03', a: '2027-S05' }, { fin: true }, { fin: true }]);
+  assert.ok(/après la dernière/.test(r.plRenfortSaisie_('5 à 3', sem).erreur) && /n’est pas une semaine/.test(r.plRenfortSaisie_('bientôt', sem).erreur) && r.plRenfortSaisie_('', sem).erreur);
+  const cinq = () => ['', '', '', '', ''];
+  const sem48 = () => ({ lundi: '2026-11-23', pose: [{ nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['Atelier', '', '', '', ''], vehiculesJour: cinq() }, { nom: 'Luc B.', vehicule: 'Fourgon 2', jours: ['901 LES TILLEULS', '', '', '', ''], vehiculesJour: cinq() }],
+    atelier: [{ nom: 'Paul M.', jours: cinq() }] });
+  const K = { nom: 'kévin l.', de: '2026-S48', a: '2026-S49', pose: true, vehicule: 'Plateau 1' }, L = { nom: 'Luc B.', de: '2026-S48', a: '2026-S48', pose: true, vehicule: 'Fourgon 2' }, J = { nom: 'Jean X.', de: '2026-S48', a: '2026-S48', pose: false };
+  // dans le renfort : la ligne de pose vide (ou « Atelier ») devient une ligne d'atelier ; une ligne de pose occupée est laissée, et c'est dit
+  const a = r.plAppliquerRenforts_(sem48(), [K, L, J], false);
+  egal([a.semaine.pose.map(g => g.nom), a.semaine.atelier.map(g => g.nom)], [['Luc B.'], ['Jean X.', 'Kévin L.', 'Paul M.']]);
+  egal(a.faits, ['2026-S48 : Kévin L. passe de la pose à l’atelier', '2026-S48 : Jean X. est ajouté à l’atelier']);
+  assert.ok(a.remarques.length === 1 && /la ligne de pose de Luc B\. n’est pas vide/.test(a.remarques[0]), j(a.remarques));
+  // à la création d'une semaine (recopie) : ce que la ligne porte n'est qu'une recopie, le gars passe à l'atelier
+  egal(r.plAppliquerRenforts_(sem48(), [L], true).semaine.atelier.map(g => g.nom), ['Luc B.', 'Paul M.']);
+  // déjà fait : rien ne change, rien n'est dit ; avant le renfort : rien
+  egal([r.plAppliquerRenforts_(a.semaine, [K], false).faits, r.plAppliquerRenforts_(sem48(), [{ nom: 'Kévin L.', de: '2026-S49', a: '2026-S50', pose: true }], false).faits], [[], []]);
+  // après le renfort : la ligne d'atelier vide est retirée, le poseur retrouve sa ligne de pose et son véhicule ; l'intérimaire s'en va
+  const sem50 = occupe => ({ lundi: '2026-12-07', pose: [{ nom: 'Luc B.', vehicule: 'Fourgon 2', jours: cinq(), vehiculesJour: cinq() }], atelier: [{ nom: 'Jean X.', jours: cinq() }, { nom: 'Kévin L.', jours: [occupe || '', '', '', '', ''] }, { nom: 'Paul M.', jours: cinq() }] });
+  const b = r.plAppliquerRenforts_(sem50(), [K, J], false);
+  egal([b.semaine.pose.map(g => [g.nom, g.vehicule]), b.semaine.atelier.map(g => g.nom), b.faits],
+    [[['Kévin L.', 'Plateau 1'], ['Luc B.', 'Fourgon 2']], ['Paul M.'], ['2026-S50 : Kévin L. revient à la pose', '2026-S50 : Jean X. n’est plus à l’atelier (renfort terminé)']]);
+  // … sauf si sa ligne d'atelier porte quelque chose : elle est laissée, et c'est dit (jamais à la création : c'est une recopie)
+  const c = r.plAppliquerRenforts_(sem50('Huisseries\nB0012 Huiss. 901'), [K], false);
+  egal([c.semaine.atelier.map(g => g.nom), c.faits], [['Jean X.', 'Kévin L.', 'Paul M.'], []]);
+  assert.ok(/la ligne d’atelier de Kévin L\. n’est pas vide/.test(c.remarques[0]));
+  egal(r.plAppliquerRenforts_(sem50('Débit'), [K], true).semaine.atelier.map(g => g.nom), ['Jean X.', 'Paul M.']);
+  // jamais plus de 8 gars à l'atelier
+  const pleine = { lundi: '2026-11-23', pose: [], atelier: [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ nom: 'Gars ' + i, jours: cinq() })) };
+  assert.ok(/déjà 8 gars à l’atelier/.test(r.plAppliquerRenforts_(pleine, [J], false).remarques[0]));
+  egal([r.lire('PL_MAX_ATELIER'), r.plAjouterGars_(pleine, 'Neuvième N.', 'atelier', '').ok], [8, false]);
+});
+// six gars à l'atelier dans les deux semaines créées (Paul M. et Thomas R. y sont déjà)
+const six = p => { ['Bastien T.', 'Benoît R.', 'Lucas D.', 'Marc V.'].forEach(nom => ['2026-S47', '2026-S48'].forEach(s => {
+  const sh = p.ss.getSheetByName(s), x = p.ctx.plAjouterGars_(p.ctx.plgLireSemaine_(sh), nom, 'atelier', '');
+  assert.ok(x.ok, x.message); p.ctx.plgEcrireSemaine_(p.ss, sh, x.semaine, p.ctx.plgListes_(p.ss)); })); };
+const salaries = p => p.g.onglet('PLANNING', 'SALARIÉS').lignes.map(l => [0, 1, 2, 3, 4, 5, 6].map(k => (l[k] === undefined ? '' : l[k])));
+test('6 gars à l’atelier : « Vérifier l’atelier » fixe l’initiale et la couleur de chacun dans SALARIÉS (colonnes E à G, sans toucher au compte de l’appli) ; une ligne de charge et une couleur par gars', () => {
+  const p = installe();
+  six(p);
+  const dit = p.ctx.plgVerifierAtelier_(p.ss).message;
+  assert.ok(/colonnes « Initiales à l’atelier », « Couleur à l’atelier \(1 à 8\) » et « Renfort à l’atelier » ajoutées/.test(dit) && /initiale et couleur fixées pour/.test(dit), dit);
+  const s = salaries(p);
+  egal(s[0].slice(3), ['Compte de l’appli', 'Initiales à l’atelier', 'Couleur à l’atelier (1 à 8)', 'Renfort à l’atelier (écrit par le menu)']);
+  egal(s[1], ['Kévin L.', 'Pose', 'Plateau 1', 'poseur01', '', '', ''], 'le poseur n’est pas touché');
+  const fixes = {}; s.slice(2).forEach(l => { fixes[l[0]] = [l[1], l[4], l[5]]; });
+  egal(Object.keys(fixes).sort(), ['Bastien T.', 'Benoît R.', 'Lucas D.', 'Marc V.', 'Paul M.', 'Thomas R.']);
+  egal([fixes['Bastien T.'][1], fixes['Benoît R.'][1], fixes['Paul M.'][0]], ['Ba', 'Be', 'Atelier']);
+  egal(Object.keys(fixes).map(k => fixes[k][2]).sort(), [1, 2, 3, 4, 5, 6], 'six numéros de couleur différents');
+  // la grille : six lignes de charge, six couleurs, les titres figés juste dessous
+  const L = p.pa().lignes, titres = L.findIndex(x => x[5] === 'N°') + 1, C = p.ctx.lire ? null : null;
+  const charge = L.slice(4, titres - 1).filter(x => x[0] && x[1]).map(x => x[1]);
+  egal([charge.length, new Set(charge.map((n, i) => p.pa().fonds[(5 + i) + ':1'])).size, p.pa().figees, titres], [6, 6, titres, 13]);
+  assert.ok(p.charge('Marc V.', '2026-11-23') !== '' && p.charge('Bastien T.', '2026-11-23') !== '', 'chacun a sa charge');
+  // une frappe : l'initiale à deux lettres, la couleur du gars (celle de sa ligne de charge)
+  const lB = L.findIndex(x => x[1] === 'Bastien T.') + 1, lBe = L.findIndex(x => x[1] === 'Benoît R.') + 1;
+  egal(p.frappe('B0012', '2026-11-24', 'ba'), []);
+  egal([p.caseDe('B0012', '2026-11-24'), p.fond('B0012', '2026-11-24')], ['Ba', p.pa().fonds[lB + ':1']]);
+  assert.ok(/désigne|n’est pas|inconnu|Pas pris/i.test(p.frappe('B0012', '2026-11-25', 'b').join(' ')), '« b » seul : deux gars commencent par b, rien n’est pris');
+  // Franck écrit « B » et « Be » dans SALARIÉS, change la couleur de Bastien, puis « Vérifier l'atelier » : « b+be » est pris
+  const sal = p.ss.getSheetByName('SALARIÉS'), ligneDe = nom => salaries(p).findIndex(l => l[0] === nom) + 1;
+  sal.getRange(ligneDe('Bastien T.'), 5).setValue('B'); sal.getRange(ligneDe('Benoît R.'), 5).setValue('Be');
+  const avant = p.pa().fonds[lB + ':1'], libre = [1, 2, 3, 4, 5, 6, 7, 8].filter(n => Object.keys(fixes).every(k => fixes[k][2] !== n))[0];
+  sal.getRange(ligneDe('Bastien T.'), 6).setValue(libre);
+  assert.ok(!/⚠ SALARIÉS/.test(p.ctx.plgVerifierAtelier_(p.ss).message));
+  egal(p.frappe('B0012', '2026-11-25', 'b+be'), []);
+  egal([p.caseDe('B0012', '2026-11-25'), p.caseDe('B0012', '2026-11-24'), p.gauche('B0012')[6]], ['+B+Be', 'B', 'B, Be']);
+  const C8 = R().lire('PA_COULEURS');
+  egal([p.fond('B0012', '2026-11-24'), p.fond('B0012', '2026-11-24') !== avant], [C8[libre - 1], true], 'la couleur changée dans SALARIÉS est celle de ses cases');
+  egal([p.cases('2026-S48', 'Bastien T.')[1] !== '', p.cases('2026-S48', 'Benoît R.')[2] !== '', p.cases('2026-S48', 'Bastien T.')[2] !== ''], [true, true, true], 'écrit dans les lignes de la semaine');
+  // deux fois la même initiale dans SALARIÉS : c'est dit, rien n'est réécrit par-dessus
+  sal.getRange(ligneDe('Benoît R.'), 5).setValue('b');
+  const dit2 = p.ctx.plgVerifierAtelier_(p.ss).message;
+  assert.ok(/l’initiale « b » de Benoît R\. est déjà celle d’un autre gars/.test(dit2), dit2);
+  egal(salaries(p)[ligneDe('Benoît R.') - 1][4], 'b');
+  // le programme de publication (calcul de nuit) lit les mêmes initiales et les mêmes couleurs
+  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+  const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
+  egal(pub.pagLire_(p.ss, '2026-11-19').gars, p.ctx.pagLire_(p.ss, '2026-11-19').gars);
+  egal(p.erreurs(), []);
+});
+test('8 gars à l’atelier : les titres restent figés (ligne 15), 8 couleurs ; un 9e est refusé ; des colonnes E à G déjà occupées dans SALARIÉS : rien n’est écrit, et c’est dit', () => {
+  const p = installe();
+  six(p);
+  ['Noé P.', 'Oscar Q.'].forEach(nom => ['2026-S47', '2026-S48'].forEach(s => { const sh = p.ss.getSheetByName(s), x = p.ctx.plAjouterGars_(p.ctx.plgLireSemaine_(sh), nom, 'atelier', ''); assert.ok(x.ok, x.message); p.ctx.plgEcrireSemaine_(p.ss, sh, x.semaine, p.ctx.plgListes_(p.ss)); }));
+  assert.ok(/Déjà 8 gars à l’atelier/.test(p.ctx.plAjouterGars_(p.ctx.plgLireSemaine_(p.ss.getSheetByName('2026-S48')), 'Neuvième N.', 'atelier', '').message));
+  // les colonnes E à G portent autre chose : rien n'y est écrit
+  p.ss.getSheetByName('SALARIÉS').getRange(1, 5).setValue('Téléphone');
+  const dit = p.ctx.plgVerifierAtelier_(p.ss).message;
+  assert.ok(/les colonnes E à G portent déjà autre chose \(« Téléphone »\)/.test(dit), dit);
+  egal(salaries(p).map(l => l.slice(4)), [['Téléphone', '', ''], ['', '', '']]);
+  const L = p.pa().lignes, titres = L.findIndex(x => x[5] === 'N°') + 1;
+  egal([titres, p.pa().figees, new Set([5, 6, 7, 8, 9, 10, 11, 12].map(l => p.pa().fonds[l + ':1'])).size], [15, 15, 8]);
+  egal(p.frappe('B0012', '2026-11-24', 'osc'), []);
+  egal(p.caseDe('B0012', '2026-11-24'), 'O');
+  egal(p.erreurs(), []);
+});
+test('le renfort d’un poseur : sa ligne passe à l’atelier pour ses semaines seulement, il compte dans la charge ces semaines-là, une initiale tapée après est refusée ; à la fin, il retrouve sa ligne de pose', () => {
+  const p = installe(), ss = p.ss, ctx = p.ctx;
+  // Kévin L. (poseur) : sa ligne de pose de S48 est vidée d'abord
+  const vider = nom => { const sh = ss.getSheetByName(nom), s = ctx.plgLireSemaine_(sh); s.pose[0].jours = ['', '', '', '', '']; ctx.plgEcrireSemaine_(ss, sh, s, ctx.plgListes_(ss)); };
+  const qui = ctx.plgRenfortQui_(ss, 'kév');
+  egal([qui.nom, qui.connu, qui.pose, qui.renfort], ['Kévin L.', true, true, null]);
+  // sa ligne de pose de S48 porte un chantier : il n'est pas déplacé, et c'est dit ; la marque est notée quand même
+  const r0 = ctx.plgRenfort_(ss, qui, '48 à 49');
+  assert.ok(r0.ok && /la ligne de pose de Kévin L\. n’est pas vide/.test(r0.message), r0.message);
+  egal(ctx.plgLireSemaine_(ss.getSheetByName('2026-S48')).atelier.map(g => g.nom), ['Paul M.', 'Thomas R.']);
+  vider('2026-S48');
+  const r1 = ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'Kévin L.'), '48 à 49');
+  assert.ok(/Kévin L\. est en renfort à l’atelier de 2026-S48 à 2026-S49, puis il revient à la pose/.test(r1.message) && /2026-S48 : Kévin L\. passe de la pose à l’atelier/.test(r1.message) && /il ne reçoit pas de chantier dans l’appli/.test(r1.message), r1.message);
+  const s47 = ctx.plgLireSemaine_(ss.getSheetByName('2026-S47')), s48 = ctx.plgLireSemaine_(ss.getSheetByName('2026-S48'));
+  egal([s47.pose.map(g => g.nom), s47.atelier.map(g => g.nom), s48.pose.map(g => g.nom), s48.atelier.map(g => g.nom)], [['Kévin L.'], ['Paul M.', 'Thomas R.'], [], ['Kévin L.', 'Paul M.', 'Thomas R.']], 'la semaine en cours (avant le renfort) ne change pas');
+  const s = salaries(p), k = s.filter(l => l[0] === 'Kévin L.')[0];
+  egal([k.slice(0, 4), k[6], !!k[4], !!k[5]], [['Kévin L.', 'Pose', 'Plateau 1', 'poseur01'], '2026-S48 à 2026-S49, puis pose', true, true]);
+  // la grille : sa ligne de charge ; S48 (créée) et S49 (pas encore créée) le comptent, S50 non
+  assert.ok(p.pa().lignes.some(x => x[1] === 'Kévin L.'));
+  egal(p.frappe('B0012', '2026-11-24', 'k'), []);                                    // S48, créée
+  egal(p.frappe('B0012', '2026-12-01', 'k'), []);                                    // S49, pas encore créée : gardé
+  const refus = p.frappe('B0012', '2026-12-08', 'k');                                // S50 : après son renfort
+  assert.ok(/Kévin L\. n’est en renfort à l’atelier que de 2026-S48 à 2026-S49/.test(refus.join(' ')), j(refus));
+  egal([p.caseDe('B0012', '2026-11-24'), p.caseDe('B0012', '2026-12-01'), p.caseDe('B0012', '2026-12-08'), p.mem().map(x => x.slice(0, 3))], ['K', 'K', '', [['B0012', '2026-12-01', 'Kévin L.']]]);
+  assert.ok(p.charge('Kévin L.', '2026-11-23') !== '' && p.charge('Kévin L.', '2026-11-30') !== '' && p.charge('Kévin L.', '2026-12-07') === '' && p.charge('Kévin L.', '2026-11-16') === '',
+    j([p.charge('Kévin L.', '2026-11-16'), p.charge('Kévin L.', '2026-11-23'), p.charge('Kévin L.', '2026-11-30'), p.charge('Kévin L.', '2026-12-07')]));
+  assert.ok(p.charge('Paul M.', '2026-12-07') !== '', 'un gars de l’atelier sans renfort compte toutes les semaines');
+  // « Créer la semaine suivante » : S49 → il est encore à l'atelier (son placement gardé y est versé) ; S50 → il revient à la pose
+  ss.setActiveSheet(ss.getSheetByName('2026-S48'));
+  const c49 = ctx.plgCreerSuivante_(ss), s49 = ctx.plgLireSemaine_(ss.getSheetByName('2026-S49'));
+  assert.ok(c49.ok && /avec les mêmes gars, les mêmes véhicules/.test(c49.message), c49.message);
+  egal([s49.atelier.map(g => g.nom), s49.pose.map(g => g.nom), /B0012/.test(s49.atelier[0].jours[1])], [['Kévin L.', 'Paul M.', 'Thomas R.'], [], true]);
+  ss.setActiveSheet(ss.getSheetByName('2026-S49'));
+  const c50 = ctx.plgCreerSuivante_(ss), s50 = ctx.plgLireSemaine_(ss.getSheetByName('2026-S50'));
+  assert.ok(/avec les mêmes gars \(sauf le renfort à l’atelier : Kévin L\. revient à la pose\)/.test(c50.message), c50.message);
+  egal([s50.atelier.map(g => g.nom), s50.pose.map(g => [g.nom, g.vehicule])], [['Paul M.', 'Thomas R.'], [['Kévin L.', 'Plateau 1']]]);
+  egal(p.erreurs(), []);
+});
+test('le renfort d’un intérimaire : créé, noté dans SALARIÉS, retiré à la fin ; « 0 » termine le renfort sans jamais effacer une ligne occupée ; « Ajouter un gars » à l’atelier efface la marque', () => {
+  const p = installe(), ss = p.ss, ctx = p.ctx;
+  const qui = ctx.plgRenfortQui_(ss, 'Jean X.');
+  egal([qui.nom, qui.connu, qui.pose], ['Jean X.', false, false]);
+  assert.ok(/déjà passée/.test(ctx.plgRenfort_(ss, qui, '46').message) && /n’est pas une semaine/.test(ctx.plgRenfort_(ss, qui, 'bientôt').message) && /rien à terminer/.test(ctx.plgRenfort_(ss, qui, '0').message));
+  const r = ctx.plgRenfort_(ss, qui, '47 à 48');
+  assert.ok(/Jean X\. est en renfort à l’atelier de 2026-S47 à 2026-S48\./.test(r.message) && !/puis il revient/.test(r.message), r.message);
+  egal(['2026-S47', '2026-S48'].map(n => ctx.plgLireSemaine_(ss.getSheetByName(n)).atelier.map(g => g.nom)), [['Jean X.', 'Paul M.', 'Thomas R.'], ['Jean X.', 'Paul M.', 'Thomas R.']]);
+  const ligne = () => salaries(p).filter(l => l[0] === 'Jean X.')[0];
+  egal([ligne()[1], ligne()[6], !!ligne()[4]], ['Atelier', '2026-S47 à 2026-S48', true]);
+  // une série placée à son nom en S48, puis « 0 » : S47 (en cours) vide → retirée ; S48 occupée → laissée, le renfort s'arrête à S48
+  egal(p.frappe('B0012', '2026-11-24', 'j'), []);
+  const f = ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'jean'), '0');
+  assert.ok(/s’arrête à la fin de la semaine 2026-S48/.test(f.message), f.message);
+  egal([ligne()[6], ctx.plgLireSemaine_(ss.getSheetByName('2026-S48')).atelier.map(g => g.nom), p.caseDe('B0012', '2026-11-24')], ['2026-S47 à 2026-S48', ['Jean X.', 'Paul M.', 'Thomas R.'], 'J'], 'rien n’est effacé');
+  // la série retirée, « 0 » encore : le renfort est terminé, ses lignes vides sont retirées, la marque est effacée
+  egal(p.frappe('B0012', '2026-11-24', ''), []);
+  const f2 = ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'jean'), '0');
+  assert.ok(/Le renfort de Jean X\. est terminé\./.test(f2.message), f2.message);
+  egal([ligne()[6], ['2026-S47', '2026-S48'].map(n => ctx.plgLireSemaine_(ss.getSheetByName(n)).atelier.map(g => g.nom))], ['', [['Paul M.', 'Thomas R.'], ['Paul M.', 'Thomas R.']]]);
+  assert.ok(!p.pa().lignes.some(x => x[1] === 'Jean X.'), 'il n’a plus de ligne de charge');
+  egal(ligne().slice(0, 2), ['Jean X.', 'Atelier'], 'sa ligne de SALARIÉS reste (l’historique), avec son initiale et sa couleur');
+  // « Ajouter un gars » (atelier) : il y est pour de bon, une marque de renfort est effacée
+  ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'jean'), '48');
+  egal(ligne()[6], '2026-S48 à 2026-S48');
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  ctx.plgAjouter_(ss, 'Jean X.', 'atelier');
+  egal([ligne()[6], ctx.plgLireSemaine_(ss.getSheetByName('2026-S47')).atelier.map(g => g.nom)], ['', ['Jean X.', 'Paul M.', 'Thomas R.']]);
+  // une semaine dont le renfort est fini, où il est encore à l'atelier : « Vérifier l'atelier » le dit
+  p.ss.getSheetByName('SALARIÉS').getRange(salaries(p).findIndex(l => l[0] === 'Jean X.') + 1, 7).setValue('2026-S46 à 2026-S47');
+  assert.ok(/Renfort : Jean X\. est encore à l’atelier dans la semaine 2026-S48 alors que son renfort s’arrête à 2026-S47/.test(ctx.plgVerifierAtelier_(ss).message));
+  egal(p.erreurs(), []);
+});
+test('relecture du 11/12 — un renfort raccourci défait la semaine qui n’y est plus ; « 0 » défait tout ; un gars de l’atelier (sans marque) n’est jamais pris pour un renfort', () => {
+  const p = installe(), ss = p.ss, ctx = p.ctx;
+  const noms = n => { const s = ctx.plgLireSemaine_(ss.getSheetByName(n)); return [s.pose.map(g => g.nom), s.atelier.map(g => g.nom)]; };
+  const vider = nom => { const sh = ss.getSheetByName(nom), s = ctx.plgLireSemaine_(sh); s.pose[0].jours = ['', '', '', '', '']; ctx.plgEcrireSemaine_(ss, sh, s, ctx.plgListes_(ss)); };
+  vider('2026-S47'); vider('2026-S48');
+  ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'Kévin L.'), '47 à 48');
+  egal([noms('2026-S47'), noms('2026-S48')], [[[], ['Kévin L.', 'Paul M.', 'Thomas R.']], [[], ['Kévin L.', 'Paul M.', 'Thomas R.']]]);
+  // corrigé en « 48 » : la semaine 47 (qui n'est plus dans le renfort) lui rend sa ligne de pose et son véhicule
+  const r = ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'Kévin L.'), '48');
+  assert.ok(/2026-S47 : Kévin L\. revient à la pose/.test(r.message), r.message);
+  egal([noms('2026-S47'), noms('2026-S48'), ctx.plgLireSemaine_(ss.getSheetByName('2026-S47')).pose[0].vehicule], [[['Kévin L.'], ['Paul M.', 'Thomas R.']], [[], ['Kévin L.', 'Paul M.', 'Thomas R.']], 'Plateau 1']);
+  assert.ok(p.charge('Kévin L.', '2026-11-16') === '' && p.charge('Kévin L.', '2026-11-23') !== '', 'il ne compte plus dans la charge de la semaine 47');
+  // « 0 » : tout est défait, la marque est effacée
+  const f = ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'Kévin L.'), '0');
+  assert.ok(/Le renfort de Kévin L\. est terminé/.test(f.message), f.message);
+  egal([noms('2026-S47'), noms('2026-S48'), salaries(p).filter(l => l[0] === 'Kévin L.')[0][6]], [[['Kévin L.'], ['Paul M.', 'Thomas R.']], [['Kévin L.'], ['Paul M.', 'Thomas R.']], '']);
+  // un gars de l'atelier désigné par erreur (« pau ») : refusé, rien n'est écrit, il reste à l'atelier
+  const perm = ctx.plgRenfortQui_(ss, 'pau');
+  assert.ok(/Paul M\. est déjà à l’atelier dans le planning, sans renfort noté/.test(perm.erreur || ''), j(perm));
+  const rp = ctx.plgRenfort_(ss, perm, '50 à 51');
+  assert.ok(!rp.ok && /Pas fait/.test(rp.message), rp.message);
+  egal([(salaries(p).filter(l => l[0] === 'Paul M.')[0] || [])[6] || '', noms('2026-S48')[1]], ['', ['Paul M.', 'Thomas R.']]);
+  egal(p.erreurs(), []);
+});
+test('relecture du 11/12 — un ancien intérimaire passé à la pose y revient après un nouveau renfort ; un gars retiré à la main pendant son renfort : c’est dit ; la pose pleine : il est laissé à l’atelier', () => {
+  const p = installe(), ss = p.ss, ctx = p.ctx, r = R();
+  // Jean X. : intérimaire en renfort la semaine 47 (marque sans « puis pose »), puis ajouté à la POSE de la semaine 48
+  ctx.plgRenfort_(ss, ctx.plgRenfortQui_(ss, 'Jean X.'), '47');
+  egal(salaries(p).filter(l => l[0] === 'Jean X.')[0][6], '2026-S47 à 2026-S47');
+  ss.setActiveSheet(ss.getSheetByName('2026-S48'));
+  assert.ok(ctx.plgAjouter_(ss, 'Jean X.', 'pose').ok);
+  const qui = ctx.plgRenfortQui_(ss, 'Jean X.');
+  egal(qui.pose, true, 'il a une ligne de pose : il y reviendra, quoi que dise sa vieille marque');
+  const r1 = ctx.plgRenfort_(ss, qui, '47');
+  assert.ok(/puis il revient à la pose/.test(r1.message), r1.message);
+  egal(salaries(p).filter(l => l[0] === 'Jean X.')[0][6], '2026-S47 à 2026-S47, puis pose');
+  // retiré à la main alors que son renfort court encore : le message le dit
+  ss.setActiveSheet(ss.getSheetByName('2026-S47'));
+  const ret = ctx.plgRetirer_(ss, 'Jean X.', false);
+  assert.ok(ret.ok && /Son renfort à l’atelier est toujours noté \(2026-S47 à 2026-S47, puis pose\)/.test(ret.message), ret.message);
+  assert.ok(!/renfort/.test(ctx.plgRetirer_(ss, 'Thomas R.', true).message), 'un gars sans renfort : rien de plus dans le message');
+  // la règle : la pose est pleine à la fin du renfort → il est laissé à l'atelier, et c'est dit ; une marque en minuscules se lit comme les autres
+  const pleine = { lundi: '2026-12-07', pose: [], atelier: [{ nom: 'Kévin L.', jours: ['', '', '', '', ''] }] };
+  for (let i = 0; i < r.lire('PL_MAX_POSE'); i++) pleine.pose.push({ nom: 'Poseur ' + i, vehicule: '', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const x = r.plAppliquerRenforts_(pleine, [{ nom: 'Kévin L.', de: '2026-S48', a: '2026-S49', pose: true, vehicule: 'Plateau 1' }], false);
+  egal([x.semaine.atelier.map(g => g.nom), x.faits, /la pose a déjà \d+ gars ; Kévin L\. est laissé à l’atelier/.test(x.remarques[0] || '')], [['Kévin L.'], [], true]);
+  egal(r.plRenfortLire_('2026-s53 à 2027-s01, puis pose'), { de: '2026-S53', a: '2027-S01', pose: true });
+  // « Créer la semaine suivante » dit ce que le renfort n'a pas pu faire (atelier plein)
+  egal(p.erreurs(), []);
+});
+test('relecture du 11/12 — l’initiale et la couleur d’un gars reparti (noté dans SALARIÉS, plus affiché) ne sont pas données à un nouveau ; une précision plus longue que la grille ne se retape pas ici', () => {
+  const r = R(), court = l => l.map(g => [g.nom, g.code, g.numero]);
+  const fiche = { 'alain z.': { code: 'A', numero: '1' } };
+  const g = r.paGarsFixes_(['Albert B.', 'Paul M.'], fiche);
+  egal(court(g), [['Albert B.', 'Al', 2], ['Paul M.', 'P', 3]], '« A » et la couleur 1 restent à Alain');
+  // Alain revient : rien ne change pour Albert (ses valeurs ont été écrites dans la fiche entre-temps)
+  const fiche2 = Object.assign({ 'albert b.': { code: 'Al', numero: '2' }, 'paul m.': { code: 'P', numero: '3' } }, fiche);
+  egal(court(r.paGarsFixes_(['Alain Z.', 'Albert B.', 'Paul M.'], fiche2)), [['Alain Z.', 'A', 1], ['Albert B.', 'Al', 2], ['Paul M.', 'P', 3]]);
+  // les 8 couleurs gardées par des gars repartis : un nouveau reçoit quand même une couleur (la première libre à l'écran)
+  const pleine = {}; for (let i = 1; i <= 8; i++) pleine['parti ' + i] = { code: 'X' + i, numero: String(i) };
+  egal(r.paGarsFixes_(['Paul M.'], pleine)[0].numero, 1);
+  // la précision : 100 caractères dans SÉRIES, la grille en montre 80 → retaper est refusé (la fin serait perdue) ; vider reste permis
+  const p = installe(), sh = p.ss.getSheetByName(PA), longue = 'Bât. A, 1er étage, '.repeat(6).slice(0, 100);
+  const taper = (numero, v) => { p.g.journal.length = 0; const x = sh.getRange(p.ligne(numero), 3); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: v === '' ? undefined : String(v) }); return p.toasts(); };
+  p.ss.getSheetByName('SÉRIES').getRange(p.series.lignes.findIndex(x => x[0] === 'B0012') + 1, 26).setValue(longue);
+  assert.ok(/sa précision est plus longue que ce que la grille montre/.test(taper('B0012', 'Huisseries — Bât. A URGENT').join(' ')));
+  egal(p.serie('B0012')[25], longue, 'rien n’est perdu');
+  egal(taper('B0012', ''), []);
+  egal(p.serie('B0012')[25], '');
+  egal(p.erreurs(), []);
+});
+test('l’affiche A3 et les semaines : 6 puis 8 lignes d’atelier tiennent toujours sur la feuille (le texte baisse à chaque gars ajouté, jamais sous 7 points)', () => {
+  const r = R();
+  const faire = (np, na) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };
+    for (let i = 0; i < np; i++) s.pose.push({ nom: 'Poseur ' + i, vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '903 LES LILAS', '903 LES LILAS', 'Congés'], vehiculesJour: ['', '', '', '', ''] });
+    for (let i = 0; i < na; i++) s.atelier.push({ nom: 'Atelier ' + i, jours: ['Huisseries\n901 LES TILLEULS', 'Placards', '', '', ''] });
+    return r.plMesuresAffiche_(r.plAffiche_(s, r.plIndex_ ? r.plIndex_([], [], []) : {})); };
+  const t = [3, 6, 8].map(n => faire(10, n).taille), haut = [3, 6, 8].map(n => faire(10, n).hauteursMm.reduce((a, b) => a + b, 0));
+  assert.ok(t[0] > t[1] && t[1] > t[2] && t[2] >= 9, j(t));
+  assert.ok(haut.every(h => h <= 297), 'la hauteur totale tient sur une A3 en paysage (297 mm) : ' + j(haut));
+  assert.ok(faire(20, 8).taille >= 7, 'même avec 20 poseurs et 8 gars d’atelier');
+  console.log('      (taille du texte de l’affiche avec 10 poseurs : ' + [3, 6, 8].map((n, i) => n + ' gars d’atelier = ' + t[i] + ' pt').join(', ') + ' ; 20 poseurs et 8 gars = ' + faire(20, 8).taille + ' pt)');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
