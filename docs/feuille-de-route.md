@@ -1,9 +1,19 @@
-# Feuille de route — mise à jour du 11/12/2026, 9 h (atelier : séance d'essais sur TEST avec le planning 1.10, le serveur v11.11 et l'appli 10.11 ; largeur des jours prête sur `lot-20`)
+# Feuille de route — mise à jour du 11/12/2026 (soir) : planning 1.11, serveur v11.12 et appli 10.12 construits sur `lot-21` (pas encore dans ton dossier), rien sur TEST
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 septies. 11/12/2026 (soir) : tes retours des blocs F et G sont construits — branche `lot-21` (pas encore dans ton dossier)
+
+- **Essais de la 1.10 : finis** (blocs F, G, S1, I, J, K, L). Déclencheurs de TEST retirés (ils avaient expiré). Ton dossier `chantier-pro-lot16` n'a pas été touché : il contient toujours la 1.10.
+- **La livraison suivante est sur la branche `lot-21`** (dossier `chantier-pro-lot18`, commit `fbca8e1`, poussée sur GitHub) : **Planning Loué 1.11** (programme du planning **`94d59b8590`**, programme de publication **`29cf9d617d`**), **serveur v11.12** (**`f8aa0353e6`** avec outils d'essai, **`1d87ca792b`** sans), **appli 10.12** (pages `9c38524b3e`). **Rien sur TEST, rien en production, rien n'a tourné chez Google.**
+- **Dedans** : PRÉVISION ATELIER rangée par type (colonne « Type », ordre réglable) ; une nouvelle série se tape sur la ligne « ➕ » puis « ok » (le serveur seul donne le numéro, bouton « Numéroter… » dans la page Séries) ; « Faite le » juste avant les cases de commande dans SÉRIES, série faite grisée 15 jours, colonne « Faite ✎ » ; COMMANDES allégée ; titres de tâche dans les semaines (un seul titre, « Préparation », nettoyage sur ton accord) ; fenêtre de fabrication en orange pâle.
+- **Relecture indépendante (un tour)** : aucun point bloquant, 3 importants et 8 mineurs corrigés (`DECISIONS.md`, D20-69 à D20-75).
+- **Nouveau dans la procédure** : le programme de **publication se colle avant** celui du planning. « Faite le » change de place à « Vérifier l'atelier », une fois le serveur v11.12 passé.
+- **Quand tu le demandes** : j'amène `lot-21` dans `chantier-pro-lot16`. Feuille d'essais : `docs/essais-1-11.md` (blocs 1, M, N, O, Q, P, puis D pour le groupe B ; environ 1 h 05, plus 40 minutes pour le bloc D). Procédure de production : `docs/production-atelier.md` (l'interrupteur « À commander » se coche après le bloc D).
+- **Toujours attendu de toi** : ton avis sur l'onglet TYPES À COLLER.
 
 ## 0 sexies. 11/12/2026, 9 h : séance d'essais sur TEST avec `lot-20` — largeur des jours construite à part
 
