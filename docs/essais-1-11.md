@@ -31,7 +31,7 @@
 |---|---|---|
 | 1.1 | Dis-moi « je commence » : je pose les déclencheurs de TEST | ma réponse |
 | 1.2 | Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` | l'empreinte du serveur de TEST ci-dessus |
-| 1.3 | **Projet de publication de TEST** : colle `2-Programme-de-publication.gs`, Ctrl+S, puis lance `verifierPublication` | « Version signée… Planning Loué 1.11 » |
+| 1.3 | **Projet de publication de TEST** : colle `2-Programme-de-publication.gs`, Ctrl+S, puis lance **`installerPublication`** (il remet les deux minuteries si tu avais lancé `arreterPublication`, puis fait la vérification) | « Version signée… Planning Loué 1.11 » |
 | 1.4 | **Planning de TEST** : colle `1-Programme-du-planning.gs`, Ctrl+S, F5 | « À propos » : Planning Loué 1.11 |
 | 1.5 | Appli « Loué ESSAI », page **Séries d'atelier**, bouton **Numéroter les séries tapées dans le planning** | « Aucune série n'attend son numéro dans le planning. » (ce geste fait aussi signer sa version au serveur, sans attendre 10 minutes) |
 | 1.6 | Menu **Vérifier l'atelier** | voir les blocs M, N et Q : la grille est refaite avec la colonne « Type », des titres seuls sont peut-être listés, « Faite le » est déplacée |
