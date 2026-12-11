@@ -1,9 +1,17 @@
-# Feuille de route — mise à jour du 11/12/2026 (atelier : planning 1.9 en essais sur TEST ; livraison suivante prête sur `lot-20` : planning 1.10, serveur v11.11, appli 10.11)
+# Feuille de route — mise à jour du 11/12/2026, 9 h (atelier : séance d'essais sur TEST avec le planning 1.10, le serveur v11.11 et l'appli 10.11 ; largeur des jours prête sur `lot-20`)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 sexies. 11/12/2026, 9 h : séance d'essais sur TEST avec `lot-20` — largeur des jours construite à part
+
+- **À ta demande, `lot-20` est dans ton dossier `chantier-pro-lot16`** (commit `e1b21d6`) : planning 1.10 **`50b4a98d2b`**, publication **`27ba80c5c2`**, serveur de TEST v11.11 **`46cd8cc0d8`** (production : `1f587fd704`), pages 10.11 `c7d12c5827`. **Ce sont les fichiers de ta séance du 11/12.** Le paragraphe « 0 quinquies » (« pas encore dans ton dossier ») est dépassé sur ce point.
+- **Ordre de tes essais** : feuille du 11/12, blocs F, G et S1 (le bloc H est remplacé par le bloc I) ; puis `docs/essais-1-10.md`, blocs I, K, L, J. Blocs C et D plus tard. A17 et E17 : bons.
+- **Déclencheurs de TEST** posés à 8 h 26 (retrait automatique 2 heures après la dernière pose). Programme de publication de TEST en marche : `arreterPublication` en fin d'essais.
+- **Tes réponses** : « Comparer » fait un seul tour par lancement (rien à changer) ; TYPES À COLLER : tu regardes après les essais.
+- **Largeur des jours, construite sur `lot-20` (commit suivant, pas dans ton dossier pendant ta séance)** : la colonne d'un jour ne s'élargit que si une case y porte plus de 4 caractères (« +Ba+Be »), juste ce qu'il faut ; elle revient à sa largeur quand la case est vidée. **Les deux programmes du planning seront à recoller** : planning **`bdfb459b5c`**, publication **`4db58b474b`** (toujours « Planning Loué 1.10 »). Serveur et appli inchangés. Testé sur le faux Google seulement (`DECISIONS.md`, D20-68).
 
 ## 0 quinquies. 11/12/2026 : tes réponses de la nuit sont construites — branche `lot-20` (pas encore dans ton dossier)
 
