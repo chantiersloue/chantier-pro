@@ -263,6 +263,8 @@ function plgSurEditionReglages_(ss, plage) {
     try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('réglages, commandes :', err && err.message); }
     return 'commandes';
   }
+  // Planning 1.11 : la liste des types (le type, son ordre dans la prévision, son abréviation) → la grille est redessinée
+  if (plage.getRow() + plage.getNumRows() - 1 >= SR_R.lig1 && c1 <= SR_R.colAbrev && c2 >= SR_R.colType) { plgCalculerSeries_(ss, plgAujourdhui_()); return 'types'; }
   if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
   plgCalculerSeries_(ss, plgAujourdhui_());
   return 'fait';

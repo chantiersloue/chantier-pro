@@ -263,6 +263,8 @@ function pagOuverture_(ss, aujourdhui) {
 //   Délai : « 51 », « S51 », « 2026-S51 » ou une date → la semaine, écrite en entier ; effacé → plus de délai (« ⚠ sans délai », en bas).
 //   Heures : un nombre → il COMPTE (écrit dans « Heures prévues », calcul « fiche ») ; effacé → retour au calcul par forfait (les
 //            heures tapées restent écrites dans SÉRIES : rien n'est perdu).
+//   Faite (planning 1.11) : « x » ou une date → « Faite le » de SÉRIES (la série passe « faite », sa ligne se grise et reste 15 jours) ;
+//            effacé → la série est rouverte (« à planifier » ; le calcul retrouve ensuite son état).
 // cellules = [{ numero, colonne (de la grille), valeur }]. Rend { faits, refus: [texte] }. La ligne de SÉRIES est relue avant d'être écrite.
 function pagSaisieGauche_(ss, cellules, aujourdhui) {
   const reg = srgRegistre_(ss), refus = [];
@@ -289,7 +291,18 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
       if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
       poser(SR_P.heuresFiche, n); poser(SR_P.calcul, PV_MODES.fiche, '@'); faits++;
-    } else if (x.colonne === PA_G.colType) {
+    } else if (x.colonne === PA_G.colFaite) {
+      const iso = paFaiteTapee_(x.valeur, aujourdhui), colF = srColFaite_(reg);
+      if (iso === null) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas une date (attendu : x pour aujourd’hui, ou 12/12)'); return; }
+      if (iso > aujourdhui) { refus.push(x.numero + ' : le ' + plJjmm_(iso) + ' n’est pas encore passé (une série ne peut pas être faite dans le futur)'); return; }
+      if (iso === '') {
+        reg.sh.getRange(ligne, colF).clearContent();
+        if (plNorm_(reg.sh.getRange(ligne, SR_C.etat).getValue()) === plNorm_(SR_ETATS.faite)) poser(SR_C.etat, SR_ETATS.aPlanifier);
+        faits++; return;
+      }
+      const p = iso.split('-').map(Number);
+      poser(colF, new Date(p[0], p[1] - 1, p[2]), 'dd/MM/yyyy'); faits++;
+    } else if (x.colonne === PA_G.colDesignation) {
       if (reg.sh.getMaxColumns() < SR_P.precision || plNorm_(reg.sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') !== 0) { refus.push(x.numero + ' : la colonne « Précision » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Installer les séries d’atelier »)'); return; }
       if (Object.prototype.toString.call(x.valeur) === '[object Date]') { refus.push(x.numero + ' : la précision a été lue comme une date ; écris-la en toutes lettres (exemple : Bât. B, 2e étage)'); return; }
       // (relecture du 11/12) la grille ne montre que le début d'une précision très longue : la retaper ici en perdrait la fin
@@ -334,7 +347,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
     const tete = gauche(sh.getLastRow());
     const saisie = nl * nc <= PA_MAX.cases ? plage.getValues() : null;
     const lundi0 = pagLundiEcrit_((tete[PA_G.ligSemaines - 1] || [])[PA_G.colLundi - 1]);
-    const entetes = tete.findIndex((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[PA_G.colNumero - 1]) === PA_TITRES[PA_G.colNumero - 1]);
+    // (planning 1.11) la ligne des titres en entier : une grille restée dans la disposition d'avant n'est pas lue, elle est refaite
+    const entetes = tete.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => plTexte_(r[k]) === x));
     const lig1 = entetes + 2, grilleOk = plEstIso_(lundi0) && lundi0 === plLundi_(aujourdhui) && entetes >= 0;
     const dansJours = grilleOk && l1 + nl - 1 >= lig1 && c1 + nc - 1 >= PA_G.colJour1;
     const seule = nl === 1 && nc === 1 && tapee !== undefined && tapee !== null;

@@ -168,11 +168,11 @@ function installe(options) {
   sh.getRange(l, 19).setValue(21); ctx.onEdit({ range: sh.getRange(l, 19), source: ss });
   // ── la grille ──
   p.pa = () => g.onglet('PLANNING', PA);
-  p.ligne = numero => p.pa().lignes.findIndex(x => x[5] === numero) + 1;
-  p.col = iso => 12 + Math.floor((Date.parse(iso) - Date.parse(String(p.pa().lignes[1][1]))) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
+  p.ligne = numero => p.pa().lignes.findIndex(x => x[6] === numero) + 1;      // (planning 1.11 : « N° » est la 7e colonne)
+  p.col = iso => 14 + Math.floor((Date.parse(iso) - Date.parse(String(p.pa().lignes[1][1]))) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
   p.caseDe = (numero, iso) => String(p.pa().lignes[p.ligne(numero) - 1][p.col(iso) - 1] || '');
   p.fond = (numero, iso) => p.pa().fonds[p.ligne(numero) + ':' + p.col(iso)];
-  p.gauche = numero => p.pa().lignes[p.ligne(numero) - 1].slice(0, 11);
+  p.gauche = numero => p.pa().lignes[p.ligne(numero) - 1].slice(0, 13);
   // une frappe dans la grille : la case est écrite (comme le fait Sheets), puis onEdit est appelé avec ce qui a été tapé
   p.ecrire = (numero, iso, texte) => { ss.getSheetByName(PA).getRange(p.ligne(numero), p.col(iso)).setValue(texte); };
   p.editer = (numero, iso, texte) => ctx.onEdit({ range: ss.getSheetByName(PA).getRange(p.ligne(numero), p.col(iso)), source: ss, value: texte === '' ? undefined : texte });
@@ -182,7 +182,7 @@ function installe(options) {
   p.garder = lignes => { const m = ss.getSheetByName(MEM); m.getRange(2, 1, lignes.length, 4).setValues(lignes); };
   p.calculer = options2 => ctx.srgCalculer_(ss, ctx.plgAujourdhui_(), options2);
   p.charge = (gars, lundi) => { const l = p.pa().lignes.findIndex(x => x[1] === gars); return String(p.pa().lignes[l][p.col(lundi) - 1] || ''); };
-  p.temoin = () => String(p.pa().lignes[0][11]);
+  p.temoin = () => String(p.pa().lignes[0][13]);
   p.erreurs = () => g.journal.filter(x => x[0] === 'console').map(x => x[2]);
   return p;
 }

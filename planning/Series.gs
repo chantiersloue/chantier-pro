@@ -274,6 +274,8 @@ function srOuvertes_(lignes) {
   (lignes || []).forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0) o[lu.numero] = true; });
   return o;
 }
+// (planning 1.11) LA COLONNE DE « Faite le » dans l'onglet SÉRIES : une seule fonction la donne (reg = ce que rend srgRegistre_)
+function srColFaite_(reg) { return (reg && reg.colFaite) || SR_C.faiteLe; }
 // Le registre : null si l'onglet SÉRIES n'existe pas (lot pas installé : rien ne change dans le planning)
 function srgRegistre_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
