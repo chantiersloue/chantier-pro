@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 1f587fd704 (pages c7d12c5827)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 9e8156c2f8 (pages a056d401a2)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '1f587fd704';
+const EMPREINTE_SERVEUR = '9e8156c2f8';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@ const EMPREINTE_SERVEUR = '1f587fd704';
 // Loué Menuiserie
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION_API = 'v11.11';   // 11.11 : la page Séries montre le délai du registre (celui du planning) ; interrupteur « À commander (petit matériel) » dans Réglages, éteint à l'installation ; 11.10 : la semaine souhaitée d'une série n'est écrite au registre qu'à la création de sa ligne (un délai tapé dans le planning n'est plus remplacé) ; 11.9 : la précision de la fiche (bâtiment, étage, zone) va au registre des séries ; le chef d'atelier qui reçoit les fiches est un compte réglable ; le rôle Atelier donne le temps prévu ; 11.8 : plus d'étape « à valider » (toute fiche de fabrication d'un compte actif reçoit son numéro tout de suite, copie au conducteur du chantier, un conducteur annule une série avec un motif), temps prévu réservé aux conducteurs et aux admins, verifierConfig contrôle la propriété PLANNING_SHEET_ID ; 11.7 : lots 16 et 17, par-dessus le mail unique — séries d'atelier (numéro automatique « B0001 », registre dans le planning, heures et quantités par épaisseur pour la prévision de charge) et vue « Atelier » d'un chantier ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée ; 11.6 : mail unique (lot 5b : un seul mail par fiche pour les adresses connues, ÉTEINT par défaut : propriété MAIL_UNIQUE), par-dessus le groupe B ; 11.5 : groupe B, par-dessus le groupe A — lots 10a-1 (« À commander » : onglet « Demandes », un mail par jour), 10a-2 (onglet « Articles », propositions pendant la frappe) et 10b (le point du vendredi : un mail par semaine à Franck) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
+const VERSION_API = 'v11.12';   // 11.12 : les séries tapées dans le planning reçoivent leur numéro ; « Faite le » lue en 9e ou en 15e colonne ; version signée dans le planning
 
 // ── CONFIGURATION ──
 const SHEET_CONTACTS      = 'Contacts';
@@ -1637,7 +1637,7 @@ function routerV5_(corps) {
     if (corps.action === 'serieSkill') return serSkill_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
       'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
-      'series', 'serieNouvelle', 'serieAnnuler', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'series', 'serieNouvelle', 'serieAnnuler', 'seriesNumeroter', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
@@ -1686,6 +1686,7 @@ function routerV5_(corps) {
     if (corps.action === 'series')        return serLister_(qui.compte);
     if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
     if (corps.action === 'serieAnnuler')  return serAnnuler_(qui.compte, corps);
+    if (corps.action === 'seriesNumeroter') return serNumeroter_(qui.compte);      // v11.12 : les séries tapées dans le planning
     if (corps.action === 'seriePdf')      return serPdf_(qui.compte, corps);
     // Lot 17 : la vue « Atelier » d'un chantier, en lecture seule (droits vérifiés dans Series.gs, comme le carnet)
     if (corps.action === 'atelier')       return serAtelier_(qui.compte, corps);
@@ -5888,7 +5889,7 @@ const SER_ORIGINE = { fiche: 'fiche', bureau: 'bureau' };   // avant la v11.8, i
 const SER_ONGLET_SERIES = 'SÉRIES';
 const SER_ONGLET_REGLAGES = 'RÉGLAGES ATELIER';
 const SER_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11, pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
-const SER_R = { ligEnv: 2, colValeur: 2, lig1: 6, max: 60, colPrefixe: 1, colDernier: 3, colType: 5 };   // A6 = la lettre, C6 = le dernier numéro donné ; E = les types (F n'est jamais lue)
+const SER_R = { ligEnv: 2, ligServeur: 4, colValeur: 2, lig1: 6, max: 60, colPrefixe: 1, colDernier: 3, colType: 5 };   // A6 = la lettre, C6 = le dernier numéro donné ; E = les types (F n'est jamais lue)
 const SER_ETAT_REGISTRE = { aValider: 'à valider', aPlanifier: 'à planifier', faite: 'faite', annulee: 'annulée' };
 // Lot 17 — les deux colonnes de la prévision de charge que l'appli écrit dans SÉRIES, à droite des 18 du lot 16 (les mêmes
 // numéros que SR_P du planning) : 19 = un NOMBRE d'heures (7,5), 20 = un TEXTE (« 8x75 + 4x98 »). Écrites à la création de la
@@ -5899,6 +5900,10 @@ const SER_P = { heuresFiche: 19, quantites: 20, precision: 26 };
 // Les titres repères de SÉRIES : [colonne, début attendu (sans accent ni majuscule), comme on le lit]
 const SER_C_REPERES = [[2, 'chantier', 'Chantier'], [5, 'etat', 'État'], [15, 'faite', 'Faite le'], [17, 'ref', 'Réf.'], [18, 'semaines', 'Semaines prévues']];
 const SER_P_TITRES = { heuresFiche: 'heures prevues', quantites: 'quantites', precision: 'precision' };
+// v11.12 : les séries tapées dans le planning (référence « PLN-… », étiquette « ⏳… » à la place du numéro) ; 10 par passage, 40 par jour
+const SER_PLN_REF = /^PLN-[0-9A-Za-z-]{8,60}$/, SER_PLN_ATTENTE = '⏳', SER_PLN_AUTEUR = 'Planning', SER_PLN_MAX_PASSAGE = 10, SER_PLN_MAX_JOUR = 40;
+const SER_PLN_REFUS = 'Numéro refusé : ';
+const SER_R_SERVEUR = 'Serveur de l’appli (version, écrite par l’appli)';      // case A4 de RÉGLAGES ATELIER ; B4 = la version
 const SER_HEURES_MAX = 9999;                 // un temps prévu au-delà n'est pas pris (faute de frappe)
 // Les trois lignes de l'onglet « Réglages »
 const SER_REGLAGE_LOT = 'Séries d’atelier (numéro automatique, registre)';
@@ -6600,7 +6605,12 @@ function serRegistreOuvrir_() {
   // séries au mauvais endroit, et en double. Cinq titres repères sont relus ; s'ils ne sont pas à leur place, rien n'est lu ni
   // écrit (comme un planning en panne : la fiche part, la ligne attend, une alerte par jour).
   const titres = sh.getRange(1, 1, 1, SER_C.nb).getValues()[0];
-  SER_C_REPERES.forEach(x => {
+  // v11.12 : « Faite le » est en 15e colonne, ou en 9e (planning 1.11 : échangée avec l'ancienne colonne « Matériaux », jamais
+  // remplie). Les deux dispositions sont lues ; le serveur n'écrit dans aucune de ces deux colonnes.
+  const neuve = serCle_(titres[8]).indexOf('faite') === 0;
+  SER_C.faiteLe = neuve ? 9 : 15; SER_C.materiaux = neuve ? 15 : 9;
+  SER_C_REPERES.forEach(x0 => {
+    const x = x0[1] === 'faite' ? [SER_C.faiteLe, x0[1], x0[2]] : x0;
     if (serCle_(titres[x[0] - 1]).indexOf(x[1]) !== 0) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES + ', la colonne ' + x[0] + ' devrait s’appeler « ' + x[2]
       + '… » : une colonne a été ajoutée, retirée ou déplacée. Rien n’est écrit tant que les colonnes ne sont pas remises');
   });
@@ -6744,6 +6754,85 @@ function serRegistreSynchroniser_(ref, o) {
 }
 
 // ══════════════════════════════════════════════════════════
+// v11.12 — LES SÉRIES TAPÉES DANS LE PLANNING (onglet PRÉVISION ATELIER, ligne « ➕ »)
+// Le planning écrit une ligne dans SÉRIES avec une référence « PLN-… » et, à la place du numéro, une étiquette « ⏳… ». Il ne
+// donne JAMAIS de numéro : c'est ici, par serInscrire_ (sous verrou, une référence = un seul numéro), que le numéro tombe. La
+// ligne reçoit ensuite son numéro par serRegistreEcrire_ (la ligne est retrouvée par sa référence ; rien n'est déplacé).
+// Une ligne annulée dans le planning avant d'avoir son numéro n'en reçoit pas. Appelée par le passage des 10 minutes et par le
+// bouton de la page Séries (conducteur). Rend { numerotees: ['B0012'…], refusees: ['…'], reste, plafond }.
+// ══════════════════════════════════════════════════════════
+function serNumeroterPlanning_(o) {
+  o = o || serRegistreOuvrir_();
+  serSignerVersion_(o);
+  const sh = o.sh, n = sh.getLastRow() - 1, bilan = { numerotees: [], refusees: [], reste: 0, plafond: false };
+  if (n < 1) return bilan;
+  const large = Math.min(sh.getMaxColumns(), SER_P.precision), v = sh.getRange(2, 1, n, large).getValues();
+  const attente = [];
+  v.forEach((r, i) => {
+    const ref = String(r[SER_C.ref - 1]).trim(), numero = String(r[SER_C.numero - 1]).trim();
+    if (!SER_PLN_REF.test(ref) || numero.indexOf(SER_PLN_ATTENTE) !== 0 || serNet_(r[SER_C.etat - 1]) === SER_ETAT_REGISTRE.annulee) return;
+    if (!attente.some(x => x.ref === ref)) attente.push({ r: r, ligne: i + 2, ref: ref });
+  });
+  if (!attente.length) return bilan;
+  const aPrevision = serRegistreAPrevision_(sh), aPrecision = serRegistreAPrecision_(sh);
+  let typesRelus = false;
+  attente.slice(0, SER_PLN_MAX_PASSAGE).forEach(x => {
+    if (bilan.plafond) return;
+    const chantier = String(x.r[SER_C.chantier - 1]).replace(/\s+/g, ' ').trim().slice(0, 120), typeLu = String(x.r[SER_C.type - 1]).trim();
+    let type = serTypeConnu_(typeLu);
+    // un type ajouté aujourd'hui dans RÉGLAGES ATELIER : la liste gardée par le serveur est relue (une fois par appel)
+    if (!type && typeLu && !typesRelus) { typesRelus = true; try { serRafraichirTypes_(); } catch (err) { console.error('types des séries :', err.message); } type = serTypeConnu_(typeLu); }
+    if (!chantier || !type) {
+      const raison = SER_PLN_REFUS + (!chantier ? 'le chantier est vide' : 'le type « ' + typeLu.slice(0, 40) + ' » n’est pas dans la liste des types') + '.';
+      try { const c = sh.getRange(x.ligne, SER_C.remarque), lu = String(c.getValue()).trim(); if (lu.indexOf(SER_PLN_REFUS) < 0) c.setValue(lu ? lu + ' — ' + raison : raison); } catch (err) { console.error('série du planning refusée :', err.message); }
+      bilan.refusees.push(chantier || x.ref);
+      return;
+    }
+    const brut = x.r[SER_C.semaine - 1], semaine = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim();
+    try {
+      const r = serInscrire_(x.ref, { chantier: chantier, type: type, semaine: serLundiDeCode_(semaine) ? semaine : '', demandeePar: SER_PLN_AUTEUR, auteur: SER_PLN_AUTEUR,
+        resume: 'Série tapée dans le planning', precision: aPrecision ? x.r[SER_P.precision - 1] : '', heuresFiche: aPrevision ? x.r[SER_P.heuresFiche - 1] : '',
+        quantites: aPrevision ? x.r[SER_P.quantites - 1] : '', maxParJour: SER_PLN_MAX_JOUR }, 'bureau');
+      serRegistreSynchroniser_(x.ref, o);
+      bilan.numerotees.push(r.serie.numero);
+    } catch (err) {
+      if (err && err.plafond) { bilan.plafond = true; return; }
+      console.error('série du planning ' + x.ref + ' :', err.message);
+    }
+  });
+  bilan.reste = attente.length - bilan.numerotees.length - bilan.refusees.length;
+  if (bilan.plafond) alerte_('Plus de ' + SER_PLN_MAX_JOUR + ' séries tapées dans le planning aujourd’hui : les suivantes recevront leur numéro demain. Si ce n’est pas vous, regardez l’onglet '
+    + SER_ONGLET_SERIES + ' du planning (lignes dont le numéro commence par « ' + SER_PLN_ATTENTE + ' »).', 'seriesplanning');
+  return bilan;
+}
+// Le serveur signe sa version dans RÉGLAGES ATELIER (ligne 4 : A = le libellé, B = la version), seulement si elle a changé. Le
+// planning attend de la lire avant de changer une colonne de SÉRIES de place. Jamais pendant une simple lecture du registre.
+function serSignerVersion_(o) {
+  try {
+    const c = o.regl.getRange(SER_R.ligServeur, 1, 1, 2), lu = c.getValues()[0];
+    if (String(lu[0]).trim() !== SER_R_SERVEUR || String(lu[1]).trim() !== VERSION_API) c.setValues([[SER_R_SERVEUR, VERSION_API]]);
+  } catch (err) { console.error('version du serveur dans le planning :', err.message); }
+}
+// Le bouton « Numéroter les séries tapées dans le planning » de la page Séries (un conducteur) : le même travail, tout de suite
+function serNumeroter_(compte) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serConducteur_(compte)) return refus('INTERDIT', 'Seul un conducteur donne les numéros.');
+  let b;
+  try { b = serNumeroterPlanning_(); }
+  catch (err) {
+    if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
+    console.error('serNumeroter_ :', err.message);
+    return refus('PLANNING', 'Le planning ne répond pas pour le moment. Réessayez plus tard.');
+  }
+  const n = b.numerotees.length;
+  const message = (n ? n + ' série' + (n > 1 ? 's' : '') + ' numérotée' + (n > 1 ? 's' : '') + ' : ' + b.numerotees.join(', ') : 'Aucune série n’attend son numéro dans le planning')
+    + (b.refusees.length ? '. ' + b.refusees.length + ' refusée(s) : la raison est écrite dans « Remarque », onglet ' + SER_ONGLET_SERIES : '')
+    + (b.reste > 0 ? '. Il en reste ' + b.reste + ' : appuyez encore' + (b.plafond ? ' demain (plafond du jour atteint)' : '') : '') + '.';
+  return avecJeton_({ ok: true, code: 'OK', message: message, data: { numerotees: b.numerotees, refusees: b.refusees.length, reste: Math.max(0, b.reste) } }, compte);
+}
+
+// ══════════════════════════════════════════════════════════
 // LE PASSAGE (appelé par traiterComptes toutes les 10 minutes, après qu'il a rendu son verrou). Ne lève jamais d'erreur.
 // ══════════════════════════════════════════════════════════
 function seriesPassage_() {
@@ -6786,11 +6875,17 @@ function seriesPassage_() {
     const aEcrire = toutes.filter(s => s.registre !== SER_REG.ecrit && serAge_(s.mails, SER_MAILS.enCours) < 0 && serAge_(s.mails, SER_MAILS.enMails) < 0
       && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 1000).slice(0, 15);
     const jour = serAujourdhui_(), quotidien = propriete_(SER_PROP_JOUR) !== jour;
-    if (aEcrire.length || (quotidien && allume)) {
+    // v11.12 : allumé, le registre est ouvert à chaque passage (les séries tapées dans le planning y attendent leur numéro)
+    if (aEcrire.length || allume) {
       let etat;
       try {
         const o = serRegistreOuvrir_();
         aEcrire.forEach(s => { serRegistreSynchroniser_(s.ref, o); bilan.push('registre : ' + (s.numero || s.ref)); });
+        if (allume) {
+          const b = serNumeroterPlanning_(o);
+          if (b.numerotees.length) bilan.push('planning : ' + b.numerotees.join(', '));
+          if (b.refusees.length) bilan.push('planning, refusées : ' + b.refusees.length);
+        }
         if (quotidien && allume) bilan.push('types : ' + serRafraichirTypes_());
         etat = 'Allumé : le registre du planning est joignable (vu le ' + texteDate_(maintenant) + ')';
       } catch (err) {

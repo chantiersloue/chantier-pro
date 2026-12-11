@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=c7d12c5827">
-<link rel="stylesheet" href="commun/fiche.css?v=c7d12c5827">
+<link rel="stylesheet" href="commun/style.css?v=a056d401a2">
+<link rel="stylesheet" href="commun/fiche.css?v=a056d401a2">
 <style>
 [hidden]{display:none!important;}
 #info{margin:0 0 12px;font-size:15px;line-height:1.45;}
@@ -97,6 +97,14 @@ a.btn{text-decoration:none;}
     </div>
   </div>
 
+  <!-- Séries tapées dans le planning (conducteurs) : elles reçoivent leur numéro toutes les 10 minutes, ou tout de suite ici -->
+  <div class="section" id="bloc-planning" hidden>
+    <div class="section-head">Séries tapées dans le planning</div>
+    <p class="aide">Une série ajoutée dans l’onglet PRÉVISION ATELIER du planning reçoit son numéro toute seule, en 10 minutes au plus. Pour l’avoir tout de suite :</p>
+    <button class="btn btn-secondary" type="button" id="btn-numeroter" onclick="numeroter()">Numéroter les séries tapées dans le planning</button>
+    <div class="msg" id="msg-numeroter" role="status"></div>
+  </div>
+
   <!-- Dernières séries (conducteurs) : une série s'annule ici, avec un motif -->
   <div class="section" id="bloc-recentes" hidden>
     <div class="section-head">Dernières séries</div>
@@ -119,10 +127,10 @@ a.btn{text-decoration:none;}
   </div>
 </div>
 
-<script src="commun/config.js?v=c7d12c5827"></script>
-<script src="commun/api.js?v=c7d12c5827"></script>
-<script src="commun/ui.js?v=c7d12c5827"></script>
-<script src="commun/hors-ligne.js?v=c7d12c5827"></script>
+<script src="commun/config.js?v=a056d401a2"></script>
+<script src="commun/api.js?v=a056d401a2"></script>
+<script src="commun/ui.js?v=a056d401a2"></script>
+<script src="commun/hors-ligne.js?v=a056d401a2"></script>
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════════
@@ -215,6 +223,7 @@ function afficher() {
     remplirSelect($('n-semaine'), optionsSemaines(), $('n-semaine').value || d.semaine);
   }
   // Dernières séries, et les restes « à valider » d'avant le changement de règle
+  $('bloc-planning').hidden = !d.conducteur;
   $('bloc-recentes').hidden = !(d.conducteur && (d.recentes || []).length);
   dessiner('liste-recentes', d.conducteur ? d.recentes : []);
   $('bloc-anciennes').hidden = !(d.conducteur && (d.anciennes || []).length);
@@ -295,6 +304,20 @@ function editeurAnnuler(s) {
 function memoriser() {
   if (!OUVERT || !$('a-motif')) return;
   (SAISIES[OUVERT] = SAISIES[OUVERT] || {}).motif = $('a-motif').value;
+}
+
+// Les séries tapées dans le planning : le serveur leur donne leur numéro tout de suite (sinon : à son passage des 10 minutes)
+function numeroter() {
+  const bouton = $('btn-numeroter'), msg = $('msg-numeroter');
+  bouton.disabled = true;
+  msg.className = 'msg'; msg.textContent = '⏳ Numérotation en cours…';
+  LOUE.appeler({ action: 'seriesNumeroter' }, 90000).then(rep => {
+    if (!rep || !rep.ok) throw new Error(rep && rep.code === 'ACTION_INCONNUE' ? 'le serveur n’est pas encore à jour' : ((rep && rep.message) || 'Numérotation refusée'));
+    msg.className = 'msg ok'; msg.textContent = '✓ ' + rep.message;
+    if (rep.data && (rep.data.numerotees || []).length) charger();
+  }).catch(err => {
+    msg.className = 'msg erreur'; msg.textContent = 'Numérotation impossible : ' + clair(err) + '. Les numéros seront donnés au prochain passage (10 minutes).';
+  }).finally(() => { bouton.disabled = false; });
 }
 
 // ── Lecture ──

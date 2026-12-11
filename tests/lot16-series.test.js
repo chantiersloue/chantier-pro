@@ -991,4 +991,128 @@ test('le contrôle dit quand le registre du planning n’a pas encore sa colonne
   assert.ok(!/colonne « Précision » manque/.test(g.ctx.verifierSeries_()));
 });
 
+// ══════════════════════════════════════════════════════════
+console.log('\nv11.12 — les séries tapées dans le planning ; « Faite le » en 9e ou en 15e colonne');
+// Une ligne tapée dans le planning : étiquette « ⏳… » à la place du numéro, référence « PLN-… », état vide
+const lignePln = (ref, o) => { o = o || {}; const l = new Array(26).fill('');
+  l[0] = '⏳' + ref.slice(4, 8); l[1] = o.chantier === undefined ? 'CHANTIER TEST 2' : o.chantier; l[2] = o.type || 'Mobilier'; l[3] = o.semaine === undefined ? '2026-S50' : o.semaine;
+  l[4] = o.etat || ''; l[16] = ref; l[18] = o.heures === undefined ? '' : o.heures; l[25] = o.precision || ''; return l; };
+const avecPrevision = g => { const t = g.classeurs.PLAN.feuilles['SÉRIES'].lignes[0]; t[18] = 'Heures prévues (fiche de fab)'; t[19] = 'Quantités : « 8x75 + 4x98 »'; t[25] = 'Précision (bâtiment, étage, zone)';
+  g.classeurs.PLAN.feuilles['SÉRIES'].maxColonnes = 30; };
+const REF_A = 'PLN-a3f9c1d2-0000-4000-8000-000000000001', REF_B = 'PLN-b7e2c1d2-0000-4000-8000-000000000002';
+
+test('une série tapée dans le planning reçoit son numéro au passage : la ligne garde sa place, l’état devient « à planifier », jamais un second numéro', () => {
+  const g = environnement();
+  avecPrevision(g);
+  envoyer(g, 'seb');      // B0001, par une fiche
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  se.lignes.push(lignePln(REF_A, { heures: 6, precision: 'Bât. B, tablettes' }));
+  g.now += 11 * 60 * 1000;
+  const bilan = String(g.ctx.seriesPassage_());
+  assert.ok(/planning : B0002/.test(bilan), bilan);
+  const l = se.lignes[2];
+  egal([l[0], l[1], l[2], l[3], l[4], l[12], l[13], l[16], l[18], l[25]], ['B0002', 'CHANTIER TEST 2', 'Mobilier', '2026-S50', 'à planifier', 'Planning', 'Planning', REF_A, 6, 'Bât. B, tablettes']);
+  egal(se.lignes.length, 3, 'aucune ligne ajoutée : la ligne tapée est complétée sur place');
+  const j = journal(g).filter(x => x[0] === REF_A);
+  egal([j.length, j[0][1], j[0][13], j[0][14]], [1, 'B0002', 'écrit', 'bureau']);
+  // le serveur a signé sa version dans RÉGLAGES ATELIER (ligne 4)
+  const r4 = g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].lignes[3];
+  egal([/^Serveur de l’appli/.test(r4[0]), r4[1]], [true, 'v11.12']);
+  // les passages suivants : rien de plus, aucun mail
+  g.mails.length = 0;
+  g.now += 10 * 60 * 1000; g.ctx.seriesPassage_();
+  g.now += 10 * 60 * 1000; g.ctx.seriesPassage_();
+  egal([journal(g).length, se.lignes.length, se.lignes[2][0], g.mails.length], [2, 3, 'B0002', 0]);
+  // la série suivante, par une fiche : le numéro d'après (jamais deux fois le même)
+  envoyer(g, 'seb');
+  egal(journal(g).map(x => x[1]), ['B0001', 'B0002', 'B0003']);
+});
+
+test('le numéro est donné même si l’écriture de la ligne échoue : au passage suivant la ligne est complétée, avec le MÊME numéro', () => {
+  const g = environnement();
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  se.lignes.push(lignePln(REF_A));
+  // la série est inscrite au journal, puis le registre « tombe » avant l'écriture de la ligne
+  g.ctx.serInscrire_(REF_A, { chantier: 'CHANTIER TEST 2', type: 'Mobilier', semaine: '2026-S50', demandeePar: 'Planning', auteur: 'Planning' }, 'bureau');
+  egal([journal(g)[0][1], se.lignes[1][0]], ['B0001', '⏳a3f9']);
+  g.now += 11 * 60 * 1000; g.ctx.seriesPassage_();
+  egal([journal(g).length, se.lignes[1][0], se.lignes[1][4]], [1, 'B0001', 'à planifier']);
+});
+
+test('pas de numéro pour : une ligne annulée avant son numéro, un type inconnu (la raison est écrite une seule fois dans « Remarque »), une référence qui n’est pas celle du planning', () => {
+  const g = environnement();
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  se.lignes.push(lignePln(REF_A, { etat: 'annulée' }));
+  se.lignes.push(lignePln(REF_B, { type: 'Type inventé' }));
+  const autre = lignePln('PLN-c0000000-0000-4000-8000-000000000003'); autre[16] = 'fiche-xyz'; se.lignes.push(autre);
+  const sansChantier = lignePln('PLN-d0000000-0000-4000-8000-000000000004', { chantier: '' }); se.lignes.push(sansChantier);
+  g.now += 11 * 60 * 1000;
+  const bilan = String(g.ctx.seriesPassage_());
+  assert.ok(/refusées : 2/.test(bilan), bilan);
+  egal([journal(g).length, se.lignes[1][0], se.lignes[2][0], se.lignes[3][0]], [0, '⏳a3f9', '⏳b7e2', '⏳c000']);
+  assert.ok(/^Numéro refusé : le type « Type inventé » n’est pas dans la liste des types\.$/.test(se.lignes[2][15]), se.lignes[2][15]);
+  assert.ok(/^Numéro refusé : le chantier est vide\.$/.test(se.lignes[4][15]), se.lignes[4][15]);
+  g.now += 10 * 60 * 1000; g.ctx.seriesPassage_();
+  egal(se.lignes[2][15].split('Numéro refusé').length, 2, 'la raison n’est pas réécrite à chaque passage');
+  // le type corrigé dans le planning : la série est numérotée au passage suivant
+  se.lignes[2][2] = 'Huisseries';
+  g.now += 10 * 60 * 1000; g.ctx.seriesPassage_();
+  egal([se.lignes[2][0], se.lignes[2][4], journal(g).length], ['B0001', 'à planifier', 1]);
+});
+
+test('le bouton de la page Séries : un conducteur numérote tout de suite (10 séries par appel au plus) ; un poseur est refusé ; séries éteintes : rien', () => {
+  const g = environnement();
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  for (let i = 1; i <= 11; i++) se.lignes.push(lignePln('PLN-' + ('0000' + i).slice(-4) + 'aaaa-0000-4000-8000-00000000000' + (i % 10), { type: 'Huisseries' }));
+  egal(appel(g, 'kevin', 'seriesNumeroter').code, 'INTERDIT');
+  egal(journal(g).length, 0);
+  const r = appel(g, 'seb', 'seriesNumeroter');
+  egal([r.ok, r.data.numerotees.length, r.data.numerotees[0], r.data.numerotees[9], r.data.reste], [true, 10, 'B0001', 'B0010', 1]);
+  assert.ok(/10 séries numérotées : B0001, .*Il en reste 1 : appuyez encore\.$/.test(r.message), r.message);
+  const r2 = appel(g, 'seb', 'seriesNumeroter');
+  egal([r2.data.numerotees, r2.data.reste], [['B0011'], 0]);
+  const r3 = appel(g, 'seb', 'seriesNumeroter');
+  egal([r3.ok, r3.message, journal(g).length], [true, 'Aucune série n’attend son numéro dans le planning.', 11]);
+  egal(new Set(journal(g).map(x => x[1])).size, 11, 'onze numéros différents');
+  // séries éteintes
+  const g2 = environnement({ allume: false });
+  g2.classeurs.PLAN.feuilles['SÉRIES'].lignes.push(lignePln(REF_A));
+  egal(appel(g2, 'seb', 'seriesNumeroter').code, 'INDISPONIBLE');
+  g2.now += 11 * 60 * 1000; g2.ctx.seriesPassage_();
+  egal([journal(g2).length, g2.classeurs.PLAN.feuilles['SÉRIES'].lignes[1][0]], [0, '⏳a3f9']);
+  // la page : le bouton et son action
+  const page = fs.readFileSync(path.join(__dirname, '..', 'series.html'), 'utf8');
+  assert.ok(/id="btn-numeroter"/.test(page) && /action: 'seriesNumeroter'/.test(page) && /\$\('bloc-planning'\)\.hidden = !d\.conducteur;/.test(page));
+});
+
+test('plafond : 40 séries du planning par jour ; au-delà, les lignes attendent et Franck est prévenu', () => {
+  const g = environnement();
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  for (let i = 1; i <= 42; i++) se.lignes.push(lignePln('PLN-' + ('0000' + i).slice(-4) + 'bbbb-0000-4000-8000-0000000000' + ('0' + i).slice(-2), { type: 'Huisseries' }));
+  for (let k = 0; k < 4; k++) appel(g, 'seb', 'seriesNumeroter');
+  egal(journal(g).length, 40);
+  g.mails.length = 0;
+  const r = appel(g, 'seb', 'seriesNumeroter');
+  egal([r.data.numerotees.length, r.data.reste, journal(g).length], [0, 2, 40]);
+  assert.ok(/plafond du jour atteint/.test(r.message), r.message);
+});
+
+test('« Faite le » échangée avec « Matériaux » (planning 1.11) : le serveur lit les deux dispositions, écrit toujours aux bonnes colonnes ; sans « Faite le » ni en 9e ni en 15e : garde-fou', () => {
+  const g = environnement();
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'], t = se.lignes[0];
+  const t9 = t[8], t15 = t[14];
+  t[8] = t15; t[14] = t9;      // nouvelle disposition
+  const r = envoyer(g, 'seb');
+  egal([r.ok, se.lignes[1][0], se.lignes[1][4], se.lignes[1][8], se.lignes[1][14], se.lignes[1][16] !== ''], [true, 'B0001', 'à planifier', '', '', true]);
+  egal(journal(g)[0][13], 'écrit');
+  // ni l'une ni l'autre : rien n'est écrit, la ligne attend
+  t[8] = 'Autre chose';
+  envoyer(g, 'seb');
+  egal([journal(g)[1][13], se.lignes.length], ['à écrire', 2]);
+  // remise comme avant (15e colonne) : la ligne est écrite au passage suivant
+  t[8] = t9; t[14] = t15;
+  g.now += 11 * 60 * 1000; g.ctx.seriesPassage_();
+  egal([journal(g)[1][13], se.lignes.length, se.lignes[2][0]], ['écrit', 3, 'B0002']);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
