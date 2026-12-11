@@ -286,10 +286,41 @@ function srOuvertes_(lignes) {
 // srDisposer_ lit la ligne des titres et règle SR_C.faiteLe et SR_C.materiaux ; tout le reste du programme passe par SR_C.
 // Elle est appelée par toute lecture du registre (srgRegistre_), et en tête des traitements qui n'en font pas.
 // ══════════════════════════════════════════════════════════
+// (relecture du 11/12/2026) Les colonnes 9 à 15 ne sont sûres que dans deux ordres : l'ancien (« Matériaux » en 9, « Faite le »
+// en 15) et le nouveau (l'inverse). Un déplacement arrêté en route (« moitie » : le premier des deux déplacements fait, pas le
+// second) décale d'un cran les colonnes 10 à 15 : SR_DISPO.bloque passe à vrai, srgRegistre_ rend null (comme si les séries
+// n'étaient pas installées : rien n'est lu ni écrit), et « Vérifier l'atelier » finit le déplacement.
+const SR_DISPO = { bloque: false };
+const SR_RESTER = 'Laisser « Faite le » en 15e colonne (efface cette case pour la redéplacer)';
+function srEtatColonnes_(titres) {
+  const cle = i => plNorm_((titres || [])[i - 1]), f = i => cle(i).indexOf('faite le') === 0, m = i => cle(i).indexOf('materiaux') === 0;
+  if (f(9) && m(15)) return 'neuve';
+  if (f(15) && m(9)) return 'ancienne';
+  if ((f(9) && m(10)) || (m(9) && f(10))) return 'moitie';
+  // ni l'un ni l'autre : un onglet qui porte ces deux titres ailleurs entre la 9e et la 16e colonne est dans un ordre inconnu
+  let aF = false, aM = false;
+  for (let i = 9; i <= 16; i++) { if (f(i)) aF = true; if (m(i)) aM = true; }
+  return aF && aM ? 'inconnu' : 'autre';
+}
 function srDisposer_(titres) {
-  const neuve = plNorm_((titres || [])[8]).indexOf('faite le') === 0;
+  const etat = srEtatColonnes_(titres), neuve = etat === 'ancienne' ? false : plNorm_((titres || [])[8]).indexOf('faite le') === 0;
+  SR_DISPO.bloque = etat === 'moitie' || etat === 'inconnu';
   SR_C.faiteLe = neuve ? 9 : 15; SR_C.materiaux = neuve ? 15 : 9;
   return neuve;
+}
+// Après un échange : « Faite le » est montrée, « Matériaux » cachée (dit en clair : rien ne garantit que l'état « caché » suive la
+// colonne), et l'onglet des séries faites, qui montre les mêmes colonnes, reprend ses titres et le format de la date.
+function srgApresEchange_(ss, sh) {
+  try { sh.showColumns(SR_C.faiteLe); sh.hideColumns(SR_C.materiaux); } catch (err) { console.error('séries, colonnes cachées :', err && err.message); }
+  try {
+    const fa = ss.getSheetByName(SR_ONGLETS.faites);
+    if (fa) {
+      fa.getRange(1, 1, 1, SR_C.remarque).setValues([srEntetes_().slice(0, SR_C.remarque)]);
+      const nb = Math.max(1, fa.getMaxRows() - 1);
+      fa.getRange(2, SR_C.materiaux, nb, 1).setNumberFormat('@');
+      fa.getRange(2, SR_C.faiteLe, nb, 1).setNumberFormat('dd/MM/yyyy');
+    }
+  } catch (err) { console.error('séries faites, titres :', err && err.message); }
 }
 function srgDisposition_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
@@ -330,7 +361,18 @@ function srgEchanger_(ss, aujourdhui, sens) {
   const sh = ss.getSheetByName(SR_ONGLETS.series);
   if (!sh) return { fait: false, texte: '' };
   const aller = sens !== 'retour', large = SR_C.nb;
-  const titres = sh.getRange(1, 1, 1, large).getValues()[0], neuve = srDisposer_(titres);
+  let titres = sh.getRange(1, 1, 1, large).getValues()[0], neuve = srDisposer_(titres);
+  const stop = '⚠⚠ Onglet ' + SR_ONGLETS.series + ' : le déplacement de « Faite le » s’est arrêté en route, ses colonnes ne sont pas dans un ordre connu. Le programme ne lit plus et n’écrit plus cet onglet '
+    + 'tant que ce n’est pas réparé. Relance « Vérifier l’atelier » ; si ce message revient, NE TOUCHE À RIEN dans ' + SR_ONGLETS.series + ' et dis-le à Claude (l’onglet d’avant est entier dans la copie cachée « ' + SR_ONGLETS.series + ' copie … »).';
+  if (srEtatColonnes_(titres) === 'moitie') {
+    // un échange arrêté après le premier déplacement : le second seul reste à faire (la 10e colonne passe derrière la 15e)
+    try { sh.moveColumns(sh.getRange(1, 10, 1, 1), 16); SpreadsheetApp.flush(); } catch (err) { console.error('fin du déplacement :', err && err.message); }
+    titres = sh.getRange(1, 1, 1, large).getValues()[0]; neuve = srDisposer_(titres);
+    if (SR_DISPO.bloque) return { fait: false, texte: stop };
+    srgApresEchange_(ss, sh);
+    return { fait: true, texte: '✅ Onglet ' + SR_ONGLETS.series + ' : le déplacement de « Faite le », resté à moitié fait, est terminé : elle est en ' + (neuve ? '9e' : '15e') + ' colonne.' };
+  }
+  if (SR_DISPO.bloque) return { fait: false, texte: stop };
   if (neuve === aller) return { fait: false, deja: true, texte: '' };
   const cle = i => plNorm_(titres[i - 1]);
   const enPlace = aller ? (cle(15).indexOf('faite le') === 0 && cle(9).indexOf('materiaux') === 0) : (cle(9).indexOf('faite le') === 0 && cle(15).indexOf('materiaux') === 0);
@@ -339,6 +381,9 @@ function srgEchanger_(ss, aujourdhui, sens) {
   if (aller) {
     // le serveur de l'appli et le programme de publication doivent déjà savoir lire les deux dispositions
     const re = ss.getSheetByName(SR_ONGLETS.reglages), serveur = re ? plTexte_(re.getRange(SR_R.ligServeur, SR_R.colValeur).getValue()) : '';
+    // (relecture du 11/12/2026) après un retour arrière, l'échange n'est pas refait tout seul : la marque posée en C4 le retient
+    if (re && plTexte_(re.getRange(SR_R.ligServeur, SR_R.colValeur + 1).getValue())) return { fait: false, attend: true, texte: '• « Faite le » reste en 15e colonne de ' + SR_ONGLETS.series
+      + ' : tu l’y as remise (retour arrière). Pour la redéplacer : efface la case C' + SR_R.ligServeur + ' de ' + SR_ONGLETS.reglages + ', puis relance « Vérifier l’atelier ».' };
     if (!srVersionSuffit_(serveur)) return { fait: false, attend: true, texte: '• « Faite le » reste en 15e colonne de ' + SR_ONGLETS.series + ' pour l’instant : le serveur de l’appli n’a pas encore signé sa version '
       + SR_SERVEUR_MIN.join('.') + ' (ou plus) dans ' + SR_ONGLETS.reglages + ' (case B' + SR_R.ligServeur + (serveur ? ' : « ' + serveur.slice(0, 20) + ' »' : ' : vide') + '). Il la signe à son passage des 10 minutes, une fois le nouveau serveur envoyé. '
       + 'Relance « Vérifier l’atelier » ensuite : la colonne sera déplacée juste avant les cases de commande.' };
@@ -356,29 +401,28 @@ function srgEchanger_(ss, aujourdhui, sens) {
   copie.setName(nom);
   try { copie.hideSheet(); } catch (err) { console.error('copie de SÉRIES :', err && err.message); }
   sh.moveColumns(sh.getRange(1, 15, 1, 1), 9);       // la 15e passe devant la 9e : 9 → 10, 10 → 11 … 14 → 15
-  sh.moveColumns(sh.getRange(1, 10, 1, 1), 16);      // l'ancienne 9e (maintenant 10e) passe derrière la 15e
+  // le second déplacement ne doit pas manquer : entre les deux, les colonnes 10 à 15 sont décalées d'un cran. Deux essais.
+  let second = false;
+  for (let essai2 = 0; essai2 < 2 && !second; essai2++) {
+    try { sh.moveColumns(sh.getRange(1, 10, 1, 1), 16); second = true; }      // l'ancienne 9e (maintenant 10e) passe derrière la 15e
+    catch (err) { console.error('second déplacement de colonne :', err && err.message); }
+  }
   SpreadsheetApp.flush();
   const relus = sh.getRange(1, 1, 1, large).getValues()[0];
   const attendu = titres.slice(); attendu[8] = titres[14]; attendu[14] = titres[8];
-  if (JSON.stringify(relus.map(plTexte_)) !== JSON.stringify(attendu.map(plTexte_))) {
-    srDisposer_(relus);
-    return { fait: false, texte: '⚠⚠ Onglet ' + SR_ONGLETS.series + ' : après le déplacement de « Faite le », les titres ne sont pas où ils devraient être. NE TOUCHE À RIEN dans cet onglet et dis-le à Claude : '
-      + 'l’onglet d’avant est gardé en entier dans la copie cachée « ' + nom + ' ».' };
-  }
   srDisposer_(relus);
-  // l'onglet des séries faites montre les mêmes colonnes : ses titres et le format de la date suivent
-  try {
-    const fa = ss.getSheetByName(SR_ONGLETS.faites);
-    if (fa) {
-      fa.getRange(1, 1, 1, SR_C.remarque).setValues([srEntetes_().slice(0, SR_C.remarque)]);
-      const nb = Math.max(1, fa.getMaxRows() - 1);
-      fa.getRange(2, SR_C.materiaux, nb, 1).setNumberFormat('@');
-      fa.getRange(2, SR_C.faiteLe, nb, 1).setNumberFormat('dd/MM/yyyy');
-    }
-  } catch (err) { console.error('séries faites, titres :', err && err.message); }
+  if (JSON.stringify(relus.map(plTexte_)) !== JSON.stringify(attendu.map(plTexte_))) {
+    SR_DISPO.bloque = true;
+    return { fait: false, texte: '⚠⚠ Onglet ' + SR_ONGLETS.series + ' : après le déplacement de « Faite le », les titres ne sont pas où ils devraient être. Relance « Vérifier l’atelier » (il finit un déplacement arrêté en route) ; '
+      + 'si ce message revient, NE TOUCHE À RIEN dans cet onglet et dis-le à Claude : l’onglet d’avant est gardé en entier dans la copie cachée « ' + nom + ' ».' };
+  }
+  srgApresEchange_(ss, sh);
+  // un retour arrière tient : la marque posée dans RÉGLAGES ATELIER retient « Vérifier l'atelier » de refaire l'échange
+  if (!aller) { try { const re2 = ss.getSheetByName(SR_ONGLETS.reglages); if (re2) re2.getRange(SR_R.ligServeur, SR_R.colValeur + 1).setValue(SR_RESTER); } catch (err) { console.error('marque du retour arrière :', err && err.message); } }
   return { fait: true, copie: nom, texte: aller
     ? '✅ Onglet ' + SR_ONGLETS.series + ' : « Faite le » est maintenant juste avant les cases de commande (9e colonne). L’onglet d’avant est gardé dans la copie cachée « ' + nom + ' » (à supprimer quand tu veux).'
-    : '✅ Onglet ' + SR_ONGLETS.series + ' : « Faite le » est revenue à sa place d’avant (15e colonne). L’onglet d’avant est gardé dans la copie cachée « ' + nom + ' ».' };
+    : '✅ Onglet ' + SR_ONGLETS.series + ' : « Faite le » est revenue à sa place d’avant (15e colonne). L’onglet d’avant est gardé dans la copie cachée « ' + nom + ' ». '
+      + 'Elle y restera : « Vérifier l’atelier » ne la redéplacera que si tu effaces la case C' + SR_R.ligServeur + ' de ' + SR_ONGLETS.reglages + '.' };
 }
 // Le registre : null si l'onglet SÉRIES n'existe pas (lot pas installé : rien ne change dans le planning)
 function srgRegistre_(ss) {
@@ -389,6 +433,7 @@ function srgRegistre_(ss) {
   // lot 17 : les colonnes de la prévision sont lues avec les autres (un onglet plus étroit : ses lignes sont complétées par des vides)
   const tout = sh.getDataRange().getValues(), titres = tout[0] || [];
   srDisposer_(titres);      // (planning 1.11) « Faite le » en 9e ou en 15e colonne : SR_C le sait pour toute la suite
+  if (SR_DISPO.bloque) return null;      // colonnes dans un ordre inconnu (déplacement arrêté en route) : rien n'est lu ni écrit
   const lignes = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => { const l = r.slice(0, SR_X.nb); while (l.length < SR_X.nb) l.push(''); return l; });
   // planning 1.7 : la 26e colonne n'est la « Précision » que si elle en porte le titre (une autre colonne à cette place n'est jamais montrée)
   const aPrecision = plNorm_(titres[SR_P.precision - 1]).indexOf('precision') === 0;

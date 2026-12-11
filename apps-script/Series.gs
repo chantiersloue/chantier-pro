@@ -769,6 +769,12 @@ function serRegistreOuvrir_() {
   // remplie). Les deux dispositions sont lues ; le serveur n'écrit dans aucune de ces deux colonnes.
   const neuve = serCle_(titres[8]).indexOf('faite') === 0;
   SER_C.faiteLe = neuve ? 9 : 15; SER_C.materiaux = neuve ? 15 : 9;
+  // (relecture du 11/12/2026) un échange arrêté en route (le premier des deux déplacements fait, pas le second) décale d'un cran
+  // les colonnes 10 à 15 sans toucher aux repères : il est reconnu à « Matériaux » ou « Faite le » en 10e colonne, et à la
+  // nouvelle disposition sans « Matériaux » en 15e. Rien n'est alors lu ni écrit (comme un planning en panne).
+  const mat = i => serCle_(titres[i - 1]).indexOf('materiaux') === 0;
+  if (mat(10) || serCle_(titres[9]).indexOf('faite') === 0 || (neuve && !mat(15))) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES
+    + ', le déplacement de la colonne « Faite le » n’est pas terminé (menu « Vérifier l’atelier » du planning). Rien n’est écrit tant que ce n’est pas fait');
   SER_C_REPERES.forEach(x0 => {
     const x = x0[1] === 'faite' ? [SER_C.faiteLe, x0[1], x0[2]] : x0;
     if (serCle_(titres[x[0] - 1]).indexOf(x[1]) !== 0) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES + ', la colonne ' + x[0] + ' devrait s’appeler « ' + x[2]
@@ -936,7 +942,10 @@ function serNumeroterPlanning_(o) {
   if (!attente.length) return bilan;
   const aPrevision = serRegistreAPrevision_(sh), aPrecision = serRegistreAPrecision_(sh);
   let typesRelus = false;
-  attente.slice(0, SER_PLN_MAX_PASSAGE).forEach(x => {
+  // (relecture du 11/12/2026) les lignes déjà refusées passent APRÈS les autres : dix refus ne bloquent plus toute la file
+  const dejaRefusee = x => String(x.r[SER_C.remarque - 1]).indexOf(SER_PLN_REFUS) >= 0;
+  let sautees = 0;
+  attente.filter(x => !dejaRefusee(x)).concat(attente.filter(dejaRefusee)).slice(0, SER_PLN_MAX_PASSAGE).forEach(x => {
     if (bilan.plafond) return;
     const chantier = String(x.r[SER_C.chantier - 1]).replace(/\s+/g, ' ').trim().slice(0, 120), typeLu = String(x.r[SER_C.type - 1]).trim();
     let type = serTypeConnu_(typeLu);
@@ -950,6 +959,10 @@ function serNumeroterPlanning_(o) {
     }
     const brut = x.r[SER_C.semaine - 1], semaine = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim();
     try {
+      // (relecture du 11/12/2026) la ligne est RELUE juste avant de donner le numéro : annulée dans le planning depuis la lecture du
+      // début (son « ⏳ » effacé), ou déjà numérotée, elle n'en reçoit pas
+      const frais = sh.getRange(x.ligne, 1, 1, SER_C.ref).getValues()[0];
+      if (String(frais[SER_C.ref - 1]).trim() !== x.ref || String(frais[SER_C.numero - 1]).trim().indexOf(SER_PLN_ATTENTE) !== 0 || serNet_(frais[SER_C.etat - 1]) === SER_ETAT_REGISTRE.annulee) { sautees++; return; }
       const r = serInscrire_(x.ref, { chantier: chantier, type: type, semaine: serLundiDeCode_(semaine) ? semaine : '', demandeePar: SER_PLN_AUTEUR, auteur: SER_PLN_AUTEUR,
         resume: 'Série tapée dans le planning', precision: aPrecision ? x.r[SER_P.precision - 1] : '', heuresFiche: aPrevision ? x.r[SER_P.heuresFiche - 1] : '',
         quantites: aPrevision ? x.r[SER_P.quantites - 1] : '', maxParJour: SER_PLN_MAX_JOUR }, 'bureau');
@@ -960,7 +973,7 @@ function serNumeroterPlanning_(o) {
       console.error('série du planning ' + x.ref + ' :', err.message);
     }
   });
-  bilan.reste = attente.length - bilan.numerotees.length - bilan.refusees.length;
+  bilan.reste = attente.length - bilan.numerotees.length - bilan.refusees.length - sautees;
   if (bilan.plafond) alerte_('Plus de ' + SER_PLN_MAX_JOUR + ' séries tapées dans le planning aujourd’hui : les suivantes recevront leur numéro demain. Si ce n’est pas vous, regardez l’onglet '
     + SER_ONGLET_SERIES + ' du planning (lignes dont le numéro commence par « ' + SER_PLN_ATTENTE + ' »).', 'seriesplanning');
   return bilan;

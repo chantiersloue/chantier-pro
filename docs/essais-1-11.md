@@ -17,11 +17,11 @@
 
 | Quoi | Version | Empreinte |
 |---|---|---|
-| Serveur de TEST (avec porte) | v11.12 | `@@SERVEUR_TEST@@` |
-| Serveur de production (sans porte) | v11.12 | `@@SERVEUR_PROD@@` |
-| Pages de l'appli | 10.12 | `@@PAGES@@` |
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.11 | `@@PLANNING@@` |
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.11 | `@@PUBLICATION@@` |
+| Serveur de TEST (avec porte) | v11.12 | `f8aa0353e6` |
+| Serveur de production (sans porte) | v11.12 | `1d87ca792b` |
+| Pages de l'appli | 10.12 | `9c38524b3e` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.11 | `94d59b8590` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.11 | `29cf9d617d` |
 
 ## Bloc 1 — installation (15 minutes)
 
@@ -72,12 +72,12 @@ La dernière ligne de la grille commence par « ➕ » : c'est un brouillon. Rie
 | N° | Geste | Ce que tu dois voir |
 |---|---|---|
 | O1 | Ligne « ➕ » : tape le **chantier** (quelques lettres suffisent s'il n'y en a qu'un qui correspond), le **type**, une désignation, un délai (`3`), des heures (`12`) | ce que tu tapes reste écrit, même si la grille se redessine |
-| O2 | Dans la colonne **N°** de cette ligne, tape `ok` | message « Série ajoutée : … Son numéro arrive en 10 minutes au plus ». Une ligne grise « ⏳… » apparaît au-dessus ; la ligne « ➕ » est vide de nouveau. Dans SÉRIES : une ligne de plus, « ⏳… » à la place du numéro |
+| O2 | Dans la colonne **N°** de cette ligne, tape `ok` | message « Série ajoutée : … Son numéro arrive tout seul, en 10 à 20 minutes ». Une ligne grise « ⏳… » apparaît au-dessus ; la ligne « ➕ » est vide de nouveau. Dans SÉRIES : une ligne de plus, « ⏳… » à la place du numéro |
 | O3 | Appli, page **Séries d'atelier**, bouton **Numéroter les séries tapées dans le planning** | « 1 série numérotée : B00xx ». Dans SÉRIES et dans la grille : le vrai numéro, état « à planifier » |
-| O4 | Refais O1 et O2 avec une autre série, **sans** toucher au bouton ; attends 10 minutes | elle reçoit son numéro toute seule (déclencheurs de TEST posés) |
+| O4 | Refais O1 et O2 avec une autre série, **sans** toucher au bouton ; attends 10 à 20 minutes | elle reçoit son numéro toute seule (déclencheurs de TEST posés) : 10 minutes pour le serveur, puis le passage de la publication pour la grille |
 | O5 | Place la série numérotée (une initiale dans un jour) | comme n'importe quelle série |
 | O6 | Tape `ok` sans chantier, puis avec un type inventé | refusé, avec la raison ; rien n'est créé |
-| O7 | Crée une série, puis **efface son chantier** sur sa ligne « ⏳ » avant qu'elle ait son numéro | « Série annulée (elle n'aura pas de numéro) » ; dans SÉRIES sa ligne est « annulée » |
+| O7 | Crée une série, puis **efface son « ⏳ »** dans la colonne N° avant qu'elle ait son numéro | « Série annulée (elle n'aura pas de numéro) » ; dans SÉRIES sa ligne est « annulée » |
 | O8 | Essaie de taper une initiale ou un délai sur une ligne « ⏳ » | refusé : « Cette série attend son numéro » |
 
 ## Bloc Q — « Faite le » juste avant les cases de commande (10 minutes)
@@ -92,6 +92,7 @@ La dernière ligne de la grille commence par « ➕ » : c'est un brouillon. Rie
 | Q6 | Appli : envoie une fiche de fabrication d'essai | sa ligne arrive dans SÉRIES, chaque valeur dans la bonne colonne |
 | Q7 | Appli, un chantier → **Atelier** | une série faite y est « prête à charger », avec sa date |
 | Q8 | Menu **Afficher les onglets cachés** | la copie « SÉRIES copie … » existe : c'est l'onglet d'avant. Tu la supprimeras dans une semaine |
+| Q9 | *(peut sauter)* Le retour arrière : éditeur du planning de TEST, fonction **`remettreFaiteLeEnColonne15`** → ▶ ; puis menu **Vérifier l'atelier** | « Faite le » revient en colonne O ; « Vérifier l'atelier » dit qu'elle y reste (« tu l'y as remise »). Efface la case **C4** de RÉGLAGES ATELIER, relance le menu : elle repasse en colonne I |
 
 Si Q2 ou Q3 n'est pas bon : **ne touche à rien** dans SÉRIES et dis-le-moi (la copie cachée contient tout).
 
@@ -119,7 +120,7 @@ Si Q2 ou Q3 n'est pas bon : **ne touche à rien** dans SÉRIES et dis-le-moi (la
 | D7 | **Avec des gants, le clavier ouvert** | le champ remonte-t-il ? Vois-tu les propositions et **Demander** au-dessus du clavier ? Dis-moi ce qui gêne |
 | D8 | **Mode avion** : rouvre « À commander », touche un bouton, **Demander** ; remets le réseau | « ⏳ En attente… » ; puis elle part seule ; dans l'onglet *Demandes*, **une seule** ligne pour elle |
 | D9 | Commence une demande, **ferme l'appli sans toucher Demander**, rouvre | « Brouillon retrouvé » → **Restaurer** |
-| D10 | **Décoche** l'interrupteur (D0), fais une demande au téléphone sans recharger l'appli, puis recoche | la demande attend dans le téléphone (« ⏳ En attente… ») et part seule une fois la case recochée |
+| D10 | **Décoche** l'interrupteur (D0), fais une demande au téléphone sans recharger l'appli, puis recoche | la page dit que « À commander » « n'est pas encore en service » ; la demande reste dans le téléphone, rien n'arrive dans l'onglet *Demandes* ; elle part seule une fois la case recochée |
 | D11 | *(peut sauter)* Un second compte sur le même téléphone | il n'a **pas** les boutons du premier |
 | D12 | Dans un chantier, **Signaler** | la phrase « Vis, consommables, outil en panne ? Utilise À commander » est en bas |
 | D13 | Au PC, onglet *Demandes* : coche « Commandé » sur une ligne ; rouvre « À commander » au téléphone | « ✓ Commandé ». Décoche |

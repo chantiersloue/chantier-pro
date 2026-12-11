@@ -1952,7 +1952,7 @@ test('(1.11) « ok » dans « N° » de la ligne « ➕ » : UNE ligne est ajout
   b.remplir('les lilas', 'plin', 'Bât. A, RDC', '50', 12);
   egal(p.series.lignes.length, avant, 'tant que « ok » n’est pas tapé, rien n’est créé');
   const dit = b.taper(G.colNumero, 'ok');
-  assert.ok(/^Série ajoutée : LES LILAS — Plinthes — Bât\. A, RDC\. Son numéro arrive en 10 minutes/.test(dit[0]), j(dit));
+  assert.ok(/^Série ajoutée : LES LILAS — Plinthes — Bât\. A, RDC\. Son numéro arrive tout seul, en 10 à 20 minutes/.test(dit[0]), j(dit));
   egal(p.series.lignes.length, avant + 1);
   const l = p.series.lignes[p.series.lignes.length - 1];
   egal([/^⏳[0-9a-f]{4}$/.test(l[0]), l[1], l[2], l[3], l[4], /^Planning \(tapée le 19\/11\/2026\)$/.test(l[12]), /^PLN-[0-9a-f-]{20,}$/.test(l[16]), l[18], l[20], l[25]],
@@ -2001,12 +2001,15 @@ test('(1.11) « ok » refusé, rien n’est créé : chantier ou type inconnu, t
   egal([b.attente().length, new Set(b.attente().map(r => r[0])).size, new Set(b.attente().map(r => r[16])).size], [20, 20, 20], 'vingt étiquettes et vingt références différentes');
 });
 
-test('(1.11) une série qui attend son numéro s’annule en effaçant son chantier : sa ligne de SÉRIES passe « annulée » (jamais supprimée), elle quitte la grille', () => {
+test('(1.11) une série qui attend son numéro s’annule en effaçant son « ⏳ » dans N° (pas son chantier) : sa ligne de SÉRIES passe « annulée » (jamais supprimée), elle quitte la grille', () => {
   const p = installe(), b = brouillon111(p), G = b.G;
   b.remplir('LES TILLEULS', 'Huisseries', 'Bât. C');
   b.taper(G.colNumero, 'ok');
   const n = p.series.lignes.length, la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
-  const dit = b.taper(G.colChantier, '', la);
+  // le chantier effacé n'annule rien (juste après « ok », cette ligne est à la place exacte du brouillon)
+  assert.ok(/attend son numéro.*efface son « ⏳ » dans la colonne N°/.test(b.taper(G.colChantier, '', la)[0]), j(p.toasts()));
+  egal([p.series.lignes[n - 1][4], p.pa().lignes[la - 1][G.colChantier - 1]], ['', 'LES TILLEULS']);
+  const dit = b.taper(G.colNumero, '', la);
   assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES TILLEULS — Huisseries\.$/.test(dit[0]), j(dit));
   const l = p.series.lignes[n - 1];
   egal([p.series.lignes.length, l[4], /^Annulée avant son numéro, dans PRÉVISION ATELIER \(19\/11\)$/.test(l[15]), p.pa().lignes.some(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0)], [n, 'annulée', true, false]);
@@ -2081,6 +2084,63 @@ test('(1.11) l’échange est refusé sans rien changer si le déplacement d’u
   v = j(p.ctx.srgEchanger_(p.ss, '2026-11-19', 'aller'));
   assert.ok(/les colonnes 9 et 15 ne portent pas les titres attendus/.test(v), v);
   egal([sr.lignes[0][8], sr.lignes[0][14] === titres0[14], p.g.noms('PLANNING').filter(n => /copie|ESSAI/.test(n))], ['Ma colonne', true, []]);
+});
+
+// ── après la relecture indépendante du 11/12/2026
+test('(1.11, relecture) un échange arrêté À MOITIÉ (le premier déplacement fait, pas le second) : le programme ne lit plus et n’écrit plus SÉRIES ; « Vérifier l’atelier » finit le déplacement', () => {
+  const p = installe(), sr = p.series, sh = p.ss.getSheetByName('SÉRIES');
+  signer111(p, 'v11.12');
+  const titres0 = sr.lignes[0].slice(0, 18);
+  sh.moveColumns(sh.getRange(1, 15, 1, 1), 9);      // comme si Google avait lâché entre les deux déplacements
+  egal([p.ctx.srEtatColonnes_(sr.lignes[0]), p.ctx.srgRegistre_(p.ss)], ['moitie', null]);
+  // une frappe dans SÉRIES (l'état) n'écrit rien nulle part
+  const avant = j(sr.lignes), b12 = sr.lignes.findIndex(r => r[0] === 'B0012') + 1;
+  sh.getRange(b12, 5).setValue('faite'); p.ctx.onEdit({ range: sh.getRange(b12, 5), source: p.ss, value: 'faite' });
+  sh.getRange(b12, 5).setValue(JSON.parse(avant)[b12 - 1][4]);
+  egal(j(sr.lignes), avant, 'aucune date, aucune remarque écrite dans une colonne décalée');
+  // un Google qui refuse encore : on s'arrête là, et c'est dit
+  p.g.sansDeplacement = true;
+  let v = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([v.ok, /ne sont pas dans un ordre connu/.test(v.message), /s’est arrêté en route/.test(j(v.remarques)), j(sr.lignes)], [false, true, true, avant]);
+  // … puis il répond : le second déplacement seul est fait
+  p.g.sansDeplacement = false;
+  v = j(p.ctx.plgVerifierAtelier_(p.ss));
+  assert.ok(/resté à moitié fait, est terminé : elle est en 9e colonne/.test(v), v.slice(0, 600));
+  const attendu = titres0.slice(); attendu[8] = titres0[14]; attendu[14] = titres0[8];
+  egal([sr.lignes[0].slice(0, 18), p.ctx.srEtatColonnes_(sr.lignes[0]), p.ctx.lire('SR_DISPO').bloque, !!p.ctx.srgRegistre_(p.ss)], [attendu, 'neuve', false, true]);
+  egal([sr.cachees.indexOf(9) < 0, sr.cachees.indexOf(15) > -1], [true, true], '« Faite le » est montrée, « Matériaux » cachée');
+});
+
+test('(1.11, relecture) après un échange réussi : « Faite le » montrée, « Matériaux » cachée ; le RETOUR ARRIÈRE TIENT : « Vérifier l’atelier » ne refait pas l’échange tant que la case C4 de RÉGLAGES ATELIER n’est pas effacée', () => {
+  const p = installe(), sr = p.series, re = p.ss.getSheetByName('RÉGLAGES ATELIER');
+  signer111(p, 'v11.12');
+  const titres0 = sr.lignes[0].slice(0, 18);
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.ctx.lire('SR_C').faiteLe, sr.cachees.indexOf(9) < 0, sr.cachees.indexOf(15) > -1], [9, true, true]);
+  const dit = p.ctx.remettreFaiteLeEnColonne15();
+  assert.ok(/revenue à sa place d’avant \(15e colonne\).*Elle y restera/.test(dit), dit);
+  egal([sr.lignes[0].slice(0, 18), re.getRange(4, 3).getValue(), re.getRange(4, 2).getValue()], [titres0, p.ctx.lire('SR_RESTER'), 'v11.12'], 'la version signée par le serveur est toujours là');
+  let v = j(p.ctx.plgVerifierAtelier_(p.ss));
+  assert.ok(/« Faite le » reste en 15e colonne de SÉRIES : tu l’y as remise \(retour arrière\)\. Pour la redéplacer : efface la case C4 de RÉGLAGES ATELIER/.test(v), v.slice(0, 700));
+  egal([sr.lignes[0].slice(0, 18), p.ctx.lire('SR_C').faiteLe], [titres0, 15]);
+  re.getRange(4, 3).setValue('');
+  v = j(p.ctx.plgVerifierAtelier_(p.ss));
+  assert.ok(/« Faite le » est maintenant juste avant les cases de commande/.test(v), v.slice(0, 700));
+  egal(p.ctx.lire('SR_C').faiteLe, 9);
+});
+
+test('(1.11, relecture) une ligne « ⏳ » refusée par le serveur, ou qui attend depuis la veille : la colonne Alerte de la grille le dit ; une désignation qui commence par « = » n’est jamais une formule', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Plinthes', '=+ Bât. A');
+  b.taper(G.colNumero, 'ok');
+  const l = p.series.lignes[p.series.lignes.length - 1];
+  egal(l[25], 'Bât. A');
+  const alerte = () => { p.calculer(); const x = p.pa().lignes.find(r => String(r[G.colNumero - 1]).indexOf('⏳') === 0); return x[G.colAlerte - 1]; };
+  egal(alerte(), p.ctx.lire('PA_ATTENTE_AIDE'));
+  l[15] = 'Numéro refusé : le type « Plinthes » n’est pas dans la liste des types.';
+  assert.ok(/^⚠ Numéro refusé : le type « Plinthes » n’est pas dans la liste des types\. Efface son « ⏳ » dans N°/.test(alerte()), alerte());
+  l[15] = ''; l[12] = 'Planning (tapée le 18/11/2026)';
+  assert.ok(/^⚠ attend son numéro depuis le 18\/11 : essaie le bouton « Numéroter… »/.test(alerte()), alerte());
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -37,7 +37,8 @@ const PA_BROUILLON = '➕', PA_ATTENTE = '⏳', PA_REF_PLANNING = 'PLN-', PA_ATT
 const PA_BROUILLON_SAISIE = [2, 3, 4, 5, 9];      // chantier, type, désignation, délai, heures : ce qui se tape sur la ligne « ➕ »
 const PA_BROUILLON_BLANCHES = [2, 3, 4, 5, 7, 9]; // … et la case « N° », où l'on tape « ok »
 const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, heures si tu les as), puis tape ok dans « N° ».';
-const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 minutes au plus, ou bouton de la page Séries). Pour annuler : efface son chantier.';
+const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 à 20 minutes ; plus vite : bouton de la page Séries de l’appli). Pour annuler : efface son « ⏳ » dans N°.';
+const PA_REFUS_SERVEUR = 'Numéro refusé';      // le début de ce que le serveur écrit dans « Remarque » quand il ne peut pas numéroter
 const PA_PRECISION_MAX = 80;             // la précision montrée dans la grille (au-delà : elle se change dans SÉRIES)
 const PA_TRAIT = '#666666';              // le trait à gauche de chaque lundi
 const PA_LARGEUR_JOUR = 26;
@@ -507,8 +508,12 @@ function paGrille_(o) {
     const i = ligne();
     numeros.push('');
     ['', plTexte_(x.chantier), plTexte_(x.type), plTexte_(x.precision).slice(0, PA_PRECISION_MAX), paDelaiCourt_(x.delai), '', plTexte_(x.etiquette), '',
-      x.heures === null || x.heures === undefined ? '' : x.heures, '', '', '', PA_ATTENTE_AIDE].forEach((v, c) => { valeurs[i][c] = v; fonds[i][c] = PA_FOND.programme; });
-    couleurs[i][PA_G.colAlerte - 1] = PA_TEXTE.gris;
+      x.heures === null || x.heures === undefined ? '' : x.heures, '', '', '',
+      // (relecture du 11/12/2026) un refus du serveur, ou une attente de plus d'un jour, se lit ici, sans attendre « Vérifier l'atelier »
+      x.refus ? '⚠ ' + x.refus + ' Efface son « ⏳ » dans N° pour l’annuler, puis retape-la.'
+        : (x.depuis && o.aujourdhui && x.depuis < o.aujourdhui ? '⚠ attend son numéro depuis le ' + x.depuis.slice(8, 10) + '/' + x.depuis.slice(5, 7) + ' : essaie le bouton « Numéroter… » de la page Séries de l’appli. Pour annuler : efface son « ⏳ » dans N°.' : PA_ATTENTE_AIDE)
+    ].forEach((v, c) => { valeurs[i][c] = v; fonds[i][c] = PA_FOND.programme; });
+    couleurs[i][PA_G.colAlerte - 1] = x.refus || (x.depuis && o.aujourdhui && x.depuis < o.aujourdhui) ? '#CC0000' : PA_TEXTE.gris;
   });
   // … et LA LIGNE « ➕ » : le brouillon d'une nouvelle série. Ce que Franck y a tapé est remis tel quel par pagDessiner_.
   let ligBrouillon = 0;
@@ -531,7 +536,8 @@ function paEnAttente_(lignes) {
     if (n.indexOf(PA_ATTENTE) !== 0 || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
     const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
     liste.push({ etiquette: n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
-      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '' });
+      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
+      refus: (rq => { const k = rq.indexOf(PA_REFUS_SERVEUR); return k < 0 ? '' : rq.slice(k).split(' — ')[0].slice(0, 140); })(plTexte_(r[SR_C.remarque - 1])) });
   });
   return liste;
 }

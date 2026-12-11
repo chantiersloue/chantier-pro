@@ -13,10 +13,10 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.11 | `@@PLANNING@@` |
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.11 | `@@PUBLICATION@@` |
-| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.12 | `@@SERVEUR_PROD@@` |
-| Pages de l'appli | 10.12 | `@@PAGES@@` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.11 | `94d59b8590` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.11 | `29cf9d617d` |
+| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.12 | `1d87ca792b` |
+| Pages de l'appli | 10.12 | `9c38524b3e` |
 
 ## L'ordre exact
 
@@ -35,15 +35,15 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 ## Avant de commencer (moi, puis toi)
 
 - [ ] **Moi** : j'amène la branche principale dans `lot-17`, je relance toutes les séries de tests, je te reconfirme les **quatre empreintes**.
-- [ ] **Toi** : `node outils\envoyer-test.js --sans-porte` dans `chantier-pro-lot16` (c'est le fichier exact qui ira en production ; l'empreinte affichée doit être `@@SERVEUR_PROD@@`).
+- [ ] **Toi** : `node outils\envoyer-test.js --sans-porte` dans `chantier-pro-lot16` (c'est le fichier exact qui ira en production ; l'empreinte affichée doit être `1d87ca792b`).
 - [ ] **Toi** : une sauvegarde du vrai planning : dans le Sheet « Planning Loué », *Fichier → Créer une copie*, nommée « Planning Loué — sauvegarde avant atelier ». Tu la garderas un mois.
 - [ ] **Toi** : dans l'éditeur du vrai planning et dans celui du projet de publication, copie le programme actuel dans un fichier texte sur ton PC (Ctrl+A, Ctrl+C, coller dans le Bloc-notes, enregistrer). C'est ton retour arrière le plus rapide.
 
 ## Marche 4 — le planning (20 minutes) — à faire en premier
 
-- [ ] **Projet de publication de production, EN PREMIER** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. En haut du fichier : empreinte `@@PUBLICATION@@`. (En 1.11 la grille de PRÉVISION ATELIER gagne deux colonnes : collé en second, l'ancien programme de publication la redessinerait à l'ancienne.)
+- [ ] **Projet de publication de production, EN PREMIER** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. En haut du fichier : empreinte `29cf9d617d`. (En 1.11 la grille de PRÉVISION ATELIER gagne deux colonnes : collé en second, l'ancien programme de publication la redessinerait à l'ancienne.)
 - [ ] Dans le projet de publication : lance **`verifierPublication`** (liste en haut → ▶). Une seule autorisation nouvelle est attendue : **envoyer des mails** (le point atelier du lundi, éteint). Toute autre : n'accepte pas, dis-le-moi.
-- [ ] **Vrai planning, tout de suite après** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. Empreinte `@@PLANNING@@`.
+- [ ] **Vrai planning, tout de suite après** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. Empreinte `94d59b8590`.
 - [ ] Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué **1.11** ».
 - [ ] Menu **Installer les séries d'atelier (une seule fois)**. Vérifie dans RÉGLAGES ATELIER : environnement « **PRODUCTION** ».
 - [ ] Menu **Installer les commandes d'atelier (une seule fois)**.
@@ -59,11 +59,11 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 **Ce qui a changé pour les gars à la fin de cette marche : rien.**
 
-**Retour arrière de la marche 4** : recolle dans les deux projets les programmes que tu as copiés dans le Bloc-notes, Ctrl+S, F5. Les onglets ajoutés (SÉRIES, COMMANDES, PRÉVISION ATELIER…) peuvent rester : l'ancien programme ne les lit pas. Si une semaine a été abîmée : *Fichier → Historique des versions* du Sheet, ou la copie de sauvegarde. **Si « Faite le » a déjà changé de place** (marche 6) : avant de recoller un ancien programme, lance d'abord la fonction **`remettreFaiteLeEnColonne15`** dans l'éditeur du planning 1.11 (liste en haut → ▶) : elle remet la colonne à sa place d'avant et garde une copie cachée.
+**Retour arrière de la marche 4** : recolle dans les deux projets les programmes que tu as copiés dans le Bloc-notes, Ctrl+S, F5. Les onglets ajoutés (SÉRIES, COMMANDES, PRÉVISION ATELIER…) peuvent rester : l'ancien programme ne les lit pas. Si une semaine a été abîmée : *Fichier → Historique des versions* du Sheet, ou la copie de sauvegarde. **Si « Faite le » a déjà changé de place** (marche 6) : avant de recoller un ancien programme, lance d'abord la fonction **`remettreFaiteLeEnColonne15`** dans l'éditeur du planning 1.11 (liste en haut → ▶) : elle remet la colonne à sa place d'avant, garde une copie cachée, et écrit une marque dans la case C4 de RÉGLAGES ATELIER : tant que cette case est remplie, « Vérifier l'atelier » ne refait pas le déplacement.
 
 ## Marche 3 — le serveur et l'appli (25 minutes) — après le planning
 
-- [ ] Éditeur Apps Script **de production** de l'appli : remplace tout `Code.gs` par `A-COLLER-DANS-APPS-SCRIPT/Code.gs` du dossier `chantier-pro-lot16`. La ligne `VERSION_API` dit **v11.12** ; la ligne `EMPREINTE_SERVEUR` dit `@@SERVEUR_PROD@@`. **Enregistre.**
+- [ ] Éditeur Apps Script **de production** de l'appli : remplace tout `Code.gs` par `A-COLLER-DANS-APPS-SCRIPT/Code.gs` du dossier `chantier-pro-lot16`. La ligne `VERSION_API` dit **v11.12** ; la ligne `EMPREINTE_SERVEUR` dit `1d87ca792b`. **Enregistre.**
 - [ ] Lance les installations, l'une après l'autre (liste en haut → la fonction → ▶) : **`installerLot10Production`** (onglets *Demandes* et *Articles* du groupe B, et la ligne « À commander (petit matériel) » de l'onglet *Réglages*, **case décochée**), puis **`installerLot16Production`** (les réglages de l'atelier, **cases décochées**). Chacune finit par `✅ … installation terminée.` et se relance sans danger. Je te confirme la liste ce jour-là.
 - [ ] Si Google demande une autorisation : lis la liste. Je t'aurai dit avant lesquelles sont attendues. **Une autorisation que je n'ai pas annoncée : n'accepte pas, dis-le-moi.** Coche **toutes** les cases de l'écran (un droit non coché n'est pas redemandé tout seul ; en cas d'oubli : fonction `redemanderAutorisations`).
 - [ ] ⚙ *Paramètres du projet* → *Propriétés du script* : la propriété **`PLANNING_SHEET_ID`** vaut l'identifiant du **vrai** Sheet « Planning Loué » (la même valeur que `PLANNING_ID` du projet de publication de production). Elle y est peut-être déjà.

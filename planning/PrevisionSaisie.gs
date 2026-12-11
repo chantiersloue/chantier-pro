@@ -368,12 +368,14 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   l[SR_C.demandee - 1] = 'Planning (tapée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')'; l[SR_C.ref - 1] = SR_REF_PLANNING + uuid;
   if (heures !== '') { l[SR_P.heuresFiche - 1] = heures; l[SR_P.calcul - 1] = PV_MODES.fiche; }
   l[SR_P.precision - 1] = precision;
+  // (relecture du 11/12/2026) rien de ce qui est ajouté ne peut être pris pour une formule
+  for (let k = 0; k < l.length; k++) if (typeof l[k] === 'string') l[k] = l[k].replace(/^[=+\s]+/, '');
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)
   SpreadsheetApp.flush();
   return { ok: true, etiquette: etiquette, message: 'Série ajoutée : ' + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
-    + '. Son numéro arrive en 10 minutes au plus (tout de suite : page « Séries » de l’appli, bouton « Numéroter… »).' };
+    + '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).' };
 }
-// Annuler une série qui attend encore son numéro (son chantier a été effacé dans la grille) : sa ligne de SÉRIES passe « annulée »
+// Annuler une série qui attend encore son numéro (son étiquette « ⏳ » a été effacée dans la colonne N° de la grille) : sa ligne de SÉRIES passe « annulée »
 // (jamais supprimée). Si le numéro vient d'arriver, rien n'est annulé ici. Rend { ok, message }.
 function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
   const reg = srgRegistre_(ss), x = reg ? paEnAttente_(reg.lignes).filter(a => a.etiquette === etiquette)[0] : null;
@@ -475,12 +477,19 @@ function pagSurEdition_(ss, sh, plage, tapee) {
         if (blanches) return 'brouillon';
         refaire(); return 'hors des jours';
       }
-      // … et une série qui attend son numéro (« ⏳ ») : son chantier effacé = elle est annulée ; rien d'autre ne s'y tape
+      // … et une série qui attend son numéro (« ⏳ ») : son étiquette effacée dans « N° » = elle est annulée ; rien d'autre ne s'y
+      // tape (relecture du 11/12/2026 : pas le chantier — juste après « ok », cette ligne est à la place exacte du brouillon)
       if (nl === 1 && nc === 1 && l1 >= lig1 && saisie) {
-        const etiquette = plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]);
+        let etiquette = plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]);
+        // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à sa place — les
+        // lignes en attente sont juste au-dessus de la ligne « ➕ », dans l'ordre de SÉRIES — et à son chantier et son type
+        if (!etiquette && c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '' && ligneB > 0 && l1 < ligneB) {
+          const regA = srgRegistre_(ss), att = regA ? paEnAttente_(regA.lignes) : [], x = att[l1 - (ligneB - att.length)], r = tete[l1 - 1] || [];
+          if (x && plTexte_(r[PA_G.colChantier - 1]) === x.chantier && plTexte_(r[PA_G.colType - 1]) === x.type) etiquette = x.etiquette;
+        }
         if (etiquette.indexOf(PA_ATTENTE) === 0) {
-          if (c1 === PA_G.colChantier && plTexte_(saisie[0][0]) === '') { const a = pagAnnulerAttente_(ss, etiquette, aujourdhui); refaire(); dire(a.message); return { annulee: a.ok ? etiquette : '' }; }
-          refaire(); dire('Cette série attend son numéro : elle se modifiera quand elle l’aura (10 minutes au plus). Pour l’annuler : efface son chantier.'); return 'en attente';
+          if (c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '') { const a = pagAnnulerAttente_(ss, etiquette, aujourdhui); refaire(); dire(a.message); return { annulee: a.ok ? etiquette : '' }; }
+          refaire(); dire('Cette série attend son numéro : elle se modifiera quand elle l’aura (10 à 20 minutes). Pour l’annuler : efface son « ⏳ » dans la colonne N°.'); return 'en attente';
         }
       }
       // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était) ;

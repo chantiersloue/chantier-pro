@@ -101,6 +101,7 @@ function scenario() {
   r.pdf1 = (e.pdfs.filter(p => /Série B0001/.test(p.sujet)).pop() || { texte: '' }).texte;
   await page.goto(SERIES); await page.waitForTimeout(2500);
   r.poseurPage = await vue();
+  r.poseurNumeroter = await page.evaluate(() => document.getElementById('bloc-planning').hidden);
 
   // 3. Côté conducteur : la tuile sans compteur, la série dans « Dernières séries », son PDF, l'annulation avec un motif
   await connecter('conducteur1');
@@ -108,6 +109,11 @@ function scenario() {
   r.conducteurAccueil = await accueil();
   await page.goto(SERIES); await page.waitForTimeout(2500);
   r.conducteurPage = await vue();
+  // (appli 10.12) le bouton « Numéroter les séries tapées dans le planning » : un conducteur seulement
+  r.numeroter = await page.evaluate(() => ({ montre: !document.getElementById('bloc-planning').hidden, haut: Math.round(document.getElementById('btn-numeroter').getBoundingClientRect().height),
+    large: document.documentElement.scrollWidth <= innerWidth }));
+  await page.evaluate(() => document.getElementById('btn-numeroter').click()); await page.waitForTimeout(3000);
+  r.numeroterMsg = await page.evaluate(() => [document.getElementById('msg-numeroter').textContent, document.getElementById('btn-numeroter').disabled]);
   await toucher('Voir le PDF'); await page.waitForTimeout(2000);
   r.pdfSerie = await page.evaluate(() => { const a = document.querySelector('#liste-recentes .carte .actions a'); return a ? [a.textContent, a.href.slice(0, 5), a.target] : null; });
   await toucher('Annuler la série…'); await page.waitForTimeout(300);
@@ -319,6 +325,8 @@ setTimeout(() => {
       && /Pas de réponse/.test(r.horsReseauGeste) && /ne sera pas donné deux fois/.test(r.horsReseauGeste) && r.seriesApresHorsReseau === 4, j([r.horsReseau, r.horsReseauGeste, r.seriesApresHorsReseau]));
     verifier('réseau lent : la liste gardée est là tout de suite (« Mise à jour… »), puis elle est à jour',
       /Mise à jour/.test(r.lentPendant.info) && r.lentPendant.cartesRecentes.length === 4 && r.lentApres.info === '' && r.lentApres.cartesRecentes.length === 4, j([r.lentPendant.info, r.lentApres.info, r.lentApres.cartesRecentes]));
+    verifier('(appli 10.12) « Numéroter les séries tapées dans le planning » : caché au poseur ; pour un conducteur, un bouton de 44 px au moins, sans débordement, qui répond et se réactive',
+      r.poseurNumeroter === true && r.numeroter.montre && r.numeroter.haut >= 44 && r.numeroter.large && /Aucune série n’attend son numéro dans le planning/.test(r.numeroterMsg[0]) && r.numeroterMsg[1] === false, j([r.poseurNumeroter, r.numeroter, r.numeroterMsg]));
     console.log(' Le lien du registre, le PC');
     verifier('series.html?pdf=b3 (saisie courte de B0003) : un bouton « Télécharger le PDF » (52 px), puis un lien « Prêt » ; numéro inconnu, série annulée ou chantier d’un autre : refus clair',
       r.pdfLien.visible && r.pdfLien.titre === 'PDF de la série B0003' && r.pdfLien.haut >= 52 && r.pdfPret && /Prêt/.test(r.pdfPret[0]) && r.pdfPret[1] === 'blob:'

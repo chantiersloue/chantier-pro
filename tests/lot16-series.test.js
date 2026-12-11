@@ -1115,4 +1115,49 @@ test('« Faite le » échangée avec « Matériaux » (planning 1.11) : le serve
   egal([journal(g)[1][13], se.lignes.length, se.lignes[2][0]], ['écrit', 3, 'B0002']);
 });
 
+// ── après la relecture indépendante du 11/12/2026
+test('(relecture) un échange des colonnes arrêté à moitié dans le planning : le serveur ne lit ni n’écrit le registre (garde-fou), il reprend une fois le déplacement fini', () => {
+  const g = environnement();
+  envoyer(g, 'seb');
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'], t0 = se.lignes[0].slice();
+  egal(/^mat/i.test(String(t0[8]).normalize('NFD').replace(/[̀-ͯ]/g, '')), true, 'le registre d’essai a bien sa colonne « Matériaux » en 9e');
+  // le premier déplacement seul : 15 → 9, les colonnes 9 à 14 glissent d'un cran
+  const demi = t0.slice(); demi.splice(8, 0, demi.splice(14, 1)[0]);
+  se.lignes[0] = demi;
+  assert.throws(() => g.ctx.serRegistreOuvrir_(), /le déplacement de la colonne « Faite le » n’est pas terminé/);
+  const avant = JSON.stringify(se.lignes);
+  se.lignes.push(lignePln(REF_A));
+  g.now += 11 * 60 * 1000;
+  g.ctx.seriesPassage_();
+  egal(se.lignes[se.lignes.length - 1][0], '⏳' + REF_A.slice(4, 8), 'aucun numéro écrit dans un onglet décalé');
+  egal(JSON.stringify(se.lignes.slice(0, -1)), avant);
+  // le second déplacement fait (10 → 15) : la nouvelle disposition, tout repart
+  const neuf = t0.slice(); neuf[8] = t0[14]; neuf[14] = t0[8];
+  se.lignes[0] = neuf;
+  g.now += 11 * 60 * 1000;
+  g.ctx.seriesPassage_();
+  assert.ok(/^B\d{4}$/.test(se.lignes[se.lignes.length - 1][0]), String(se.lignes[se.lignes.length - 1][0]));
+});
+
+test('(relecture) une ligne annulée dans le planning PENDANT le passage (après la lecture du début) ne reçoit pas de numéro ; dix lignes refusées ne bloquent pas les suivantes', () => {
+  const g = environnement();
+  avecPrevision(g);
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  se.lignes.push(lignePln(REF_A), lignePln(REF_B));
+  const ligneA = se.lignes.length - 2, journal0 = journal(g).length;
+  // Franck efface le « ⏳ » de la première entre la lecture du registre et son tour : simulé par la fonction appelée entre les deux
+  const vraie = g.ctx.serRegistreAPrevision_;
+  g.ctx.serRegistreAPrevision_ = sh => { se.lignes[ligneA][4] = 'annulée'; return vraie(sh); };
+  const b = g.ctx.serNumeroterPlanning_();
+  g.ctx.serRegistreAPrevision_ = vraie;
+  egal([b.numerotees.length, b.reste, se.lignes[ligneA][0], /^B\d{4}$/.test(se.lignes[ligneA + 1][0]), journal(g).length - journal0], [1, 0, '⏳' + REF_A.slice(4, 8), true, 1], 'un seul numéro donné, à la seconde');
+  // dix lignes refusées (type inconnu), puis une bonne : au premier passage les dix sont refusées, au suivant la bonne passe devant
+  for (let i = 0; i < 10; i++) se.lignes.push(lignePln('PLN-c0000000-0000-4000-8000-00000000001' + i, { type: 'Type inventé' }));
+  egal(g.ctx.serNumeroterPlanning_().refusees.length, 10);
+  const REF_C = 'PLN-d1d1d1d1-0000-4000-8000-000000000009';
+  se.lignes.push(lignePln(REF_C));
+  const b2 = g.ctx.serNumeroterPlanning_();
+  egal([b2.numerotees.length, /^B\d{4}$/.test(se.lignes[se.lignes.length - 1][0])], [1, true], 'la bonne ligne n’attend pas derrière les dix refusées');
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -221,6 +221,7 @@ function plgCalculerSeries_(ss, aujourdhui, options) {
 // Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
 function plgSurEditionSeries_(ss, plage, valeur) {
   srgDisposition_(ss);      // (planning 1.11) « Faite le » en 9e ou en 15e colonne
+  if (SR_DISPO.bloque) return;      // colonnes dans un ordre inconnu : rien n'est écrit (« Vérifier l'atelier » répare)
   const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1, l1 = plage.getRow(), l2 = l1 + plage.getNumRows() - 1;
   // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
   // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
@@ -486,7 +487,11 @@ function plgCreerSuivante_(ss) {
   const depuis = plgSemaineActive_(ss), s = plgLireSemaine_(depuis), listes = plgListes_(ss);
   // Lot 16 : une tâche d'atelier qui porte un numéro de série n'est PAS recopiée (elle se replace à la main)
   const reg = srgRegistre_(ss);
-  const suivante = plSemaineSuivante_(s, listes.index, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) : null), nom = plNomOnglet_(suivante.lundi);
+  // (relecture du 11/12/2026) les titres réglés type par type (RÉGLAGES ATELIER, colonne J) partent aussi avec leur série
+  let indexTitres = listes.index;
+  try { if (reg) indexTitres = Object.assign({}, listes.index, { taches: ((listes.index && listes.index.taches) || []).concat(srTitres_(srgReglages_(ss).types)) }); }
+  catch (err) { console.error('titres des types :', err && err.message); }
+  const suivante = plSemaineSuivante_(s, indexTitres, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) : null), nom = plNomOnglet_(suivante.lundi);
   // planning 1.10 : les renforts à l'atelier (SALARIÉS, colonne G) — celui dont le renfort commence y entre, celui dont il est fini en sort
   let renfort = { faits: [], remarques: [] };
   try { if (typeof pagSalaries_ === 'function') renfort = plAppliquerRenforts_(suivante, pagRenforts_(pagSalaries_(ss)), true); } catch (err) { console.error('créer la semaine suivante, renforts :', err && err.message); }
@@ -966,6 +971,10 @@ function plgVerifierAtelier_(ss) {
   // de l'appli et le programme de publication savent la lire aux deux places
   try { const e = srgEchanger_(ss, plgAujourdhui_(), 'aller'); if (e && e.texte) installe.push(e.texte); }
   catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : « Faite le » n’a pas pu être déplacée (' + String(err && err.message).slice(0, 120) + ').'); }
+  // (relecture du 11/12/2026) un déplacement arrêté en route : on s'arrête là, rien d'autre n'est lu ni écrit dans SÉRIES
+  srgDisposition_(ss);
+  if (SR_DISPO.bloque) return { ok: false, remarques: installe, message: (installe.length ? installe.join('\n') + '\n\n' : '') + 'Onglet ' + SR_ONGLETS.series + ' : ses colonnes ne sont pas dans un ordre connu. '
+    + 'Rien d’autre n’a été vérifié. Relance « Vérifier l’atelier » ; si ce message revient, ne touche à rien dans ' + SR_ONGLETS.series + ' et dis-le à Claude.' };
   // … et les séries tapées dans PRÉVISION ATELIER qui attendent leur numéro
   try {
     const reg0 = srgRegistre_(ss), attente = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [];
@@ -973,7 +982,7 @@ function plgVerifierAtelier_(ss) {
       const hier = plDecaler_(plgAujourdhui_(), -1), vieilles = attente.filter(x => x.depuis && x.depuis < hier).length;
       installe.push((vieilles ? '⚠ ' : '• ') + attente.length + ' série(s) tapée(s) dans ' + PA_ONGLETS.prevision + ' attendent leur numéro'
         + (vieilles ? ', dont ' + vieilles + ' depuis plus d’un jour : le serveur de l’appli passe-t-il (toutes les 10 minutes) ? Les séries sont-elles allumées dans Réglages ? Essaie le bouton « Numéroter… » de la page « Séries » de l’appli.'
-          : ' (le serveur de l’appli le donne en 10 minutes au plus).'));
+          : ' (le serveur de l’appli le donne en 10 minutes ; la grille le montre au passage suivant).'));
     }
   } catch (err) { console.error('vérifier l’atelier, séries en attente :', err && err.message); }
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
