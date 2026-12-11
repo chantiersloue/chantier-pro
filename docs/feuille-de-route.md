@@ -1,9 +1,20 @@
-# Feuille de route — mise à jour du 10/12/2026, nuit (atelier : planning 1.9 fini et serveur v11.10 construits sur `lot-19`, à recoller sur TEST le 11/12)
+# Feuille de route — mise à jour du 11/12/2026 (atelier : planning 1.9 en essais sur TEST ; livraison suivante prête sur `lot-20` : planning 1.10, serveur v11.11, appli 10.11)
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 quinquies. 11/12/2026 : tes réponses de la nuit sont construites — branche `lot-20` (pas encore dans ton dossier)
+
+- **Ta séance du 11/12 se fait avec le planning 1.9 et le serveur v11.10** (paragraphe « 0 quater », dossier `chantier-pro-lot16`, commit `920248e`). **Je n'ai pas touché à ce dossier.** Le planning 1.9 peut partir en production avec ces fichiers-là si tes essais sont bons.
+- **La livraison suivante est sur la branche `lot-20`** (dossier `chantier-pro-lot18`, commit `e1b21d6`, poussée sur GitHub) : **Planning Loué 1.10** (programme du planning **`50b4a98d2b`**, programme de publication **`27ba80c5c2`**), **serveur v11.11** (**`46cd8cc0d8`** avec outils d'essai, **`1f587fd704`** sans), **appli 10.11** (pages `c7d12c5827`). **Rien sur TEST ni en production, aucun déclencheur, aucun mail. Rien n'a tourné chez Google.**
+- **Dedans** : « Comparer prévu / réalisé » avec ta méthode (réalisé ÷ prévu, toutes les séries comptent) ; la page Séries de l'appli montre le délai du planning ; **interrupteur « À commander (petit matériel) »**, éteint par défaut (le serveur et l'appli peuvent partir en production sans attendre le bloc D) ; la précision se tape dans PRÉVISION ATELIER ; **atelier jusqu'à 8 gars** (initiales et couleurs fixes dans SALARIÉS, colonnes E et F ; « Ba », « Be » ; « b+be ») ; **menu « Renfort à l'atelier… »** (un poseur ou un intérimaire pour quelques semaines).
+- **Relecture indépendante (un tour)** : aucun point bloquant, 5 importants et 9 mineurs corrigés (`DECISIONS.md`, D20-60 à D20-67).
+- **Quand tu le demandes** (après ta séance, ou après la production du planning 1.9) : j'amène `lot-20` dans `chantier-pro-lot16`. Feuille d'essais : `docs/essais-1-10.md` (blocs 1, I, J, K, L, environ 1 heure). Procédure de production à jour : `docs/production-atelier.md`.
+- **Fait à ta demande** : le fichier privé `reprise-placements.xlsx` est supprimé.
+- **En attente de toi** : ton avis sur l'onglet TYPES À COLLER ; « envoi fait, je commence » pour que je pose les déclencheurs de TEST.
+- **Mes questions** : faut-il que « Comparer » refasse lui-même les tours (appliquer, recalculer) ? La largeur des colonnes de jours reste à 26 points (deux gars à deux lettres le même jour débordent) : à élargir ou non ?
 
 ## 0 quater. 10/12/2026 (nuit) : planning 1.9 fini, serveur v11.10 — séance d'essais du 11/12
 
