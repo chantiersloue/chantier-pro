@@ -13,8 +13,8 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.10 | `50b4a98d2b` |
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.10 | `27ba80c5c2` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.10 | `bdfb459b5c` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.10 | `4db58b474b` |
 | `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.11 | `1f587fd704` |
 | Pages de l'appli | 10.11 | `c7d12c5827` |
 
@@ -41,8 +41,8 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 ## Marche 4 — le planning (20 minutes) — à faire en premier
 
-- [ ] **Vrai planning** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. En haut du fichier : empreinte `50b4a98d2b`.
-- [ ] **Projet de publication de production** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. Empreinte `27ba80c5c2`. **Les deux programmes doivent être recollés à la suite** : le calcul de nuit du programme de publication doit connaître PRÉVISION ATELIER.
+- [ ] **Vrai planning** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. En haut du fichier : empreinte `bdfb459b5c`.
+- [ ] **Projet de publication de production** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. Empreinte `4db58b474b`. **Les deux programmes doivent être recollés à la suite** : le calcul de nuit du programme de publication doit connaître PRÉVISION ATELIER.
 - [ ] Dans le projet de publication : lance **`verifierPublication`** (liste en haut → ▶). Une seule autorisation nouvelle est attendue : **envoyer des mails** (le point atelier du lundi, éteint). Toute autre : n'accepte pas, dis-le-moi.
 - [ ] Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué **1.10** ».
 - [ ] Menu **Installer les séries d'atelier (une seule fois)**. Vérifie dans RÉGLAGES ATELIER : environnement « **PRODUCTION** ».

@@ -1419,6 +1419,38 @@ test('relecture du 11/12 — l’initiale et la couleur d’un gars reparti (not
   egal(p.serie('B0012')[25], '');
   egal(p.erreurs(), []);
 });
+test('planning 1.10 — la largeur d’un jour suit son contenu : « +Pa+T » élargit la colonne de ce jour seulement (juste ce qu’il faut) ; la case vidée, elle revient à 26 ; une frappe ordinaire ne règle aucune largeur', () => {
+  const r = R(), J = r.lire('PA_LARGEUR_JOUR');
+  const grille = [[], [], [], ['', '', '', '', '', '', '', '', '', '', '', 'B', '+B+T', '+Ba+Be', '', '+Ba+Be+Th']];
+  grille.unshift(['', '', '', '', '', '', '', '', '', '', '', 'Lundi très long', '', '', '', '']);      // une ligne du haut : jamais comptée
+  egal(r.paJoursLarges_(grille, 5), [[14, 48], [16, 69]], '4 caractères ou moins : rien ; au-delà : 6 + 7 par caractère');
+  egal([r.paLargesTexte_([[14, 48], [16, 69]]), r.paLargesLire_('14:48,16:69'), r.paLargesLire_(''), r.paLargesTexte_([])], ['14:48,16:69', { 14: 48, 16: 69 }, {}, '']);
+  egal(r.paJoursLarges_([['', '', '', '', '', '', '', '', '', '', '', 'x'.repeat(40)]], 1), [[12, 100]], 'jamais plus de 100');
+  // dans la grille : Paul M. reçoit l'initiale « Pa » (SALARIÉS, colonne E), puis « pa+t » est tapé un mardi
+  const p = installe(), ss = p.ss;
+  p.ctx.plgVerifierAtelier_(ss);
+  const sal = ss.getSheetByName('SALARIÉS'), lp = salaries(p).findIndex(l => l[0] === 'Paul M.') + 1;
+  sal.getRange(lp, 5).setValue('Pa');
+  p.ctx.plgVerifierAtelier_(ss);
+  const sh = ss.getSheetByName(PA), c = p.col('2026-11-24'), largeur = k => sh.getColumnWidth(k);
+  let reglages = 0; const regler = sh.setColumnWidth; sh.setColumnWidth = (a, b) => { reglages++; return regler(a, b); };
+  egal([largeur(c), largeur(c + 1)], [J, J]);
+  // une frappe ordinaire (une seule initiale) : aucune largeur n'est réglée
+  egal(p.frappe('B0012', '2026-11-25', 't'), []);
+  egal(reglages, 0, 'aucun réglage de largeur pour une frappe ordinaire');
+  egal([largeur(c), largeur(c + 1)], [J, J]);
+  egal(p.frappe('B0012', '2026-11-24', 'pa+t'), []);
+  egal([p.caseDe('B0012', '2026-11-24'), largeur(c), largeur(c - 1), largeur(c + 1), reglages], ['+Pa+T', 41, J, J, 1], 'cette colonne seulement, en un seul réglage');
+  assert.ok(/ L\d+:41$/.test(String(p.pa().lignes[1][2])), String(p.pa().lignes[1][2]));
+  // « Vérifier l'atelier » ne change rien ; la case vidée : la colonne revient à 26, et la grille ne retient plus rien
+  // « Vérifier l'atelier » remet une largeur changée à la main
+  sh.setColumnWidth(c, 26); reglages = 0;
+  p.ctx.plgVerifierAtelier_(ss);
+  egal([largeur(c), reglages], [41, 1]);
+  egal(p.frappe('B0012', '2026-11-24', ''), []);
+  egal([largeur(c), / L/.test(String(p.pa().lignes[1][2])), reglages], [J, false, 2], 'un seul réglage de plus : le retour à 26');
+  egal(p.erreurs(), []);
+});
 test('l’affiche A3 et les semaines : 6 puis 8 lignes d’atelier tiennent toujours sur la feuille (le texte baisse à chaque gars ajouté, jamais sous 7 points)', () => {
   const r = R();
   const faire = (np, na) => { const s = { lundi: '2026-11-23', pose: [], atelier: [] };

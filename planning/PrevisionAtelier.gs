@@ -35,6 +35,9 @@ const PA_LARGEUR_DESIGNATION_AVANT = 90, PA_PRECISION_MAX = 80;      // la large
 const PA_LARGEUR_ALERTE_AVANT = 120;     // la largeur de « Alerte » jusqu'au planning 1.8 (plusieurs alertes côte à côte demandent plus de place)
 const PA_TRAIT = '#666666';              // le trait à gauche de chaque lundi
 const PA_LARGEUR_JOUR = 26;
+// (planning 1.10) une case de jour de plus de 4 caractères (« +Ba+Be » : deux gars, des initiales à deux lettres) : la colonne de CE jour
+// seulement est élargie, juste ce qu'il faut (6 points + 7 par caractère, 100 au plus) ; elle revient à 26 quand la case est vidée
+const PA_JOUR_LARGE = { caracteres: 4, base: 6, parCaractere: 7, max: 100 };
 // PLACEMENTS À VENIR : une ligne = une série, un jour, un gars. Trois cases techniques en ligne 1 : F1 = la version du programme
 // de publication (écrite chaque nuit) ; G1 = le jour où le programme du planning a vu pour la première fois F1 sans cette version ;
 // H1 = depuis quand des cases de la grille sont « en attente » (heure en millisecondes ; « 1 » = grille à redessiner en entier).
@@ -165,6 +168,24 @@ function paAccuse_(texte, gars) {
   if (!lu.noms.length) return { texte: '', fond: PA_FOND.blanc };
   const de = nom => (gars || []).filter(g => plNorm_(g.nom) === plNorm_(nom))[0];
   return { texte: (lu.noms.length > 1 ? '+' : '') + lu.noms.map(n => de(n).code).join('+'), fond: de(lu.noms[0]).couleur || PA_FOND.inconnu };
+}
+// (planning 1.10) LES COLONNES DE JOURS PLUS LARGES QUE LES AUTRES. valeurs = la grille ; lig1 = la ligne de la première série.
+// Rend [[colonne, largeur]], pour les seules colonnes dont une case de série dépasse PA_JOUR_LARGE.caracteres.
+function paJoursLarges_(valeurs, lig1) {
+  const larges = [], nbCol = valeurs && valeurs.length ? valeurs[0].length : 0;
+  for (let k = PA_G.nbGauche; k < nbCol; k++) {
+    let n = 0;
+    for (let i = Math.max(0, lig1 - 1); i < valeurs.length; i++) { const l = plTexte_(valeurs[i][k]).length; if (l > n) n = l; }
+    if (n > PA_JOUR_LARGE.caracteres) larges.push([k + 1, Math.min(PA_JOUR_LARGE.max, PA_JOUR_LARGE.base + PA_JOUR_LARGE.parCaractere * n)]);
+  }
+  return larges;
+}
+// Ces colonnes, écrites à la suite de l'empreinte des couleurs (« 12:48,17:41 ») et relues : { 12: 48, 17: 41 }
+function paLargesTexte_(larges) { return (larges || []).map(x => x[0] + ':' + x[1]).join(','); }
+function paLargesLire_(texte) {
+  const o = {};
+  plTexte_(texte).split(',').forEach(x => { const m = x.match(/^(\d+):(\d+)$/); if (m) o[Number(m[1])] = Number(m[2]); });
+  return o;
 }
 // Les gars tels que la grille les montre (les lignes de la charge : l'initiale en A, le nom en B), avec leur couleur — sans rien
 // relire d'autre. tete = les colonnes de gauche de la grille ; entetes = l'indice de la ligne des titres.
@@ -782,7 +803,10 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   if (memSh && marque !== tech[2]) poser(PA_M.colAttente, marque);
   // l'empreinte des couleurs, APRÈS les cases en attente (elles font partie de ce qui est dessiné)
   const empreinte = plEmpreinte_(JSON.stringify([g.fonds, g.couleurs, g.gras]));
-  g.valeurs[PA_G.ligSemaines - 1][PA_G.colEmpreinte - 1] = empreinte;
+  // (planning 1.10) à sa suite, après « L » : les colonnes de jours élargies. La grille retient ainsi ses largeurs : rien n'est relu, et
+  // une largeur n'est réglée que le jour où elle doit changer (une frappe ordinaire ne coûte pas un appel de plus)
+  const larges = paJoursLarges_(g.valeurs, g.lig1), largesTexte = paLargesTexte_(larges);
+  g.valeurs[PA_G.ligSemaines - 1][PA_G.colEmpreinte - 1] = empreinte + (largesTexte ? ' L' + largesTexte : '');
   let morceaux = [];      // [ligne, colonne, lignes de valeurs]
   if (memesLignes && !tout) {
     // (planning 1.9) MOINS D'ÉCRITURES : deux morceaux d'une même ligne séparés par des cases que personne ne tape (au-dessus des
@@ -809,7 +833,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // une case de jour dont le TEXTE est réécrit (une initiale grise jamais écrite, remise à vide), ou une grille remise en entier :
   // les couleurs sont refaites aussi, même si l'empreinte dit qu'elles n'ont pas changé (l'accusé de réception les a changées)
   const joursChanges = morceaux.some(m => m[0] >= g.lig1 && m[1] + m[2][0].length - 1 >= PA_G.colJour1);
-  const memeFormes = !force && !etendu && !expire && memesLignes && !joursChanges && plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]) === empreinte;
+  const memeFormes = !force && !etendu && !expire && memesLignes && !joursChanges && plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]).split(' L')[0] === empreinte;
   // les lignes d'une saisie dans les jours : leur présentation est TOUJOURS remise (la poignée de recopie et le copier-coller
   // emportent la couleur, le gras et les traits de la case d'origine ; l'accusé de réception a grisé l'initiale)
   const dansJours = (rects || []).filter(r => r.c2 >= PA_G.colJour1 && r.l2 >= PA_G.ligSemaines);
@@ -841,6 +865,14 @@ function pagDessiner_(ss, aujourdhui, c, options) {
       sh.getRange(g.lig1, PA_G.colJour1, Math.max(1, sh.getMaxRows() - g.lig1 + 1), nbJours).setHorizontalAlignment('center');
     } catch (err) { console.error('prévision atelier, alignement :', err && err.message); }
   }
+  // (planning 1.10) LA LARGEUR DES JOURS : seules les colonnes dont la largeur doit changer sont réglées (celles qui étaient larges et ne
+  // le sont plus reviennent à PA_LARGEUR_JOUR). Une grille remise en entier dans d'autres semaines : même règle, par colonne.
+  try {
+    const avantL = paLargesLire_((plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]).split(' L')[1]) || ''), apresL = paLargesLire_(largesTexte);
+    Object.keys(avantL).forEach(c => { if (!apresL[c] && Number(c) <= g.nbCol) sh.setColumnWidth(Number(c), PA_LARGEUR_JOUR); });
+    // « Vérifier l'atelier » (force) : les colonnes larges sont toutes remises (une largeur changée à la main, un onglet présenté de nouveau)
+    Object.keys(apresL).forEach(c => { if (force || avantL[c] !== apresL[c]) sh.setColumnWidth(Number(c), apresL[c]); });
+  } catch (err) { console.error('prévision atelier, largeur des jours :', err && err.message); }
   // (planning 1.9) LES TRAITS entre les semaines : remis sur les lignes de la saisie ; partout à « Vérifier l'atelier »
   try { if (force || etendu) pagTraits_(sh); else if (bande && bande.l2 >= bande.l1) pagTraits_(sh, bande.l1, bande.l2); }
   catch (err) { console.error('prévision atelier, traits :', err && err.message); }

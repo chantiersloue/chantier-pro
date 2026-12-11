@@ -18,8 +18,8 @@
 | Serveur de TEST (avec porte) | v11.11 | `46cd8cc0d8` |
 | Serveur de production (sans porte) | v11.11 | `1f587fd704` |
 | Pages de l'appli | 10.11 | `c7d12c5827` |
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.10 | `50b4a98d2b` |
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.10 | `27ba80c5c2` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.10 | `bdfb459b5c` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.10 | `4db58b474b` |
 
 ## Bloc 1 — installation (10 minutes)
 
@@ -48,7 +48,7 @@
 | J1 | Menu **Afficher les onglets cachés**, onglet **SALARIÉS** | colonnes E, F, G avec leurs titres ; une initiale et un numéro de couleur pour chaque gars de l'atelier ; la colonne D (comptes) intacte |
 | J2 | Menu **Ajouter un gars…** : trois gars d'essai à l'atelier, dont deux qui commencent par la même lettre | PRÉVISION ATELIER : une ligne de charge par gars, une couleur différente pour chacun, les titres restent figés |
 | J3 | Dans SALARIÉS, écris « Ba » et « Be » (ou « B » et « Be ») pour les deux ; change un numéro de couleur ; menu **Vérifier l'atelier** | les initiales et la couleur ont changé dans la grille |
-| J4 | Dans la grille, tape « ba », puis « ba+be » sur un autre jour | prises ; la case montre « Ba », « +Ba+Be » ; dans la semaine, la série est écrite chez les deux |
+| J4 | Dans la grille, tape « ba », puis « ba+be » sur un autre jour | prises ; la case montre « Ba », « +Ba+Be » ; dans la semaine, la série est écrite chez les deux. **La colonne du jour de « +Ba+Be » s'élargit seule** (les autres ne bougent pas) ; efface la case : elle reprend sa largeur |
 | J5 | **À regarder** : en tapant « b », Sheets propose-t-il de compléter tout seul ? | dis-moi ce qu'il propose (je ne peux pas l'essayer sans Google) |
 | J6 | Vide la ligne de pose d'un poseur d'essai dans la semaine prochaine. Menu **Renfort à l'atelier…** : son nom, puis les numéros de la semaine prochaine et de la suivante (« 51 à 52 ») | message « … est en renfort à l'atelier de … à …, puis il revient à la pose » ; dans la semaine prochaine, sa ligne est à l'atelier ; la semaine en cours n'a pas changé |
 | J6 bis | Relance le menu sur lui avec **une seule** semaine (la seconde) | « … revient à la pose » pour la semaine prochaine : elle lui rend sa ligne de pose ; il n'est plus à l'atelier que la semaine d'après. Puis remets les deux semaines (« 51 à 52 ») pour la suite |
