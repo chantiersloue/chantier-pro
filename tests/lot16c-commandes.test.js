@@ -277,7 +277,9 @@ test('quatre onglets créés (À COMMANDER juste avant COMMANDES ; planning 1.9 
   egal(p.cde.lignes[0][24], 'Dernier calcul');
   assert.ok(/^19\/11\/2026 à \d\d h \d\d$/.test(p.cde.lignes[0][25]), p.cde.lignes[0][25]);
   egal([p.cde.cases['2:14'], p.cde.cases['2:19'], p.cde.cases['1000:14'], p.cde.cases['2:15']], [true, true, true, undefined], 'cases à cocher : Reçu et Annulée');
-  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=$M2<>""', '=$M2<>""', '=$L2="reçue partiellement"']);
+  // planning 1.11 : le retard seul colore (la case « État » en rouge gras, la ligne en rouge) ; quatre colonnes cachées ; « Reçu » large, en vert
+  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"']);
+  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14]], [[7, 11, 13, 18], 90], '« N° devis », « Besoin », « Alerte », « Bon » : cachées, jamais supprimées');
   egal(p.cde.validations.map(x => x.c).sort(), [2, 3, 4], 'trois listes de choix : fournisseur, famille, chantier');
   assert.ok(p.cde.validations.every(x => x.v.invalide === true), 'des avertissements seulement : rien n’est jamais refusé');
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), regle = type => { const l = re.lignes.filter(x => x[4] === type)[0]; return [l[7], l[8]]; };
@@ -1084,6 +1086,23 @@ test('le rangement de COMMANDES : les lignes entières sont déplacées, aucune 
   p.coller(6, { four: 'FOURNISSEUR C', fam: 'Divers', num: 'N5', cmd: new Date(2026, 10, 18) });
   egal(p.ctx.cdgRanger_(p.ss), { rangees: 0, pourquoi: 'la colonne « Ordre » n’est pas posée (lance « Vérifier l’atelier »)' });
   egal(p.cde.lignes.slice(1, 6).map(l => v(l, 'num')[0]), ['N2', 'N3', 'N4', 'N1', 'N5']);
+});
+test('planning 1.11 — un onglet COMMANDES déjà installé : « Vérifier l’atelier » cache les quatre colonnes, élargit « Reçu » et remplace les deux règles « toute alerte » par les règles de retard ; une seule fois (une colonne remontrée à la main le reste)', () => {
+  const p = planning(), sh = p.ss.getSheetByName('COMMANDES');
+  // l'état d'avant la 1.11 : les deux règles « toute alerte », rien de caché
+  const avant = p.cde.regles.filter(x => !/en retard/.test(x.formule));
+  const vieille = () => p.ctx.SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$M2<>""').setFontColor('#CC0000').setRanges([sh.getRange(2, 1, 10, 21)]).build();
+  sh.setConditionalFormatRules(avant.concat([vieille(), vieille()]));
+  p.cde.cachees.length = 0; delete p.cde.largeurs[14];
+  const t = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
+  assert.ok(/✅ Onglet COMMANDES : vue allégée/.test(t), t);
+  egal(p.cde.regles.map(x => x.formule).filter(f => /M2/.test(f)), ['=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")']);
+  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14], p.cde.lignes[0].slice(0, 23)], [[7, 11, 13, 18], 90, p.ctx.lire('CD_TITRES')], 'aucune colonne supprimée ni déplacée');
+  // relancé : rien n'est refait (Franck a remontré une colonne : elle reste visible)
+  p.cde.cachees.length = 0;
+  const t2 = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
+  assert.ok(!/vue allégée/.test(t2), t2);
+  egal([p.cde.cachees, p.cde.regles.filter(x => /M2/.test(x.formule)).length], [[], 2]);
 });
 test('un Sheet du planning 1.8 : « Vérifier l’atelier » pose la colonne « Ordre », les listes des types, convertit À COMMANDER et supprime CDE À RECEVOIR ; relancé, il ne refait rien', () => {
   const p = planning(), ac = p.g.onglet('PLANNING', 'À COMMANDER'), re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), acSh = p.ss.getSheetByName('À COMMANDER');

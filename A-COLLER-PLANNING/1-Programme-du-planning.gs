@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte bdfb459b5c
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ddec6e6910
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2173,6 +2173,29 @@ function cdJjmmaaaa_(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/
 // LES GESTES SUR LE SHEET (ss = le classeur « Planning Loué »)
 // ══════════════════════════════════════════════════════════
 // L'onglet COMMANDES, reconnu à sa ligne de titres EXACTE ; null sinon (pas installé, ou un autre onglet du même nom)
+// PLANNING 1.11 (demande de Franck du 11/12/2026) — LA VUE DE COMMANDES, ALLÉGÉE. « N° devis », « Besoin », « Alerte » et « Bon » sont
+// CACHÉES, jamais supprimées : les skills remplissent « N° devis » et « Bon », le calcul et le point du lundi lisent « Besoin » et
+// « Alerte ». Aucune colonne ne change de numéro. « Alerte » cachée, « Reçu » se retrouve juste après « État » : élargie, en couleur.
+// Le retard se voit dans « État » : la ligne en rouge, la case « État » en rouge gras — pour les deux alertes de retard seulement
+// (les autres alertes restent dans la colonne cachée et dans le point du lundi).
+const CD_CACHEES = [CD_C.devis, CD_C.besoin, CD_C.alerte, CD_C.bon];
+const CD_RETARDS = [CD_ALERTES.retard, CD_ALERTES.habituelDepasse];
+const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90;
+// La formule des deux règles « en retard » (une somme de comparaisons : aucun séparateur d'arguments, qui change avec la langue du Sheet)
+function cdFormuleRetard_() { const a = '$' + cdCol_(CD_C.alerte) + '2'; return '=' + CD_RETARDS.map(x => '(' + a + '="' + x + '")').join('+'); }
+// Les règles de couleur de COMMANDES pour les alertes : la ligne en rouge, la case « État » en rouge gras
+function cdgReglesRetard_(co) {
+  const n = Math.max(1, co.getMaxRows() - 1), regle = () => SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(cdFormuleRetard_());
+  return [regle().setFontColor(PL_ROUGE).setBold(true).setRanges([co.getRange(2, CD_C.etat, n, 1)]).build(),
+    regle().setFontColor(PL_ROUGE).setRanges([co.getRange(2, 1, n, CD_C.ref)]).build()];
+}
+// La vue : colonnes cachées, « Reçu » large et en couleur. Rend rien ; lève une erreur si Google refuse.
+function cdgVue_(co) {
+  CD_CACHEES.forEach(c => co.hideColumns(c));
+  co.setColumnWidth(CD_C.recu, CD_LARGEUR_RECU);
+  co.getRange(2, CD_C.recu, Math.max(1, co.getMaxRows() - 1), 1).setBackground(CD_FOND_RECU);
+  co.getRange(1, CD_C.recu).setBackground(CD_FOND_RECU_TITRE).setFontWeight('bold');
+}
 function cdgOnglet_(ss) {
   const sh = ss.getSheetByName(CD_ONGLETS.commandes);
   if (!sh) return null;
@@ -2704,6 +2727,16 @@ function cdgNeuf_(ss) {
       .setRanges([co.getRange(2, 1, Math.max(1, co.getMaxRows() - 1), CD_C.ref)]).build()]));
     faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : une commande reçue en partie (reliquat rempli) est sur fond orange.');
   });
+  essai('COMMANDES, vue allégée (planning 1.11)', () => {
+    const regles = co.getConditionalFormatRules(), retard = cdgFormuleNormale_(cdFormuleRetard_());
+    if (regles.some(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) === retard)) return;      // déjà fait : une colonne remontrée à la main le reste
+    // les deux règles d'avant (« toute alerte » : la case « Alerte » en rouge gras, la ligne en rouge) sont remplacées
+    const avant = cdgFormuleNormale_('=$' + cdCol_(CD_C.alerte) + '2<>""');
+    co.setConditionalFormatRules(regles.filter(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) !== avant).concat(cdgReglesRetard_(co)));
+    cdgVue_(co);
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : vue allégée. Les colonnes « N° devis », « Besoin », « Alerte » et « Bon » sont cachées (elles servent toujours aux calculs et aux skills : '
+      + 'clic droit sur les lettres des colonnes voisines → « Afficher » pour les revoir) ; « Reçu » est juste après « État », en vert ; une commande en retard a sa ligne en rouge et son état en rouge gras.');
+  });
   essai('SÉRIES, couleurs des cases de commande', () => {
     const regles = se.getConditionalFormatRules(), n = Math.max(1, se.getMaxRows() - 1), ajout = [], a = cdCol_(SR_C.cdePortes), x = cdCol_(SR_X.suiviPortes);
     if (!regles.some(r => cdgFormuleRegle_(r).indexOf('ISLOGICAL') > -1))
@@ -2808,7 +2841,7 @@ function cdgInstaller_(ss, aujourdhui) {
     co.getRange(1, 1, 1, CD_C.nb).setValues([CD_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
     co.setFrozenRows(1);
     try {
-      const n = Math.max(1, co.getMaxRows() - 1), zone = co.getRange(2, 1, n, CD_C.ref), e = '$' + col(CD_C.etat) + '2', a = '$' + col(CD_C.alerte) + '2';
+      const n = Math.max(1, co.getMaxRows() - 1), zone = co.getRange(2, 1, n, CD_C.ref), e = '$' + col(CD_C.etat) + '2';
       // texte brut partout (un n° de commande, « 2027-S02 ») sauf les trois dates et les deux cases à cocher
       [[1, CD_C.recu - 1], [CD_C.recu + 1, CD_C.annulee - 1], [CD_C.annulee + 1, CD_C.nb]].forEach(x => co.getRange(2, x[0], n, x[1] - x[0] + 1).setNumberFormat('@'));
       [CD_C.commandeeLe, CD_C.arcLe, CD_C.recueLe].forEach(c => co.getRange(2, c, n, 1).setNumberFormat('dd/MM/yyyy'));
@@ -2817,12 +2850,11 @@ function cdgInstaller_(ss, aujourdhui) {
       co.setConditionalFormatRules([
         regle('=' + e + '="' + CD_ETATS.annulee + '"', x => x.setFontColor(SR_GRIS).setStrikethrough(true)),
         regle('=' + e + '="' + CD_ETATS.recue + '"', x => x.setFontColor(SR_GRIS)),
-        regle('=' + a + '<>""', x => x.setFontColor(PL_ROUGE).setBold(true), co.getRange(2, CD_C.alerte, n, 1)),   // l'alerte : en rouge gras
-        regle('=' + a + '<>""', x => x.setFontColor(PL_ROUGE)),                                                   // et toute sa ligne en rouge
-      ]);
+      ].concat(cdgReglesRetard_(co)));      // (planning 1.11) le retard : la case « État » en rouge gras, la ligne en rouge
       [[CD_C.fournisseur, 170], [CD_C.famille, 130], [CD_C.chantier, 200], [CD_C.series, 120], [CD_C.resume, 220], [CD_C.numero, 130], [CD_C.livraison, 100], [CD_C.besoin, 90],
         [CD_C.etat, 150], [CD_C.alerte, 150], [CD_C.reliquat, 150], [CD_C.bon, 180], [CD_C.remarque, 220], [CD_C.ref, 170], [CD_C.calcul, 170]].forEach(x => co.setColumnWidth(x[0], x[1]));
       co.getRange(1, CD_C.etat, co.getMaxRows(), 2).protect().setDescription('Commandes : état et alerte, écrits par le programme').setWarningOnly(true);
+      cdgVue_(co);      // (planning 1.11) quatre colonnes cachées, « Reçu » large et en couleur
       co.getRange(1, CD_C.ref, co.getMaxRows(), CD_C.nb - CD_C.ref + 1).protect().setDescription('Commandes : colonnes techniques, écrites par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + CD_ONGLETS.commandes + ' : présentation incomplète (' + err.message + ').'); }
     faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' créé (le suivi unique, toutes familles : une ligne par commande).');
