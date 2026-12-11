@@ -11,6 +11,7 @@
 | O | Une nouvelle série tapée dans la grille | 10 min | à faire |
 | Q | « Faite le » juste avant les cases de commande (SÉRIES) | 10 min | à faire |
 | P | COMMANDES : la vue allégée | 5 min | peut sauter |
+| R | Les gestes de l'appli à refaire (la copie d'essai était restée en 10.8) | 15 min | R1 à R6 à faire **avant la production du serveur et de l'appli** ; R7 à R9 peuvent sauter |
 | D | Groupe B : « À commander » et le point du vendredi | 40 min | peut sauter ; **à faire avant de cocher l'interrupteur en production** |
 
 ## Les empreintes à contrôler
@@ -31,6 +32,7 @@
 |---|---|---|
 | 1.1 | Dis-moi « je commence » : je pose les déclencheurs de TEST | ma réponse |
 | 1.2 | Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte` | l'empreinte du serveur de TEST ci-dessus |
+| 1.2 bis | **La copie d'essai de l'appli** : elle ne suit pas l'envoi du serveur. Demande-moi de la publier (ou lance `node outils\publier-essai.js`), puis ouvre l'appli « Loué ESSAI » | « ✅ Publiée et vérifiée » ; dans l'appli, « À propos » dit **10.12** et l'empreinte des pages ci-dessus |
 | 1.3 | **Projet de publication de TEST** : colle `2-Programme-de-publication.gs`, Ctrl+S, puis lance **`installerPublication`** (il remet les deux minuteries si tu avais lancé `arreterPublication`, puis fait la vérification) | « Version signée… Planning Loué 1.11 » |
 | 1.4 | **Planning de TEST** : colle `1-Programme-du-planning.gs`, Ctrl+S, F5 | « À propos » : Planning Loué 1.11 |
 | 1.5 | Appli « Loué ESSAI », page **Séries d'atelier**, bouton **Numéroter les séries tapées dans le planning** | « Aucune série n'attend son numéro dans le planning. » (ce geste fait aussi signer sa version au serveur, sans attendre 10 minutes) |
@@ -103,6 +105,22 @@ Si Q2 ou Q3 n'est pas bon : **ne touche à rien** dans SÉRIES et dis-le-moi (la
 | P1 | Onglet COMMANDES | « N° devis », « Besoin », « Alerte » et « Bon » ne sont plus à l'écran (cachées, pas supprimées). « Reçu » est juste après « État », large, en vert |
 | P2 | Une commande dont la livraison prévue est passée | sa ligne en rouge, son état en rouge gras |
 | P3 | Coche **Reçu** | la ligne se grise, comme avant |
+
+## Bloc R — les gestes de l'appli à refaire (15 minutes)
+
+Pendant les essais de la 1.9 et de la 1.10, la copie d'essai de l'appli était restée en **10.8**. Ce qui se regardait **dans l'appli** n'a donc pas pu être vu ; ce qui se regardait dans le planning, dans les Sheets ou dans les mails reste bon.
+
+| N° | Geste | Ce que tu dois voir |
+|---|---|---|
+| R1 | *(ancien 26)* Compte de **poseur** : ouvre la fiche de fabrication | pas de case « Temps prévu » (elle y est avec ton compte) ; sous le bouton d'envoi : « Le numéro de série est donné à l'envoi. La fiche part au conducteur du chantier, qui la vérifie. » |
+| R2 | *(ancien 27)* Toujours en poseur : envoie la fiche | « Série B00xx : fiche enregistrée. » ; tuile **Séries d'atelier** → « Mes fiches de fabrication » : la fiche avec son numéro et « Voir le PDF » |
+| R3 | Ton compte, page **Séries d'atelier** | « Nouvelle série (fiche faite hors de l'appli) » avec la case **Précision** ; la liste « Dernières séries » ; le bouton « Numéroter les séries tapées dans le planning » |
+| R4 | *(ancien L1)* Dans PRÉVISION ATELIER, change le délai de la série de R2 ; recharge la page Séries | la carte montre la semaine du planning, et « (demandée : semaine N) » |
+| R5 | *(ancien L2)* Efface ce délai dans le planning ; recharge la page | « sans délai (demandée : semaine N) » |
+| R6 | *(ancien S1)* Retape un délai dans le planning, puis, page Séries, **annule cette série** avec un motif | dans SÉRIES, la ligne passe « annulée » et sa semaine souhaitée est toujours celle que tu as tapée |
+| R7 | *(anciens L3 et L4)* Onglet *Réglages* de l'appli : décoche « À commander (petit matériel) » ; accueil avec un compte de poseur ; puis recoche et recharge | décochée : pas de tuile « À commander » ; cochée : la tuile apparaît (c'est aussi le geste D0) |
+| R8 | *(ancien L5)* Décoche ; téléphone hors réseau, ouvre « À commander » par son adresse, envoie une demande, remets le réseau | « pas encore en service : ce que tu envoies attend dans le téléphone » ; rien dans l'onglet *Demandes* ; recoche : la demande part |
+| R9 | Si tu as un compte au rôle **Atelier** : ouvre la fiche de fabrication | la case « Temps prévu » est là |
 
 ## Bloc D — groupe B (40 minutes) — peut sauter, à faire avant de cocher l'interrupteur en production
 
