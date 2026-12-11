@@ -500,7 +500,8 @@ function plSemaineSuivante_(s, index, estSerie) {
   // titre, « SAV Dupont / B0012 … » garde « SAV Dupont » (relecture du 10/12/2026).
   const sansSeries = valeur => {
     if (typeof estSerie !== 'function') return valeur;
-    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).map(plNorm_);
+    // (planning 1.11) les titres que le programme écrit au-dessus d'une série (« Préparation »…) partent aussi, même hors de la liste
+    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).concat(typeof SR_TITRE_DEFAUT === 'undefined' ? [] : SR_TITRES_PROPRES.concat([SR_TITRE_DEFAUT])).map(plNorm_);
     const garder = l.map(x => !estSerie(x));
     l.forEach((x, i) => {
       if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;

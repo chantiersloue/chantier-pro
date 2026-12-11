@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 1fcabd0981
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 80d81928d2
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -504,7 +504,8 @@ function plSemaineSuivante_(s, index, estSerie) {
   // titre, « SAV Dupont / B0012 … » garde « SAV Dupont » (relecture du 10/12/2026).
   const sansSeries = valeur => {
     if (typeof estSerie !== 'function') return valeur;
-    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).map(plNorm_);
+    // (planning 1.11) les titres que le programme écrit au-dessus d'une série (« Préparation »…) partent aussi, même hors de la liste
+    const l = plMorceaux_(valeur), taches = ((index && index.taches) || []).concat(typeof SR_TITRE_DEFAUT === 'undefined' ? [] : SR_TITRES_PROPRES.concat([SR_TITRE_DEFAUT])).map(plNorm_);
     const garder = l.map(x => !estSerie(x));
     l.forEach((x, i) => {
       if (!garder[i] || !plEstTitre_(x) || taches.indexOf(plNorm_(x)) < 0 || l[i + 1] === undefined || !estSerie(l[i + 1])) return;
@@ -1262,7 +1263,12 @@ const SR_LIGNES_MAX = 5000;       // lignes lues dans SÉRIES, au plus
 // RÉGLAGES ATELIER : B2 = l'environnement ; B3 = le lien « Nouvelle série » ; ligne 6 : A, B, C = LE préfixe des séries (« B »),
 // son libellé et le dernier numéro donné (écrit par l'appli) ; à partir de la ligne 6 : E et G = les types (type, abréviation pour
 // le planning). La colonne F reste vide : elle portait un préfixe par type, il n'y en a plus.
-const SR_R = { ligEnv: 2, ligLien: 3, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colAbrev: 7, nbCol: 7 };
+const SR_R = { ligEnv: 2, ligLien: 3, colValeur: 2, ligTitres: 5, lig1: 6, max: 60, colPrefixe: 1, colLibelle: 2, colDernier: 3, colType: 5, colOrdre: 6, colAbrev: 7, colTitre: 10, nbCol: 7, nbLu: 10 };
+// (planning 1.11) Colonne F : l'ORDRE du type dans PRÉVISION ATELIER (un nombre ; vide = l'ordre de la liste). Colonne J : le TITRE
+// écrit dans la case d'un gars au-dessus des séries de ce type (« Huisseries », « Préparation »…). Vide : srTitreDefaut_.
+const SR_TITRE_DEFAUT = 'Préparation';
+const SR_TITRES_PROPRES = ['Huisseries', 'Gaines techniques', 'Vantaux GT'];      // ces types gardent leur nom pour titre
+const SR_R_TITRES = { ordre: 'Ordre dans la prévision (1, 2, 3…)', titre: 'Titre écrit dans la semaine' };
 const SR_PREFIXE = 'B';           // la seule lettre des numéros de série
 // Les types proposés à Franck (08/12/2026), avec leur abréviation pour le planning : il les change lui-même dans RÉGLAGES ATELIER.
 const SR_TYPES_DEFAUT = [['Huisseries', 'Huiss.'], ['Mobilier', 'Mob.'], ['Portes intérieures / blocs-portes', 'Portes'],
@@ -1280,16 +1286,40 @@ const SR_GRIS = '#9E9E9E', SR_FOND_ALERTE = '#F8D7DA';
 // ══════════════════════════════════════════════════════════
 // LES RÈGLES (aucun service de Google)
 // ══════════════════════════════════════════════════════════
-// Les types (lignes [type, abréviation]) : un type écrit deux fois ne compte qu'une fois
+// Les types (lignes [type, abréviation, ordre, titre]) : un type écrit deux fois ne compte qu'une fois
 function srTypes_(lignes) {
   const vus = {}, liste = [];
   (lignes || []).forEach(l => {
     const type = plTexte_(l[0]);
     if (!type || vus[plNorm_(type)]) return;
     vus[plNorm_(type)] = true;
-    liste.push({ type: type, abrev: plTexte_(l[1]) });
+    const ordre = /^\d{1,4}([.,]\d+)?$/.test(plTexte_(l[2])) ? Number(plTexte_(l[2]).replace(',', '.')) : null;
+    liste.push({ type: type, abrev: plTexte_(l[1]), ordre: ordre, titre: plTexte_(l[3]), rang: liste.length });
   });
   return liste;
+}
+// (planning 1.11) LE TITRE écrit dans la case d'un gars au-dessus d'une série de ce type : celui de RÉGLAGES ATELIER (colonne J) ;
+// sinon le type lui-même pour Huisseries, Gaines techniques et Vantaux GT, et « Préparation » pour tous les autres.
+function srTitreDefaut_(type) {
+  const propre = SR_TITRES_PROPRES.filter(x => plNorm_(x) === plNorm_(type))[0];
+  return propre || SR_TITRE_DEFAUT;
+}
+function srTitre_(type, types) {
+  const t = (types || []).filter(x => plNorm_(x.type) === plNorm_(type))[0];
+  return t && t.titre ? t.titre : srTitreDefaut_(type);
+}
+// Tous les titres que le programme peut écrire (sans doublon) : ceux des types, et les titres par défaut
+function srTitres_(types) {
+  const vus = {}, liste = [];
+  (types || []).map(x => srTitre_(x.type, types)).concat(SR_TITRES_PROPRES).concat([SR_TITRE_DEFAUT]).forEach(x => { if (x && !vus[plNorm_(x)]) { vus[plNorm_(x)] = true; liste.push(x); } });
+  return liste;
+}
+// Le rang d'un type dans PRÉVISION ATELIER : son ordre (colonne F) s'il est écrit, sinon sa place dans la liste, après les types
+// qui ont un ordre ; un type qui n'est pas dans la liste : tout en bas.
+function srRangType_(type, types) {
+  const t = (types || []).filter(x => plNorm_(x.type) === plNorm_(type))[0];
+  if (!t) return 20000;
+  return t.ordre !== null && t.ordre !== undefined ? t.ordre : 10000 + (t.rang || 0);
 }
 // « B0012 » (au moins 4 chiffres ; au-delà de 9999, le numéro s'allonge : B10000)
 function srNumero_(rang) { const n = String(rang); return SR_PREFIXE + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
@@ -1469,11 +1499,46 @@ function srgReglages_(ss) { return plMemo_('srReglages', () => srgReglagesLus_(s
 function srgReglagesLus_(ss) {
   const sh = ss.getSheetByName(SR_ONGLETS.reglages);
   if (!sh || sh.getLastRow() < SR_R.lig1) return { env: '', types: srTypes_(SR_TYPES_DEFAUT), problemes: [] };
-  const v = sh.getRange(SR_R.lig1, 1, Math.min(SR_R.max, sh.getLastRow() - SR_R.lig1 + 1), SR_R.nbCol).getValues();
+  const nbLignes = Math.min(SR_R.max, sh.getLastRow() - SR_R.lig1 + 1);
+  let v;
+  try { v = sh.getRange(SR_R.lig1, 1, nbLignes, SR_R.nbLu).getValues(); }
+  catch (err) { v = sh.getRange(SR_R.lig1, 1, nbLignes, SR_R.nbCol).getValues(); }      // un onglet de moins de 10 colonnes
   const prefixe = plTexte_(v[0][SR_R.colPrefixe - 1]), problemes = [];
   if (prefixe.toUpperCase() !== SR_PREFIXE) problemes.push('le préfixe des séries (case A' + SR_R.lig1 + ') doit être « ' + SR_PREFIXE + ' » ; il vaut « ' + prefixe.slice(0, 10) + ' »');
   return { env: plTexte_(sh.getRange(SR_R.ligEnv, SR_R.colValeur).getValue()).toUpperCase(),
-    types: srTypes_(v.map(r => [r[SR_R.colType - 1], r[SR_R.colAbrev - 1]])), problemes: problemes };
+    types: srTypes_(v.map(r => [r[SR_R.colType - 1], r[SR_R.colAbrev - 1], r[SR_R.colOrdre - 1], r[SR_R.colTitre - 1]])), problemes: problemes };
+}
+// (planning 1.11) RÉGLAGES ATELIER, les deux colonnes des types : « Ordre dans la prévision » (F) et « Titre écrit dans la semaine »
+// (J). Posées une fois (repère : leur titre) ; les titres proposés sont écrits pour les types déjà listés, jamais par-dessus
+// une valeur. Les titres sont ajoutés à la liste des tâches de l'atelier (LISTES), pour que les semaines les reconnaissent.
+function srgTypesReglages_(ss) {
+  const faits = [], re = ss.getSheetByName(SR_ONGLETS.reglages);
+  if (!re || re.getLastRow() < SR_R.ligTitres) return faits;
+  if (re.getMaxColumns() < SR_R.colTitre) re.insertColumnsAfter(re.getMaxColumns(), SR_R.colTitre - re.getMaxColumns());
+  const entete = p => p.setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+  const types = re.getRange(SR_R.lig1, SR_R.colType, SR_R.max, 1).getValues().map(r => plTexte_(r[0]));
+  if (plTexte_(re.getRange(SR_R.ligTitres, SR_R.colOrdre).getValue()) !== SR_R_TITRES.ordre) {
+    // la colonne F portait un préfixe par type jusqu'au lot 16 : ce qui n'est pas un nombre y est effacé (plus rien ne le lit)
+    const f = re.getRange(SR_R.lig1, SR_R.colOrdre, SR_R.max, 1), v = f.getValues();
+    if (v.some(r => plTexte_(r[0]) && !/^\d{1,4}([.,]\d+)?$/.test(plTexte_(r[0])))) f.setValues(v.map(r => [/^\d{1,4}([.,]\d+)?$/.test(plTexte_(r[0])) ? r[0] : '']));
+    entete(re.getRange(SR_R.ligTitres, SR_R.colOrdre).setValue(SR_R_TITRES.ordre));
+    try { re.setColumnWidth(SR_R.colOrdre, 210); } catch (err) { /* largeur par défaut */ }
+    faits.push('✅ ' + SR_ONGLETS.reglages + ' : colonne « ' + SR_R_TITRES.ordre + ' » (F). Écris 1, 2, 3… devant les types pour choisir leur ordre dans ' + (typeof PA_ONGLETS === 'undefined' ? 'la prévision' : PA_ONGLETS.prevision) + ' ; vide : l’ordre de la liste.');
+  }
+  if (plTexte_(re.getRange(SR_R.ligTitres, SR_R.colTitre).getValue()) !== SR_R_TITRES.titre) {
+    const z = re.getRange(SR_R.lig1, SR_R.colTitre, SR_R.max, 1), v = z.getValues();
+    z.setNumberFormat('@').setValues(v.map((r, i) => [plTexte_(r[0]) || (types[i] ? srTitreDefaut_(types[i]) : '')]));
+    entete(re.getRange(SR_R.ligTitres, SR_R.colTitre).setValue(SR_R_TITRES.titre));
+    try { re.setColumnWidth(SR_R.colTitre, 210); } catch (err) { /* largeur par défaut */ }
+    faits.push('✅ ' + SR_ONGLETS.reglages + ' : colonne « ' + SR_R_TITRES.titre + ' » (J) : le mot écrit dans la case d’un gars au-dessus des séries de ce type (« '
+      + SR_TITRES_PROPRES.join(' », « ') + ' » pour ces types, « ' + SR_TITRE_DEFAUT + ' » pour les autres). Tu peux le changer type par type.');
+  }
+  // les titres dans la liste des tâches de l'atelier (rien si tous y sont déjà)
+  if (typeof plgAjouterTaches_ === 'function') {
+    const titres = srTitres_(srgReglagesLus_(ss).types), n = plgAjouterTaches_(ss, titres);
+    if (n) faits.push('✅ ' + PL_ONGLETS.listes + ' : ' + n + ' tâche(s) ajoutée(s) à la liste des tâches de l’atelier (les titres des séries).');
+  }
+  return faits;
 }
 // Les valeurs d'un onglet de semaine, en UNE lecture (deux avant : le nombre de lignes, puis les valeurs) ; null s'il est trop court.
 function plgValeursSemaine_(sh) {
@@ -3300,6 +3365,30 @@ function pvCase_(valeur, registre) {
   });
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
+// (planning 1.11 : cette règle sert aussi à « Placer une série » ; elle était dans PrevisionAtelier.gs)
+// AJOUTER une série dans une case d'atelier. tache = le titre du bloc (« Huisseries ») ou '' ; ligneSerie = « B0012 Huiss. 901 ».
+// Mêmes règles que « Placer une série » : la case vide reçoit le bloc ; une case qui ne contient que le titre resté seul reçoit la
+// série dessous ; après une demi-absence, le bloc est écrit dessous ; sinon AU-DESSUS (ce qui y était ne devient pas son titre).
+// Une case qui contient déjà la série n'est pas touchée.
+function paAjouter_(avant, tache, ligneSerie, numero, registre) {
+  const lignes = plMorceaux_(avant);
+  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
+  const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
+  if (!lignes.length) return bloc.join('\n');
+  // (planning 1.11) le même titre est déjà dans la case, avec ses séries : la série se range dessous, le titre n'est écrit qu'une fois
+  if (tache) {
+    const i = lignes.findIndex((l, k) => plNorm_(l) === plNorm_(tache) && plEstTitre_(l) && !srSerieDe_(l, registre) && lignes[k + 1] !== undefined && !!srSerieDe_(lignes[k + 1], registre));
+    if (i > -1) {
+      let k = i + 1;
+      while (k < lignes.length && srSerieDe_(lignes[k], registre)) k++;
+      lignes.splice(k, 0, ligneSerie);
+      return lignes.join('\n');
+    }
+  }
+  if (tache && lignes.length === 1 && plNorm_(lignes[0]) === plNorm_(tache)) return bloc.join('\n');
+  const c = pvCase_(avant, registre);
+  return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
+}
 // LA CHARGE. semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] : toutes les semaines où les séries sont placées ;
 // heuresDe = { 'B0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
 // Règles :
@@ -3834,30 +3923,18 @@ function paAbsences_(lignes) {
   });
   return o;
 }
-// AJOUTER une série dans une case d'atelier. tache = le titre du bloc (« Huisseries ») ou '' ; ligneSerie = « B0012 Huiss. 901 ».
-// Mêmes règles que « Placer une série » : la case vide reçoit le bloc ; une case qui ne contient que le titre resté seul reçoit la
-// série dessous ; après une demi-absence, le bloc est écrit dessous ; sinon AU-DESSUS (ce qui y était ne devient pas son titre).
-// Une case qui contient déjà la série n'est pas touchée.
-function paAjouter_(avant, tache, ligneSerie, numero, registre) {
-  const lignes = plMorceaux_(avant);
-  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
-  const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
-  if (!lignes.length) return bloc.join('\n');
-  if (tache && lignes.length === 1 && plNorm_(lignes[0]) === plNorm_(tache)) return bloc.join('\n');
-  const c = pvCase_(avant, registre);
-  return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
-}
 // RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne juste au-dessus, si elle est exactement la tâche
 // de la série — quand il ne sert plus : ni autre série, ni chantier écrit dessous. Un autre texte (« SAV Dupont », la tâche d'un
 // autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
-function paRetirer_(avant, tache, numero, registre) {
+function paRetirer_(avant, tache, numero, registre, titres) {
   const lignes = plMorceaux_(avant);
   const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
   const garder = lignes.map(l => !estElle(l));
   lignes.forEach((l, i) => {
     if (!estElle(l) || i === 0 || estElle(lignes[i - 1])) return;      // la première de ses lignes : y a-t-il son titre au-dessus ?
     const titre = lignes[i - 1];
-    if (!plEstTitre_(titre) || estSerie(titre) || plNorm_(titre) !== plNorm_(tache)) return;
+    // (planning 1.11) son titre : la tâche de la série, ou un autre titre écrit par le programme (le type a pu changer depuis)
+    if (!plEstTitre_(titre) || estSerie(titre) || (plNorm_(titre) !== plNorm_(tache) && (titres || []).map(plNorm_).indexOf(plNorm_(titre)) < 0)) return;
     let k = i;
     while (k < lignes.length && estElle(lignes[k])) k++;
     const suivante = lignes[k];
@@ -3889,6 +3966,36 @@ function paTitresRecopies_(valeur, avant, registre, herites, taches) {
     passes.splice(k, 1); retires.push(plTexte_(l));
     return false;
   });
+  return { texte: lignes.filter((l, i) => garder[i]).join('\n'), retires: retires };
+}
+// (planning 1.11) UN SEUL TITRE POUR PLUSIEURS SÉRIES : « Huisseries / B0006 … / Huisseries / B0005 … » devient « Huisseries / B0006 … /
+// B0005 … ». Seuls les blocs faits d'un titre du programme (titres) et de séries sont regroupés : rien d'autre ne bouge, aucune
+// ligne n'est perdue. Rend le texte (le même s'il n'y a rien à regrouper).
+function paRegrouper_(valeur, registre, titres) {
+  const connus = (titres || []).map(plNorm_), lignes = plMorceaux_(valeur), estSerie = l => !!srSerieDe_(l, registre);
+  const estTitre = l => plEstTitre_(l) && !estSerie(l) && connus.indexOf(plNorm_(l)) > -1;
+  const premier = {}, sortie = [];
+  let i = 0;
+  while (i < lignes.length) {
+    if (!estTitre(lignes[i]) || !estSerie(lignes[i + 1] === undefined ? '' : lignes[i + 1])) { sortie.push(lignes[i]); i++; continue; }
+    let k = i + 1;
+    while (k < lignes.length && estSerie(lignes[k])) k++;
+    const cle = plNorm_(lignes[i]), bloc = lignes.slice(i + 1, k);
+    if (premier[cle]) { const p = premier[cle]; sortie.splice.apply(sortie, [p.fin, 0].concat(bloc)); Object.keys(premier).forEach(c => { if (premier[c].fin >= p.fin && c !== cle) premier[c].fin += bloc.length; }); p.fin += bloc.length; }
+    else { sortie.push(lignes[i]); bloc.forEach(l => sortie.push(l)); premier[cle] = { fin: sortie.length }; }
+    i = k;
+  }
+  return sortie.join('\n');
+}
+// (planning 1.11) LES TITRES RESTÉS SEULS dans une case : un titre du programme (titres) qui n'a plus rien dessous — fin de la case,
+// ou un autre titre du programme juste après. « Préparation / SAV Dupont » (un texte dessous) n'est pas un titre seul.
+// Rien ne distingue un reste d'un mot tapé seul à la main : le programme les LISTE, et ne les retire que sur accord.
+// Rend { texte (sans eux), retires: [titres] }.
+function paTitresSeuls_(valeur, registre, titres) {
+  const connus = (titres || []).map(plNorm_), lignes = plMorceaux_(valeur), estSerie = l => !!srSerieDe_(l, registre);
+  const estTitre = l => l !== undefined && plEstTitre_(l) && !estSerie(l) && connus.indexOf(plNorm_(l)) > -1;
+  const retires = [];
+  const garder = lignes.map((l, i) => { if (estTitre(l) && (lignes[i + 1] === undefined || estTitre(lignes[i + 1]))) { retires.push(plTexte_(l)); return false; } return true; });
   return { texte: lignes.filter((l, i) => garder[i]).join('\n'), retires: retires };
 }
 // « Désignation » et « Délai » tels que la grille les montre (les mêmes textes servent à savoir si la grille est à jour)

@@ -929,6 +929,17 @@ function menuVerifierAtelier() {
   return plgCommande_('Vérifier l’atelier', (ss, ui) => {
     const r = plgVerifierAtelier_(ss);
     ui.alert('Vérifier l’atelier', r.message, ui.ButtonSet.OK);
+    // (planning 1.11) les titres de tâche restés seuls dans les semaines à venir : retirés seulement sur accord (rien ne distingue
+    // un reste d'un mot tapé seul à la main)
+    if (r.titresSeuls && r.titresSeuls.length && typeof pagTitresSemaines_ === 'function') {
+      const oui = ui.alert('Titres de tâche seuls', r.titresSeuls.length + ' titre(s) de tâche sans rien dessous, à partir d’aujourd’hui :\n' + pagTexteTitresSeuls_(r.titresSeuls)
+        + '.\n\nLes retirer des semaines ? (Oui : ils sont effacés, le reste des cases ne bouge pas. Non : rien n’est touché.)', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) {
+        const x = pagTitresSemaines_(ss, plgAujourdhui_(), true);
+        r.titresRetires = x.retires;
+        ui.alert('Titres de tâche seuls', x.retires + ' titre(s) retiré(s).', ui.ButtonSet.OK);
+      }
+    }
     return r;
   });
 }
@@ -943,6 +954,16 @@ function plgVerifierAtelier_(ss) {
   if (typeof pagNettoyerTitres_ === 'function') {
     try { pagNettoyerTitres_(ss, plgAujourdhui_()).forEach(x => installe.push(x)); }
     catch (err) { installe.push('⚠ Les titres de tâche restés seuls dans les semaines n’ont pas pu être retirés (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  // planning 1.11 : RÉGLAGES ATELIER, l'ordre et le titre de chaque type ; les titres des semaines regroupés, les titres seuls listés
+  let titresSeuls = [];
+  try { srgTypesReglages_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ ' + SR_ONGLETS.reglages + ' : les colonnes « Ordre » et « Titre » des types n’ont pas pu être posées (' + String(err && err.message).slice(0, 100) + ').'); }
+  if (typeof pagTitresSemaines_ === 'function') {
+    try {
+      const x = pagTitresSemaines_(ss, plgAujourdhui_(), false);
+      titresSeuls = x.seuls;
+      if (x.regroupees) installe.push('✅ ' + x.regroupees + ' case(s) des semaines à venir : le même titre de tâche était écrit deux fois, ses séries sont regroupées sous un seul.');
+    } catch (err) { installe.push('⚠ Les titres de tâche des semaines n’ont pas pu être contrôlés (' + String(err && err.message).slice(0, 100) + ').'); }
   }
   // planning 1.9 : l'onglet SÉRIES en onglet de suivi (titres, colonnes grisées ; ne refait que ce qui manque)
   try { srgSuivi_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').'); }
@@ -969,7 +990,7 @@ function plgVerifierAtelier_(ss) {
   try { commandes = cdgVerifier_(ss, plgAujourdhui_()); }
   catch (err) { remarques.push('Commandes d’atelier : le contrôle n’a pas pu se faire (' + String(err && err.message).slice(0, 120) + ').'); }
   if (commandes) commandes.remarques.forEach(x => remarques.push(x));
-  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes,
+  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes, titresSeuls: titresSeuls,
     message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
       + (posees ? ', anciennes zones retirées de ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
       + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };

@@ -7,8 +7,9 @@
 // (plgEcrireRiches_, plgColorer_, plgListes_…) : il n'entre PAS dans le programme de publication.
 //
 // LA CASE D'UN GARS, quand une série y arrive ou en part (les mêmes règles partout : frappe, versement, « Placer ») :
-//   - ajout dans une case vide : « Huisseries » puis « B0012 Huiss. 901 » (le titre seulement si le type de la série est une tâche
-//     de la liste) ; dans une case qui ne contient QUE ce titre resté seul (recopié de la semaine d'avant) : la série se glisse dessous ;
+//   - ajout dans une case vide : « Huisseries » puis « B0012 Huiss. 901 » (planning 1.11 : le titre est celui du TYPE de la série,
+//     réglé dans RÉGLAGES ATELIER — « Préparation » pour la plupart) ; dans une case qui ne contient QUE ce titre resté seul : la
+//     série se glisse dessous ; dans une case qui porte déjà ce titre avec ses séries : dessous aussi, le titre n'est écrit qu'une fois ;
 //     après une demi-absence : dessous ; dans une case occupée : AU-DESSUS, comme un bloc de plus (la journée est partagée) ;
 //     au-delà de 3 travaux dans la case : refusé à la frappe (jamais au versement : un placement gardé n'est pas perdu) ;
 //   - retrait : toutes les lignes qui commencent par le numéro de la série (« B0012 finir les bâtis » aussi), et le titre juste
@@ -20,8 +21,7 @@
 function pagTexteSerie_(numero, reg, types, listes) {
   const serie = reg.parNumero[numero];
   if (!serie) return null;
-  const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(serie.type))[0] || '';
-  return { tache: tache, ligne: srTexteCase_(serie, types, listes.index) };
+  return { tache: srTitre_(serie.type, types), ligne: srTexteCase_(serie, types, listes.index) };
 }
 // EXÉCUTER des opérations dans UN onglet de semaine. ops = [{ numero, jour, ajouter, retirer }].
 // Chaque case est lue à l'instant, écrite avec ses numéros en petit ; les hauteurs et les couleurs sont refaites.
@@ -33,7 +33,7 @@ function pagAppliquerSemaine_(ss, sh, ops, o) {
   const nb = sh.getLastRow(), valeurs = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : [];
   const s = valeurs.length ? plLireSemaine_(valeurs) : null;
   if (!s || plNomOnglet_(s.lundi) !== sh.getName()) { ops.forEach(op => tous(op).forEach(n => echec(op, n, 'l’onglet ' + sh.getName() + ' n’est pas lisible (menu « Vérifier la semaine »)'))); return { faits: 0, echecs: echecs }; }
-  const touchees = {};
+  const touchees = {}, titres = srTitres_(o.types);
   let faits = 0;
   // la ligne d'un gars de l'ATELIER : son numéro ; 0 s'il est écrit deux fois ; -1 s'il n'y est pas
   const ligneDe = nom => { const l = s.lignesDe[plNorm_(nom)]; return l === 0 ? 0 : (l && plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier ? l : -1); };
@@ -45,7 +45,7 @@ function pagAppliquerSemaine_(ss, sh, ops, o) {
     op.retirer.forEach(nom => {
       const l = ligneDe(nom);
       if (l < 1) return;
-      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), neuf = paRetirer_(avant, t.tache, op.numero, o.reg.parNumero);
+      const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), neuf = paRetirer_(avant, t.tache, op.numero, o.reg.parNumero, titres);
       if (neuf !== avant) ecrire(l, neuf);
     });
     op.ajouter.forEach(nom => {
@@ -124,6 +124,43 @@ function pagNettoyerTitres_(ss, aujourdhui) {
   try { if (carnet) carnet.setProperty(PA_TITRES_FAIT, aujourdhui); } catch (err) { console.error('prévision atelier, titres (noter) :', err && err.message); }
   if (bilan.length) bilan.push('ℹ Ce nettoyage n’est fait qu’une fois. Un mot de tâche encore seul dans une case (sa série a été déplacée depuis, ou tu l’as tapé) n’est pas touché : efface-le à la main s’il ne sert plus.');
   return bilan;
+}
+// (planning 1.11) LES TITRES DES SEMAINES, à partir d'aujourd'hui, dans les lignes de l'atelier :
+//   - deux blocs du même titre dans une case sont REGROUPÉS (toujours : aucune ligne n'est perdue) ;
+//   - les titres restés SEULS (paTitresSeuls_) sont listés ; retirés seulement si retirer vaut true (Franck a dit oui).
+// Rend { regroupees, seuls: [{ onglet, nom, jour, titre }], retires }.
+function pagTitresSemaines_(ss, aujourdhui, retirer) {
+  const r = { regroupees: 0, seuls: [], retires: 0 }, reg = srgRegistre_(ss);
+  if (!reg) return r;
+  const lundi0 = plLundi_(aujourdhui), listes = plgListes_(ss), titres = srTitres_(srgReglages_(ss).types);
+  ss.getSheets().forEach(sh => {
+    const lundi = plLundiDeNom_(sh.getName());
+    if (!lundi || lundi < lundi0) return;
+    const nb = sh.getLastRow(), v = nb >= PL_S.lig1 ? sh.getRange(1, 1, nb, PL_S.nbCol).getValues() : null, s = v ? plLireSemaine_(v) : null;
+    if (!s || plNomOnglet_(s.lundi) !== sh.getName()) return;
+    const touchees = {};
+    s.atelier.forEach(g => {
+      const l = s.lignesDe[plNorm_(g.nom)];
+      if (!l || plTexte_(v[l - 1][PL_S.colMarque - 1]) !== PL_M.atelier) return;
+      for (let j = 0; j < 5; j++) {
+        const jour = plDecaler_(lundi, j), col = PL_S.colJour1 + j;
+        if (jour < aujourdhui) continue;
+        const avant = plMorceaux_(v[l - 1][col - 1]).join('\n');
+        if (!avant) continue;
+        let texte = paRegrouper_(avant, reg.parNumero, titres);
+        if (texte !== avant) r.regroupees++;
+        const x = paTitresSeuls_(texte, reg.parNumero, titres);
+        x.retires.forEach(titre => r.seuls.push({ onglet: sh.getName(), nom: plTexte_(g.nom), jour: jour, titre: titre }));
+        if (retirer && x.retires.length) { texte = x.texte; r.retires += x.retires.length; }
+        if (texte !== avant) { v[l - 1][col - 1] = texte; (touchees[l] = touchees[l] || []).push(col); }
+      }
+    });
+    if (Object.keys(touchees).length) pagEcrireCases_(sh, v, listes, touchees);
+  });
+  return r;
+}
+function pagTexteTitresSeuls_(seuls) {
+  return seuls.slice(0, 12).map(x => x.nom + ' ' + psJour_(x.jour) + ' (« ' + x.titre + ' »)').join(', ') + (seuls.length > 12 ? '… et ' + (seuls.length - 12) + ' autre(s)' : '');
 }
 // EXÉCUTER des opérations, où qu'elles tombent : dans l'onglet de la semaine s'il existe, sinon dans PLACEMENTS À VENIR.
 // ctx = pagLire_(…). Rend { faits, refus: [texte] }. o.sansLimite : menus (6 minutes) — pas de limite de cases ni de travaux par case.

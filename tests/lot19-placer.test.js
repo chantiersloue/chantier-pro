@@ -196,7 +196,7 @@ test('refus : dans le passé, série faite, numéro inconnu, gars inconnu, semai
   egal(p.cases('2026-S48', 'Paul M.'), ['', '', '', '', '']);
   // B0103 n'a ni heures ni quantités : pas de jours prévus
   const r = p.placer([{ bouton: 'OK', texte: 'b103' }, { bouton: 'OK', texte: '2' }, { bouton: 'OK', texte: '26/11' }, { bouton: 'OK', texte: 'tho' }, 'OK']);
-  egal([r.ecrites, p.cases('2026-S48', 'Thomas R.').map(x => /^B0103 /.test(x))], [2, [false, false, false, true, true]]);
+  egal([r.ecrites, p.cases('2026-S48', 'Thomas R.').map(x => /^Préparation\nB0103 /.test(x))], [2, [false, false, false, true, true]]);
 });
 test('solution « ajouter » dans une case qui porte un texte seul (« Rangement ») : il reste un autre travail, la journée est partagée — pas de double décompte', () => {
   const p = installe(), sh = p.ss.getSheetByName('2026-S48'), l = p.ligneDe('2026-S48', 'Paul M.');

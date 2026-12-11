@@ -55,7 +55,7 @@ test('ajouter une série dans une case : case vide, titre resté seul, après un
   egal(a('Huisseries'), 'Huisseries\nB0012 Huiss. 901', 'le titre recopié de la semaine d’avant ne devient pas un autre travail');
   egal(a('½ Congés'), '½ Congés\nHuisseries\nB0012 Huiss. 901');
   egal(a('Rangement'), 'Huisseries\nB0012 Huiss. 901\nRangement', 'au-dessus : « Rangement » ne devient pas le titre de la série');
-  egal(a('Huisseries\nB0203 Huiss. 903'), 'Huisseries\nB0012 Huiss. 901\nHuisseries\nB0203 Huiss. 903');
+  egal(a('Huisseries\nB0203 Huiss. 903'), 'Huisseries\nB0203 Huiss. 903\nB0012 Huiss. 901', '(planning 1.11) le même titre déjà là : la série dessous, un seul titre');
   egal(a('Huisseries\nB0012 finir les bâtis'), 'Huisseries\nB0012 finir les bâtis');
 });
 test('retirer une série d’une case : ses lignes, et son titre s’il ne sert plus ; le reste de la case ne bouge pas', () => {
@@ -358,7 +358,7 @@ test('l’onglet change pendant l’attente du verrou (une série arrive, les li
   p.ctx.onEdit({ range: p.ss.getSheetByName(PA).getRange(11, p.col('2026-11-24')), source: p.ss, value: 'p' });
   egal(p.toasts(), [], 'rien à retaper');
   egal([p.ligne('B0104'), p.ligne('B0103')], [11, 12], 'la nouvelle série a pris la ligne 11');
-  assert.ok(/^B0103/.test(p.cases('2026-S48', 'Paul M.')[1]), j(p.cases('2026-S48', 'Paul M.')));
+  assert.ok(/^Préparation\nB0103/.test(p.cases('2026-S48', 'Paul M.')[1]), j(p.cases('2026-S48', 'Paul M.')));
   egal([p.serie('B0104')[4], p.serie('B0103')[4], p.caseDe('B0104', '2026-11-24'), p.caseDe('B0103', '2026-11-24')], ['à planifier', 'planifiée', '', 'P']);
 });
 test('une saisie que Google rapporte mais que la case ne contient plus, un verrou occupé, la fenêtre qui a glissé : rien n’est pris, et c’est dit', () => {
@@ -389,7 +389,7 @@ test('un collage de plusieurs cases, et une sélection trop grande', () => {
   sh.getRange(l, c, 2, 3).setValues([['p', 'p', 't'], ['', 't', '']]);
   p.g.journal.length = 0;
   p.ctx.onEdit({ range: sh.getRange(l, c, 2, 3), source: p.ss });
-  egal([p.cases('2026-S48', 'Paul M.').slice(1, 4), p.cases('2026-S48', 'Thomas R.').slice(1, 4)], [[BLOC, BLOC, ''], ['', 'B0103 Étag. 903', BLOC]]);
+  egal([p.cases('2026-S48', 'Paul M.').slice(1, 4), p.cases('2026-S48', 'Thomas R.').slice(1, 4)], [[BLOC, BLOC, ''], ['', 'Préparation\nB0103 Étag. 903', BLOC]]);
   egal(p.toasts(), []);
   const avant = j(p.sem('2026-S48').lignes);
   p.ctx.onEdit({ range: sh.getRange(l, 12, 30, 20), source: p.ss });
@@ -411,7 +411,7 @@ test('une série ANNULÉE (par l’appli, par exemple) encore écrite dans une c
   const sh = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0103') + 1;
   sh.getRange(l, 5).setValue('annulée'); p.ctx.onEdit({ range: sh.getRange(l, 5), source: p.ss });
   assert.ok(/1 écart\(s\) : B0103 est annulée mais encore écrite dans 2 case\(s\) \(Paul M\. mer\. 25\/11…\) : à retirer à la main/.test(p.temoin()), p.temoin());
-  egal(p.cases('2026-S48', 'Paul M.')[2], 'B0103 Étag. 903', 'la case n’est pas touchée');
+  egal(p.cases('2026-S48', 'Paul M.')[2], 'Préparation\nB0103 Étag. 903', 'la case n’est pas touchée');
   p.taper('2026-S48', 'Paul M.', 2, ''); p.taper('2026-S48', 'Paul M.', 3, '');
   egal(p.temoin(), 'Rien à signaler.');
   egal(r_fermees(p), []);
@@ -469,7 +469,7 @@ test('« Placer une série… » sur plusieurs cases sélectionnées : ces jours
   const r = p.ctx.menuPlacerSerie();
   egal([r.faits, r.refus.length], [4, 1]);
   assert.ok(/mer\. 25\/11 : Thomas R\. est absent/.test(r.message), r.message);
-  egal([p.cases('2026-S48', 'Thomas R.').slice(1), p.mem()], [['B0103 Étag. 903', 'Congés', 'B0103 Étag. 903', 'B0103 Étag. 903'], [['B0103', '2026-11-30', 'Thomas R.', '']]]);
+  egal([p.cases('2026-S48', 'Thomas R.').slice(1), p.mem()], [['Préparation\nB0103 Étag. 903', 'Congés', 'Préparation\nB0103 Étag. 903', 'Préparation\nB0103 Étag. 903'], [['B0103', '2026-11-30', 'Thomas R.', '']]]);
 });
 test('un placement gardé plus loin que les 24 semaines affichées : compté dans les jours placés, pas encore dessiné, et c’est dit', () => {
   const p = installe();
@@ -870,7 +870,7 @@ test('une saisie qui n’a pas pu avoir le verrou reste en file, et le dit ; la 
   p.ecrire('B0103', '2026-11-25', 't');
   const r = saisir(p, 'B0103', '2026-11-25', 't');
   egal([r.saisies, r.faits, p.cases('2026-S48', 'Paul M.')[1], file(p).length, texteDe(p, 'B0012', '2026-11-24')], [2, 2, BLOC, 0, NOIR]);
-  assert.ok(/^B0103/.test(p.cases('2026-S48', 'Thomas R.')[2]), p.cases('2026-S48', 'Thomas R.')[2]);
+  assert.ok(/^Préparation\nB0103/.test(p.cases('2026-S48', 'Thomas R.')[2]), p.cases('2026-S48', 'Thomas R.')[2]);
 });
 test('pendant qu’un passage écrit, une autre frappe arrive et n’a pas le verrou : le passage en cours l’écrit avant de rendre la main (second tour), sans autre frappe', () => {
   const p = installe();
@@ -1462,6 +1462,88 @@ test('l’affiche A3 et les semaines : 6 puis 8 lignes d’atelier tiennent touj
   assert.ok(haut.every(h => h <= 297), 'la hauteur totale tient sur une A3 en paysage (297 mm) : ' + j(haut));
   assert.ok(faire(20, 8).taille >= 7, 'même avec 20 poseurs et 8 gars d’atelier');
   console.log('      (taille du texte de l’affiche avec 10 poseurs : ' + [3, 6, 8].map((n, i) => n + ' gars d’atelier = ' + t[i] + ' pt').join(', ') + ' ; 20 poseurs et 8 gars = ' + faire(20, 8).taille + ' pt)');
+});
+
+console.log('\nPlanning 1.11 — les titres de tâche dans les semaines');
+const TYPES111 = [{ type: 'Huisseries', abrev: 'Huiss.', titre: '' }, { type: 'Plinthes', abrev: '', titre: '' }, { type: 'Gaines techniques', abrev: 'Gaines', titre: '' },
+  { type: 'Vantaux GT', abrev: '', titre: '' }, { type: 'Mobilier', abrev: 'Mob.', titre: 'Agencement' }];
+test('(1.11) le titre d’une série suit son TYPE : Huisseries, Gaines techniques et Vantaux GT gardent leur nom, tous les autres → « Préparation » ; réglable par type (colonne J)', () => {
+  const r = R();
+  egal(['Huisseries', 'gaines techniques', 'Vantaux GT', 'Plinthes', 'Divers atelier', 'Mobilier', 'Type inconnu', ''].map(t => r.srTitre_(t, TYPES111)),
+    ['Huisseries', 'Gaines techniques', 'Vantaux GT', 'Préparation', 'Préparation', 'Agencement', 'Préparation', 'Préparation']);
+  egal(r.srTitres_(TYPES111), ['Huisseries', 'Préparation', 'Gaines techniques', 'Vantaux GT', 'Agencement']);
+  // l'ordre d'affichage : le nombre de la colonne F, sinon la place dans la liste (après ceux qui ont un nombre) ; inconnu : en bas
+  const types = r.srTypes_([['Huisseries', '', '', ''], ['Plinthes', '', '1', ''], ['Mobilier', '', 'H', ''], ['Divers', '', '2,5', '']]);
+  egal(types.map(t => t.ordre), [null, 1, null, 2.5]);
+  egal(['Plinthes', 'Divers', 'Huisseries', 'Mobilier', 'Autre'].map(t => r.srRangType_(t, types)), [1, 2.5, 10000, 10002, 20000]);
+});
+test('(1.11) plusieurs séries du même titre dans une case : UN seul titre, les séries dessous ; un autre titre : son propre bloc, au-dessus', () => {
+  const r = R(), a = (avant, tache) => r.paAjouter_(avant, tache, 'B0012 Huiss. 901', 'B0012', REG);
+  egal(a('Huisseries\nB0203 Huiss. 903', 'Huisseries'), 'Huisseries\nB0203 Huiss. 903\nB0012 Huiss. 901');
+  egal(a('Préparation\nB0203 Plinthes 903', 'Huisseries'), 'Huisseries\nB0012 Huiss. 901\nPréparation\nB0203 Plinthes 903');
+  egal(a('Huisseries\nB0203 Huiss. 903\nRangement', 'Huisseries'), 'Huisseries\nB0203 Huiss. 903\nB0012 Huiss. 901\nRangement', 'la série se range sous les séries du titre, avant le reste');
+  // un titre suivi d'un chantier (tapé à la main), sans série : ce n'est pas le bloc des séries
+  egal(a('Huisseries\n901 LES TILLEULS', 'Huisseries'), 'Huisseries\nB0012 Huiss. 901\nHuisseries\n901 LES TILLEULS');
+});
+test('(1.11) retirer une série : son titre part avec elle s’il est un titre du programme (même si son type a changé depuis) ; jamais un autre texte', () => {
+  const r = R(), titres = ['Huisseries', 'Préparation'];
+  egal(r.paRetirer_('Préparation\nB0012 Huiss. 901', 'Huisseries', 'B0012', REG, titres), '', 'le type a changé : « Préparation » était son titre');
+  egal(r.paRetirer_('SAV Dupont\nB0012 Huiss. 901', 'Huisseries', 'B0012', REG, titres), 'SAV Dupont');
+  egal(r.paRetirer_('Huisseries\nB0203 Huiss. 903\nB0012 Huiss. 901', 'Huisseries', 'B0012', REG, titres), 'Huisseries\nB0203 Huiss. 903');
+  egal(r.paRetirer_('Huisseries\nB0012 Huiss. 901\nB0203 Huiss. 903', 'Huisseries', 'B0012', REG, titres), 'Huisseries\nB0203 Huiss. 903', 'le titre sert encore à l’autre série');
+});
+test('(1.11) regrouper : deux blocs du même titre deviennent un seul, sans perdre une ligne ; rien d’autre ne bouge', () => {
+  const r = R(), g = v => r.paRegrouper_(v, REG, ['Huisseries', 'Préparation']);
+  egal(g('Huisseries\nB0012 Huiss. 901\nHuisseries\nB0203 Huiss. 903'), 'Huisseries\nB0012 Huiss. 901\nB0203 Huiss. 903');
+  egal(g('Huisseries\nB0012 Huiss. 901\nRangement\nHuisseries\nB0203 Huiss. 903'), 'Huisseries\nB0012 Huiss. 901\nB0203 Huiss. 903\nRangement');
+  egal(g('Huisseries\nB0012 Huiss. 901\nPréparation\nB0203 Plinthes 903'), 'Huisseries\nB0012 Huiss. 901\nPréparation\nB0203 Plinthes 903', 'deux titres différents : rien');
+  egal(g('Huisseries\n901 LES TILLEULS\nHuisseries\nB0203 Huiss. 903'), 'Huisseries\n901 LES TILLEULS\nHuisseries\nB0203 Huiss. 903', 'un titre suivi d’un chantier : pas touché');
+  egal(g('SAV Dupont\nB0012 Huiss. 901\nSAV Dupont\nB0203 Huiss. 903'), 'SAV Dupont\nB0012 Huiss. 901\nSAV Dupont\nB0203 Huiss. 903', 'un titre tapé à la main : pas touché');
+  egal(g(''), '');
+});
+test('(1.11) les titres restés seuls : un titre du programme sans rien dessous ; un titre suivi d’un texte ou d’un chantier n’en est pas un', () => {
+  const r = R(), s = v => r.paTitresSeuls_(v, REG, ['Huisseries', 'Préparation']);
+  egal(s('Huisseries'), { texte: '', retires: ['Huisseries'] });
+  egal(s('Huisseries\nHuisseries\nB0012 Huiss. 901'), { texte: 'Huisseries\nB0012 Huiss. 901', retires: ['Huisseries'] });
+  egal(s('B0012 Huiss. 901\nPréparation'), { texte: 'B0012 Huiss. 901', retires: ['Préparation'] });
+  egal(s('Préparation\nSAV Dupont'), { texte: 'Préparation\nSAV Dupont', retires: [] });
+  egal(s('Huisseries\n901 LES TILLEULS'), { texte: 'Huisseries\n901 LES TILLEULS', retires: [] });
+  egal(s('Placards'), { texte: 'Placards', retires: [] }, 'un mot qui n’est pas un titre du programme');
+});
+test('(1.11) dans le Sheet : deux séries de même type le même jour chez un gars → un seul « Huisseries » ; un autre type → « Préparation » ; en retirant, le titre part avec la dernière', () => {
+  const p = installe();
+  p.series.lignes.push(['B0013', 'LES LILAS', 'Huisseries', '2026-S49', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0013-aaaa', '']);
+  p.calculer({ force: true });
+  p.frappe('B0012', '2026-11-24', 'p'); p.frappe('B0013', '2026-11-24', 'p'); p.frappe('B0103', '2026-11-24', 'p');
+  egal(p.cases('2026-S48', 'Paul M.')[1], 'Préparation\nB0103 Étag. 903\nHuisseries\nB0012 Huiss. 901\nB0013 Huiss. 903');
+  p.frappe('B0012', '2026-11-24', '');
+  egal(p.cases('2026-S48', 'Paul M.')[1], 'Préparation\nB0103 Étag. 903\nHuisseries\nB0013 Huiss. 903');
+  p.frappe('B0013', '2026-11-24', '');
+  egal(p.cases('2026-S48', 'Paul M.')[1], 'Préparation\nB0103 Étag. 903');
+});
+test('(1.11) « Vérifier l’atelier » : RÉGLAGES ATELIER reçoit « Ordre » (F) et « Titre » (J) une seule fois, les titres entrent dans la liste des tâches ; les blocs en double sont regroupés ; les titres seuls sont LISTÉS, retirés seulement sur le « Oui »', () => {
+  const p = installe();
+  const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), sem = p.ss.getSheetByName('2026-S48'), l = p.ligneDe('2026-S48', 'Paul M.');
+  re.lignes[5][5] = 'H';                                   // un ancien préfixe resté en colonne F
+  sem.getRange(l, 4).setValue('Huisseries');                                                  // mardi 24 : un titre seul
+  sem.getRange(l, 5).setValue('Huisseries\nB0012 Huiss. 901\nHuisseries\nB0050 Huiss. 903');  // mercredi 25 : deux blocs
+  sem.getRange(l, 6).setValue('Placards');                                                     // jeudi 26 : une tâche tapée, pas un titre du programme
+  p.g.ui.reponses = ['OK', 'NO'];
+  const r1 = p.ctx.menuVerifierAtelier();
+  egal([re.lignes[4][5], re.lignes[4][9], re.lignes[5][5], re.lignes[5][9]], ['Ordre dans la prévision (1, 2, 3…)', 'Titre écrit dans la semaine', '', 'Huisseries']);
+  const titres = re.lignes.slice(5).map(x => x[9]).filter(Boolean);
+  assert.ok(titres.indexOf('Préparation') > -1 && titres.indexOf('Gaines techniques') > -1, j(titres));
+  const taches = p.g.onglet('PLANNING', 'LISTES').lignes.slice(1).map(x => x[10]).filter(Boolean);
+  assert.ok(['Huisseries', 'Placards', 'Préparation', 'Gaines techniques', 'Vantaux GT'].every(t => taches.indexOf(t) > -1), j(taches));
+  egal(p.cases('2026-S48', 'Paul M.').slice(1, 4), ['Huisseries', 'Huisseries\nB0012 Huiss. 901\nB0050 Huiss. 903', 'Placards'], 'regroupé ; « Non » : le titre seul reste');
+  egal(r1.titresSeuls.map(x => [x.nom, x.jour, x.titre]), [['Paul M.', '2026-11-24', 'Huisseries']]);
+  assert.ok(/regroupées sous un seul/.test(r1.message), r1.message);
+  // relancé : rien n'est reposé ; « Oui » : le titre seul est retiré, « Placards » reste
+  re.lignes[6][9] = 'Mon titre';
+  p.g.ui.reponses = ['OK', 'YES', 'OK'];
+  const r2 = p.ctx.menuVerifierAtelier();
+  egal([re.lignes[6][9], r2.titresRetires, p.cases('2026-S48', 'Paul M.').slice(1, 4)], ['Mon titre', 1, ['', 'Huisseries\nB0012 Huiss. 901\nB0050 Huiss. 903', 'Placards']]);
+  assert.ok(!/Ordre dans la prévision/.test(r2.message), 'la colonne n’est posée qu’une fois');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

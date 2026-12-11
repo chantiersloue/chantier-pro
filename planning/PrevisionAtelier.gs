@@ -269,30 +269,18 @@ function paAbsences_(lignes) {
   });
   return o;
 }
-// AJOUTER une série dans une case d'atelier. tache = le titre du bloc (« Huisseries ») ou '' ; ligneSerie = « B0012 Huiss. 901 ».
-// Mêmes règles que « Placer une série » : la case vide reçoit le bloc ; une case qui ne contient que le titre resté seul reçoit la
-// série dessous ; après une demi-absence, le bloc est écrit dessous ; sinon AU-DESSUS (ce qui y était ne devient pas son titre).
-// Une case qui contient déjà la série n'est pas touchée.
-function paAjouter_(avant, tache, ligneSerie, numero, registre) {
-  const lignes = plMorceaux_(avant);
-  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
-  const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
-  if (!lignes.length) return bloc.join('\n');
-  if (tache && lignes.length === 1 && plNorm_(lignes[0]) === plNorm_(tache)) return bloc.join('\n');
-  const c = pvCase_(avant, registre);
-  return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
-}
 // RETIRER une série d'une case d'atelier : ses lignes, et son TITRE — la ligne juste au-dessus, si elle est exactement la tâche
 // de la série — quand il ne sert plus : ni autre série, ni chantier écrit dessous. Un autre texte (« SAV Dupont », la tâche d'un
 // autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
-function paRetirer_(avant, tache, numero, registre) {
+function paRetirer_(avant, tache, numero, registre, titres) {
   const lignes = plMorceaux_(avant);
   const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
   const garder = lignes.map(l => !estElle(l));
   lignes.forEach((l, i) => {
     if (!estElle(l) || i === 0 || estElle(lignes[i - 1])) return;      // la première de ses lignes : y a-t-il son titre au-dessus ?
     const titre = lignes[i - 1];
-    if (!plEstTitre_(titre) || estSerie(titre) || plNorm_(titre) !== plNorm_(tache)) return;
+    // (planning 1.11) son titre : la tâche de la série, ou un autre titre écrit par le programme (le type a pu changer depuis)
+    if (!plEstTitre_(titre) || estSerie(titre) || (plNorm_(titre) !== plNorm_(tache) && (titres || []).map(plNorm_).indexOf(plNorm_(titre)) < 0)) return;
     let k = i;
     while (k < lignes.length && estElle(lignes[k])) k++;
     const suivante = lignes[k];
@@ -324,6 +312,36 @@ function paTitresRecopies_(valeur, avant, registre, herites, taches) {
     passes.splice(k, 1); retires.push(plTexte_(l));
     return false;
   });
+  return { texte: lignes.filter((l, i) => garder[i]).join('\n'), retires: retires };
+}
+// (planning 1.11) UN SEUL TITRE POUR PLUSIEURS SÉRIES : « Huisseries / B0006 … / Huisseries / B0005 … » devient « Huisseries / B0006 … /
+// B0005 … ». Seuls les blocs faits d'un titre du programme (titres) et de séries sont regroupés : rien d'autre ne bouge, aucune
+// ligne n'est perdue. Rend le texte (le même s'il n'y a rien à regrouper).
+function paRegrouper_(valeur, registre, titres) {
+  const connus = (titres || []).map(plNorm_), lignes = plMorceaux_(valeur), estSerie = l => !!srSerieDe_(l, registre);
+  const estTitre = l => plEstTitre_(l) && !estSerie(l) && connus.indexOf(plNorm_(l)) > -1;
+  const premier = {}, sortie = [];
+  let i = 0;
+  while (i < lignes.length) {
+    if (!estTitre(lignes[i]) || !estSerie(lignes[i + 1] === undefined ? '' : lignes[i + 1])) { sortie.push(lignes[i]); i++; continue; }
+    let k = i + 1;
+    while (k < lignes.length && estSerie(lignes[k])) k++;
+    const cle = plNorm_(lignes[i]), bloc = lignes.slice(i + 1, k);
+    if (premier[cle]) { const p = premier[cle]; sortie.splice.apply(sortie, [p.fin, 0].concat(bloc)); Object.keys(premier).forEach(c => { if (premier[c].fin >= p.fin && c !== cle) premier[c].fin += bloc.length; }); p.fin += bloc.length; }
+    else { sortie.push(lignes[i]); bloc.forEach(l => sortie.push(l)); premier[cle] = { fin: sortie.length }; }
+    i = k;
+  }
+  return sortie.join('\n');
+}
+// (planning 1.11) LES TITRES RESTÉS SEULS dans une case : un titre du programme (titres) qui n'a plus rien dessous — fin de la case,
+// ou un autre titre du programme juste après. « Préparation / SAV Dupont » (un texte dessous) n'est pas un titre seul.
+// Rien ne distingue un reste d'un mot tapé seul à la main : le programme les LISTE, et ne les retire que sur accord.
+// Rend { texte (sans eux), retires: [titres] }.
+function paTitresSeuls_(valeur, registre, titres) {
+  const connus = (titres || []).map(plNorm_), lignes = plMorceaux_(valeur), estSerie = l => !!srSerieDe_(l, registre);
+  const estTitre = l => l !== undefined && plEstTitre_(l) && !estSerie(l) && connus.indexOf(plNorm_(l)) > -1;
+  const retires = [];
+  const garder = lignes.map((l, i) => { if (estTitre(l) && (lignes[i + 1] === undefined || estTitre(lignes[i + 1]))) { retires.push(plTexte_(l)); return false; } return true; });
   return { texte: lignes.filter((l, i) => garder[i]).join('\n'), retires: retires };
 }
 // « Désignation » et « Délai » tels que la grille les montre (les mêmes textes servent à savoir si la grille est à jour)

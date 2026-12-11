@@ -200,6 +200,30 @@ function pvCase_(valeur, registre) {
   });
   return { absence: Math.min(1, absence), series: series, autre: autre };
 }
+// (planning 1.11 : cette règle sert aussi à « Placer une série » ; elle était dans PrevisionAtelier.gs)
+// AJOUTER une série dans une case d'atelier. tache = le titre du bloc (« Huisseries ») ou '' ; ligneSerie = « B0012 Huiss. 901 ».
+// Mêmes règles que « Placer une série » : la case vide reçoit le bloc ; une case qui ne contient que le titre resté seul reçoit la
+// série dessous ; après une demi-absence, le bloc est écrit dessous ; sinon AU-DESSUS (ce qui y était ne devient pas son titre).
+// Une case qui contient déjà la série n'est pas touchée.
+function paAjouter_(avant, tache, ligneSerie, numero, registre) {
+  const lignes = plMorceaux_(avant);
+  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
+  const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
+  if (!lignes.length) return bloc.join('\n');
+  // (planning 1.11) le même titre est déjà dans la case, avec ses séries : la série se range dessous, le titre n'est écrit qu'une fois
+  if (tache) {
+    const i = lignes.findIndex((l, k) => plNorm_(l) === plNorm_(tache) && plEstTitre_(l) && !srSerieDe_(l, registre) && lignes[k + 1] !== undefined && !!srSerieDe_(lignes[k + 1], registre));
+    if (i > -1) {
+      let k = i + 1;
+      while (k < lignes.length && srSerieDe_(lignes[k], registre)) k++;
+      lignes.splice(k, 0, ligneSerie);
+      return lignes.join('\n');
+    }
+  }
+  if (tache && lignes.length === 1 && plNorm_(lignes[0]) === plNorm_(tache)) return bloc.join('\n');
+  const c = pvCase_(avant, registre);
+  return (c.series.length || c.autre ? bloc.concat(lignes) : lignes.concat(bloc)).join('\n');
+}
 // LA CHARGE. semaines = [{ lundi, atelier: [{ nom, jours[5] }] }] : toutes les semaines où les séries sont placées ;
 // heuresDe = { 'B0012': heures prévues (nombre) ou null } ; registre = { numéro: série } ; heuresJour.
 // Règles :

@@ -109,7 +109,7 @@ test('un numéro se lit en tête de ligne, collé : « b12 », « B12 », « B00
 });
 test('les types : un type écrit deux fois ne compte qu’une fois ; plus de préfixe par type', () => {
   const r = R();
-  egal(r.srTypes_([['Huisseries', 'Huiss.'], ['Étagères', ''], ['huisseries', 'autre'], ['', 'x']]), [{ type: 'Huisseries', abrev: 'Huiss.' }, { type: 'Étagères', abrev: '' }]);
+  egal(r.srTypes_([['Huisseries', 'Huiss.'], ['Étagères', ''], ['huisseries', 'autre'], ['', 'x']]), [{ type: 'Huisseries', abrev: 'Huiss.', ordre: null, titre: '', rang: 0 }, { type: 'Étagères', abrev: '', ordre: null, titre: '', rang: 1 }]);
 });
 test('les valeurs proposées : une quinzaine de types, tous avec une abréviation courte ; aucune table de préfixes', () => {
   const r = R(), types = r.lire('SR_TYPES_DEFAUT');

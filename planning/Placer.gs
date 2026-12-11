@@ -238,9 +238,8 @@ function psgPlacer_(ss, ui) {
   const regRelu = srgRegistre_(ss), relue = regRelu ? lireSeries(regRelu).filter(s => s.numero === numero)[0] : null;
   if (!relue || fermes.indexOf(relue.etat) > -1) return dire('La série ' + numero + ' a changé pendant la commande : rien n’a été écrit.');
   const types = srgReglages_(ss).types, ligneSerie = srTexteCase_(regRelu.parNumero[numero], types, listes.index);
-  // la tâche au-dessus, comme la frappe « hui b12 », quand le type de la série est une tâche de la liste
-  const tache = ((listes.index && listes.index.taches) || []).filter(x => plNorm_(x) === plNorm_(relue.type))[0] || '';
-  const texte = tache ? tache + '\n' + ligneSerie : ligneSerie;
+  // (planning 1.11) le titre au-dessus : celui du type de la série (RÉGLAGES ATELIER), écrit une seule fois par case
+  const tache = srTitre_(relue.type, types);
   const parOnglet = {}, laissees = [], aGarder = [];
   let ecrites = 0;
   plan.cases.forEach(c => { (parOnglet[c.lundi] = parOnglet[c.lundi] || []).push(c); });
@@ -252,8 +251,9 @@ function psgPlacer_(ss, ui) {
       const r = valeurs[c.ligne - 1] || [];
       const memeLigne = plTexte_(r[PL_S.colMarque - 1]) === PL_M.atelier && plNorm_(r[PL_S.colNom - 1]) === plNorm_(gars);
       if (!memeLigne || plMorceaux_(r[c.colonne - 1]).join('\n') !== c.avant) { laissees.push(c.jour); return; }
-      // case partagée : la série AU-DESSUS (ce qui y était ne devient pas son titre) ; après une demi-absence : en dessous
-      r[c.colonne - 1] = !c.avant ? texte : (c.partage ? texte + '\n' + c.avant : c.avant + '\n' + texte);
+      // case partagée : la série AU-DESSUS (ce qui y était ne devient pas son titre) ; après une demi-absence : en dessous ;
+      // sous son titre s'il est déjà dans la case avec d'autres séries (les mêmes règles que la frappe dans la prévision)
+      r[c.colonne - 1] = paAjouter_(c.avant, tache, ligneSerie, numero, regRelu.parNumero);
       plgEcrireRiches_(sh, valeurs, listes.index, c.ligne, c.ligne, c.colonne, c.colonne);
       lignes[c.ligne] = true; ecrites++;
     });
