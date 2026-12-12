@@ -159,19 +159,46 @@ function pagTitresSemaines_(ss, aujourdhui, retirer) {
   });
   return r;
 }
+// (planning 1.12) LES SÉRIES FAITES OU ANNULÉES ENCORE ÉCRITES DANS DES CASES À VENIR (une série faite plus tôt que prévu garde ses
+// jours placés). « Vérifier l'atelier » les liste ; retirer vaut true (Franck a dit oui) : la série est retirée de ces cases-là, avec
+// son titre s'il reste seul ; le reste de chaque case ne bouge pas, les jours passés non plus.
+// Rend { liste: [{ numero, etat, cases: [{ jour, nom }] }], retirees, refus: [texte] }. L'appelant tient le verrou du document.
+function pagFermees_(ss, aujourdhui, retirer) {
+  const r = { liste: [], retirees: 0, refus: [] }, ctx = pagLire_(ss, aujourdhui);
+  if (!ctx) return r;
+  r.liste = paFermeesCases_(ctx.reg.lignes, srPlacements_(ctx.lues.semaines.filter(s => !s.virtuelle), ctx.reg.parNumero), aujourdhui);
+  if (!retirer || !r.liste.length) return r;
+  const ops = [];
+  r.liste.forEach(x => x.cases.forEach(c => ops.push({ numero: x.numero, jour: c.jour, ajouter: [], retirer: [c.nom] })));
+  const x = pagAppliquer_(ss, ops, ctx, { sansLimite: true });
+  r.retirees = x.faits; r.refus = x.refus;
+  return r;
+}
+function pagTexteFermees_(liste) {
+  return liste.slice(0, 10).map(x => '• ' + x.numero + ' (' + x.etat + ') : ' + x.cases.length + ' case(s) — ' + x.cases.slice(0, 4).map(c => c.nom + ' ' + psJour_(c.jour)).join(', ') + (x.cases.length > 4 ? '…' : '')).join('\n')
+    + (liste.length > 10 ? '\n… et ' + (liste.length - 10) + ' autre(s) série(s)' : '');
+}
 function pagTexteTitresSeuls_(seuls) {
   return seuls.slice(0, 12).map(x => x.nom + ' ' + psJour_(x.jour) + ' (« ' + x.titre + ' »)').join(', ') + (seuls.length > 12 ? '… et ' + (seuls.length - 12) + ' autre(s)' : '');
 }
 // EXÉCUTER des opérations, où qu'elles tombent : dans l'onglet de la semaine s'il existe, sinon dans PLACEMENTS À VENIR.
 // ctx = pagLire_(…). Rend { faits, refus: [texte] }. o.sansLimite : menus (6 minutes) — pas de limite de cases ni de travaux par case.
 function pagAppliquer_(ss, ops, ctx, o) {
-  const refus = [], parOnglet = {}, aGarder = [], av = ctx.aVenir, sansLimite = !!(o && o.sansLimite);
+  const refus = [], parOnglet = {}, aGarder = [], aOter = [], av = ctx.aVenir, sansLimite = !!(o && o.sansLimite);
   const dans = (liste, nom) => liste.some(x => plNorm_(x) === plNorm_(nom)), ou = op => op.numero + ', ' + psJour_(op.jour);
   let faits = 0, ecritures = 0;
   (ops || []).forEach(op => {
     const lundi = plLundi_(op.jour);
-    if (av.existe[lundi]) { (parOnglet[lundi] = parOnglet[lundi] || []).push(op); ecritures += op.ajouter.length + op.retirer.length; return; }
-    if (lundi <= av.lundi0) { refus.push(ou(op) + ' : la semaine ' + plNomOnglet_(lundi) + ' n’est pas créée (menu « Créer la semaine suivante »)'); return; }
+    // (planning 1.12) UNE SÉRIE QUI ATTEND SON NUMÉRO (son « numéro » est son étiquette « ⏳ ») n'est jamais écrite dans une semaine :
+    // ses jours sont gardés dans PLACEMENTS À VENIR, même quand la semaine existe ; ils seront écrits dans la semaine avec le numéro.
+    const attend = !!srLireAttente_(op.numero);
+    if (av.existe[lundi] && !attend) {
+      (parOnglet[lundi] = parOnglet[lundi] || []).push(op); ecritures += op.ajouter.length + op.retirer.length;
+      // … et un jour retiré à une série dont le numéro vient d'arriver, pas encore écrit dans sa semaine : il est retiré de la mémoire aussi
+      if (op.retirer.length && (av.entrees || []).some(e => e.numero === op.numero && e.jour === op.jour && dans(op.retirer, e.nom))) aOter.push(op);
+      return;
+    }
+    if (!av.existe[lundi] && lundi <= av.lundi0) { refus.push(ou(op) + ' : la semaine ' + plNomOnglet_(lundi) + ' n’est pas créée (menu « Créer la semaine suivante »)'); return; }
     aGarder.push(op);
   });
   // 1. les semaines déjà créées (une frappe n'a que 30 secondes : pas plus de 60 cases à la fois)
@@ -186,18 +213,22 @@ function pagAppliquer_(ss, ops, ctx, o) {
     });
   }
   // 2. les semaines pas encore créées : PLACEMENTS À VENIR, RELU à l'instant (le passage de nuit a pu y écrire), écrit en un bloc
-  if (aGarder.length) {
+  if (aGarder.length || aOter.length) {
     const mem = pagMemoireLire_(ss), ouvertes = srOuvertes_(ctx.reg.lignes);
     if (!mem) { aGarder.forEach(op => refus.push(ou(op) + ' : l’onglet ' + PA_ONGLETS.memoire + ' a disparu (menu « Vérifier l’atelier »)')); return { faits: faits, refus: refus }; }
-    const net = paMemoire_(mem.lignes, ouvertes, av.lundi0);
+    const net = paMemoire_(mem.lignes, ouvertes, av.lundi0, ctx.reg.etiquettes);
     let entrees = net.entrees, change = false;
+    aOter.forEach(op => { const n = entrees.length; entrees = entrees.filter(e => !(e.numero === op.numero && e.jour === op.jour && dans(op.retirer, e.nom))); if (entrees.length !== n) { change = true; faits += n - entrees.length; } });
     aGarder.forEach(op => {
       const n = entrees.length;
       entrees = entrees.filter(e => !(e.numero === op.numero && e.jour === op.jour && dans(op.retirer, e.nom)));
       if (entrees.length !== n) { change = true; faits += n - entrees.length; }
       op.ajouter.forEach(nom => {
         // (planning 1.10) les gars de CETTE semaine-là : un renfort n'est à l'atelier que les semaines de son renfort
-        const la = av.garsDe ? av.garsDe(plLundi_(op.jour)) : av.garsAVenir;
+        // (planning 1.12) une semaine déjà créée (série placée avant son numéro) : les gars de l'atelier de CETTE semaine, lus dans son onglet
+        const reelle = av.existe[plLundi_(op.jour)] && ctx.lues ? ctx.lues.semaines.filter(s => !s.virtuelle && s.lundi === plLundi_(op.jour))[0] : null;
+        const la = reelle ? reelle.atelier.map(g => plTexte_(g.nom)).filter(Boolean) : (av.garsDe ? av.garsDe(plLundi_(op.jour)) : av.garsAVenir);
+        if (reelle && !dans(la, nom)) { refus.push(ou(op) + ' : ' + nom + ' n’est pas dans l’atelier de la semaine ' + plNomOnglet_(plLundi_(op.jour))); return; }
         if (la.length && !dans(la, nom)) {
           const rf = (av.renforts || []).filter(x => plNorm_(x.nom) === plNorm_(nom))[0];
           refus.push(ou(op) + ' : ' + nom + (rf ? ' n’est en renfort à l’atelier que de ' + rf.de + ' à ' + rf.a : ' n’est pas dans l’atelier de la dernière semaine créée')); return;
@@ -205,10 +236,12 @@ function pagAppliquer_(ss, ops, ctx, o) {
         const a = av.absences[plNorm_(nom)] ? av.absences[plNorm_(nom)][op.jour] : '';
         if (a && !plPart_(a).quarts) { refus.push(ou(op) + ' : ' + nom + ' est absent ce jour-là (' + a + ')'); return; }
         if (entrees.some(e => e.numero === op.numero && e.jour === op.jour && plNorm_(e.nom) === plNorm_(nom))) return;
-        entrees.push({ numero: op.numero, jour: op.jour, nom: nom, probleme: '' }); change = true; faits++;
+        const neuve = { numero: op.numero, jour: op.jour, nom: nom, probleme: '' };
+        if (srLireAttente_(op.numero)) neuve.etiquette = op.numero;
+        entrees.push(neuve); change = true; faits++;
       });
     });
-    if (change) pagMemoireEcrire_(mem, paMemoire_(entrees.map(e => [e.numero, e.jour, e.nom, e.probleme]), ouvertes, av.lundi0).entrees, net.illisibles);
+    if (change) pagMemoireEcrire_(mem, paMemoire_(entrees.map(e => [e.etiquette || e.numero, e.jour, e.nom, e.probleme]), ouvertes, av.lundi0, ctx.reg.etiquettes).entrees, net.illisibles);
   }
   return { faits: faits, refus: refus };
 }
@@ -223,12 +256,14 @@ function pagVerser_(ss, aujourdhui, regLu) {
   if (!mem || !mem.lignes.length) return r;
   const reg = regLu || srgRegistre_(ss);      // regLu : le registre que la saisie vient de lire (pas relu)
   if (!reg) return r;
-  const lundi0 = plLundi_(aujourdhui), net = paMemoire_(mem.lignes, srOuvertes_(reg.lignes), lundi0), existe = pagOngletsSemaine_(ss);
+  const lundi0 = plLundi_(aujourdhui), net = paMemoire_(mem.lignes, srOuvertes_(reg.lignes), lundi0, reg.etiquettes), existe = pagOngletsSemaine_(ss);
+  // (planning 1.12) une série qui attend encore son numéro n'est jamais écrite dans une semaine : ses jours restent ici
+  const numerotee = e => !!srLireNumero_(e.numero);
   // JAMAIS DANS UN JOUR PASSÉ (relecture du 10/12/2026) : une semaine créée après coup ne reçoit que les jours d'aujourd'hui et
   // d'après ; un placement gardé pour un jour déjà passé reste ici, signalé, jusqu'au lundi suivant (une série ne passe pas « en
   // cours » toute seule pour un jour qui n'a peut-être pas été travaillé).
   const PASSE = 'jour passé : pas écrit dans la semaine';
-  const aVerser = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour >= aujourdhui);
+  const aVerser = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour >= aujourdhui && numerotee(e));
   const passes = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour < aujourdhui);
   if (!aVerser.length && !passes.some(e => e.probleme !== PASSE)) return r;
   const listes = plgListes_(ss), types = srgReglages_(ss).types, parOnglet = {}, problemes = {}, cle = e => e.numero + '|' + e.jour + '|' + plNorm_(e.nom);
@@ -238,7 +273,7 @@ function pagVerser_(ss, aujourdhui, regLu) {
     x.echecs.forEach(e => { problemes[cle(e)] = e.raison; r.echecs.push(e.numero + ', ' + e.nom + ', ' + psJour_(e.jour) + ' : ' + e.raison); });
   });
   passes.forEach(e => { problemes[cle(e)] = PASSE; });
-  const restent = net.entrees.filter(e => !existe[plLundi_(e.jour)] || problemes[cle(e)]).map(e => ({ numero: e.numero, jour: e.jour, nom: e.nom, probleme: problemes[cle(e)] || '' }));
+  const restent = net.entrees.filter(e => !existe[plLundi_(e.jour)] || problemes[cle(e)] || !numerotee(e)).map(e => ({ numero: e.numero, etiquette: e.etiquette, jour: e.jour, nom: e.nom, probleme: problemes[cle(e)] || '' }));
   r.verses = aVerser.length - r.echecs.length;
   pagMemoireEcrire_(pagMemoireLire_(ss) || mem, restent, net.illisibles);
   return r;
@@ -333,11 +368,18 @@ function pagCreerSerie_(ss, b, aujourdhui) {
     if (exacts.length) return { valeur: exacts[0].valeur };
     const proches = liste.filter(x => x.cles.some(c => c.indexOf(cle) > -1));
     if (proches.length === 1) return { valeur: proches[0].valeur };
-    return { erreur: proches.length ? '« ' + brut.slice(0, 30) + ' » correspond à plusieurs ' + quoi + ' (' + proches.slice(0, 3).map(x => x.valeur).join(', ') + (proches.length > 3 ? '…' : '') + ') : écris-le plus précisément.'
+    return { plusieurs: proches.length > 1, erreur: proches.length ? '« ' + brut.slice(0, 30) + ' » correspond à plusieurs ' + quoi + ' (' + proches.slice(0, 3).map(x => x.valeur).join(', ') + (proches.length > 3 ? '…' : '') + ') : écris-le plus précisément.'
       : '« ' + brut.slice(0, 30) + ' » n’est pas dans la liste des ' + quoi + '.' };
   };
-  const chantier = choisir(brutChantier, plgListes_(ss).chantiers.filter(c => c.nom).map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
-  if (chantier.erreur) return refus(chantier.erreur);
+  let chantier = choisir(brutChantier, plgListes_(ss).chantiers.filter(c => c.nom).map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
+  // (planning 1.12) UN CHANTIER HORS LISTE (un SAV, un travail ponctuel) est accepté tel qu'il est tapé, sans numéro de chantier : un
+  // petit avertissement, pas de refus. Seul un texte qui correspond à PLUSIEURS chantiers de la liste est refusé (lequel ?).
+  let horsListe = false;
+  if (chantier.erreur) {
+    if (chantier.plusieurs) return refus(chantier.erreur);
+    chantier = { valeur: brutChantier.replace(/\s+/g, ' ').replace(/^[=+\s]+/, '').slice(0, 60) }; horsListe = true;
+    if (!chantier.valeur) return refus('le chantier n’est pas lisible.');
+  }
   const type = choisir(brutType, srgReglages_(ss).types.map(x => ({ valeur: x.type, cles: [plNorm_(x.type)] })), 'types de série (onglet ' + SR_ONGLETS.reglages + ')');
   if (type.erreur) return refus(type.erreur);
   const vide = v => !(v instanceof Date) && plTexte_(v) === '';
@@ -373,7 +415,8 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)
   SpreadsheetApp.flush();
   return { ok: true, etiquette: etiquette, message: 'Série ajoutée : ' + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
-    + '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).' };
+    + '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).'
+    + (horsListe ? ' ℹ « ' + chantier.valeur + ' » n’est pas dans la liste des chantiers : gardé tel quel, sans numéro de chantier.' : ''), horsListe: horsListe };
 }
 // Annuler une série qui attend encore son numéro (son étiquette « ⏳ » a été effacée dans la colonne N° de la grille) : sa ligne de SÉRIES passe « annulée »
 // (jamais supprimée). Si le numéro vient d'arriver, rien n'est annulé ici. Rend { ok, message }.
@@ -381,12 +424,16 @@ function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
   const reg = srgRegistre_(ss), x = reg ? paEnAttente_(reg.lignes).filter(a => a.etiquette === etiquette)[0] : null;
   if (!x) return { ok: false, message: 'Cette série n’attend plus son numéro (elle vient de le recevoir, ou elle est déjà annulée) : pour l’annuler, passe par la page « Séries » de l’appli.' };
   const lu = reg.sh.getRange(x.ligne, 1, 1, SR_C.ref).getValues()[0];
-  if (plTexte_(lu[SR_C.numero - 1]) !== etiquette || plTexte_(lu[SR_C.ref - 1]) !== x.ref)
+  if (srLireNumero_(lu[SR_C.numero - 1]) || plTexte_(lu[SR_C.ref - 1]) !== x.ref)
     return { ok: false, message: 'Cette série vient de recevoir son numéro : pour l’annuler, passe par la page « Séries » de l’appli.' };
   reg.sh.getRange(x.ligne, SR_C.etat).setValue(SR_ETATS.annulee);
   const p = aujourdhui.split('-'), rem = plTexte_(reg.sh.getRange(x.ligne, SR_C.remarque).getValue()), mot = 'Annulée avant son numéro, dans ' + PA_ONGLETS.prevision + ' (' + p[2] + '/' + p[1] + ')';
   reg.sh.getRange(x.ligne, SR_C.remarque).setValue(rem ? rem + ' — ' + mot : mot);
-  return { ok: true, message: 'Série annulée (elle n’aura pas de numéro) : ' + x.chantier + ' — ' + x.type + '.' };
+  // (planning 1.12) ses jours déjà placés sont retirés avec elle (au calcul qui suit : une série annulée ne garde aucun placement)
+  let jours = 0;
+  try { const mem = pagMemoireLire_(ss); jours = mem ? mem.lignes.filter(r => plTexte_(r[PA_M.colNumero - 1]) === etiquette).length : 0; } catch (err) { jours = 0; }
+  return { ok: true, jours: jours, message: 'Série annulée (elle n’aura pas de numéro) : ' + x.chantier + ' — ' + x.type + (x.precision ? ' — ' + x.precision : '') + '.'
+    + (jours ? ' Ses jours déjà placés (' + jours + ') sont retirés.' : '') };
 }
 // UNE FRAPPE DANS PRÉVISION ATELIER (appelée par onEdit ; ne lève jamais d'erreur, n'ouvre jamais de fenêtre).
 // tapee = ce que Google dit avoir été tapé quand UNE seule case est touchée (sinon rien).
@@ -403,7 +450,7 @@ function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
 //   4. ce qui ne change pas pendant une frappe (réglages, absences, semaines pas touchées) n'est lu qu'une fois (plMemo_), et les
 //      commandes ne sont recalculées que par la dernière saisie d'une rafale.
 // Si les propriétés du document ne répondent pas, rien n'est cassé : la frappe est traitée seule, comme avant.
-function pagSurEdition_(ss, sh, plage, tapee) {
+function pagSurEdition_(ss, sh, plage, tapee, effacee) {
   const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
   const memoAvant = PL_MEMO;
   let verrou = null, cle = '', enCours = [], ecrites = 0;
@@ -440,7 +487,8 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       if (colonnesOk && stable && !(seule && plTexte_(tapee) !== plTexte_(saisie[0][0]))) {
         const cellules = [];
         saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v instanceof Date ? '' : plTexte_(v) }); }));
-        const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : ''; });
+        // (planning 1.12) une ligne « ⏳ » (série qui attend son numéro) se place aussi : son étiquette lui sert de numéro
+        const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : srLireAttente_(r[PA_G.colNumero - 1]); });
         entree = { t: new Date().getTime(), lundi0: lundi0, rect: rect, cases: paCases_(cellules, lig1, numeros, lundi0, PA_SEMAINES) };
         // (planning 1.10) la couleur de chaque gars est lue dans la grille (une petite lecture : la colonne A des lignes de la charge)
         let fondsGars = null;
@@ -484,8 +532,13 @@ function pagSurEdition_(ss, sh, plage, tapee) {
         // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à sa place — les
         // lignes en attente sont juste au-dessus de la ligne « ➕ », dans l'ordre de SÉRIES — et à son chantier et son type
         if (!etiquette && c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '' && ligneB > 0 && l1 < ligneB) {
-          const regA = srgRegistre_(ss), att = regA ? paEnAttente_(regA.lignes) : [], x = att[l1 - (ligneB - att.length)], r = tete[l1 - 1] || [];
-          if (x && plTexte_(r[PA_G.colChantier - 1]) === x.chantier && plTexte_(r[PA_G.colType - 1]) === x.type) etiquette = x.etiquette;
+          // (planning 1.12, critique du plan) jamais par sa PLACE (une ligne a pu recevoir son numéro depuis le dernier dessin) : par
+          // l'étiquette que Google dit avoir été effacée, sinon par ce que la ligne montre — chantier, type ET désignation (deux
+          // séries en attente n'ont jamais les trois pareils). Au moindre doute, rien n'est annulé.
+          const regA = srgRegistre_(ss), att = regA ? paEnAttente_(regA.lignes) : [], r = tete[l1 - 1] || [], ancienne = srLireAttente_(effacee);
+          const memes = att.filter(x => plTexte_(r[PA_G.colChantier - 1]) === x.chantier && plTexte_(r[PA_G.colType - 1]) === x.type && plTexte_(r[PA_G.colDesignation - 1]) === x.precision.slice(0, PA_PRECISION_MAX));
+          if (ancienne) { if (att.some(x => x.etiquette === ancienne)) etiquette = ancienne; }
+          else if (memes.length === 1) etiquette = memes[0].etiquette;
         }
         if (etiquette.indexOf(PA_ATTENTE) === 0) {
           if (c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '') { const a = pagAnnulerAttente_(ss, etiquette, aujourdhui); refaire(); dire(a.message); return { annulee: a.ok ? etiquette : '' }; }
@@ -539,7 +592,9 @@ function pagSurEdition_(ss, sh, plage, tapee) {
       if (!ctx) { pagFileRetirer_(liste.map(e => e.cle).concat([cle])); dire('La prévision d’atelier n’est pas installée : menu « Vérifier l’atelier ».'); return 'pas installé'; }
       // une série faite ou annulée pendant l'attente n'est plus écrite nulle part
       const ouvertes = srOuvertes_(ctx.reg.lignes);
-      const casesDe = l => paFusion_(l.map(e => e.cases));
+      // (planning 1.12) une case tapée sur une ligne « ⏳ » dont le numéro est arrivé pendant l'attente est lue pour CETTE série
+      const vraiNumero = n => (ctx.reg.etiquettes && ctx.reg.etiquettes[n] ? ctx.reg.etiquettes[n].numero : n);
+      const casesDe = l => paFusion_(l.map(e => (e.cases || []).map(c => ({ numero: vraiNumero(c.numero), jour: c.jour, texte: c.texte }))));
       const demander = l => paDemande_({ cases: casesDe(l).filter(c => ouvertes[c.numero]), gars: ctx.gars, aujourdhui: aujourdhui, ferie: ctx.ferie, placements: ctx.placements, absent: ctx.absent });
       // pas plus de PA_MAX.ecritures cases de semaines déjà créées en un tour : les saisies les plus récentes attendent le tour suivant
       const ecrituresDe = ops => ops.reduce((n, op) => n + (ctx.aVenir.existe[plLundi_(op.jour)] ? op.ajouter.length + op.retirer.length : 0), 0);

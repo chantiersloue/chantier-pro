@@ -62,7 +62,7 @@ function onEdit(e) {
     // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
     if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
     // Planning 1.6 : une initiale tapée (ou effacée) dans PRÉVISION ATELIER → la série est placée (ou retirée) chez ce gars, ce jour-là
-    if (typeof PA_ONGLETS !== 'undefined' && sh.getName() === PA_ONGLETS.prevision) { pagSurEdition_(ss, sh, e.range, e.value); return; }
+    if (typeof PA_ONGLETS !== 'undefined' && sh.getName() === PA_ONGLETS.prevision) { pagSurEdition_(ss, sh, e.range, e.value, e.oldValue); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
@@ -960,6 +960,17 @@ function menuVerifierAtelier() {
         ui.alert('Titres de tâche seuls', x.retires + ' titre(s) retiré(s).', ui.ButtonSet.OK);
       }
     }
+    // (planning 1.12) une série faite (ou annulée) encore écrite dans des cases à venir : retirée de ces cases seulement sur accord
+    if (r.fermees && r.fermees.length && typeof pagFermees_ === 'function') {
+      const oui = ui.alert('Séries faites ou annulées encore placées', 'Ces séries sont fermées, mais encore écrites dans des cases à venir :\n' + pagTexteFermees_(r.fermees)
+        + '\n\nLes retirer de ces cases ? (Oui : la série est retirée de ces cases-là, le reste de chaque case ne bouge pas, les jours passés non plus. Non : rien n’est touché.)', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) {
+        const x = pagFermees_(ss, plgAujourdhui_(), true);
+        r.fermeesRetirees = x.retirees;
+        try { srgCalculer_(ss, plgAujourdhui_(), { force: true }); } catch (err) { console.error('vérifier l’atelier, après le retrait :', err && err.message); }
+        ui.alert('Séries faites ou annulées encore placées', x.retirees + ' case(s) corrigée(s).' + (x.refus.length ? '\nPas fait : ' + x.refus.slice(0, 5).join(' ; ') + '.' : ''), ui.ButtonSet.OK);
+      }
+    }
     return r;
   });
 }
@@ -1010,6 +1021,18 @@ function plgVerifierAtelier_(ss) {
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
   const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);
+  // (planning 1.12) LA GRILLE DIT-ELLE TOUTES LES SÉRIES DE SÉRIES ? Contrôlé après le dessin, et dit EN TÊTE du message (les
+  // remarques au-delà de la 25e ne sont pas affichées) ; puis la dernière panne du programme de publication, s'il y en a une.
+  let fermees = [];
+  try {
+    const a = typeof pagAJour_ === 'function' ? pagAJour_(ss) : null;
+    if (a && !a.ok) remarques.unshift('⚠ ' + PA_ONGLETS.prevision + ' ne dit pas la même chose que ' + SR_ONGLETS.series + (a.manquantes.length ? ' : ' + a.manquantes.length + ' série(s) n’y sont pas (' + a.manquantes.slice(0, 8).join(', ') + ')' : '')
+      + '. Relance « Vérifier l’atelier » ; si ce message revient, copie-le à Claude.');
+    if (r.pasDessine) remarques.unshift('⚠ ' + PA_ONGLETS.prevision + ' n’a pas été redessiné : ' + r.pasDessine + '. Copie ce message à Claude.');
+    const panne = typeof pagPannePublication_ === 'function' ? pagPannePublication_(ss) : '';
+    if (panne) remarques.unshift('⚠ Le programme de publication n’a pas pu mettre la grille à jour tout seul (' + panne + '). Elle vient d’être refaite ici ; si ce message revient, copie-le à Claude.');
+    if (typeof pagFermees_ === 'function') fermees = pagFermees_(ss, plgAujourdhui_(), false).liste;
+  } catch (err) { console.error('vérifier l’atelier, contrôle de la grille :', err && err.message); }
   // le programme de publication doit être à la même version (sinon son calcul de nuit ignore les placements des semaines à venir)
   if (typeof pagVersionPublication_ === 'function') { const v = pagVersionPublication_(ss); if (v) remarques.push(v); }
   if (['TEST', 'PRODUCTION'].indexOf(reglages.env) < 0) remarques.unshift('RÉGLAGES ATELIER : la case « Environnement » doit contenir TEST ou PRODUCTION (sinon l’appli n’écrit plus dans le registre).');
@@ -1028,7 +1051,7 @@ function plgVerifierAtelier_(ss) {
   try { commandes = cdgVerifier_(ss, plgAujourdhui_()); }
   catch (err) { remarques.push('Commandes d’atelier : le contrôle n’a pas pu se faire (' + String(err && err.message).slice(0, 120) + ').'); }
   if (commandes) commandes.remarques.forEach(x => remarques.push(x));
-  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes, titresSeuls: titresSeuls,
+  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes, titresSeuls: titresSeuls, fermees: fermees,
     message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
       + (posees ? ', anciennes zones retirées de ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
       + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };

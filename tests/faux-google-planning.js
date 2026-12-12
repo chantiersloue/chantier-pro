@@ -71,6 +71,8 @@ function creerFaux(options = {}) {
         getNote: () => f.notes[r + ':' + c] || '',
         setNote: t => { chaque((l, k) => { if (t) f.notes[l + ':' + k] = String(t); else delete f.notes[l + ':' + k]; }); return p; },
         clearNote: () => { chaque((l, k) => { delete f.notes[l + ':' + k]; }); return p; },
+        setNotes: m => { matrice(m, 'setNotes'); chaque((l, k, i, j) => { if (m[i][j]) f.notes[l + ':' + k] = String(m[i][j]); else delete f.notes[l + ':' + k]; }); return p; },
+        getNotes: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => f.notes[(r + i) + ':' + (c + j)] || '')),
         merge: () => { f.fusions.push([r, c, nr, nc].join(':')); return p; },
         setFormula: t => { f.formules[r + ':' + c] = t; ecrire(r, c, t); return p; },
         getFormula: () => (cel(r, c) === f.formules[r + ':' + c] ? f.formules[r + ':' + c] : ''),   // lot 16 : une valeur écrite par-dessus efface la formule
@@ -125,6 +127,7 @@ function creerFaux(options = {}) {
       getLastColumn: () => Math.max(0, ...f.lignes.map(l => { for (let j = (l || []).length; j > 0; j--) if (l[j - 1] !== '' && l[j - 1] !== undefined && l[j - 1] !== null) return j; return 0; })),
       getMaxRows: () => Math.max(f.maxLignes, f.lignes.length), getMaxColumns: () => f.maxColonnes,
       insertColumnsAfter: (apres, nb) => { f.maxColonnes += nb; return f.api; },
+      deleteColumns: (debut, nb) => { f.ecritures++; f.lignes.forEach(l => { if (l) l.splice(debut - 1, nb); }); f.maxColonnes -= nb; return f.api; },
       insertRowsAfter: (apres, nb) => { f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + nb; return f.api; },
       deleteRows: (debut, nb) => { f.ecritures++; f.lignes.splice(debut - 1, nb); return f.api; },
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },

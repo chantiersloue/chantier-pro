@@ -162,18 +162,43 @@ function pubPassage_() {
 // tape dans le Sheet : rien ne relançait le calcul avant la nuit. À chaque passage, pagAJour_ compare (deux lectures) les séries
 // ouvertes du registre à ce que montre PRÉVISION ATELIER. Si la grille n'est pas à jour, le calcul des états et des commandes est
 // relancé, et la grille redessinée. PLACEMENTS À VENIR est seulement LU (une saisie du planning peut y écrire au même instant).
-// UN MÊME REGISTRE N'EST ESSAYÉ QU'UNE FOIS (etat.atelier garde sa signature) : une grille qui ne pourrait jamais être mise à jour
-// ne fait pas tourner le calcul toutes les 10 minutes (les déclencheurs d'un compte gratuit n'ont que 90 minutes par jour).
+// PLANNING 1.12 — LE DESSIN EST CONTRÔLÉ. Avant, la signature du registre était retenue AVANT le calcul : si la grille n'était
+// pas redessinée (une ligne ajoutée au même instant, une panne), ce registre-là n'était plus jamais réessayé, sans un mot. Maintenant
+// la comparaison est refaite APRÈS le dessin ; si la grille ne dit toujours pas le registre, le passage suivant réessaie —
+// PUB_ATELIER_ESSAIS fois au plus pour un même registre (les déclencheurs d'un compte gratuit n'ont que 90 minutes par jour) —, et
+// la raison est gardée : dans l'état (« verifierPublication » la montre) et dans la case I1 de PLACEMENTS À VENIR (« Vérifier
+// l'atelier » la montre).
 // Rend '' quand il n'y a rien à faire.
+const PUB_ATELIER_ESSAIS = 3;
 function pubAtelier_(ss, etat) {
   if (typeof pagAJour_ !== 'function') return '';
   const a = pagAJour_(ss);
-  if (!a || a.ok) { if (etat.atelier) delete etat.atelier; return ''; }
-  if (etat.atelier === a.signature) return '';
-  etat.atelier = a.signature;
+  const reparee = () => { delete etat.atelier; delete etat.atelierEssais; if (etat.atelierPanne) { delete etat.atelierPanne; pubAtelierDire_(ss, ''); } };
+  if (!a || a.ok) { reparee(); return ''; }
+  const essais = etat.atelier === a.signature ? (etat.atelierEssais || 1) : 0;
+  if (essais >= PUB_ATELIER_ESSAIS) return '';
+  etat.atelier = a.signature; etat.atelierEssais = essais + 1;
   const aujourdhui = pubAujourdhui_(), r = srgCalculer_(ss, aujourdhui, { memoireLue: true });
   try { cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('Atelier, commandes :', pubMessage_(err)); }
-  return r ? 'prévision redessinée' + (a.manquantes.length ? ' (' + a.manquantes.length + ' série(s) arrivée(s) : ' + a.manquantes.slice(0, 5).join(', ') + ')' : '') : 'pas installé';
+  if (!r) return 'pas installé';
+  let b = null;
+  try { SpreadsheetApp.flush(); b = pagAJour_(ss); } catch (err) { console.error('Atelier, contrôle :', pubMessage_(err)); }
+  if (b && b.ok) { reparee(); return 'prévision redessinée' + (a.manquantes.length ? ' (' + a.manquantes.length + ' série(s) arrivée(s) : ' + a.manquantes.slice(0, 5).join(', ') + ')' : ''); }
+  const raison = r.pasDessine || (b && b.manquantes.length ? b.manquantes.length + ' série(s) toujours absente(s) après le dessin (' + b.manquantes.slice(0, 5).join(', ') + ')'
+    : 'après le dessin, la grille ne dit toujours pas la même chose que ' + SR_ONGLETS.series);
+  const panne = Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'dd/MM HH:mm') + ' — ' + raison + ' (essai ' + (essais + 1) + ' sur ' + PUB_ATELIER_ESSAIS + ')';
+  etat.atelierPanne = panne;
+  pubAtelierDire_(ss, panne);
+  if (!r.attend) console.error('Atelier, grille pas à jour :', panne);      // (la disposition d'avant : attendu juste après un collage, pas une panne)
+  return '⚠ grille pas à jour : ' + raison;
+}
+function pubAtelierDire_(ss, texte) {
+  try {
+    const sh = ss.getSheetByName(PA_ONGLETS.memoire);
+    if (!sh) return;
+    if (sh.getMaxColumns() < PA_M.colPanne) { if (!texte) return; sh.insertColumnsAfter(sh.getMaxColumns(), PA_M.colPanne - sh.getMaxColumns()); }
+    sh.getRange(1, PA_M.colPanne).setNumberFormat('@').setValue(texte);
+  } catch (err) { console.error('Atelier, panne à noter :', pubMessage_(err)); }
 }
 
 // Publier UNE semaine. Rend 'publiée', ou la raison pour laquelle elle ne l'est pas. Ne lève jamais d'erreur.
@@ -512,6 +537,12 @@ function verifierPublication() {
     return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresses (onglet RÉGLAGES ATELIER) : ' + (d.adresses.length ? d.adresses.length + ' réglée(s)' : 'AUCUNE lisible : rien ne partira')
       + (d.refusees ? ', ' + d.refusees + ' illisible(s) ou en trop (' + PV_DESTINATAIRES_MAX + ' au plus)' : '')
       + ' ; dernier : ' + (p.dernier || 'jamais envoyé') + ' ; mails encore possibles aujourd’hui : ' + MailApp.getRemainingDailyQuota();
+  });
+  // (planning 1.12) la grille de PRÉVISION ATELIER dit-elle toutes les séries de SÉRIES ? et la dernière panne du dessin
+  if (typeof pagAJour_ === 'function') voir('Grille de la prévision d’atelier', () => {
+    const a = pagAJour_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))), p = pubEtat_().atelierPanne;
+    return (!a ? 'pas installée' : (a.ok ? 'à jour avec ' + SR_ONGLETS.series : 'PAS à jour' + (a.manquantes.length ? ' : ' + a.manquantes.length + ' série(s) absente(s) (' + a.manquantes.slice(0, 8).join(', ') + ')' : '')
+      + ' — le prochain passage la refait')) + (p ? ' ; dernière panne : ' + p : '');
   });
   const e = pubEtat_();
   lignes.push('Semaines publiées connues : ' + (Object.keys(e.semaines).sort().join(', ') || 'aucune') + ' ; dernier passage de nuit : ' + (e.nuit || 'jamais'));

@@ -137,10 +137,40 @@ function srLireNumero_(texte) {
   if (!m || Number(m[1]) < 1) return null;
   return { numero: srNumero_(Number(m[1])), reste: plTexte_(m[2]) };
 }
+// (planning 1.12) L'ÉTIQUETTE D'UNE SÉRIE TAPÉE DANS LE PLANNING : « ⏳ » et quatre caractères (0-9, a-f), par exemple « ⏳a3f9 ». Elle
+// vient TOUJOURS de la référence de la ligne (« PLN-a3f9… ») : elle se retrouve donc même quand la case « N° » a reçu le numéro, ou
+// a été retouchée à la main. Elle sert de numéro provisoire : une série peut être placée avant d'avoir son numéro.
+const SR_ETIQUETTE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}$'), SR_ETIQUETTE_TETE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])');
+function srLireAttente_(texte) { const t = plTexte_(texte); return SR_ETIQUETTE_RE.test(t) ? t : ''; }
+function srEtiquetteDeRef_(ref) {
+  const t = plTexte_(ref);
+  if (t.indexOf(SR_REF_PLANNING) !== 0) return '';
+  return srLireAttente_(SR_ATTENTE + t.slice(SR_REF_PLANNING.length).replace(/-/g, '').slice(0, 4).toLowerCase());
+}
+// Les étiquettes du registre : { '⏳a3f9': { numero, attente, ouverte, ligne } }.
+//   numero  = le numéro de la série si elle l'a reçu (« B0015 »), sinon l'étiquette elle-même ;
+//   attente = vrai tant que le numéro n'est pas arrivé ; ouverte = ni faite, ni annulée.
+// La même référence sur deux lignes (une ligne recopiée à la main) : la ligne NUMÉROTÉE l'emporte, sinon la première.
+function srEtiquettes_(lignes) {
+  const o = {}, fermes = [plNorm_(SR_ETATS.faite), plNorm_(SR_ETATS.annulee)];
+  (lignes || []).forEach((r, i) => {
+    const etq = srEtiquetteDeRef_(r[SR_C.ref - 1]);
+    if (!etq) return;
+    const lu = srLireNumero_(r[SR_C.numero - 1]), numerotee = !!lu && !lu.reste;
+    if (!numerotee && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
+    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2 };
+    if (!o[etq] || (o[etq].attente && !x.attente)) o[etq] = x;
+  });
+  return o;
+}
 // La série du registre écrite en tête d'une ligne de tâche, ou null. registre = { 'B0012': { numero, chantier, type } }
+// (planning 1.12) … ou désignée par son étiquette « ⏳a3f9 » (un placement gardé avant le numéro) : la fiche rendue porte le numéro
+// de la série s'il est arrivé, sinon l'étiquette.
 function srSerieDe_(ligne, registre) {
   const lu = srLireNumero_(ligne);
-  return lu && registre && registre[lu.numero] ? registre[lu.numero] : null;
+  if (lu) return registre && registre[lu.numero] ? registre[lu.numero] : null;
+  const m = registre ? SR_ETIQUETTE_TETE_RE.exec(plTexte_(ligne)) : null;
+  return m && registre[m[0]] ? registre[m[0]] : null;
 }
 // L'abréviation d'un type pour le planning : celle de RÉGLAGES ATELIER, sinon le type lui-même, coupé
 function srAbrev_(type, types) {
@@ -278,6 +308,9 @@ function srGroupes_(lignes) {
 function srOuvertes_(lignes) {
   const o = {}, fermes = [plNorm_(SR_ETATS.faite), plNorm_(SR_ETATS.annulee)];
   (lignes || []).forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0) o[lu.numero] = true; });
+  // (planning 1.12) … et les étiquettes des séries tapées dans le planning : celle qui attend son numéro, comme celle qui l'a reçu
+  const etq = srEtiquettes_(lignes);
+  Object.keys(etq).forEach(e => { if (etq[e].ouverte) o[e] = true; });
   return o;
 }
 // ══════════════════════════════════════════════════════════
@@ -446,7 +479,37 @@ function srgRegistre_(ss) {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
     if (lu && !lu.reste && !parNumero[lu.numero]) parNumero[lu.numero] = { numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]) };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero, aSuivi: aSuivi, aPrecision: aPrecision };
+  // (planning 1.12) les séries tapées dans le planning se retrouvent aussi par leur étiquette : celle qui a reçu son numéro renvoie
+  // à sa fiche (la même) ; celle qui attend a une fiche à part, dont le « numéro » est l'étiquette
+  const etiquettes = srEtiquettes_(lignes);
+  Object.keys(etiquettes).forEach(e => {
+    const x = etiquettes[e], r = lignes[x.ligne - 2];
+    if (!x.attente) { if (parNumero[x.numero]) parNumero[e] = parNumero[x.numero]; }
+    else parNumero[e] = { numero: e, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), attente: true };
+  });
+  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, semaines: srSemainesLues_(lignes) };
+}
+// (planning 1.12) LA SEMAINE SOUHAITÉE EST LUE PAREIL PARTOUT : « 2026-S51 ». Une case tapée à la main dans SÉRIES (« 51 », « s51 »,
+// « 2027-s51 », une date) est comprise comme dans PRÉVISION ATELIER et dans COMMANDES (cdSemaine_ : l'année d'un numéro seul est
+// celle de la semaine la plus proche ; écrite en entier, elle est gardée). Les lignes lues sont corrigées EN MÉMOIRE (tout le
+// programme lit donc la même chose) ; le calcul réécrit ensuite la case. Une case illisible vaut « sans délai », et c'est dit.
+// Rend { aCorriger: [{ ligne, valeur, brut }], illisibles: [{ ligne, brut }] }.
+const SR_SEMAINE_RE = /^\d{4}-S\d{2}$/;
+function srSemainesLues_(lignes) {
+  const o = { aCorriger: [], illisibles: [] };
+  let reference = '';
+  (lignes || []).forEach((r, i) => {
+    const brut = r[SR_C.semaine - 1];
+    if (brut === '' || brut === null || brut === undefined) return;
+    if (typeof brut === 'string' && SR_SEMAINE_RE.test(brut) && plLundiDeNom_(brut)) return;
+    if (typeof cdSemaine_ !== 'function') return;
+    reference = reference || Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd');
+    const s = cdSemaine_(typeof brut === 'number' ? String(brut) : brut, reference), montre = (srIso_(brut) || plTexte_(brut)).slice(0, 30);
+    if (s.erreur || !s.code || s.estimee) { if (plTexte_(brut) !== '') o.illisibles.push({ ligne: i + 2, brut: montre }); r[SR_C.semaine - 1] = ''; return; }
+    r[SR_C.semaine - 1] = s.code;
+    o.aCorriger.push({ ligne: i + 2, valeur: s.code, brut: montre });
+  });
+  return o;
 }
 // Les réglages : { env, types, problemes } ; sans l'onglet, les valeurs proposées
 function srgReglages_(ss) { return plMemo_('srReglages', () => srgReglagesLus_(ss)); }      // (une seule lecture par frappe dans PRÉVISION ATELIER)
@@ -537,24 +600,35 @@ function srgCalculer_(ss, aujourdhui, options) {
   if (!reg) return null;
   const lues = srgSemaines_(ss, aujourdhui, remarques);
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
-  let aVenir = null;
+  let aVenir = null, panne = '';      // panne (planning 1.12) : pourquoi la grille ne sera pas redessinée, s'il y a lieu
   if (typeof pagAVenir_ === 'function') {
     try { aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques, memoireLue); }
-    catch (err) { console.error('placements à venir :', err && err.message); remarques.push('Les placements des semaines à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ') : ils ne sont pas comptés cette fois.'); }
+    catch (err) { panne = 'les placements à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ')'; console.error('placements à venir :', err && err.message); remarques.push('Les placements des semaines à venir n’ont pas pu être lus (' + String(err && err.message).slice(0, 100) + ') : ils ne sont pas comptés cette fois.'); }
   }
   const placements = srPlacements_(lues.semaines, reg.parNumero);
   // Planning 1.6 : une série annulée ou faite encore écrite dans une case à venir est signalée (témoin de PRÉVISION ATELIER, « Vérifier l'atelier »)
   if (aVenir && typeof paFermeesPlacees_ === 'function') paFermeesPlacees_(reg.lignes, placements, aujourdhui).forEach(x => { aVenir.ecarts.push(x); remarques.push(x + '.'); });
   const r = srCalculer_(reg.lignes, placements, aujourdhui, lues.premiere, !reg.aSuivi);
+  // (planning 1.12) la semaine souhaitée tapée à la main dans SÉRIES est réécrite au bon format ; une case illisible est dite
+  if (reg.semaines) {
+    const numeroDe = l => plTexte_((reg.lignes[l - 2] || [])[SR_C.numero - 1]) || 'ligne ' + l, loin = plNomOnglet_(plDecaler_(plLundi_(aujourdhui), 7 * CD_FENETRE.apres));
+    reg.semaines.aCorriger.slice(0, 50).forEach(x => {
+      r.ecritures.push({ ligne: x.ligne, col: SR_C.semaine, valeur: x.valeur, texte: true });
+      remarques.push('Série ' + numeroDe(x.ligne) + ' : délai « ' + x.brut + ' » réécrit « ' + x.valeur + ' »' + (x.valeur > loin ? ' — c’est dans plus de ' + CD_FENETRE.apres + ' semaines : vérifie l’année (pour la changer, retape le numéro de la semaine seul)' : '') + '.');
+    });
+    reg.semaines.illisibles.slice(0, 10).forEach(x => remarques.push('⚠ Série ' + numeroDe(x.ligne) + ' : délai illisible « ' + x.brut + ' » (attendu : 51, S51, 2026-S51 ou une date) : elle est rangée « sans délai ».'));
+  }
   let ecrites = 0;
   if (r.ecritures.length) {
     // Juste avant d'écrire : les lignes sont-elles toujours à leur place (quelqu'un a pu trier, l'appli a pu ajouter une ligne) ?
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_C.nb).getValues();
     const meme = l => plTexte_(maintenant[l - 2][SR_C.numero - 1]) === plTexte_(reg.lignes[l - 2][SR_C.numero - 1]) && plTexte_(maintenant[l - 2][SR_C.ref - 1]) === plTexte_(reg.lignes[l - 2][SR_C.ref - 1]);
-    if (!r.ecritures.every(e => meme(e.ligne))) { remarques.push('Le registre a bougé pendant le calcul : rien n’a été écrit cette fois, le prochain calcul rattrapera.'); return { ecrites: 0, remarques: remarques.concat(r.remarques) }; }
+    if (!r.ecritures.every(e => meme(e.ligne))) { remarques.push('Le registre a bougé pendant le calcul : rien n’a été écrit cette fois, le prochain calcul rattrapera.');
+      return { ecrites: 0, remarques: remarques.concat(r.remarques), pasDessine: 'une ligne a été ajoutée dans ' + SR_ONGLETS.series + ' pendant le calcul' }; }
     r.ecritures.forEach(e => {
       const c = reg.sh.getRange(e.ligne, e.col);
       if (e.date) { const p = e.valeur.split('-').map(Number); c.setNumberFormat('dd/MM/yyyy').setValue(new Date(p[0], p[1] - 1, p[2])); }
+      else if (e.texte) c.setNumberFormat('@').setValue(e.valeur);
       else c.setValue(e.valeur);
       ecrites++;
     });
@@ -563,7 +637,7 @@ function srgCalculer_(ss, aujourdhui, options) {
   let prevision = null;
   if (typeof pvgCalculer_ === 'function') {
     try { prevision = pvgCalculer_(ss, reg, lues, placements, r.ecritures); prevision.remarques.forEach(x => remarques.push(x)); }
-    catch (err) { console.error('prévision de charge :', err && err.message); remarques.push('La prévision de charge n’a pas pu être calculée (' + String(err && err.message).slice(0, 100) + ').'); }
+    catch (err) { panne = panne || 'la prévision de charge n’a pas pu être calculée (' + String(err && err.message).slice(0, 100) + ')'; console.error('prévision de charge :', err && err.message); remarques.push('La prévision de charge n’a pas pu être calculée (' + String(err && err.message).slice(0, 100) + ').'); }
   }
   if (options && options.masquer && reg.lignes.length) {
     reg.sh.showRows(2, reg.lignes.length);
@@ -575,10 +649,20 @@ function srgCalculer_(ss, aujourdhui, options) {
     try { aVenir.mem.sh.getRange(1, PA_M.colAttente).setNumberFormat('@').setValue('1'); } catch (err) { console.error('prévision atelier, marque :', err && err.message); }
   } else if (aVenir && prevision && typeof pagDessiner_ === 'function') {
     try { dessin = pagDessiner_(ss, aujourdhui, { reg: reg, lues: lues, prevision: prevision, aVenir: aVenir }, options); }
-    catch (err) { console.error('prévision atelier, dessin :', err && err.message); remarques.push('L’onglet ' + PA_ONGLETS.prevision + ' n’a pas pu être redessiné (' + String(err && err.message).slice(0, 100) + ').'); }
+    catch (err) { panne = panne || 'le dessin de la grille a échoué (' + String(err && err.message).slice(0, 100) + ')'; console.error('prévision atelier, dessin :', err && err.message); remarques.push('L’onglet ' + PA_ONGLETS.prevision + ' n’a pas pu être redessiné (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  // (planning 1.12) POURQUOI LA GRILLE N'A PAS ÉTÉ REDESSINÉE ('' : elle l'a été, ou la prévision d'atelier n'est pas installée).
+  // Le programme de publication s'en sert pour réessayer et pour le dire ; « Vérifier l'atelier » le dit en tête de son message.
+  let pasDessine = '';
+  if (typeof pagDessiner_ === 'function' && !(dessin && !dessin.attend)) {
+    if (dessin && dessin.attend) pasDessine = 'la grille est encore dans la disposition d’avant : dans le planning, menu « Vérifier l’atelier »';
+    else if (sansAtelier) pasDessine = 'une saisie était en cours dans le planning';
+    else if (panne) pasDessine = panne;
+    else if (aVenir && prevision) pasDessine = 'l’onglet ' + PA_ONGLETS.prevision + ' n’a pas pu être lu';
+    else if (!aVenir && ss.getSheetByName(PA_ONGLETS.prevision)) pasDessine = 'l’onglet ' + PA_ONGLETS.memoire + ' manque (dans le planning, menu « Vérifier l’atelier »)';
   }
   return { ecrites: ecrites, masquees: r.masquer.length, remarques: remarques.concat(r.remarques), prevision: prevision, verses: verses,
-    ecarts: aVenir ? aVenir.ecarts : [], dessin: dessin ? dessin.ecrit : null };
+    ecarts: aVenir ? aVenir.ecarts : [], dessin: dessin ? dessin.ecrit : null, pasDessine: pasDessine, attend: !!(dessin && dessin.attend) };
 }
 // Écrire une formule. Un Sheet réglé sur une langue à virgule décimale attend « ; » entre les valeurs d'une formule (cas de
 // Loué) ; sinon la cellule affiche « #ERROR! » : la formule est alors reposée avec « , ».
