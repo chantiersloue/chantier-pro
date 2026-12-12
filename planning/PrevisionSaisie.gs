@@ -263,8 +263,15 @@ function pagVerser_(ss, aujourdhui, regLu) {
   // d'après ; un placement gardé pour un jour déjà passé reste ici, signalé, jusqu'au lundi suivant (une série ne passe pas « en
   // cours » toute seule pour un jour qui n'a peut-être pas été travaillé).
   const PASSE = 'jour passé : pas écrit dans la semaine';
-  const aVerser = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour >= aujourdhui && numerotee(e));
-  const passes = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour < aujourdhui);
+  // (relecture du 12/12) SAUF un jour placé avant le numéro (gardé sous étiquette) : Franck l'a placé quand ce jour était à venir,
+  // dans une semaine déjà créée ; il est écrit à l'arrivée du numéro, même si ce jour est passé entre-temps. Une semaine passée
+  // qui n'a jamais été créée ne peut pas le recevoir : il est retiré, et c'est dit.
+  const garde = e => !!e.etiquette;
+  const perdus = net.entrees.filter(e => garde(e) && numerotee(e) && !existe[plLundi_(e.jour)] && plLundi_(e.jour) < lundi0);
+  perdus.forEach(e => r.echecs.push(e.numero + ', ' + e.nom + ', ' + psJour_(e.jour) + ' : la semaine est passée sans avoir été créée (placement retiré)'));
+  const aVerser = net.entrees.filter(e => existe[plLundi_(e.jour)] && (e.jour >= aujourdhui || garde(e)) && numerotee(e));
+  const passes = net.entrees.filter(e => existe[plLundi_(e.jour)] && e.jour < aujourdhui && !garde(e));
+  if (perdus.length && !aVerser.length && !passes.some(e => e.probleme !== PASSE)) { pagMemoireEcrire_(mem, net.entrees.filter(e => perdus.indexOf(e) < 0), net.illisibles); return r; }
   if (!aVerser.length && !passes.some(e => e.probleme !== PASSE)) return r;
   const listes = plgListes_(ss), types = srgReglages_(ss).types, parOnglet = {}, problemes = {}, cle = e => e.numero + '|' + e.jour + '|' + plNorm_(e.nom);
   aVerser.forEach(e => { const l = plLundi_(e.jour); (parOnglet[l] = parOnglet[l] || []).push({ numero: e.numero, jour: e.jour, ajouter: [e.nom], retirer: [] }); });
@@ -273,7 +280,7 @@ function pagVerser_(ss, aujourdhui, regLu) {
     x.echecs.forEach(e => { problemes[cle(e)] = e.raison; r.echecs.push(e.numero + ', ' + e.nom + ', ' + psJour_(e.jour) + ' : ' + e.raison); });
   });
   passes.forEach(e => { problemes[cle(e)] = PASSE; });
-  const restent = net.entrees.filter(e => !existe[plLundi_(e.jour)] || problemes[cle(e)] || !numerotee(e)).map(e => ({ numero: e.numero, etiquette: e.etiquette, jour: e.jour, nom: e.nom, probleme: problemes[cle(e)] || '' }));
+  const restent = net.entrees.filter(e => perdus.indexOf(e) < 0 && (!existe[plLundi_(e.jour)] || problemes[cle(e)] || !numerotee(e))).map(e => ({ numero: e.numero, etiquette: e.etiquette, jour: e.jour, nom: e.nom, probleme: problemes[cle(e)] || '' }));
   r.verses = aVerser.length - r.echecs.length;
   pagMemoireEcrire_(pagMemoireLire_(ss) || mem, restent, net.illisibles);
   return r;
@@ -302,7 +309,7 @@ function pagOuverture_(ss, aujourdhui) {
 //            effacé → la série est rouverte (« à planifier » ; le calcul retrouve ensuite son état).
 // cellules = [{ numero, colonne (de la grille), valeur }]. Rend { faits, refus: [texte] }. La ligne de SÉRIES est relue avant d'être écrite.
 function pagSaisieGauche_(ss, cellules, aujourdhui) {
-  const reg = srgRegistre_(ss), refus = [];
+  const reg = srgRegistre_(ss), refus = [], faites = [];
   let faits = 0;
   if (!reg) return { faits: 0, refus: ['le registre ' + SR_ONGLETS.series + ' est introuvable'] };
   const ligneDe = {};
@@ -336,7 +343,7 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
         faits++; return;
       }
       const p = iso.split('-').map(Number);
-      poser(colF, new Date(p[0], p[1] - 1, p[2]), 'dd/MM/yyyy'); faits++;
+      poser(colF, new Date(p[0], p[1] - 1, p[2]), 'dd/MM/yyyy'); faits++; faites.push(x.numero);
     } else if (x.colonne === PA_G.colDesignation) {
       if (reg.sh.getMaxColumns() < SR_P.precision || plNorm_(reg.sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') !== 0) { refus.push(x.numero + ' : la colonne « Précision » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Installer les séries d’atelier »)'); return; }
       if (Object.prototype.toString.call(x.valeur) === '[object Date]') { refus.push(x.numero + ' : la précision a été lue comme une date ; écris-la en toutes lettres (exemple : Bât. B, 2e étage)'); return; }
@@ -346,7 +353,7 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       poser(SR_P.precision, paPrecisionTapee_(reg.sh.getRange(ligne, SR_C.type).getValue(), x.valeur), '@'); faits++;
     }
   });
-  return { faits: faits, refus: refus };
+  return { faits: faits, refus: refus, faites: faites };
 }
 // ══════════════════════════════════════════════════════════
 // (planning 1.11) UNE NOUVELLE SÉRIE TAPÉE DANS LA GRILLE. La ligne « ➕ » est un BROUILLON : rien n'est créé tant que « ok » n'est
@@ -402,8 +409,13 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   if (attente.length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
   if (attente.some(x => plNorm_(x.chantier) === plNorm_(chantier.valeur) && plNorm_(x.type) === plNorm_(type.valeur) && plNorm_(x.precision) === plNorm_(precision)))
     return refus('la même série (même chantier, même type, même désignation) attend déjà son numéro, plus haut dans la grille.');
+  // (relecture du 12/12) l'étiquette ne doit être portée par AUCUNE autre ligne « PLN- » de SÉRIES (même numérotée, faite ou
+  // annulée : ses placements iraient à cette autre série), ni par un placement gardé. 8 tirages ; après, la création est refusée.
+  const prises = srEtiquettes_(reg.lignes), memoire = pagMemoireLire_(ss), dejaGardee = e => !!memoire && memoire.lignes.some(r => plTexte_(r[PA_M.colNumero - 1]) === e);
+  const libre = e => !!srLireAttente_(e) && !prises[e] && !attente.some(x => x.etiquette === e) && !dejaGardee(e);
   let uuid = '', etiquette = '';
-  for (let k = 0; k < 8 && (!etiquette || attente.some(x => x.etiquette === etiquette)); k++) { uuid = Utilities.getUuid(); etiquette = SR_ATTENTE + uuid.replace(/-/g, '').slice(0, 4); }
+  for (let k = 0; k < 8 && !libre(etiquette); k++) { uuid = Utilities.getUuid(); etiquette = SR_ATTENTE + uuid.replace(/-/g, '').slice(0, 4).toLowerCase(); }
+  if (!libre(etiquette)) return refus('aucune étiquette libre n’a pu être tirée (essaie encore une fois).');
   const l = new Array(Math.min(SR_X.nb, reg.sh.getMaxColumns())).fill('');
   const p = aujourdhui.split('-');
   l[SR_C.numero - 1] = etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
@@ -426,12 +438,13 @@ function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
   const lu = reg.sh.getRange(x.ligne, 1, 1, SR_C.ref).getValues()[0];
   if (srLireNumero_(lu[SR_C.numero - 1]) || plTexte_(lu[SR_C.ref - 1]) !== x.ref)
     return { ok: false, message: 'Cette série vient de recevoir son numéro : pour l’annuler, passe par la page « Séries » de l’appli.' };
+  const aElle = (srEtiquettes_(reg.lignes)[etiquette] || {}).ligne === x.ligne;      // (une copie numérotée garde les jours)
   reg.sh.getRange(x.ligne, SR_C.etat).setValue(SR_ETATS.annulee);
   const p = aujourdhui.split('-'), rem = plTexte_(reg.sh.getRange(x.ligne, SR_C.remarque).getValue()), mot = 'Annulée avant son numéro, dans ' + PA_ONGLETS.prevision + ' (' + p[2] + '/' + p[1] + ')';
   reg.sh.getRange(x.ligne, SR_C.remarque).setValue(rem ? rem + ' — ' + mot : mot);
   // (planning 1.12) ses jours déjà placés sont retirés avec elle (au calcul qui suit : une série annulée ne garde aucun placement)
   let jours = 0;
-  try { const mem = pagMemoireLire_(ss); jours = mem ? mem.lignes.filter(r => plTexte_(r[PA_M.colNumero - 1]) === etiquette).length : 0; } catch (err) { jours = 0; }
+  try { const mem = aElle ? pagMemoireLire_(ss) : null; jours = mem ? mem.lignes.filter(r => plTexte_(r[PA_M.colNumero - 1]) === etiquette).length : 0; } catch (err) { jours = 0; }
   return { ok: true, jours: jours, message: 'Série annulée (elle n’aura pas de numéro) : ' + x.chantier + ' — ' + x.type + (x.precision ? ' — ' + x.precision : '') + '.'
     + (jours ? ' Ses jours déjà placés (' + jours + ') sont retirés.' : '') };
 }
@@ -539,6 +552,9 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
           const memes = att.filter(x => plTexte_(r[PA_G.colChantier - 1]) === x.chantier && plTexte_(r[PA_G.colType - 1]) === x.type && plTexte_(r[PA_G.colDesignation - 1]) === x.precision.slice(0, PA_PRECISION_MAX));
           if (ancienne) { if (att.some(x => x.etiquette === ancienne)) etiquette = ancienne; }
           else if (memes.length === 1) etiquette = memes[0].etiquette;
+          // (relecture du 12/12) la ligne vient de recevoir son numéro : rien n'est annulé, et c'est dit
+          const recue = ancienne && regA && regA.etiquettes && regA.etiquettes[ancienne] && !regA.etiquettes[ancienne].attente ? regA.etiquettes[ancienne].numero : '';
+          if (!etiquette && recue) { refaire(); dire('Cette série vient de recevoir son numéro (' + recue + ') : rien n’est annulé. Pour l’annuler, passe par la page « Séries » de l’appli.'); return 'numero arrive'; }
         }
         if (etiquette.indexOf(PA_ATTENTE) === 0) {
           if (c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '') { const a = pagAnnulerAttente_(ss, etiquette, aujourdhui); refaire(); dire(a.message); return { annulee: a.ok ? etiquette : '' }; }
@@ -561,6 +577,14 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       refaire();
       commandes();
       if (fait.refus.length) dire('Pas pris : ' + fait.refus.slice(0, 3).join(' ; ') + (fait.refus.length > 3 ? ' ; … (' + fait.refus.length + ' en tout)' : '') + '.');
+      // (relecture du 12/12) une série notée faite et encore placée dans des jours à venir : c'est dit tout de suite (la fenêtre Oui / Non
+      // qui les retire est dans « Vérifier l'atelier » : une frappe ne peut pas ouvrir de fenêtre)
+      else if ((fait.faites || []).length) {
+        try {
+          const encore = pagFermees_(ss, aujourdhui, false).liste.filter(x => fait.faites.indexOf(x.numero) > -1);
+          if (encore.length) dire(encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
+        } catch (err) { console.error('prévision atelier, série faite encore placée :', err && err.message); }
+      }
       return { faits: fait.faits, refus: fait.refus, gauche: true };
     }
     if (!colonnesOk) {

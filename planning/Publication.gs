@@ -184,6 +184,9 @@ function pubAtelier_(ss, etat) {
   let b = null;
   try { SpreadsheetApp.flush(); b = pagAJour_(ss); } catch (err) { console.error('Atelier, contrôle :', pubMessage_(err)); }
   if (b && b.ok) { reparee(); return 'prévision redessinée' + (a.manquantes.length ? ' (' + a.manquantes.length + ' série(s) arrivée(s) : ' + a.manquantes.slice(0, 5).join(', ') + ')' : ''); }
+  // (relecture du 12/12) SÉRIES a changé pendant le dessin (une série ajoutée par l'appli au même moment) : ce n'est pas une panne,
+  // le passage suivant refait la grille sans compter d'essai
+  if (b && b.signature && b.signature !== a.signature) { delete etat.atelier; delete etat.atelierEssais; return 'prévision redessinée ; ' + SR_ONGLETS.series + ' a changé pendant le dessin : le passage suivant la refait'; }
   const raison = r.pasDessine || (b && b.manquantes.length ? b.manquantes.length + ' série(s) toujours absente(s) après le dessin (' + b.manquantes.slice(0, 5).join(', ') + ')'
     : 'après le dessin, la grille ne dit toujours pas la même chose que ' + SR_ONGLETS.series);
   const panne = Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'dd/MM HH:mm') + ' — ' + raison + ' (essai ' + (essais + 1) + ' sur ' + PUB_ATELIER_ESSAIS + ')';

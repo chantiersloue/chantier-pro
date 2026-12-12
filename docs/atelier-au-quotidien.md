@@ -6,7 +6,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 
 - **Depuis l'appli** : une fiche de fabrication envoyée reçoit son numéro tout de suite (**B0012**). Le conducteur du chantier en reçoit la copie par mail, avec le PDF.
 - **Depuis le bureau, sans fiche** : onglet RÉGLAGES ATELIER → lien **Nouvelle série** (chantier, type, semaine souhaitée) → **Copier le numéro**.
-- **Depuis PRÉVISION ATELIER** (en réunion) : sur la ligne **« ➕ »** tout en bas, tape le chantier et le type (et la désignation, le délai, les heures), puis **ok** dans la colonne N°. Le numéro arrive tout seul en 10 à 20 minutes ; plus vite : appli, page **Séries**, bouton **Numéroter les séries tapées dans le planning**.
+- **Depuis PRÉVISION ATELIER** (en réunion) : sur la ligne **« ➕ »** tout en bas, tape le chantier et le type (et la désignation, le délai, les heures), puis **ok** dans la colonne N°. Un chantier hors liste (SAV) est accepté. Le numéro arrive tout seul en 10 à 20 minutes ; plus vite : appli, page **Séries**, bouton **Numéroter les séries tapées dans le planning**. **Tu peux la placer sans attendre** : tape les initiales sur sa ligne « ⏳ » ; l'onglet de la semaine ne la montre qu'une fois le numéro arrivé.
 - Une erreur ? Appli, page **Séries** → **Annuler**, avec un motif. Ne tape jamais un numéro toi-même dans l'onglet SÉRIES.
 
 ## La placer
@@ -25,7 +25,8 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - **Reste à placer** : les jours des séries dont le délai tombe cette semaine-là ou avant, et qui ne sont pas encore placés. S'il dépasse ce qui reste de disponible, il faut décaler ou renforcer.
 - Fond **jaune vif** : la semaine du délai. Fond **orange pâle** : les jours qu'il faut à la série, juste avant cette semaine (la fenêtre de fabrication). Initiale rouge : placée après son délai. Deux séries le même jour pour un gars : c'est permis, rien ne le signale.
 - Initiale **grise** : reçue, pas encore écrite (quelques secondes). Noire : écrite dans la semaine. Tu peux taper plusieurs cases à la suite.
-- Colonne **Alerte** : « ⚠ après délai », « ⚠ en retard sur le délai » (plus assez de jours avant la semaine du délai), « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de son type).
+- Case **N° en orange** : la série a une alerte ; passe la souris dessus pour la lire : « ⚠ après délai », « ⚠ en retard sur le délai » (plus assez de jours avant la semaine du délai), « ⚠ matériel » (placée avant l'arrivée de sa commande), « ⚠ sans heures », « ⚠ sans délai » (pas de semaine souhaitée : en bas de son type).
+- Série notée faite alors qu'elle est encore écrite dans des jours à venir : « Vérifier l'atelier » te propose de retirer ces jours (Oui / Non).
 - Les lignes sont rangées **par type**, puis par délai. Colonne **Type** : le type de la série. Colonne **Désignation ✎** : la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier ; elle se tape ici.
 - **« Délai ✎ » et « Heures ✎ »** se tapent ici : le délai (« 50 » ; effacé : la série descend en bas, « ⚠ sans délai ») et les heures prévues (ta valeur remplace le calcul ; effacée : le calcul revient).
 - Une série créée depuis l'appli apparaît toute seule, en 10 minutes au plus.

@@ -150,7 +150,9 @@ function srEtiquetteDeRef_(ref) {
 // Les étiquettes du registre : { '⏳a3f9': { numero, attente, ouverte, ligne } }.
 //   numero  = le numéro de la série si elle l'a reçu (« B0015 »), sinon l'étiquette elle-même ;
 //   attente = vrai tant que le numéro n'est pas arrivé ; ouverte = ni faite, ni annulée.
-// La même référence sur deux lignes (une ligne recopiée à la main) : la ligne NUMÉROTÉE l'emporte, sinon la première.
+// La même référence sur deux lignes (une ligne recopiée à la main) : la ligne OUVERTE l'emporte, puis la ligne NUMÉROTÉE, puis la
+// première (relecture du 12/12 : un original annulé ne doit pas emporter les jours de sa copie qui attend encore).
+// x.doubles : le nombre de lignes qui portent cette référence (plus d'une : « Vérifier l'atelier » le dit).
 function srEtiquettes_(lignes) {
   const o = {}, fermes = [plNorm_(SR_ETATS.faite), plNorm_(SR_ETATS.annulee)];
   (lignes || []).forEach((r, i) => {
@@ -158,8 +160,10 @@ function srEtiquettes_(lignes) {
     if (!etq) return;
     const lu = srLireNumero_(r[SR_C.numero - 1]), numerotee = !!lu && !lu.reste;
     if (!numerotee && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
-    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2 };
-    if (!o[etq] || (o[etq].attente && !x.attente)) o[etq] = x;
+    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2, doubles: 1 };
+    const rang = y => (y.ouverte ? 2 : 0) + (y.attente ? 0 : 1);
+    if (!o[etq]) o[etq] = x;
+    else { x.doubles = o[etq].doubles + 1; if (rang(x) > rang(o[etq])) o[etq] = x; else o[etq].doubles = x.doubles; }
   });
   return o;
 }

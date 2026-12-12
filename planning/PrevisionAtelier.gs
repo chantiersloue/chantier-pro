@@ -242,7 +242,7 @@ function paMemoire_(lignes, ouvertes, lundiCourant, etiquettes) {
     if (vus[cle]) return;
     vus[cle] = true;
     if (!ouvertes || !ouvertes[numero]) { retirees.push((etq && numero === etq ? 'série ' + etq + ' (sans numéro)' : numero) + ', ' + nom + ', ' + psJour_(jour) + ' : la série est faite, annulée ou inconnue'); return; }
-    if (lundiCourant && plLundi_(jour) < lundiCourant) { retirees.push(numero + ', ' + nom + ', ' + psJour_(jour) + ' : la semaine est passée sans avoir été créée'); return; }
+    if (lundiCourant && plLundi_(jour) < lundiCourant && !etq) { retirees.push(numero + ', ' + nom + ', ' + psJour_(jour) + ' : la semaine est passée sans avoir été créée'); return; }
     // (un programme de publication resté en 1.11 a pu marquer « illisible » une ligne à étiquette : elle ne l'est pas)
     const e = { numero: numero, jour: jour, nom: nom, probleme: etq && /^ligne illisible/.test(brut[3]) ? '' : brut[3] };
     if (etq) e.etiquette = etq;
@@ -567,10 +567,13 @@ function paGrille_(o) {
 // (planning 1.11) Les lignes de SÉRIES qui attendent leur numéro : créées par le planning (« Réf. » qui commence par « PLN- »), leur
 // case « N° » porte une étiquette « ⏳a3f9 ». Une ligne annulée n'attend plus. Rend [{ etiquette, ref, chantier, type, precision, delai, heures, ligne }].
 function paEnAttente_(lignes) {
-  const liste = [];
+  const liste = [], etq = srEtiquettes_(lignes);
   (lignes || []).forEach((r, i) => {
     const n = plTexte_(r[SR_C.numero - 1]), ref = plTexte_(r[SR_C.ref - 1]);
     if (n.indexOf(PA_ATTENTE) !== 0 || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
+    // (relecture du 12/12) une ligne recopiée à la main : une seule ligne « ⏳ » par étiquette, celle que garde le registre
+    const e = srEtiquetteDeRef_(ref);
+    if (e && etq[e] && etq[e].ligne !== i + 2) return;
     const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
     liste.push({ etiquette: srEtiquetteDeRef_(ref) || n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
       delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
@@ -640,7 +643,7 @@ function paDemande_(o) {
     if (ajouter.length && o.ferie && o.ferie(jour)) { refus.push(numero + ', ' + psJour_(jour) + ' : jour non travaillé (' + o.ferie(jour) + ')'); return; }
     if (o.absent) ajouter = ajouter.filter(n => { if (!o.absent(n, jour)) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + n + ' est absent ce jour-là'); return false; });
     if (!ajouter.length && !retirer.length) return;
-    if (ajouter.length && jour === o.aujourdhui) leJourMeme = true;
+    if (ajouter.length && jour === o.aujourdhui && !srLireAttente_(numero)) leJourMeme = true;
     ops.push({ numero: numero, jour: jour, ajouter: ajouter, retirer: retirer });
   });
   return { ops: ops, refus: refus, aujourdhui: leJourMeme };
@@ -727,6 +730,9 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
   net.retirees.slice(0, 8).forEach(x => remarques.push(PA_ONGLETS.memoire + ' : placement retiré — ' + x + '.'));
   if (net.retirees.length > 8) remarques.push(PA_ONGLETS.memoire + ' : … et ' + (net.retirees.length - 8) + ' autre(s) placement(s) retiré(s).');
   if (net.illisibles.length) { remarques.push(PA_ONGLETS.memoire + ' : ' + net.illisibles.length + ' ligne(s) illisible(s), jamais utilisée(s) (à corriger ou à effacer).'); ecarts.push(net.illisibles.length + ' ligne(s) illisible(s) dans ' + PA_ONGLETS.memoire); }
+  // (relecture du 12/12) une même référence « PLN- » sur plusieurs lignes de SÉRIES (une ligne recopiée à la main) : c'est dit
+  Object.keys(reg.etiquettes || {}).forEach(e => { const x = reg.etiquettes[e]; if (x.doubles > 1) remarques.push(SR_ONGLETS.series + ' : la série ' + (x.attente ? e : x.numero + ' (' + e + ')')
+    + ' a sa référence sur ' + x.doubles + ' lignes (une ligne recopiée ?) : seule la ligne ' + x.ligne + ' compte ; annule les autres.'); });
   const fabriquee = e => !existe[plLundi_(e.jour)] && plLundi_(e.jour) > lundi0;
   const enAttente = net.entrees.filter(e => !fabriquee(e)), aVenir = net.entrees.filter(fabriquee);
   // (planning 1.12) UNE SÉRIE TAPÉE DANS LE PLANNING, PLACÉE AVANT SON NUMÉRO dans une semaine DÉJÀ CRÉÉE : rien n'est écrit dans la
@@ -737,7 +743,7 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
   const copiees = {};
   enAttente.forEach(e => {
     const lundi = plLundi_(e.jour);
-    if (!e.etiquette || e.probleme || !existe[lundi] || e.jour < aujourdhui) return;
+    if (!e.etiquette || e.probleme || !existe[lundi]) return;      // (un jour déjà passé reste compté : il sera écrit avec le numéro)
     let k = -1;
     lues.semaines.forEach((s, i) => { if (!s.virtuelle && s.lundi === lundi) k = i; });
     if (k < 0) return;
@@ -753,7 +759,11 @@ function pagAVenir_(ss, reg, lues, aujourdhui, remarques, lectureSeule) {
     e.compte = true;
   });
   enAttente.forEach(e => {
-    if (e.compte) return;
+    if (e.compte && !srLireNumero_(e.numero)) return;
+    if (e.compte) {      // (relecture du 12/12) le numéro est arrivé : la semaine ne porte pas encore ce jour — une semaine publiée maintenant ne l'aurait pas
+      const dit = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : pas encore écrit dans sa semaine (le numéro vient d’arriver ; ouvre PRÉVISION ATELIER ou menu « Vérifier l’atelier » avant de publier)';
+      ecarts.push(dit); if (ecarts.length <= 12) remarques.push(PA_ONGLETS.memoire + ' : ' + dit + '.'); return;
+    }
     if (e.pasLa) { const dit = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : ' + e.nom + ' n’est pas dans l’atelier de cette semaine (à replacer ou à effacer)'; ecarts.push(dit); if (ecarts.length <= 12) remarques.push(PA_ONGLETS.memoire + ' : ' + dit + '.'); return; }
     const quoi = e.numero + ' ' + e.nom + ' ' + psJour_(e.jour) + ' : ' + (existe[plLundi_(e.jour)] ? 'pas encore versé dans sa semaine' + (e.probleme ? ' (' + e.probleme + ')' : '') : 'la semaine en cours n’est pas créée');
     ecarts.push(quoi);
@@ -1165,6 +1175,12 @@ function pagAlertes_(ss) {
     if (!lu || lu.reste || plTexte_(grille[i][PA_G.colFaite - PA_G.colNumero])) continue;      // (une série faite n'a plus d'alerte)
     const note = plTexte_((notes[i] || [])[0]), voulu = paAlerteMateriel_(note, !!materiel[lu.numero]);
     if (voulu !== note) { sh.getRange(i + 1, PA_G.colNumero).setNote(voulu).setBackground(voulu ? PA_FOND.alerte : PA_FOND.programme); ecrites++; }
+  }
+  // (relecture du 12/12) les notes ne sont plus celles du dernier dessin : l'empreinte des notes (après « N » en C2) est oubliée,
+  // le dessin suivant les réécrit toutes
+  if (ecrites) {
+    const c2 = sh.getRange(PA_G.ligSemaines, PA_G.colEmpreinte), v = plTexte_(c2.getValue()), k = v.indexOf(' N');
+    if (k > -1) { const l = v.indexOf(' L', k); c2.setValue(v.slice(0, k) + ' N-' + (l > -1 ? v.slice(l) : '')); }
   }
   return { ecrites: ecrites };
 }
