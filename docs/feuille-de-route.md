@@ -1,9 +1,18 @@
-# Feuille de route — mise à jour du 11/12/2026 (soir) : planning 1.11, serveur v11.12 et appli 10.12 construits sur `lot-21` (pas encore dans ton dossier), rien sur TEST
+# Feuille de route — mise à jour du 12/12/2026 : planning 1.12 construit sur `lot-22` (pas encore dans ton dossier), rien sur TEST
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 octies. 12/12/2026 : tes retours des essais 1.11 sont construits — branche `lot-22` (pas encore dans ton dossier)
+
+- **Essais de la 1.11 : finis** (blocs 1, Q, M, N, O, R, P). Déclencheurs de TEST retirés. Ton dossier `chantier-pro-lot16` contient toujours la 1.11 (`lot-17`).
+- **La livraison suivante est sur la branche `lot-22`** (dossier `chantier-pro-lot18`, commit `5903319`, poussée sur GitHub) : **Planning Loué 1.12** seulement (programme du planning **`889eecbb9d`**, programme de publication **`83af31bee4`**). Serveur v11.12 et appli 10.12 **inchangés**.
+- **Dedans** : contrôle de la grille après dessin par la publication (séries absentes) ; délai « 51 » / « s51 » lu comme la semaine la plus proche ; plus de colonne Alerte (note orange sur la case N°) et colonnes étroites ; listes déroulantes et chantier libre sur la ligne « ➕ » ; une série tapée dans la grille se place avant son numéro ; série faite encore placée : message, puis fenêtre Oui / Non dans « Vérifier l'atelier ».
+- **Relecture indépendante (un tour)** : 1 bloquant, 4 importants, 5 mineurs, corrigés (`DECISIONS.md`, D20-76 à D20-81).
+- **Quand tu le demandes** : j'amène `lot-22` dans `chantier-pro-lot16`. Feuille d'essais : `docs/essais-1-12.md` (blocs 1, T, U, V, W ; environ 50 minutes, puis D pour le groupe B). Procédure de production : `docs/production-atelier.md`.
+- **Toujours attendu de toi** : ton avis sur l'onglet TYPES À COLLER.
 
 ## 0 septies. 11/12/2026 (soir) : tes retours des blocs F et G sont construits — branche `lot-21` (pas encore dans ton dossier)
 
