@@ -207,7 +207,8 @@ function pvCase_(valeur, registre) {
 // Une case qui contient déjà la série n'est pas touchée.
 function paAjouter_(avant, tache, ligneSerie, numero, registre) {
   const lignes = plMorceaux_(avant);
-  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
+  // (planning 1.13) déjà là, y compris sous son étiquette « ⏳ » (le registre dit à quelle série elle renvoie)
+  if (lignes.some(l => { const s = srSerieDe_(l, registre), lu = srLireNumero_(l); return (!!s && s.numero === numero) || (!!lu && lu.numero === numero); })) return lignes.join('\n');
   const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
   if (!lignes.length) return bloc.join('\n');
   // (planning 1.11) le même titre est déjà dans la case, avec ses séries : la série se range dessous, le titre n'est écrit qu'une fois

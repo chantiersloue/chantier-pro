@@ -16,6 +16,7 @@ const PT_VERSION = 'Point atelier 1.1';   // 1.1 : la précision de la série (b
 const PT_PRECISION_MAX = 60;
 const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
 const PT_RUBRIQUES = [['fiches', 'ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries)'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
+  ['apres', 'LIVRAISONS APRÈS LE BESOIN'],
   ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
 
 // ══════════════════════════════════════════════════════════
@@ -37,7 +38,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
   const o = options || {}, courante = plNomOnglet_(plLundi_(aujourdhui)), S = SR_ETATS, E = CD_ETATS, A = CD_ALERTES;
   const cel = (r, c) => r[c - 1], t = (r, c) => plTexte_(cel(r, c)), est = (v, mot) => plNorm_(v) === plNorm_(mot);
   const joindre = morceaux => morceaux.filter(Boolean).join(' — ');
-  const R = { fiches: [], aPlanifier: [], retards: [], arc: [], arrivages: [], materiel: [] }, heures = { total: 0, sans: 0 }, autres = {};
+  const R = { fiches: [], aPlanifier: [], retards: [], arc: [], apres: [], arrivages: [], materiel: [] }, heures = { total: 0, sans: 0 }, autres = {};
   const semaineValide = c => /^\d{4}-S\d{2}$/.test(c) && !!plLundiDeNom_(c);
   const sans = { portes: {}, vitrage: {} };
   ((o.aCommander && o.aCommander[CD_FAM.portes]) || []).forEach(n => { sans.portes[n] = true; });
@@ -89,6 +90,11 @@ function ptPoint_(series, commandes, aujourdhui, options) {
     if (alerte === A.retard) R.retards.push(nom + ' : attendue ' + (ptCourt_(liv.code) || '(semaine illisible)') + ', pas reçue');
     else if (alerte === A.habituelDepasse) R.retards.push(nom + ' : estimée ' + (ptCourt_(liv.code) || '?') + ' d’après le délai habituel, toujours sans ARC — incertain');
     else if (alerte === A.arcManquant) { const le = srIso_(cel(r, CD_C.commandeeLe)); R.arc.push(nom + (le ? ' : commandée le ' + plJjmm_(le) : '') + ', pas d’ARC'); }
+    // (planning 1.13) une livraison annoncée (ou estimée) après la semaine du besoin : listée, comme les retards
+    else if (alerte === A.apresBesoin || alerte === A.estimeeApres) {
+      const besoin = ptLivraison_(cel(r, CD_C.besoin));
+      R.apres.push(nom + ' : livraison ' + (ptCourt_(liv.code) || '?') + (alerte === A.estimeeApres ? ' (estimée, pas d’ARC)' : '') + ', besoin ' + (ptCourt_(besoin.code) || '?'));
+    }
     else if (alerte) autres[alerte] = (autres[alerte] || 0) + 1;
     if (etat !== E.aCommander && liv.code === courante) {
       R.arrivages.push(nom + (etat === E.partielle ? ' : reliquat attendu' : '') + (liv.estimee ? ' — incertain : semaine estimée, pas d’ARC' : ''));

@@ -63,7 +63,10 @@ function creerFaux(options = {}) {
         // format texte « @ » devient une date (minuit, heure du Sheet). C'est le défaut trouvé sur le Sheet TEST le 08/12/2026.
         setValues: m => { matrice(m, 'setValues'); chaque((l, k, i, j) => ecrire(l, k, commeSheets(l, k, m[i][j]))); return p; },
         setValue: v => { chaque((l, k) => ecrire(l, k, commeSheets(l, k, v))); return p; },
-        setNumberFormat: fmt => { chaque((l, k) => { if (fmt === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
+        setNumberFormat: fmt => { chaque((l, k) => { if (String(fmt).charAt(0) === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; f.formats = f.formats || {}; f.formats[l + ':' + k] = fmt; }); g.journal.push(['Range', 'setNumberFormat', fmt]); return p; },
+        // (planning 1.13) les formats, case par case (« @ » = texte ; « @" — ⚠ ARC manquant" » = texte suivi de ces mots, affichés seulement)
+        setNumberFormats: m => { matrice(m, 'setNumberFormats'); f.formats = f.formats || {}; chaque((l, k, i, j) => { const fmt = m[i][j]; if (String(fmt).charAt(0) === '@') f.texteBrut[l + ':' + k] = true; else delete f.texteBrut[l + ':' + k]; f.formats[l + ':' + k] = fmt; }); g.journal.push(['Range', 'setNumberFormats', nr]); return p; },
+        getNumberFormats: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const k = (r + i) + ':' + (c + j); return (f.formats && f.formats[k]) || (f.texteBrut[k] ? '@' : '0.###############'); })),
         // Texte avec des morceaux écrits autrement (numéro du chantier en petit) : le texte est écrit, les morceaux sont gardés dans f.riches
         setRichTextValues: m => { matrice(m, 'setRichTextValues'); chaque((l, k, i, j) => { const x = m[i][j]; if (!x || typeof x.getText !== 'function') throw new Error('setRichTextValues attend des RichTextValue');
           ecrire(l, k, commeSheets(l, k, x.getText())); f.riches[l + ':' + k] = x.runs.slice(); f.liens = f.liens || {}; if (x.lien) f.liens[l + ':' + k] = x.lien; else delete f.liens[l + ':' + k]; }); return p; },

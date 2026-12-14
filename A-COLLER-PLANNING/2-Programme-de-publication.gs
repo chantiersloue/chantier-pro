@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 83af31bee4
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 0e1efbda2e
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.12';
+const PL_VERSION = 'Planning Loué 1.13';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -287,7 +287,11 @@ function plSigneInconnu_(saisie, avant, atelier, index) {
   return atelier && m[1] === '+' ? { valeur: lignes.join('\n') + '\n' + m[2], message: '' } : null;
 }
 // Une ligne de case qui commence par un numéro de série (« B0012 Huiss. 901 »)
-function plEstLigneSerie_(ligne) { return typeof srLireNumero_ === 'function' && !!srLireNumero_(plTexte_(ligne)); }
+function plEstLigneSerie_(ligne) { return (typeof srLireNumero_ === 'function' && !!srLireNumero_(plTexte_(ligne))) || plEstLigneAttente_(ligne); }
+// (planning 1.13) LA LIGNE D'UNE SÉRIE QUI ATTEND SON NUMÉRO, écrite par le programme : « ⏳a3f9 LES LILAS — Bât. A ». Elle est
+// toujours lue comme UNE série (celle de l'étiquette), jamais découpée : « — B2 » n'y est jamais la série B2, « 901 » jamais un chantier.
+const PL_ATTENTE_RE = /^⏳[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])/;
+function plEstLigneAttente_(ligne) { return PL_ATTENTE_RE.test(plTexte_(plPart_(ligne).texte)); }
 function plMajuscule_(texte) { const x = plTexte_(texte); return x.charAt(0).toUpperCase() + x.slice(1); }
 
 // ── L'atelier : la tâche, et dessous son chantier (décision de Franck du 08/12/2026) ──
@@ -361,6 +365,17 @@ function plSaisieAtelier_(texte, index) {
 // de tâche ; une tâche ABRÉGÉE n'est reconnue que seule, ou suivie de chantiers de la liste (« pré du haut » reste tel quel) ;
 // une tâche écrite EN ENTIER ouvre toujours son bloc (« Préparation du camion » → la tâche, et dessous « du camion »).
 function plCompleterAtelier_(valeur, index) {
+  // (planning 1.13) une ligne « ⏳… » écrite par le programme passe telle quelle ; le reste de la case est rangé comme avant
+  const m = plMorceaux_(valeur);
+  if (!m.some(plEstLigneAttente_)) return plCompleterAtelierSans_(valeur, index);
+  const sortie = [];
+  let paquet = [];
+  const vider = () => { if (paquet.length) { const r = plCompleterAtelierSans_(paquet.join('\n'), index); if (r) sortie.push(r); } paquet = []; };
+  m.forEach(l => { if (plEstLigneAttente_(l)) { vider(); sortie.push(l); } else paquet.push(l); });
+  vider();
+  return sortie.join('\n');
+}
+function plCompleterAtelierSans_(valeur, index) {
   const lignes = [], cas = index.cas.map(plNorm_);
   const chantiers = texte => { const l = plMorceaux_(plCompleter_(texte, index)); return l.length && l.every(x => !!plNumero_(x, index)) ? l : null; };
   plDecouperSaisie_(valeur, index).forEach(x => {
@@ -1340,6 +1355,11 @@ function srLireNumero_(texte) {
 // a été retouchée à la main. Elle sert de numéro provisoire : une série peut être placée avant d'avoir son numéro.
 const SR_ETIQUETTE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}$'), SR_ETIQUETTE_TETE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])');
 function srLireAttente_(texte) { const t = plTexte_(texte); return SR_ETIQUETTE_RE.test(t) ? t : ''; }
+// (planning 1.13) Sa ligne dans une case de semaine, tant qu'elle attend son numéro : « ⏳a3f9 LES LILAS — Bât. A »
+function srTexteAttente_(serie) {
+  const d = plTexte_(serie.precision).replace(/\s+/g, ' ');
+  return (plTexte_(serie.numero) + ' ' + plTexte_(serie.chantier).replace(/\s+/g, ' ').slice(0, 30) + (d ? ' — ' + d.slice(0, 40) : '')).trim();
+}
 function srEtiquetteDeRef_(ref) {
   const t = plTexte_(ref);
   if (t.indexOf(SR_REF_PLANNING) !== 0) return '';
@@ -1801,6 +1821,12 @@ function srgCalculer_(ss, aujourdhui, options) {
   const reg = (options && options.reg) || srgRegistre_(ss);
   if (!reg) return null;
   const lues = srgSemaines_(ss, aujourdhui, remarques);
+  // (planning 1.13) LE NUMÉRO EST ARRIVÉ : dans les semaines lues, « ⏳a3f9 … » devient la ligne de la série (« B0200 Pl. LES LILAS »).
+  // Programme du planning seulement : le programme de publication n'écrit jamais dans une semaine.
+  if (typeof pagRenumeroter_ === 'function' && !memoireLue) {
+    try { const n = pagRenumeroter_(ss, reg, lues); if (n) remarques.push(n + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.'); }
+    catch (err) { console.error('numéros arrivés, semaines :', err && err.message); remarques.push('Le numéro arrivé n’a pas pu remplacer « ⏳ » dans les semaines (' + String(err && err.message).slice(0, 100) + ') : menu « Vérifier l’atelier ».'); }
+  }
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
   let aVenir = null, panne = '';      // panne (planning 1.12) : pourquoi la grille ne sera pas redessinée, s'il y a lieu
   if (typeof pagAVenir_ === 'function') {
@@ -2054,6 +2080,15 @@ const CD_ALERTES = { semaine: 'semaine à vérifier', remplacee: 'remplacée : �
   // lot 17, les délais habituels des fournisseurs : sans ARC, la semaine estimée est passée ; elle tombe après le besoin ;
   // l'ARC annonce plus d'une semaine de plus que d'habitude (rien de bloquant : cela se voit, c'est tout)
   habituelDepasse: 'délai habituel dépassé', estimeeApres: 'estimée après le besoin', plusLong: 'plus long que d’habitude' };
+// (planning 1.13, réponse de Franck du 14/12/2026) L'ALERTE SE LIT DANS « ÉTAT », en mots courts : « commandée — ⚠ ARC manquant ».
+// La VALEUR de la case reste le mot fixe de l'état (« commandée ») : les listes, les couleurs, le point du lundi et les skills la
+// comparent telle quelle. Les mots de l'alerte sont AFFICHÉS par le format de la case (@" — ⚠ ARC manquant"), jamais écrits dedans.
+const CD_ALERTES_COURTES = { 'après le besoin': 'livraison après le besoin', 'estimée après le besoin': 'livraison estimée après le besoin' };
+function cdFormatEtat_(alerte) {
+  if (!alerte) return '@';
+  const mots = String(CD_ALERTES_COURTES[alerte] || alerte).replace(/"/g, '');
+  return '@" — ⚠ ' + mots + '"';
+}
 const CD_ESTIMEE = ' ?';           // écrit après une semaine de livraison ESTIMÉE d'après le délai habituel (« 2027-S03 ? ») : pas un ARC
 const CD_TOLERANCE_SEMAINES = 1;   // un ARC à une semaine de plus que d'habitude n'est pas signalé
 const CD_SANS = 'sans';            // tapé dans « Commande portes » de SÉRIES : rien à commander pour cette série
@@ -2289,6 +2324,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   const chantiers = L.chantiers || { parNom: {}, parNumero: {} }, familles = L.familles && L.familles.length ? L.familles : CD_FAMILLES_DEFAUT;
   const fournisseurs = L.fournisseurs && L.fournisseurs.nb ? L.fournisseurs : null, delai = L.delaiEnvoi > 0 ? L.delaiEnvoi : CD_ENVOI_SEMAINES;
   const bilan = { nb: 0, derniere: 1, bons: 0, aRecevoir: 0, recues: 0, alertes: {}, fournisseursInconnus: [], famillesInconnues: [] };   // derniere = la dernière ligne remplie
+  const formats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts)
   Object.keys(A).forEach(k => { bilan.alertes[A[k]] = []; });
   const registre = {}, ordre = [];
   (series || []).forEach((r, i) => {
@@ -2369,6 +2405,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
+    formats[ligne] = cdFormatEtat_(alerte);
     if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
@@ -2422,7 +2459,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   });
   [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -2581,6 +2618,15 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
       else c.setNumberFormat('@').setValue(e.valeur);
       ecrites++;
     });
+  }
+  // (planning 1.13) l'alerte affichée dans « État » : un seul appel pour lire les formats, un seul pour les écrire s'ils ont changé.
+  // Une ligne qui a bougé pendant le calcul garde son format : le calcul suivant le refera.
+  if (!sautees && r.bilan.derniere >= 2) {
+    try {
+      const n = r.bilan.derniere - 1, plage = sh.getRange(2, CD_C.etat, n, 1), avant = plage.getNumberFormats();
+      const voulus = avant.map((f, i) => [r.formats[i + 2] || (plTexte_(lignes[i] && lignes[i][CD_C.etat - 1]) ? '@' : f[0])]);
+      if (voulus.some((v, i) => v[0] !== avant[i][0])) plage.setNumberFormats(voulus);
+    } catch (err) { console.error('commandes, alertes dans État :', err && err.message); }
   }
   if ((r.affichages.length || r.cases.length) && !sautees) {
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_X.suiviVitrage).getValues();
@@ -3614,7 +3660,8 @@ function pvCase_(valeur, registre) {
 // Une case qui contient déjà la série n'est pas touchée.
 function paAjouter_(avant, tache, ligneSerie, numero, registre) {
   const lignes = plMorceaux_(avant);
-  if (lignes.some(l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; })) return lignes.join('\n');
+  // (planning 1.13) déjà là, y compris sous son étiquette « ⏳ » (le registre dit à quelle série elle renvoie)
+  if (lignes.some(l => { const s = srSerieDe_(l, registre), lu = srLireNumero_(l); return (!!s && s.numero === numero) || (!!lu && lu.numero === numero); })) return lignes.join('\n');
   const bloc = tache ? [tache, ligneSerie] : [ligneSerie];
   if (!lignes.length) return bloc.join('\n');
   // (planning 1.11) le même titre est déjà dans la case, avec ses séries : la série se range dessous, le titre n'est écrit qu'une fois
@@ -4191,7 +4238,8 @@ function paAbsences_(lignes) {
 // autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
 function paRetirer_(avant, tache, numero, registre, titres) {
   const lignes = plMorceaux_(avant);
-  const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
+  // (planning 1.13) sa ligne, même écrite sous son étiquette « ⏳ » ; une ligne qui commence par son numéro (« B0012 finir les bâtis ») aussi
+  const estElle = l => { const s = srSerieDe_(l, registre); if (s) return s.numero === numero; const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
   const garder = lignes.map(l => !estElle(l));
   lignes.forEach((l, i) => {
     if (!estElle(l) || i === 0 || estElle(lignes[i - 1])) return;      // la première de ses lignes : y a-t-il son titre au-dessus ?
@@ -5236,6 +5284,7 @@ const PT_VERSION = 'Point atelier 1.1';   // 1.1 : la précision de la série (b
 const PT_PRECISION_MAX = 60;
 const PT_MAX = 15;                 // lignes montrées par rubrique, au plus ; le reste est compté (« … et 4 autres »)
 const PT_RUBRIQUES = [['fiches', 'ANCIENNES FICHES « À VALIDER » (à annuler dans l’appli, page Séries)'], ['aPlanifier', 'SÉRIES À PLANIFIER'], ['retards', 'COMMANDES EN RETARD'], ['arc', 'ARC MANQUANTS'],
+  ['apres', 'LIVRAISONS APRÈS LE BESOIN'],
   ['arrivages', 'ARRIVAGES DE LA SEMAINE'], ['materiel', 'SÉRIES PLACÉES AVANT L’ARRIVÉE DE LEUR MATÉRIEL']];
 
 // ══════════════════════════════════════════════════════════
@@ -5257,7 +5306,7 @@ function ptPoint_(series, commandes, aujourdhui, options) {
   const o = options || {}, courante = plNomOnglet_(plLundi_(aujourdhui)), S = SR_ETATS, E = CD_ETATS, A = CD_ALERTES;
   const cel = (r, c) => r[c - 1], t = (r, c) => plTexte_(cel(r, c)), est = (v, mot) => plNorm_(v) === plNorm_(mot);
   const joindre = morceaux => morceaux.filter(Boolean).join(' — ');
-  const R = { fiches: [], aPlanifier: [], retards: [], arc: [], arrivages: [], materiel: [] }, heures = { total: 0, sans: 0 }, autres = {};
+  const R = { fiches: [], aPlanifier: [], retards: [], arc: [], apres: [], arrivages: [], materiel: [] }, heures = { total: 0, sans: 0 }, autres = {};
   const semaineValide = c => /^\d{4}-S\d{2}$/.test(c) && !!plLundiDeNom_(c);
   const sans = { portes: {}, vitrage: {} };
   ((o.aCommander && o.aCommander[CD_FAM.portes]) || []).forEach(n => { sans.portes[n] = true; });
@@ -5309,6 +5358,11 @@ function ptPoint_(series, commandes, aujourdhui, options) {
     if (alerte === A.retard) R.retards.push(nom + ' : attendue ' + (ptCourt_(liv.code) || '(semaine illisible)') + ', pas reçue');
     else if (alerte === A.habituelDepasse) R.retards.push(nom + ' : estimée ' + (ptCourt_(liv.code) || '?') + ' d’après le délai habituel, toujours sans ARC — incertain');
     else if (alerte === A.arcManquant) { const le = srIso_(cel(r, CD_C.commandeeLe)); R.arc.push(nom + (le ? ' : commandée le ' + plJjmm_(le) : '') + ', pas d’ARC'); }
+    // (planning 1.13) une livraison annoncée (ou estimée) après la semaine du besoin : listée, comme les retards
+    else if (alerte === A.apresBesoin || alerte === A.estimeeApres) {
+      const besoin = ptLivraison_(cel(r, CD_C.besoin));
+      R.apres.push(nom + ' : livraison ' + (ptCourt_(liv.code) || '?') + (alerte === A.estimeeApres ? ' (estimée, pas d’ARC)' : '') + ', besoin ' + (ptCourt_(besoin.code) || '?'));
+    }
     else if (alerte) autres[alerte] = (autres[alerte] || 0) + 1;
     if (etat !== E.aCommander && liv.code === courante) {
       R.arrivages.push(nom + (etat === E.partielle ? ' : reliquat attendu' : '') + (liv.estimee ? ' — incertain : semaine estimée, pas d’ARC' : ''));

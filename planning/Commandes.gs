@@ -55,6 +55,15 @@ const CD_ALERTES = { semaine: 'semaine à vérifier', remplacee: 'remplacée : �
   // lot 17, les délais habituels des fournisseurs : sans ARC, la semaine estimée est passée ; elle tombe après le besoin ;
   // l'ARC annonce plus d'une semaine de plus que d'habitude (rien de bloquant : cela se voit, c'est tout)
   habituelDepasse: 'délai habituel dépassé', estimeeApres: 'estimée après le besoin', plusLong: 'plus long que d’habitude' };
+// (planning 1.13, réponse de Franck du 14/12/2026) L'ALERTE SE LIT DANS « ÉTAT », en mots courts : « commandée — ⚠ ARC manquant ».
+// La VALEUR de la case reste le mot fixe de l'état (« commandée ») : les listes, les couleurs, le point du lundi et les skills la
+// comparent telle quelle. Les mots de l'alerte sont AFFICHÉS par le format de la case (@" — ⚠ ARC manquant"), jamais écrits dedans.
+const CD_ALERTES_COURTES = { 'après le besoin': 'livraison après le besoin', 'estimée après le besoin': 'livraison estimée après le besoin' };
+function cdFormatEtat_(alerte) {
+  if (!alerte) return '@';
+  const mots = String(CD_ALERTES_COURTES[alerte] || alerte).replace(/"/g, '');
+  return '@" — ⚠ ' + mots + '"';
+}
 const CD_ESTIMEE = ' ?';           // écrit après une semaine de livraison ESTIMÉE d'après le délai habituel (« 2027-S03 ? ») : pas un ARC
 const CD_TOLERANCE_SEMAINES = 1;   // un ARC à une semaine de plus que d'habitude n'est pas signalé
 const CD_SANS = 'sans';            // tapé dans « Commande portes » de SÉRIES : rien à commander pour cette série
@@ -290,6 +299,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   const chantiers = L.chantiers || { parNom: {}, parNumero: {} }, familles = L.familles && L.familles.length ? L.familles : CD_FAMILLES_DEFAUT;
   const fournisseurs = L.fournisseurs && L.fournisseurs.nb ? L.fournisseurs : null, delai = L.delaiEnvoi > 0 ? L.delaiEnvoi : CD_ENVOI_SEMAINES;
   const bilan = { nb: 0, derniere: 1, bons: 0, aRecevoir: 0, recues: 0, alertes: {}, fournisseursInconnus: [], famillesInconnues: [] };   // derniere = la dernière ligne remplie
+  const formats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts)
   Object.keys(A).forEach(k => { bilan.alertes[A[k]] = []; });
   const registre = {}, ordre = [];
   (series || []).forEach((r, i) => {
@@ -370,6 +380,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
+    formats[ligne] = cdFormatEtat_(alerte);
     if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
@@ -423,7 +434,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   });
   [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -582,6 +593,15 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
       else c.setNumberFormat('@').setValue(e.valeur);
       ecrites++;
     });
+  }
+  // (planning 1.13) l'alerte affichée dans « État » : un seul appel pour lire les formats, un seul pour les écrire s'ils ont changé.
+  // Une ligne qui a bougé pendant le calcul garde son format : le calcul suivant le refera.
+  if (!sautees && r.bilan.derniere >= 2) {
+    try {
+      const n = r.bilan.derniere - 1, plage = sh.getRange(2, CD_C.etat, n, 1), avant = plage.getNumberFormats();
+      const voulus = avant.map((f, i) => [r.formats[i + 2] || (plTexte_(lignes[i] && lignes[i][CD_C.etat - 1]) ? '@' : f[0])]);
+      if (voulus.some((v, i) => v[0] !== avant[i][0])) plage.setNumberFormats(voulus);
+    } catch (err) { console.error('commandes, alertes dans État :', err && err.message); }
   }
   if ((r.affichages.length || r.cases.length) && !sautees) {
     const n = reg.lignes.length, maintenant = reg.sh.getRange(2, 1, n, SR_X.suiviVitrage).getValues();

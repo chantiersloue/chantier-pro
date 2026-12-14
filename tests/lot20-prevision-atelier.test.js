@@ -2266,7 +2266,7 @@ test('(1.12) les étiquettes « ⏳ » : lues depuis la référence de la ligne 
   egal(net.entrees, [{ numero: 'B0015', jour: '2026-12-01', nom: 'Paul M.', probleme: '', etiquette: '⏳b7c1' }, { numero: '⏳a3f9', jour: '2026-12-01', nom: 'Paul M.', probleme: '', etiquette: '⏳a3f9' }]);
   egal([net.retirees.length, /série ⏳ffff \(sans numéro\), Paul M\./.test(net.retirees[0]), net.illisibles.map(x => x[0])], [1, true, ['⏳zzzz']], 'inconnue : retirée et dite ; mal formée : gardée telle quelle, jamais utilisée');
 });
-test('(1.12) une série tapée dans la grille se place AVANT son numéro : ses jours sont gardés sous son étiquette (rien de provisoire dans une semaine), montrés et comptés tout de suite ; au numéro, ils sont écrits dans la semaine, sans rien perdre', () => {
+test('(1.13) une série tapée dans la grille se place AVANT son numéro : dans une semaine créée, la case porte le titre et « ⏳xxxx chantier — désignation » ; une semaine pas créée la garde ; au numéro, le programme du planning remplace « ⏳ » par la ligne de la série, sans rien perdre', () => {
   const p = installe(), b = brouillon111(p), G = b.G;
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A', 'S50', 14);
   b.taper(G.colNumero, 'ok');
@@ -2274,48 +2274,63 @@ test('(1.12) une série tapée dans la grille se place AVANT son numéro : ses j
   assert.ok(/^⏳[0-9a-f]{4}$/.test(etq) && p.ligne(etq) > 0, etq);
   // une semaine DÉJÀ CRÉÉE (S48, mardi 24 : Paul) et une semaine PAS CRÉÉE (S49, mardi 1er décembre : Thomas)
   egal([p.frappe(etq, '2026-11-24', 'p'), p.frappe(etq, '2026-12-01', 't')], [[], []]);
-  egal(p.mem(), [[etq, '2026-11-24', 'Paul M.', ''], [etq, '2026-12-01', 'Thomas R.', '']]);
-  egal([p.cases('2026-S48', 'Paul M.'), p.cases('2026-S48', 'Thomas R.')], [['', '', '', '', ''], ['', '', '', '', '']], 'rien de provisoire n’est écrit dans la semaine');
+  egal([p.cases('2026-S48', 'Paul M.')[1], p.mem()], ['Préparation\n' + etq + ' LES LILAS — Bât. A', [[etq, '2026-12-01', 'Thomas R.', '']]]);
   egal([p.caseDe(etq, '2026-11-24'), p.fond(etq, '2026-11-24'), p.caseDe(etq, '2026-12-01'), p.de(etq, 'colGars'), p.pa().textes[p.ligne(etq) + ':' + p.col('2026-11-24')]], ['P', '#BDD7EE', 'T', 'P, T', '#000000']);
   egal([p.charge('Paul M.', '2026-11-23'), p.charge('Thomas R.', '2026-11-30'), p.charge('Thomas R.', '2026-11-23'), p.temoin()], ['1/5', '1/5', '0/5', 'Rien à signaler.'], 'comptés dans la charge, sans écart');
-  // un second gars le même jour, puis un jour retiré : tout se fait avant le numéro
-  egal([p.frappe(etq, '2026-11-24', 'p+t'), p.caseDe(etq, '2026-11-24'), p.mem().length], [[], '+P+T', 3]);
-  egal([p.frappe(etq, '2026-11-24', 'p'), p.caseDe(etq, '2026-11-24'), p.mem().length], [[], 'P', 2]);
+  // un second gars le même jour, puis retiré : tout se fait avant le numéro, la case de chacun suit
+  egal([p.frappe(etq, '2026-11-24', 'p+t'), p.caseDe(etq, '2026-11-24'), p.cases('2026-S48', 'Thomas R.')[1]], [[], '+P+T', 'Préparation\n' + etq + ' LES LILAS — Bât. A']);
+  egal([p.frappe(etq, '2026-11-24', 'p'), p.caseDe(etq, '2026-11-24'), p.cases('2026-S48', 'Thomas R.')[1]], [[], 'P', ''], 'retirée : sa ligne et son titre partent');
   // les refus sont les mêmes que pour une série numérotée
   assert.ok(/ce jour est passé/.test(p.frappe(etq, '2026-11-17', 'p')[0] || ''), j(p.toasts()));
   assert.ok(/n’est pas l’initiale d’un gars/.test(p.frappe(etq, '2026-11-25', 'z')[0] || ''), j(p.toasts()));
-  egal([p.mem().length, p.caseDe(etq, '2026-11-25')], [2, '']);
   // « Vérifier l'atelier » et le programme de publication n'y touchent pas
   p.ctx.plgVerifierAtelier_(p.ss);
   const [pub, g2] = publication(p);
   pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} });
-  egal([p.mem().length, p.caseDe(etq, '2026-11-24'), p.caseDe(etq, '2026-12-01'), p.cases('2026-S48', 'Paul M.')[1]], [2, 'P', 'T', '']);
-  // LE SERVEUR DONNE LE NUMÉRO. Le programme de PUBLICATION passe d'abord (10 minutes) : la ligne porte son numéro, ses jours sont
-  // toujours là et comptés ; il n'écrit jamais dans une semaine
+  egal([p.mem().length, p.caseDe(etq, '2026-11-24'), p.caseDe(etq, '2026-12-01'), p.cases('2026-S48', 'Paul M.')[1]], [1, 'P', 'T', 'Préparation\n' + etq + ' LES LILAS — Bât. A']);
+  // LE SERVEUR DONNE LE NUMÉRO. La PUBLICATION passe d'abord : la grille porte le numéro, les jours sont là et comptés ; la semaine
+  // garde « ⏳ » (la publication n'écrit jamais dans une semaine), sans écart : « ⏳ » y désigne la série B0200
   l[0] = 'B0200'; l[4] = 'à planifier'; l[12] = 'Planning';
   pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} });
-  egal([p.ligne(etq), p.ligne('B0200') > 0, p.caseDe('B0200', '2026-11-24'), p.caseDe('B0200', '2026-12-01'), p.de('B0200', 'colGars'), p.cases('2026-S48', 'Paul M.')[1], p.charge('Paul M.', '2026-11-23')],
-    [0, true, 'P', 'T', 'P, T', '', '1/5']);
-  egal(p.mem(), [[etq, '2026-11-24', 'Paul M.', ''], [etq, '2026-12-01', 'Thomas R.', '']]);
-  // … puis le programme du PLANNING (une frappe, l'ouverture, « Vérifier l'atelier ») : le jour de la semaine créée est écrit dans sa
-  // case, sous le titre de son type ; le jour de la semaine pas créée reste gardé
-  p.calculer();
+  egal([p.ligne(etq), p.caseDe('B0200', '2026-11-24'), p.caseDe('B0200', '2026-12-01'), p.de('B0200', 'colGars'), p.cases('2026-S48', 'Paul M.')[1], p.charge('Paul M.', '2026-11-23'), p.temoin()],
+    [0, 'P', 'T', 'P, T', 'Préparation\n' + etq + ' LES LILAS — Bât. A', '1/5', 'Rien à signaler.']);
+  // … puis le programme du PLANNING (une frappe, l'ouverture, « Vérifier l'atelier ») : « ⏳ » devient la ligne de la série
+  const r = p.calculer();
   const ecrit = p.cases('2026-S48', 'Paul M.')[1];
   assert.ok(/^Préparation\nB0200 /.test(ecrit) && ecrit.indexOf('⏳') < 0, ecrit);
+  assert.ok(r.remarques.some(x => /1 case\(s\) : le numéro arrivé remplace « ⏳ »/.test(x)), j(r.remarques));
   egal([p.mem(), p.caseDe('B0200', '2026-11-24'), p.caseDe('B0200', '2026-12-01'), p.serie('B0200')[4], p.charge('Paul M.', '2026-11-23'), p.temoin()],
     [[[etq, '2026-12-01', 'Thomas R.', '']], 'P', 'T', 'planifiée', '1/5', 'Rien à signaler.']);
-  // la série numérotée se replace comme les autres : le jour gardé sous l'étiquette se retire, un nouveau jour est gardé sous le numéro
+  // le jour de la semaine pas créée reste gardé sous l'étiquette ; il est écrit, sous le NUMÉRO, quand la semaine est créée
+  // la série numérotée se replace comme les autres
   egal([p.frappe('B0200', '2026-12-01', ''), p.mem(), p.caseDe('B0200', '2026-12-01')], [[], [], '']);
   egal([p.frappe('B0200', '2026-12-02', 't'), p.mem()], [[], [['B0200', '2026-12-02', 'Thomas R.', '']]]);
   egal([p.erreurs(), g2.journal.filter(x => x[0] === 'console').map(x => x[2])], [[], []]);
 });
-test('(1.12) le numéro arrive pendant une saisie, ou juste avant un retrait : la case tapée sur la ligne « ⏳ » est écrite pour SA série ; un jour retiré avant d’être écrit dans la semaine ne revient pas', () => {
+test('(1.13) la ligne « ⏳… » écrite dans une semaine n’est jamais découpée ni prise pour une autre série (« — B2 », « 901 ») ; « Créer la semaine suivante » ne la recopie pas ; Franck peut taper dans la même case', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES TILLEULS', 'Plinthes', 'B12 901', 'S50'); b.taper(G.colNumero, 'ok');      // une désignation qui ressemble à une série et à un chantier
+  const etq = String(b.attente()[0][0]);
+  p.frappe(etq, '2026-11-24', 'p');
+  const attendu = 'Préparation\n' + etq + ' LES TILLEULS — B12 901';
+  egal(p.cases('2026-S48', 'Paul M.')[1], attendu);
+  egal([p.charge('Paul M.', '2026-11-23'), p.caseDe('B0012', '2026-11-24')], ['1/5', ''], 'ni B0012 ni le chantier 901 ne reçoivent ce jour');
+  // la règle de mise en forme d'une case tapée à la main la laisse telle quelle, même entourée d'autre chose
+  const idx = p.ctx.plgListes_(p.ss).index;
+  egal(p.ctx.plCompleterAtelier_(attendu + '\nhui 901', idx), 'Préparation\n' + etq + ' LES TILLEULS — B12 901\nHuisseries\n901 LES TILLEULS');
+  egal(p.ctx.plAtelierDetail_(attendu, idx).sortes[1], 'chantier', 'la ligne « ⏳ » est lue comme une ligne de série, jamais comme une tâche hors liste');
+  // la semaine suivante ne recopie ni la ligne « ⏳ » ni son titre
+  const r = p.ctx.plSemaineSuivante_({ lundi: '2026-11-23', publier: false, etat: '', pose: [], atelier: [{ nom: 'Paul M.', jours: ['', attendu, '', '', ''] }] }, idx, l => p.ctx.plEstLigneAttente_(l));
+  egal(r.atelier[0].jours[1], '');
+  egal(p.erreurs(), []);
+});
+test('(1.13) le numéro arrive pendant une saisie : la case tapée sur la ligne « ⏳ » est écrite pour SA série ; le jour déjà écrit sous « ⏳ » n’est pas écrit deux fois', () => {
   const p = installe(), b = brouillon111(p), G = b.G, sh = b.sh;
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A', 'S50', 14);
   b.taper(G.colNumero, 'ok');
   const l = b.attente()[0], etq = String(l[0]);
   p.frappe(etq, '2026-11-24', 'p');
-  // 1. la frappe est faite sur la ligne « ⏳ », le numéro arrive avant qu'elle soit traitée
+  // la frappe est faite sur la ligne « ⏳ », le numéro arrive avant qu'elle soit traitée
   p.ecrire(etq, '2026-11-25', 'p');
   const case25 = sh.getRange(p.ligne(etq), p.col('2026-11-25'));
   l[0] = 'B0200'; l[4] = 'à planifier'; l[12] = 'Planning';
@@ -2323,26 +2338,23 @@ test('(1.12) le numéro arrive pendant une saisie, ou juste avant un retrait : l
   p.ctx.onEdit({ range: case25, source: p.ss, value: 'p' });
   egal(p.toasts(), []);
   const c = p.cases('2026-S48', 'Paul M.');
-  assert.ok(/B0200/.test(c[1]) && /B0200/.test(c[2]) && c.join('').indexOf('⏳') < 0, j(c));
-  egal([p.mem(), p.ligne(etq), p.caseDe('B0200', '2026-11-24'), p.caseDe('B0200', '2026-11-25')], [[], 0, 'P', 'P'], 'le jour tapé et le jour gardé sont écrits tous les deux, sous le numéro');
-  // 2. une autre série : le numéro est là, la grille le montre (publication), le planning n'a pas encore écrit la semaine ; le jour est effacé
-  b.remplir('LES LILAS', 'Plinthes', 'Bât. B'); b.taper(G.colNumero, 'ok');
-  const l2 = b.attente()[0], etq2 = String(l2[0]);
-  p.frappe(etq2, '2026-11-26', 't');
-  l2[0] = 'B0201'; l2[4] = 'à planifier';
-  const [pub] = publication(p);
-  pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} });
-  egal([p.caseDe('B0201', '2026-11-26'), p.cases('2026-S48', 'Thomas R.')[3], p.mem()], ['T', '', [[etq2, '2026-11-26', 'Thomas R.', '']]]);
-  egal([p.frappe('B0201', '2026-11-26', ''), p.mem(), p.cases('2026-S48', 'Thomas R.')[3], p.caseDe('B0201', '2026-11-26'), p.serie('B0201')[4]], [[], [], '', '', 'à planifier']);
+  assert.ok(/^Préparation\nB0200 /.test(c[1]) && /^Préparation\nB0200 /.test(c[2]) && c.join('').indexOf('⏳') < 0, j(c));
+  egal([p.mem(), p.ligne(etq), p.caseDe('B0200', '2026-11-24'), p.caseDe('B0200', '2026-11-25')], [[], 0, 'P', 'P']);
+  // une case qui porte déjà la série sous son numéro ET sous « ⏳ » (écrite à la main) : une seule ligne reste
+  const s48 = p.ss.getSheetByName('2026-S48');
+  const lig = p.ligneDe('2026-S48', 'Paul M.');
+  s48.getRange(lig, 6).setValue('Préparation\n' + etq + ' LES LILAS — Bât. A\nB0200 Pl. LES LILAS');
+  p.calculer();
+  egal((p.cases('2026-S48', 'Paul M.')[3].match(/B0200/g) || []).length, 1, p.cases('2026-S48', 'Paul M.')[3]);
   egal(p.erreurs(), []);
 });
-test('(1.12) annuler une série placée avant son numéro : ses jours gardés sont retirés avec elle, et c’est dit ; elle est reconnue à l’étiquette effacée ou à ce que sa ligne montre, jamais à sa place dans la grille', () => {
+test('(1.13) annuler une série placée avant son numéro : ses jours à venir partent des semaines (ligne « ⏳ » et titre) et de PLACEMENTS À VENIR, et c’est dit ; reconnue à l’étiquette effacée ou à ce que sa ligne montre, jamais à sa place', () => {
   const p = installe(), b = brouillon111(p), G = b.G, sh = b.sh;
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
   b.remplir('LES LILAS', 'Plinthes', 'Bât. B'); b.taper(G.colNumero, 'ok');
   const [A, B] = b.attente().map(r => String(r[0])), lA = b.attente()[0], lB = b.attente()[1];
   p.frappe(A, '2026-11-24', 'p'); p.frappe(A, '2026-12-01', 't'); p.frappe(B, '2026-11-25', 'p'); p.frappe(B, '2026-12-02', 'p');
-  egal(p.mem().length, 4);
+  egal([p.mem().length, /⏳/.test(p.cases('2026-S48', 'Paul M.')[2])], [2, true]);
   // la ligne de A reçoit son numéro SANS que la grille soit redessinée : les lignes « ⏳ » ne sont plus à la place que donne l'ordre de SÉRIES
   lA[0] = 'B0300'; lA[4] = 'à planifier';
   const x = sh.getRange(p.ligne(B), G.colNumero);
@@ -2350,7 +2362,7 @@ test('(1.12) annuler une série placée avant son numéro : ses jours gardés so
   p.ctx.onEdit({ range: x, source: p.ss, oldValue: B });
   assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES LILAS — Plinthes — Bât\. B\. Ses jours déjà placés \(2\) sont retirés\.$/.test(p.toasts()[0] || ''), j(p.toasts()));
   egal([lB[4], lA[4] === 'annulée', p.mem(), /B0300/.test(p.cases('2026-S48', 'Paul M.')[1]), p.cases('2026-S48', 'Paul M.')[2]], ['annulée', false, [[A, '2026-12-01', 'Thomas R.', '']], true, ''],
-    'B est annulée, ses deux jours sont retirés ; A garde les siens (celui de la semaine créée vient d’être écrit sous son numéro)');
+    'B est annulée, ses deux jours sont retirés (la semaine et la mémoire) ; A garde les siens');
   // sans l'ancienne valeur (Google ne la donne pas toujours) : la ligne est reconnue à son chantier, son type et sa désignation
   const q = installe(), bq = brouillon111(q);
   bq.remplir('LES LILAS', 'Plinthes', 'Bât. A'); bq.taper(G.colNumero, 'ok');
@@ -2362,7 +2374,6 @@ test('(1.12) annuler une série placée avant son numéro : ses jours gardés so
   egal([mB[4], mA[4], q.mem()], ['annulée', 'planifiée', [[A2, '2026-12-01', 'Thomas R.', '']]], 'A a reçu son numéro et garde son jour à venir : elle est « planifiée »');
   egal([p.erreurs(), q.erreurs()], [[], []]);
 });
-
 test('(1.12, relecture) une étiquette neuve n’est jamais celle d’une ancienne série tapée dans le planning (même numérotée ou faite) : ses jours ne partent pas sur cette autre série', () => {
   const p = installe(), b = brouillon111(p), G = b.G;
   // une ancienne série tapée dans le planning, numérotée depuis : sa référence commence comme le premier tirage du faux Google (« 9e37 »)
@@ -2370,13 +2381,13 @@ test('(1.12, relecture) une étiquette neuve n’est jamais celle d’une ancien
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
   const etq = String(b.attente()[0][0]);
   assert.ok(/^⏳[0-9a-f]{4}$/.test(etq) && etq !== '⏳9e37', etq);
-  egal([p.frappe(etq, '2026-11-24', 'p'), p.mem(), p.cases('2026-S48', 'Paul M.')[1], p.serie('B0150')[4]], [[], [[etq, '2026-11-24', 'Paul M.', '']], '', 'faite']);
+  egal([p.frappe(etq, '2026-11-24', 'p'), p.cases('2026-S48', 'Paul M.')[1], p.serie('B0150')[4]], [[], 'Préparation\n' + etq + ' LES LILAS — Bât. A', 'faite']);
   // une étiquette déjà gardée dans PLACEMENTS À VENIR n'est pas tirée non plus
   const r = p.ctx;
   egal(r.paMemoire_([['⏳9e37', '2026-12-01', 'Paul M.', '']], r.srOuvertes_(p.series.lignes.slice(1)), '2026-11-16', r.srEtiquettes_(p.series.lignes.slice(1))).retirees.length, 1, 'l’ancienne étiquette désigne une série faite : un placement à son nom serait retiré, jamais donné à la nouvelle');
   egal(p.erreurs(), []);
 });
-test('(1.12, relecture) le numéro arrive APRÈS le jour placé : le jour n’est pas perdu, il reste compté et il est écrit dans sa semaine ; le message « placée aujourd’hui » ne parle pas d’une série sans numéro', () => {
+test('(1.12, relecture) le numéro arrive APRÈS le jour placé : le jour n’est pas perdu, il reste compté et sa ligne « ⏳ » devient celle de la série ; le message « placée aujourd’hui » ne parle pas d’une série sans numéro', () => {
   const p = installe(), b = brouillon111(p), G = b.G;
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
   const l = b.attente()[0], etq = String(l[0]);
@@ -2384,28 +2395,38 @@ test('(1.12, relecture) le numéro arrive APRÈS le jour placé : le jour n’es
   // vendredi : le jeudi est passé ; toujours compté
   p.g.maintenant = Date.UTC(2026, 10, 20, 8, 0);
   p.calculer();
-  egal([p.mem().length, p.charge('Paul M.', '2026-11-16'), p.cases('2026-S47', 'Paul M.')[3]], [2, '2/5', '']);
-  // le lundi suivant, le numéro arrive : les deux jours (passés) sont écrits dans la semaine 47, rien n'est retiré
+  egal([p.charge('Paul M.', '2026-11-16'), /⏳/.test(p.cases('2026-S47', 'Paul M.')[3])], ['2/5', true]);
+  // le lundi suivant, le numéro arrive : les deux jours (passés) de la semaine 47 portent maintenant B0200
   p.g.maintenant = Date.UTC(2026, 10, 23, 8, 0);
   l[0] = 'B0200'; l[4] = 'à planifier';
   const r = p.calculer();
   const c = p.cases('2026-S47', 'Paul M.');
-  assert.ok(/B0200/.test(c[3]) && /B0200/.test(c[4]), j(c));
+  assert.ok(/B0200/.test(c[3]) && /B0200/.test(c[4]) && c.join('').indexOf('⏳') < 0, j(c));
   egal([p.mem(), r.remarques.some(x => /semaine est passée/.test(x))], [[], false]);
   egal(p.erreurs(), []);
 });
-test('(1.12, relecture) le numéro est arrivé, la publication passe avant le planning : la semaine ne porte pas encore le jour, c’est un écart (« ouvre PRÉVISION ATELIER avant de publier ») ; il disparaît quand le planning l’a écrit', () => {
+test('(1.12, relecture) un jour gardé sous étiquette dans PLACEMENTS À VENIR, numéro arrivé, la publication passe avant le planning : c’est un écart (« ouvre PRÉVISION ATELIER avant de publier ») ; il disparaît quand le planning l’a écrit', () => {
   const p = installe(), b = brouillon111(p), G = b.G;
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
   const l = b.attente()[0], etq = String(l[0]);
-  p.frappe(etq, '2026-11-24', 'p');
-  egal(p.temoin(), 'Rien à signaler.');
+  p.garder([[etq, '2026-11-24', 'Paul M.', '']]);      // (une semaine créée après le placement : le jour attend d'y être écrit)
   l[0] = 'B0200'; l[4] = 'à planifier';
   const [pub] = publication(p);
   pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} });
   assert.ok(/1 écart/.test(p.temoin()) && /B0200 .*pas encore écrit dans sa semaine/.test(p.temoin()), p.temoin());
   p.calculer();
-  egal([p.temoin(), /B0200/.test(p.cases('2026-S48', 'Paul M.')[1])], ['Rien à signaler.', true]);
+  egal([p.temoin(), /^Préparation\nB0200 /.test(p.cases('2026-S48', 'Paul M.')[1])], ['Rien à signaler.', true]);
+});
+
+test('(1.13) un jour gardé sous étiquette, dont la semaine vient d’être créée : il y est écrit tout de suite, en « ⏳ … », sans attendre le numéro', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
+  const etq = String(b.attente()[0][0]);
+  p.garder([[etq, '2026-11-24', 'Paul M.', '']]);
+  const r = p.calculer();
+  egal([p.cases('2026-S48', 'Paul M.')[1], p.mem(), p.caseDe(etq, '2026-11-24'), p.charge('Paul M.', '2026-11-23')], ['Préparation\n' + etq + ' LES LILAS — Bât. A', [], 'P', '1/5']);
+  assert.ok(r.remarques.some(x => /1 placement\(s\) gardé\(s\) écrit\(s\)/.test(x)), j(r.remarques));
+  egal(p.erreurs(), []);
 });
 test('(1.12, relecture) une ligne de SÉRIES recopiée : une seule ligne « ⏳ » dans la grille ; l’original annulé n’emporte pas les jours de sa copie qui attend ; c’est dit dans « Vérifier l’atelier »', () => {
   const p = installe(), b = brouillon111(p), G = b.G;

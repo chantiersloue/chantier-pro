@@ -116,6 +116,16 @@ test('six rubriques, tirées de ce qui est écrit dans SÉRIES et COMMANDES ; ri
   egal(p.autres, { 'à envoyer': 1 });
   egal(p.nb, 12);
 });
+test('(planning 1.13) une livraison annoncée ou estimée après la semaine du besoin est listée dans le point (« LIVRAISONS APRÈS LE BESOIN »), plus seulement comptée', () => {
+  const c = (o) => { const l = Array.from({ length: 23 }, () => ''); Object.keys(o).forEach(k => { l[k - 1] = o[k]; }); return l; };
+  const p = R.ptPoint_([], [
+    c({ 2: 'FOURNISSEUR A', 6: 'Portes', 10: '2027-S04', 11: '2027-S02', 12: 'ARC reçu', 13: 'après le besoin' }),
+    c({ 2: 'FOURNISSEUR B', 6: 'Vitrages', 10: '2027-S05 ?', 11: '2027-S03', 12: 'commandée', 13: 'estimée après le besoin' }),
+  ], '2026-11-23');
+  egal(p.rubriques.apres, ['FOURNISSEUR A — Portes (ligne 2) : livraison S04, besoin S02', 'FOURNISSEUR B — Vitrages (ligne 3) : livraison S05 (estimée, pas d’ARC), besoin S03']);
+  egal(p.autres, {});
+  assert.ok(/LIVRAISONS APRÈS LE BESOIN/.test(R.ptTexte_(p, {}).corps), R.ptTexte_(p, {}).corps);
+});
 test('le texte : les rubriques vides ne sont pas écrites ; 15 lignes au plus par rubrique, le reste est compté ; rien du tout : une phrase', () => {
   const vide = R.ptTexte_(R.ptPoint_([], [], '2026-11-23'), { lien: 'https://exemple.invalid/planning' });
   egal(vide.objet, 'Point atelier S48 : rien à signaler');

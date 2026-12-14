@@ -491,7 +491,8 @@ function plgCreerSuivante_(ss) {
   let indexTitres = listes.index;
   try { if (reg) indexTitres = Object.assign({}, listes.index, { taches: ((listes.index && listes.index.taches) || []).concat(srTitres_(srgReglages_(ss).types)) }); }
   catch (err) { console.error('titres des types :', err && err.message); }
-  const suivante = plSemaineSuivante_(s, indexTitres, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) : null), nom = plNomOnglet_(suivante.lundi);
+  // (planning 1.13) une ligne « ⏳… » (série qui attend son numéro) n'est jamais recopiée non plus, même si sa ligne de SÉRIES a disparu
+  const suivante = plSemaineSuivante_(s, indexTitres, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) || plEstLigneAttente_(ligne) : null), nom = plNomOnglet_(suivante.lundi);
   // planning 1.10 : les renforts à l'atelier (SALARIÉS, colonne G) — celui dont le renfort commence y entre, celui dont il est fini en sort
   let renfort = { faits: [], remarques: [] };
   try { if (typeof pagSalaries_ === 'function') renfort = plAppliquerRenforts_(suivante, pagRenforts_(pagSalaries_(ss)), true); } catch (err) { console.error('créer la semaine suivante, renforts :', err && err.message); }

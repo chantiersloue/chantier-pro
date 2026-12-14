@@ -142,6 +142,11 @@ function srLireNumero_(texte) {
 // a été retouchée à la main. Elle sert de numéro provisoire : une série peut être placée avant d'avoir son numéro.
 const SR_ETIQUETTE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}$'), SR_ETIQUETTE_TETE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])');
 function srLireAttente_(texte) { const t = plTexte_(texte); return SR_ETIQUETTE_RE.test(t) ? t : ''; }
+// (planning 1.13) Sa ligne dans une case de semaine, tant qu'elle attend son numéro : « ⏳a3f9 LES LILAS — Bât. A »
+function srTexteAttente_(serie) {
+  const d = plTexte_(serie.precision).replace(/\s+/g, ' ');
+  return (plTexte_(serie.numero) + ' ' + plTexte_(serie.chantier).replace(/\s+/g, ' ').slice(0, 30) + (d ? ' — ' + d.slice(0, 40) : '')).trim();
+}
 function srEtiquetteDeRef_(ref) {
   const t = plTexte_(ref);
   if (t.indexOf(SR_REF_PLANNING) !== 0) return '';
@@ -603,6 +608,12 @@ function srgCalculer_(ss, aujourdhui, options) {
   const reg = (options && options.reg) || srgRegistre_(ss);
   if (!reg) return null;
   const lues = srgSemaines_(ss, aujourdhui, remarques);
+  // (planning 1.13) LE NUMÉRO EST ARRIVÉ : dans les semaines lues, « ⏳a3f9 … » devient la ligne de la série (« B0200 Pl. LES LILAS »).
+  // Programme du planning seulement : le programme de publication n'écrit jamais dans une semaine.
+  if (typeof pagRenumeroter_ === 'function' && !memoireLue) {
+    try { const n = pagRenumeroter_(ss, reg, lues); if (n) remarques.push(n + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.'); }
+    catch (err) { console.error('numéros arrivés, semaines :', err && err.message); remarques.push('Le numéro arrivé n’a pas pu remplacer « ⏳ » dans les semaines (' + String(err && err.message).slice(0, 100) + ') : menu « Vérifier l’atelier ».'); }
+  }
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
   let aVenir = null, panne = '';      // panne (planning 1.12) : pourquoi la grille ne sera pas redessinée, s'il y a lieu
   if (typeof pagAVenir_ === 'function') {

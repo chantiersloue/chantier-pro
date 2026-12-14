@@ -293,7 +293,8 @@ function paAbsences_(lignes) {
 // autre type) n'est jamais retiré. Tout le reste de la case est gardé tel quel.
 function paRetirer_(avant, tache, numero, registre, titres) {
   const lignes = plMorceaux_(avant);
-  const estElle = l => { const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
+  // (planning 1.13) sa ligne, même écrite sous son étiquette « ⏳ » ; une ligne qui commence par son numéro (« B0012 finir les bâtis ») aussi
+  const estElle = l => { const s = srSerieDe_(l, registre); if (s) return s.numero === numero; const lu = srLireNumero_(l); return !!lu && lu.numero === numero; }, estSerie = l => !!srSerieDe_(l, registre);
   const garder = lignes.map(l => !estElle(l));
   lignes.forEach((l, i) => {
     if (!estElle(l) || i === 0 || estElle(lignes[i - 1])) return;      // la première de ses lignes : y a-t-il son titre au-dessus ?

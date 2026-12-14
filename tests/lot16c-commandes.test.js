@@ -500,6 +500,12 @@ test('les alertes en rouge de Franck : livraison après le besoin, pas d’ARC 5
   egal(r.bilan.alertes, { 'semaine à vérifier': ['FOURNISSEUR B, ligne 5'], 'remplacée : à annuler': [], 'en retard': ['FOURNISSEUR A, ligne 4', 'FOURNISSEUR C, ligne 7'], 'ARC modifié': [],
     'ARC manquant': ['FOURNISSEUR A, ligne 2'], 'après le besoin': ['FOURNISSEUR C, ligne 8'], 'à envoyer': [], 'délai habituel dépassé': [], 'estimée après le besoin': [], 'plus long que d’habitude': [] });
   egal([r.bilan.nb, r.bilan.bons], [8, 2]);
+  // (planning 1.13) l'alerte se lit dans « État », en mots courts, par le FORMAT de la case : sa valeur reste le mot fixe de l'état
+  const fmt = n => (p.cde.formats || {})[n + ':' + C.etat];
+  egal([2, 3, 4, 5, 6, 7, 8].map(fmt), ['@" — ⚠ ARC manquant"', '@', '@" — ⚠ en retard"', '@" — ⚠ semaine à vérifier"', '@', '@" — ⚠ en retard"', '@" — ⚠ livraison après le besoin"']);
+  const n0 = p.g.journal.filter(x => x[1] === 'setNumberFormats').length;
+  p.calculer();
+  egal(p.g.journal.filter(x => x[1] === 'setNumberFormats').length, n0, 'rien n’a changé : les formats ne sont pas réécrits');
   assert.ok(r.remarques.some(x => /ligne 6 : la date « Commandée le » n’est pas lisible/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /ligne 9 : un n° de commande du fournisseur, mais pas de date « Commandée le »/.test(x)), j(r.remarques));
   egal([p.serie('B0012')[26], p.serie('B0013')[26], p.serie('B0103')[26], p.serie('B0103')[27]], ['▸ ARC manquant', '▸ commandée', '▸ en retard S46', '▸ semaine à vérifier']);
@@ -1150,7 +1156,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.12'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.13'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
