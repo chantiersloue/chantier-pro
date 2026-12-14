@@ -40,12 +40,14 @@ const DEM_MAX_LISTE = 300;           // « Mes demandes » : lignes rendues au p
 const DEM_NOMS_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const DEM_PROP_PASSAGE = 'DEMANDES_PASSAGE';   // « aaaa-mm-jj » du dernier jour dont le passage est fait
 const DEM_PROP_ENVOI = 'DEMANDES_ENVOI';       // { jour, ms } : le mail de ce jour-là est parti à cet instant (même si les dates n'ont pas pu être écrites)
+const DEM_PROP_URGENTS = 'DEMANDES_URGENTS'; // v11.13 : { jour, n } : demandes urgentes envoyées tout de suite ce jour-là
+const DEM_NOMS = { commander: 'Quincaillerie', panne: 'Outils' };   // v11.13 : les noms montrés (l'onglet garde DEM_SORTES)
 const DEM_PROP_REPORT = 'DEMANDES_REPORT';    // { jour, ms } : récapitulatif abandonné ce jour-là, à cet instant
 // Lot 10a-2 : la liste d'articles que Franck propose à tous (facultative)
 // v11.11 — L'INTERRUPTEUR (demande de Franck du 11/12/2026) : une ligne de l'onglet « Réglages », case DÉCOCHÉE à l'installation.
 // Éteint : la tuile « À commander » est cachée aux gars, et une demande qui arriverait quand même attend dans le téléphone.
 const DEM_REGLAGE = 'À commander (petit matériel)';
-const DEM_ETEINT = '« À commander » n’est pas encore en service : la demande est gardée dans le téléphone';
+const DEM_ETEINT = 'Quincaillerie et Outils ne sont pas encore en service : la demande est gardée dans le téléphone';
 let DEM_ALLUME_LU_ = null;   // lu une fois par exécution
 const SHEET_ARTICLES = 'Articles';
 const ART_TITRE = 'Article';         // titre de la colonne A (posé par l'installation ; la liste marche aussi sans lui)
@@ -80,6 +82,8 @@ function demRecapTexte_(v) {
   return String(v === undefined || v === null ? '' : v).trim();
 }
 function demSorte_(type) { return String(type) === DEM_SORTES.panne ? 'panne' : 'commander'; }
+// v11.13 : « urgent jj/mm/aaaa » dans « Récapitulatif du » = partie tout de suite au bureau ce jour-là → « jj/mm/aaaa », sinon ''
+function demUrgentDu_(v) { const m = /^urgent (\d{2}\/\d{2}\/\d{4})$/.exec(demRecapTexte_(v)); return m ? m[1] : ''; }
 
 // ── Onglet ──
 function demFormats_(sh) {
@@ -155,6 +159,8 @@ function demProchain_() {
 function demEtatLigne_(r) {
   const recap = demRecapTexte_(r[COL_DEM.recap - 1]);
   if (!recap) return demProchain_();
+  const urgent = demUrgentDu_(recap);
+  if (urgent) return { aujourdhui: false, jour: '', texte: '✓ Demande déjà reçue : partie tout de suite au bureau (urgent) le ' + urgent.slice(0, 5) + '.' };
   return { aujourdhui: false, jour: '', texte: '✓ Demande déjà reçue : elle est dans le récapitulatif du ' + recap.slice(0, 5) + '.' };
 }
 // Appelée par Api.gs pour une fiche « demande » déjà traitée (réponse « déjà reçue ») : jamais d'erreur
@@ -183,9 +189,9 @@ function demAllume_() {
   DEM_ALLUME_LU_ = l.length === 1 && l[0].coche === true;
   return DEM_ALLUME_LU_;
 }
-// Pour l'accueil (action « moi ») : { allume } ; illisible : éteint.
+// Pour l'accueil (action « moi ») : { allume } ; illisible : null (inconnu : le téléphone garde ce qu'il savait — v11.13).
 function demPourAccueil_() {
-  try { return { allume: demAllume_() }; } catch (err) { console.error('demPourAccueil_ :', err.message); return { allume: false }; }
+  try { return { allume: demAllume_() }; } catch (err) { console.error('demPourAccueil_ :', err.message); return { allume: null }; }
 }
 
 // ── Contrôle AVANT tout traitement : null si tout va bien, sinon { code, message } ──
@@ -200,7 +206,8 @@ function refusDemande_(d, compte, idFiche) {
   const refus = m => ({ code: 'DONNEES_INVALIDES', message: m });
   const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
   if (!compte || !compte.id) return { code: 'CONNEXION_REQUISE', message: 'Connectez-vous depuis l’accueil : c’est gardé dans le téléphone et partira ensuite.' };
-  if (!Object.prototype.hasOwnProperty.call(DEM_SORTES, d.sorte)) return refus('Choix manquant : « À commander » ou « Outil en panne »');
+  if (!Object.prototype.hasOwnProperty.call(DEM_SORTES, d.sorte)) return refus('Choix manquant : « Quincaillerie » ou « Outils »');
+  if (d.urgent !== undefined && d.urgent !== null && d.urgent !== true && d.urgent !== false) return refus('Case « urgent » invalide');
   if (typeof d.quoi !== 'string') return refus('« Quoi ? » manquant');
   if (d.quantite !== undefined && d.quantite !== null && typeof d.quantite !== 'string') return refus('Quantité invalide');
   const quoi = noteLigne_(d.quoi), quantite = noteLigne_(d.quantite || '');
@@ -247,17 +254,65 @@ function traiterDemande(data, brut, contexte) {
     // La demande est notée : si le calcul du prochain récapitulatif échoue, elle n'est pas refusée pour autant
     let recap = null;
     try { recap = demProchain_(); } catch (e) { console.error('prochain récapitulatif :', e.message); }
+    // v11.13 : « urgent » → le mail part ICI, sous le verrou (le récapitulatif, qui prend le même verrou, ne peut pas la prendre en même temps)
+    if (brut.urgent === true) {
+      try { recap = demEnvoyerUrgent_(sh, numero, ligne, recap); }
+      catch (e) { console.error('demande urgente :', e && e.message ? e.message : e); }
+    }
     return { recap: recap };
   } finally { verrou.releaseLock(); }
 }
 
+// v11.13 — une demande « urgent » part TOUT DE SUITE au bureau, un mail pour elle seule. À APPELER SOUS LE VERROU de
+// traiterDemande. Ordre : le mail, puis le compte du jour, puis la marque « urgent jj/mm/aaaa » dans « Récapitulatif du » (le
+// récapitulatif ne la répète pas, sauf « pour mémoire »). Coupé entre le mail et la marque : elle repart à 15 h 45 (un double,
+// accepté). Pas de mail (plafond du jour, réserve de quota, panne) : elle attend le récapitulatif, et le téléphone le dit.
+// Rend la réponse { aujourdhui, jour, texte } montrée au téléphone. Un renvoi du même téléphone (même n° de fiche) ne passe
+// jamais ici : traiterDemande le reconnaît avant.
+function demEnvoyerUrgent_(sh, numero, ligne, recap) {
+  const props = PropertiesService.getScriptProperties(), t = demHeure_(maintenant_());
+  let du = null;
+  try { du = JSON.parse(props.getProperty(DEM_PROP_URGENTS) || 'null'); } catch (e) {}
+  const deja = du && du.jour === t.jour ? (Number(du.n) || 0) : 0;
+  const attendre = pourquoi => {
+    let base = recap;
+    if (!base) { try { base = demProchain_(); } catch (e) { base = null; } }
+    const brut = base ? base.texte.replace(/^✓ /, '') : 'Elle partira dans le prochain récapitulatif.';
+    const suite = brut.charAt(0).toLowerCase() + brut.slice(1);
+    return { aujourdhui: base ? base.aujourdhui : false, jour: base ? base.jour : '',
+      texte: '⚠ Pas envoyée tout de suite (' + pourquoi + ') : ' + suite + ' Si c’est bloquant, appelle le bureau.' };
+  };
+  if (deja >= DEMANDES_URGENT_MAX_JOUR) return attendre('déjà ' + DEMANDES_URGENT_MAX_JOUR + ' demandes urgentes aujourd’hui');
+  let reste = 0;
+  try { reste = MailApp.getRemainingDailyQuota(); } catch (e) { reste = 0; }
+  if (reste < DEMANDES_URGENT_RESERVE) return attendre('les mails du jour sont presque épuisés');
+  const nom = DEM_NOMS[demSorte_(ligne[COL_DEM.type - 1])];
+  const poseur = String(ligne[COL_DEM.poseur - 1] || ''), quoi = String(ligne[COL_DEM.quoi - 1] || ''), quantite = String(ligne[COL_DEM.quantite - 1] || '');
+  const sujet = 'Urgent — ' + nom + ' : ' + quoi + (quantite ? ' (' + quantite + ')' : '') + ' — ' + poseur;
+  const pied = 'Elle est notée dans l’onglet « ' + SHEET_DEMANDES + ' » et ne sera pas répétée dans le récapitulatif de '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' (sauf « pour mémoire »). Quand c’est commandé : coche la case « Commandé ».';
+  const texte = nom.toUpperCase() + ' — URGENT\n  ' + [poseur, quoi, quantite].filter(Boolean).join(' — ') + '\n\n' + pied + '\n\nLoué App';
+  const echec = mailBureau_(sujet, texte, '');
+  if (echec) {
+    journal_({ fiche: 'demande urgente' }, emailAdmin_(), 'reporté', echec + ' : elle partira dans le récapitulatif');
+    return attendre('le mail n’a pas pu partir');
+  }
+  props.setProperty(DEM_PROP_URGENTS, JSON.stringify({ jour: t.jour, n: deja + 1 }));
+  try { sh.getRange(numero, COL_DEM.recap).setNumberFormat('@').setValue('urgent ' + demLong_(t.jour)); SpreadsheetApp.flush(); }
+  catch (e) { console.error('marque « urgent » :', e && e.message ? e.message : e); }
+  journal_({ fiche: 'demande urgente' }, emailAdmin_(), 'envoyé', nom + ' : ' + quoi);
+  return { aujourdhui: true, jour: demNomJour_(t.jour), texte: '✓ Partie tout de suite au bureau (urgent).' };
+}
+
 // ── « Mes demandes » : celles du compte, 90 jours, les plus récentes d'abord ──
-function demObjet_(r) {
-  const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]);
+// v11.13 : avecPoseur → le nom du poseur en plus (« Suivi des demandes » des conducteurs)
+function demObjet_(r, avecPoseur) {
+  const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]), urgent = demUrgentDu_(recap);
   return { id: String(r[COL_DEM.fiche - 1]), date: demMs_(r[COL_DEM.date - 1]), sorte: demSorte_(r[COL_DEM.type - 1]), type: String(r[COL_DEM.type - 1] || ''),
     quoi: String(r[COL_DEM.quoi - 1] || ''), quantite: String(r[COL_DEM.quantite - 1] || ''),
     etat: commande ? 'commande' : (recap ? 'recap' : 'attente'),
-    etatTexte: commande ? '✓ Commandé' : (recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif') };
+    etatTexte: commande ? '✓ Commandé' : (urgent ? 'partie en urgence le ' + urgent.slice(0, 5) : recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif'),
+    poseur: avecPoseur ? String(r[COL_DEM.poseur - 1] || '') : undefined };
 }
 function listerDemandes_(compte, corps) {
   // v11.11 : interrupteur éteint → une liste vide, et « allume: false » (la page le dit)
@@ -266,15 +321,17 @@ function listerDemandes_(compte, corps) {
   try { sh = demFeuilleLue_(); }
   catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
   const maintenant = maintenant_(), limite = maintenant - DEMANDES_JOURS_LISTE * 24 * 3600 * 1000;
+  // v11.13 : « tous » (page « Suivi des demandes ») : les demandes de TOUS les comptes, pour un conducteur ou un admin seulement
+  const tous = !!(corps && corps.tous === true && compte.conducteur);
   const miennes = demLignes_(sh).map(x => x.r)
-    .filter(r => String(r[COL_DEM.compte - 1]) === compte.id && demMs_(r[COL_DEM.date - 1]) >= limite)
+    .filter(r => (tous || String(r[COL_DEM.compte - 1]) === compte.id) && demMs_(r[COL_DEM.date - 1]) >= limite)
     .map((r, i) => ({ r: r, i: i })).sort((a, b) => (demMs_(b.r[COL_DEM.date - 1]) - demMs_(a.r[COL_DEM.date - 1])) || (b.i - a.i)).map(x => x.r);
   const prochain = demProchain_();
-  const data = { allume: true, demandes: miennes.slice(0, DEM_MAX_LISTE).map(demObjet_), plein: miennes.length > DEM_MAX_LISTE,
+  const data = { allume: true, demandes: miennes.slice(0, DEM_MAX_LISTE).map(r => demObjet_(r, tous)), plein: miennes.length > DEM_MAX_LISTE, tous: tous,
     prochain: { aujourdhui: prochain.aujourdhui, jour: prochain.jour }, heure: maintenant };
   // Lot 10a-2 : la liste « Articles ». Le téléphone dit quelle liste il garde déjà (corps.articles : son empreinte, '' s'il
   // n'en a pas) ; elle n'est renvoyée que si elle a changé. Une page d'avant le lot 10a-2 ne dit rien : rien de plus pour elle.
-  if (corps && typeof corps.articles === 'string') {
+  if (!tous && corps && typeof corps.articles === 'string') {
     const articles = demArticles_();
     if (articles) {
       data.articlesEmpreinte = articles.empreinte;
@@ -329,7 +386,8 @@ function demArticles_() {
 
 // ── Le récapitulatif ──
 // Le mail : { sujet, texte, html }. lignes : [{ r }] au « Récapitulatif du » vide ; report : { jour, ms } ou null.
-function demMail_(lignes, jour, report) {
+// v11.13 : urgentes = les demandes déjà parties en urgence ce jour-là, rappelées « pour mémoire » à la fin (non comptées).
+function demMail_(lignes, jour, report, urgentes) {
   const anciennes = report ? lignes.filter(x => demMs_(x.r[COL_DEM.date - 1]) <= report.ms) : [];
   const duJour = lignes.filter(x => anciennes.indexOf(x) < 0);
   const parPoseur = l => l.slice().sort((a, b) => String(a.r[COL_DEM.poseur - 1]).localeCompare(String(b.r[COL_DEM.poseur - 1]))
@@ -349,8 +407,8 @@ function demMail_(lignes, jour, report) {
     });
   };
   const deuxParties = (l, retrait) => {
-    partie('À COMMANDER', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'commander'), retrait);
-    partie('OUTIL EN PANNE', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'panne'), retrait);
+    partie('QUINCAILLERIE', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'commander'), retrait);
+    partie('OUTILS', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'panne'), retrait);
   };
   if (anciennes.length) {
     const titre = 'DEMANDES NON ENVOYÉES ' + (report.jour === demJourPlus_(jour, -1) ? 'HIER' : 'DU ' + demCourt_(report.jour));
@@ -360,6 +418,12 @@ function demMail_(lignes, jour, report) {
     if (duJour.length) { texte.push(''); texte.push('DEMANDES DU JOUR'); html.push('<tr><td colspan="3" style="padding:14px 0 0;color:#1A2B4A"><b>DEMANDES DU JOUR</b></td></tr>'); }
     deuxParties(duJour, duJour.length ? '  ' : '');
   } else deuxParties(duJour, '');
+  if (urgentes && urgentes.length) {
+    const titre = 'DÉJÀ ENVOYÉES EN URGENCE AUJOURD’HUI (pour mémoire)';
+    texte.push(''); texte.push(titre);
+    html.push('<tr><td colspan="3" style="padding:14px 0 0;color:#555"><b>' + esc_(titre) + '</b></td></tr>');
+    deuxParties(urgentes, '  ');
+  }
   const n = lignes.length;
   const pied = 'Quand c’est commandé : coche la case « Commandé » de l’onglet « ' + SHEET_DEMANDES + ' » du Sheet. Le poseur voit alors « ✓ Commandé » dans son téléphone.';
   return { sujet: 'À commander — ' + demNomJour_(jour) + ' (' + n + (n > 1 ? ' demandes' : ' demande') + ')',
@@ -385,8 +449,13 @@ function demRecapituler_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty(DEM_PROP_PASSAGE) === t.jour) return 'déjà fait';
   const tropTard = t.minutes >= demMinutes_(DEMANDES_FIN_ESSAIS);
-  let sh = null, lignes = [], illisible = '';
-  try { sh = demFeuilleLue_(); lignes = demLignes_(sh).filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1])); }
+  let sh = null, lignes = [], urgentes = [], illisible = '';
+  try {
+    sh = demFeuilleLue_();
+    const toutes = demLignes_(sh);
+    lignes = toutes.filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1]));
+    urgentes = toutes.filter(x => demUrgentDu_(x.r[COL_DEM.recap - 1]) === demLong_(t.jour) && !demCommande_(x.r[COL_DEM.commande - 1]));
+  }
   catch (err) { illisible = String(err && err.message ? err.message : err); }
   // Trop tard pour commander aujourd'hui : on abandonne pour ce jour. Les lignes restent vides : elles partiront en tête
   // du récapitulatif suivant (« Demandes non envoyées hier »).
@@ -420,7 +489,7 @@ function demRecapituler_() {
   let report = null;
   try { report = JSON.parse(props.getProperty(DEM_PROP_REPORT) || 'null'); } catch (e) {}
   if (!report || typeof report.jour !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(report.jour) || !(Number(report.ms) > 0)) report = null;
-  const mail = demMail_(lignes, t.jour, report);
+  const mail = demMail_(lignes, t.jour, report, urgentes);
   const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
   if (echec) return 'mail non parti (' + echec + ')';   // la marque n'est PAS posée : nouvel essai au passage suivant
   // Le mail est parti. On le note tout de suite (une panne pendant l'écriture des dates ne le fera pas repartir : le passage
@@ -437,7 +506,7 @@ function demRecapituler_() {
 function verifierDemandes_() {
   const lignes = [];
   const regl = demReglageLignes_();
-  lignes.push(regl.length === 1 ? (regl[0].coche ? '✅ « À commander » : ALLUMÉ (la tuile est montrée aux comptes)' : '➖ « À commander » : éteint (case décochée dans l’onglet « ' + SHEET_REGLAGES + ' » : la tuile est cachée aux gars)')
+  lignes.push(regl.length === 1 ? (regl[0].coche ? '✅ « À commander » : ALLUMÉ (Quincaillerie et Outils marchent pour tous les comptes)' : '➖ « À commander » : éteint (case décochée dans l’onglet « ' + SHEET_REGLAGES + ' » : la tuile est cachée aux gars)')
     : (regl.length ? '❌ « À commander » : l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une (éteint en attendant)'
       : '➖ « À commander » : éteint (la ligne « ' + DEM_REGLAGE + ' » manque dans l’onglet « ' + SHEET_REGLAGES + ' » : lancer installerLot10Test ou installerLot10Production)'));
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
@@ -496,7 +565,7 @@ function etapesLot10_() {
       const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES), ligne = sh.getLastRow() + 1;
       sh.getRange(ligne, 1).setValue(DEM_REGLAGE);
       sh.getRange(ligne, 2).insertCheckboxes();
-      sh.getRange(ligne, 3).setValue('Décochée : la tuile « À commander » est cachée aux gars. Cochée : elle est montrée à tous les comptes');
+      sh.getRange(ligne, 3).setValue('Décochée : Quincaillerie et Outils sont « pas encore en service » (Matériaux du chantier marche toujours). Cochée : ils marchent pour tous les comptes');
       DEM_ALLUME_LU_ = null;
       return 'ligne ajoutée (case décochée)';
     } },

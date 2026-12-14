@@ -41,9 +41,31 @@ function scenario() {
       fonctions: [typeof window.ouvrirPlans, typeof window.showSousOnglet, typeof window.renderDocs, typeof window.closeModal, typeof window.chargerDossiers].join(','),
       titres: Array.from(p.querySelectorAll('.home-tile')).filter(t => !t.hidden).map(t => t.querySelector('.tile-title').firstChild.textContent.trim()),
       carnet: visible('tuile-carnet'), signalements: visible('tuile-signalements'), notes: visible('tuile-notes'),
-      fiches: p.querySelectorAll('a.fiche-card').length, pageActive: p.classList.contains('active'),
+      fiches: p.querySelectorAll('a.fiche-card').length, pageActive: p.classList.contains('active'), blocFiches: visible('bloc-fiches'),
+      liens: ['tuile-fab', 'tuile-cotes', 'tuile-reception'].map(id => (document.getElementById(id) || {}).getAttribute ? document.getElementById(id).getAttribute('href') : ''),
       marge: (() => { const t = document.getElementById('tuile-carnet'); return t ? getComputedStyle(t).marginBottom : ''; })(),
       largeur: document.documentElement.scrollWidth <= innerWidth };
+  });
+  // 10.13 : « Fiches » (accueil, sans chantier) : les cartes visibles, dans l'ordre ; le choix Clés / Matériaux du bordereau
+  const fiches = () => page.evaluate(() => {
+    ouvrirFiches(null);
+    const vu = e => !!e && !e.hidden && getComputedStyle(e).display !== 'none' && !(e.closest('[hidden]'));
+    const g = document.querySelector('#bloc-fiches .fiches-grid');
+    const cartes = () => Array.from(g.querySelectorAll('.fiche-card')).filter(vu).map(c => c.querySelector('.fiche-title').textContent.trim());
+    const avant = cartes();
+    document.getElementById('carte-bordereau').click();
+    const deplie = cartes(), etat = document.getElementById('carte-bordereau').getAttribute('aria-expanded');
+    const liens = Array.from(document.querySelectorAll('#choix-bordereau a')).map(a => a.getAttribute('href'));
+    return { titre: document.getElementById('titre-chantier').textContent, bloc: vu(document.getElementById('bloc-fiches')), avant: avant, deplie: deplie, etat: etat, liens: liens,
+      tuilesChantier: ['tuile-carnet', 'tuile-notes', 'tuile-fab', 'tuile-cotes', 'tuile-recap', 'tuile-reception'].filter(id => vu(document.getElementById(id))),
+      largeur: document.documentElement.scrollWidth <= innerWidth };
+  });
+  // 10.13 : l'ordre des tuiles de l'accueil (celles qui se voient)
+  const accueil = () => page.evaluate(() => {
+    afficherAccueil();
+    const vu = e => !!e && !e.hidden && getComputedStyle(e).display !== 'none';
+    return { tuiles: Array.from(document.querySelectorAll('#page-home .home-tiles .home-tile')).filter(vu).map(t => t.querySelector('.tile-title').firstChild.textContent.trim()),
+      horsChantier: /Hors chantier/.test(document.getElementById('page-home').textContent) };
   });
   // Le planning : on l'ouvre et on attend la fin du chargement
   const planning = async () => {
@@ -71,6 +93,17 @@ function scenario() {
   r.connexion = await page.evaluate(a => { LOUE.deconnecter(); return LOUE.connexion(a[0], a[1]).then(x => x.code); }, ['poseur1', MDP]);
   await page.goto(ACCUEIL); await page.waitForTimeout(2000);
   r.compte = await chantier();
+  r.fichesCompte = await fiches();
+  r.accueilCompte = await accueil();
+  // 10.13 : le même compte vu comme conducteur : « Suivi des demandes » en dernier
+  r.accueilConducteur = await page.evaluate(() => {
+    const vrai = LOUE.compte, c = vrai();   // LOUE.compte() rend une copie : on la remplace le temps de la mesure
+    c.profil.conducteur = true; LOUE.compte = () => c; afficherAccueil();
+    const vu = e => !!e && !e.hidden && getComputedStyle(e).display !== 'none';
+    const tuiles = Array.from(document.querySelectorAll('#page-home .home-tiles .home-tile')).filter(vu).map(t => t.querySelector('.tile-title').firstChild.textContent.trim());
+    LOUE.compte = vrai; afficherAccueil();
+    return tuiles;
+  });
   r.planningCompte = await planning();
   // Lot 5c : toucher le document le télécharge depuis le serveur (avec le compte), puis il devient un lien « prêt »
   await page.evaluate(() => { document.querySelector('#planning-container button.doc-planning').click(); });
@@ -104,6 +137,8 @@ function scenario() {
   await page.evaluate(() => { continuerSansCompte(); });
   await page.waitForTimeout(1500);
   r.sans = await chantier();
+  r.fichesSans = await fiches();
+  r.accueilSans = await accueil();
   r.planningSans = await planning();
   r.anciennePageSans = await page.evaluate(() => LOUE.lireDossiers('CHANTIER TEST 1').then(d => JSON.stringify(d), e => 'ERREUR ' + e.message));
   r.chantierInconnu = await page.evaluate(() => LOUE.lireDossiers('CHANTIER QUI N EXISTE PAS').then(d => JSON.stringify(d), e => 'ERREUR ' + e.message));
@@ -146,8 +181,9 @@ setTimeout(() => {
     const sansRestes = e => e.tuilePlans === false && e.fenetre === false && e.restes === 0 && e.fonctions === 'undefined,undefined,undefined,undefined,undefined';
     const unPlanning = e => e.charge === true && e.docs.length === 1 && e.docs[0].nom === 'Planning S46.pdf' && e.docs[0].balise === 'BUTTON' && !e.docs[0].lien && !!e.docs[0].numero && e.docs[0].marque === 'PDF';
     verifier('avec un compte : plus de tuile « Plans », plus de fenêtre des documents, plus aucune de leurs fonctions', r.connexion === 'CONNECTE' && sansRestes(r.compte), j([r.connexion, r.compte]));
-    verifier('… les tuiles Carnet, Signalements, Notes et Récapitulatif des notes (lot 8d) sont là, dans cet ordre, puis les fiches ; pas de défilement horizontal',
-      j(r.compte.titres) === j(['Carnet', 'Signalements', 'Notes', 'Récapitulatif des notes']) && r.compte.carnet && r.compte.signalements && r.compte.notes && r.compte.fiches >= 8
+    verifier('10.13 — dans un chantier : Carnet, Notes, Fabrication, Prise de cotes, Réception support, (Atelier), Récapitulatif des notes ; plus de tuile Signalements ni de grille de fiches',
+      j(r.compte.titres) === j(['Carnet', 'Notes', 'Fabrication', 'Prise de cotes', 'Réception support', 'Récapitulatif des notes']) && r.compte.carnet && !r.compte.signalements && r.compte.notes && r.compte.blocFiches === false
+      && j(r.compte.liens) === j(['fiche-fabrication.html?chantier=CHANTIER%20TEST%201', 'cotes.html?chantier=CHANTIER%20TEST%201', 'reception-support.html?chantier=CHANTIER%20TEST%201'])
       && r.compte.pageActive === true && r.compte.largeur === true && r.compte.marge === '18px', j(r.compte));
     verifier('planning avec un compte : le document s’affiche, SANS lien Drive (un numéro seulement), avec sa marque « PDF », assez haut pour un doigt',
       unPlanning(r.planningCompte) && r.planningCompte.docs[0].hauteur >= 44 && r.planningCompte.largeur === true, j(r.planningCompte));
@@ -157,12 +193,26 @@ setTimeout(() => {
     verifier('lot 5c : déconnexion sans recharger la page : la liste du planning et le document reçu sont effacés', !!r.apresDeco && r.apresDeco.vide === true && r.apresDeco.prets === 0, j(r.apresDeco));
     verifier('ancienne page (avec compte) qui demande encore les plans : liste vide, sans erreur ; chantier d’un autre : refus comme avant',
       r.anciennePageCompte === '{"plans":[]}' && /^ERREUR .*ne fait pas partie de vos chantiers/.test(r.autreChantier), j([r.anciennePageCompte, r.autreChantier]));
-    verifier('hors réseau : la page du chantier s’ouvre pareil (rien ne manque, rien ne casse)', sansRestes(r.horsReseau) && j(r.horsReseau.titres) === j(['Carnet', 'Signalements', 'Notes', 'Récapitulatif des notes']), j(r.horsReseau));
+    verifier('hors réseau : la page du chantier s’ouvre pareil (rien ne manque, rien ne casse)', sansRestes(r.horsReseau) && j(r.horsReseau.titres) === j(['Carnet', 'Notes', 'Fabrication', 'Prise de cotes', 'Réception support', 'Récapitulatif des notes']), j(r.horsReseau));
     verifier('planning hors réseau : message clair, pas de chargement sans fin', r.planningHorsReseau.charge === true && r.planningHorsReseau.docs.length === 0
       && /Impossible de charger/.test(r.planningHorsReseau.texte) && /Vérifiez le réseau, puis rouvrez le planning/.test(r.planningHorsReseau.texte), j(r.planningHorsReseau));
     verifier('… au retour du réseau, rouvrir le planning suffit (sans recharger la page)', unPlanning(r.planningRetour), j(r.planningRetour));
     verifier('sans compte : le bouton parle du planning (plus des plans) ; ni tuile « Plans » ni tuiles réservées aux comptes',
-      /chantiers et planning comme avant/.test(r.boutonSansCompte) && !/plans/i.test(r.boutonSansCompte) && sansRestes(r.sans) && r.sans.titres.length === 0 && r.sans.fiches >= 8, j([r.boutonSansCompte, r.sans]));
+      /chantiers et planning comme avant/.test(r.boutonSansCompte) && !/plans/i.test(r.boutonSansCompte) && sansRestes(r.sans) && j(r.sans.titres) === j(['Fabrication', 'Prise de cotes', 'Réception support']) && r.sans.blocFiches === false, j([r.boutonSansCompte, r.sans]));
+    const ordreFiches = ['Fabrication', 'Prise de cotes', 'Note de réunion', 'Bordereau', 'Quitus', 'Attestation', 'Réception support'];
+    verifier('10.13 — « Fiches » avec un compte : Fabrication, Prise de cotes, Note de réunion, Bordereau, Quitus, Attestation (Réception support en dernier), sans « Matériaux du chantier » ni tuile de chantier',
+      r.fichesCompte.titre === 'Fiches' && r.fichesCompte.bloc && j(r.fichesCompte.avant) === j(ordreFiches) && j(r.fichesCompte.tuilesChantier) === '[]' && r.fichesCompte.largeur, j(r.fichesCompte));
+    verifier('10.13 — « Bordereau » déplie le choix Clés / Matériaux (deux cartes, sans chantier dans l’adresse)',
+      r.fichesCompte.etat === 'true' && r.fichesCompte.deplie.length === 9 && j(r.fichesCompte.liens) === j(['bordereau.html?type=orga', 'bordereau.html?type=materiaux']), j(r.fichesCompte));
+    verifier('10.13 — « Fiches » sans compte : les mêmes, plus « Matériaux du chantier » en dernier',
+      j(r.fichesSans.avant) === j(ordreFiches.concat(['Matériaux du chantier'])), j(r.fichesSans));
+    verifier('10.13 — accueil avec un compte de poseur : Fiches, À commander, Planning, Demande d’absence (Notes et Séries selon le compte), pas de « Suivi des demandes », plus de titre « Hors chantier »',
+      j(r.accueilCompte.tuiles.filter(x => x !== 'Notes' && x !== 'Séries d’atelier')) === j(['Fiches', 'À commander', 'Planning', 'Demande d’absence'])
+      && r.accueilCompte.tuiles.indexOf('Notes') <= 0 && r.accueilCompte.horsChantier === false, j(r.accueilCompte));
+    verifier('10.13 — accueil d’un conducteur : « Suivi des demandes » en dernier',
+      r.accueilConducteur.length > 4 && r.accueilConducteur[r.accueilConducteur.length - 1] === 'Suivi des demandes', j(r.accueilConducteur));
+    verifier('10.13 — accueil sans compte : Fiches, À commander (toujours visible), Planning, Demande d’absence',
+      j(r.accueilSans.tuiles) === j(['Fiches', 'À commander', 'Planning', 'Demande d’absence']), j(r.accueilSans));
     verifier('lot 5c : planning SANS compte, même pendant la période sans compte : « Connectez-vous pour voir le planning », aucun document',
       r.planningSans.charge === true && r.planningSans.docs.length === 0 && /Connectez-vous pour voir le planning/.test(r.planningSans.texte), j(r.planningSans));
     verifier('ancienne page (sans compte) : liste vide, sans erreur, même pour un chantier inconnu', r.anciennePageSans === '{"plans":[]}' && r.chantierInconnu === '{"plans":[]}', j([r.anciennePageSans, r.chantierInconnu]));

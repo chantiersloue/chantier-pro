@@ -636,7 +636,7 @@ function recevoirFiche_(corps, compte) {
   // Lot 5b : on compte des DESTINATAIRES (vrai avec un mail par adresse comme avec un seul mail en copie cachée)
   const detail = 'envoyé à ' + n('envoyé') + ' destinataire(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estDemande ? 'demande « À commander » (aucun mail à l’envoi)' : estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estDemande ? 'demande « À commander » (récapitulatif de 15 h 45, ou mail tout de suite si elle est urgente)' : estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
   if (estNote) {
     const enregistre = { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };

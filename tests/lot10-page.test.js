@@ -59,11 +59,12 @@ const OUTILS = `
       info: t('dem-info'), vide: t('dem-vide'), quoi: document.getElementById('dem-quoi').value, quantite: document.getElementById('dem-quantite').value,
       sorte: (document.querySelector('input[name=sorte]:checked') || {}).value, label: document.getElementById('label-quantite').textContent,
       bouton: document.getElementById('btn-demander').textContent, boutonLibre: !document.getElementById('btn-demander').disabled,
-      nonConnecte: !document.getElementById('dem-connexion').hidden, erreur: document.getElementById('valBanner').classList.contains('show') ? document.getElementById('valBanner').textContent : '',
+      nonConnecte: !document.getElementById('dem-connexion').hidden, urgent: document.getElementById('dem-urgent').checked, erreur: document.getElementById('valBanner').classList.contains('show') ? document.getElementById('valBanner').textContent : '',
       largeur: document.documentElement.scrollWidth <= innerWidth };
   });
-  const demander = async (quoi, quantite, panne) => {
+  const demander = async (quoi, quantite, panne, urgent) => {
     if (panne) await page.check('#sorte-panne');
+    if (urgent) await page.check('#dem-urgent');
     await page.fill('#dem-quoi', quoi); await page.fill('#dem-quantite', quantite || '');
     const avant = (await ecran()).etat;
     await page.click('#btn-demander');
@@ -75,13 +76,14 @@ const OUTILS = `
   const ouvrir = async () => { await page.goto(BASE + 'commander.html?' + q); await page.waitForTimeout(2500); };
   const sansBrouillon = async () => { const b = await page.$('.loue-brouillon:not(.loue-maj) [data-non]'); if (b) { await b.click(); await page.waitForTimeout(500); } };
   const mesures = () => page.evaluate(() => {
-    const visibles = Array.from(document.querySelectorAll('button, a.btn, .choix span, .renvoi a, .dem-connexion a, input.meta-input')).filter(x => x.offsetParent !== null);
+    const visibles = Array.from(document.querySelectorAll('button, a.btn, .choix span, .case-urgent, .dem-connexion a, input.meta-input')).filter(x => x.offsetParent !== null);
     const petits = visibles.filter(x => x.getBoundingClientRect().height < 48).map(x => (x.id || x.className || x.tagName) + ':' + Math.round(x.getBoundingClientRect().height));
     return { largeur: document.documentElement.scrollWidth <= innerWidth, largeurEcran: innerWidth, zones: visibles.length, petits: petits,
-      listes: document.querySelectorAll('select, datalist, [list]').length, champs: document.querySelectorAll('.main input:not([type=radio])').length,
+      listes: document.querySelectorAll('select, datalist, [list]').length, champs: document.querySelectorAll('.main input:not([type=radio]):not([type=checkbox])').length,
       max: [document.getElementById('dem-quoi').maxLength, document.getElementById('dem-quantite').maxLength],
       demanderLarge: document.getElementById('btn-demander').getBoundingClientRect().width / innerWidth,
-      renvoi: document.querySelector('.renvoi').textContent.trim(), lienRenvoi: document.querySelector('.renvoi a').getAttribute('href') };
+      choix: Array.from(document.querySelectorAll('#choix-sorte .choix')).map(x => x.textContent.trim()), lienMateriaux: document.getElementById('lien-materiaux').getAttribute('href'),
+      renvoi: !!document.querySelector('.renvoi') };
   });
   await ctx.setOffline(false);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -102,7 +104,7 @@ function scenarioA() {
   // 1. la tuile de l'accueil, hors des chantiers
   r.tuile = await page.evaluate(() => { const t = document.getElementById('tuile-commander');
     return { visible: !!t && t.offsetParent !== null, titre: t.querySelector('.tile-title').textContent.trim(), sous: t.querySelector('.tile-sub').textContent.trim(),
-      section: t.parentElement.previousElementSibling.textContent.trim(), dansUnChantier: !!t.closest('#page-chantier-fiches'), hauteur: Math.round(t.getBoundingClientRect().height) }; });
+      horsChantier: /Hors chantier/.test(document.getElementById('page-home').textContent), dansUnChantier: !!t.closest('#page-chantier-fiches'), hauteur: Math.round(t.getBoundingClientRect().height) }; });
   await page.click('#tuile-commander'); await page.waitForTimeout(2500);
   r.pageOuverte = await page.evaluate(() => location.pathname.split('/').pop() + ' | ' + document.title + ' | ' + document.querySelector('.tb-name').textContent);
   await sansBrouillon();
@@ -114,8 +116,6 @@ function scenarioA() {
   // 3. rien de saisi : rien ne part
   await page.click('#btn-demander'); await page.waitForTimeout(400);
   r.vide = await ecran(); r.videFile = await fileN();
-  await page.fill('#dem-quoi', 'Vis 4×40'); await page.click('#btn-demander'); await page.waitForTimeout(400);
-  r.sansQuantite = await ecran(); r.sansQuantiteFile = await fileN();
   // 4. un envoi, avant le passage du jour
   await demander('Vis 4×40', '2 boîtes');
   r.avantPassage = await attendreEtat(/^Vis 4×40 — 2 boîtes✓/);
@@ -146,6 +146,12 @@ function scenarioA() {
   await demander('Visseuse à choc', '', true);
   r.panne = await attendreEtat(/✓/);
   r.apresPanne = await ecran();
+  // 8 bis. 10.13 — une demande URGENTE, quantité vide : un mail au bureau tout de suite ; la case se décoche
+  await demander('Embouts PZ2', '', false, true);
+  r.urgente = await attendreEtat(/✓/);
+  r.apresUrgente = await ecran();
+  await page.waitForTimeout(2500);
+  r.listeUrgente = (await ecran()).lignes.filter(l => /Embouts PZ2/.test(l));
   // 9. texte hostile : affiché comme du texte
   await demander('<img src=x onerror="window.__xss=1">', '<b>2</b>');
   await attendreEtat(/✓/); await page.waitForTimeout(2500);
@@ -177,11 +183,14 @@ function scenarioA() {
   await page.setViewportSize({ width: 375, height: 812 });
   // 13. la phrase de renvoi sur « Signaler »
   await page.goto(BASE + 'signaler.html?' + q); await page.waitForTimeout(1500);
-  r.signaler = await page.evaluate(() => { const a = Array.from(document.querySelectorAll('a')).find(x => x.getAttribute('href') === 'commander.html');
-    return a ? a.parentElement.textContent.trim() : ''; });
+  r.signaler = await page.evaluate(() => { const c = document.getElementById('choix-demande');
+    return { visible: !!c && !c.hidden, liens: c ? Array.from(c.querySelectorAll('a')).map(a => a.getAttribute('href')) : [], titre: document.querySelector('.tb-name').textContent,
+      urgence: (document.getElementById('urgence-bloquant') || {}).type || '', ancien: !!document.getElementById('aide-commander') }; });
+  await page.goto(BASE + 'commander.html?sorte=panne&' + q); await page.waitForTimeout(2000);
+  r.parOutils = (await ecran()).sorte;
   const etat = await etatServeur();
   r.lignesServeur = etat.demandes.slice(1).filter(l => l[8]).map(l => [l[1], l[2], l[3], l[4], l[5], l[6], l[7]].join(' | '));
-  r.recaps = etat.recaps; r.version = etat.version;
+  r.recaps = etat.recaps; r.version = etat.version; r.urgents = etat.urgents;
   r.envois = etat.envois.slice(1).filter(l => l[2] === 'demande').map(l => l[4]);
   await reglage('horloge&quand=reel');
   await page.evaluate(() => LOUE.deconnecter());
@@ -268,21 +277,26 @@ function scenarioC() {
   return `async page => {
   ${OUTILS}
   await reglage('normal'); await reglage('horloge&quand=${HEURE('10:00', '19')}'); await reglage('oublier-passage');
-  const tuile = () => page.evaluate(() => { const t = document.getElementById('tuile-commander'); return !!t && !t.hidden && t.offsetParent !== null; });
+  // 10.13 : la tuile est toujours là ; elle ouvre « À commander » si l'interrupteur est allumé, sinon « Matériaux du chantier »
+  const tuile = async () => { const vue = await page.evaluate(() => { const t = document.getElementById('tuile-commander'); return !!t && !t.hidden && t.offsetParent !== null; });
+    if (!vue) return 'cachée';
+    await page.click('#tuile-commander'); await page.waitForTimeout(1500);
+    return page.evaluate(() => location.pathname.split('/').pop()); };
   const renvoi = async () => { await page.goto(BASE + 'signaler.html?' + q); await page.waitForTimeout(1500);
-    return page.evaluate(() => { const p = document.getElementById('aide-commander'); return !!p && !p.hidden; }); };
+    return page.evaluate(() => { const p = document.getElementById('choix-demande'); return !!p && !p.hidden; }); };
   await reglage('commander&valeur=0');
   r.connexion = await connecter('poseur1');
   await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(3000);
   r.tuileEteinte = await tuile();
+  r.aideEteint = await page.evaluate(() => { const a = document.getElementById('aide-eteint'); return !!a && !a.hidden && /pas encore en service/.test(a.textContent); });
   r.renvoiEteint = await renvoi();
   // la page ouverte quand même (ancien raccourci) : elle le dit, et la demande reste dans le téléphone
   await ouvrir(); await sansBrouillon();
   r.infoEteint = (await ecran()).info;
   await demander('Rondelles de 8', '1 boîte');
   await page.waitForTimeout(3000);
+  r.erreurEteint = (await ecran()).erreur;
   r.fileEteint = await fileN();
-  r.elEteint = await page.evaluate(() => LOUE.stockage.tout('file').then(l => l.map(e => [e.etat, e.refusServeur || 0])));
   r.listeEteint = (await ecran()).lignes;
   let etat = await etatServeur();
   r.serveurEteint = etat.demandes.slice(1).filter(l => /Rondelles de 8/.test(String(l[3]))).length;
@@ -295,7 +309,9 @@ function scenarioC() {
   await reglage('commander&valeur=1');
   await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(3000);
   r.tuileAllumee = await tuile();
-  await page.evaluate(() => LOUE.stockage.tout('file').then(l => Promise.all(l.map(e => LOUE.reessayer(e.id)))));
+  await ouvrir();   // (le brouillon de la demande refusée reste proposé : « Demander » remplit les champs de toute façon)
+  await demander('Rondelles de 8', '1 boîte');
+  r.envoiAllume = await attendreEtat(/✓/);
   r.partie = await attendreFileVide(40);
   etat = await etatServeur();
   r.serveurAllume = etat.demandes.slice(1).filter(l => /Rondelles de 8/.test(String(l[3]))).length;
@@ -309,7 +325,8 @@ function scenarioC() {
   // sans compte : la tuile reste cachée
   await page.evaluate(() => LOUE.deconnecter());
   await page.goto(BASE + 'index.html?' + q); await page.waitForTimeout(2500);
-  r.tuileSansCompte = await tuile();
+  // sans compte, l'accueil montre la connexion : la tuile, si elle est atteinte (période sans compte), ouvre « Matériaux du chantier »
+  r.tuileSansCompte = await page.evaluate(() => commanderAllume() ? 'commander.html' : 'signaler.html');
   await reglage('horloge&quand=reel');
   return JSON.stringify(r);
 }`;
@@ -342,21 +359,23 @@ const AUJOURDHUI = '✓ Elle part dans le récapitulatif d’aujourd’hui (vers
   try {
     console.log('Lot 10a-1 — page « À commander » dans un vrai Chrome, 375 px (service worker actif)');
     const a = lancer('a', scenarioA());
-    verifier('accueil : tuile « À commander » dans « Hors chantier », rattachée à aucun chantier, 48 px au moins', a.connexion === 'CONNECTE' && a.tuile.visible && a.tuile.titre === 'À commander'
-      && a.tuile.section === 'Hors chantier' && !a.tuile.dansUnChantier && a.tuile.hauteur >= 48 && /^commander\.html \| Loué App — À commander \| À commander$/.test(a.pageOuverte), j([a.tuile, a.pageOuverte]));
+    verifier('10.13 — accueil : tuile « À commander » (quincaillerie, outils, matériaux du chantier), rattachée à aucun chantier, 48 px au moins', a.connexion === 'CONNECTE' && a.tuile.visible && a.tuile.titre === 'À commander'
+      && a.tuile.sous === 'Quincaillerie, outils, matériaux du chantier' && !a.tuile.horsChantier && !a.tuile.dansUnChantier && a.tuile.hauteur >= 48 && /^commander\.html \| Loué App — À commander \| À commander$/.test(a.pageOuverte), j([a.tuile, a.pageOuverte]));
     verifier('375 px : pas de défilement horizontal, toutes les zones à toucher font 48 px au moins, « Demander » sur toute la largeur', a.mesures.largeurEcran === 375 && a.mesures.largeur
       && a.mesures.zones >= 7 && a.mesures.petits.length === 0 && a.mesures.demanderLarge > 0.8, j(a.mesures));
     verifier('AUCUNE liste à dérouler ; deux champs seulement : « Quoi ? » (80 caractères) et « Quantité » (30)', a.mesures.listes === 0 && a.mesures.champs === 2 && j(a.mesures.max) === '[80,30]', j(a.mesures));
-    verifier('« À commander » est choisi d’avance ; « Outil en panne » : le second champ devient « Précision (facultative) »', a.depart.sorte === 'commander' && a.depart.label === 'Quantité'
-      && a.panneLabel === 'Précision (facultative)' && a.commanderLabel === 'Quantité' && a.depart.etat === '' && !a.depart.nonConnecte, j([a.depart, a.panneLabel]));
-    verifier('phrase de renvoi vers « Signaler » (et, sur « Signaler », vers « À commander »)', a.mesures.renvoi === 'Menuiserie cassée ou manquante ? Utilise Signaler.' && a.mesures.lienRenvoi === 'signaler.html'
-      && a.signaler === 'Vis, consommables, outil en panne ? Utilise À commander (sur l’accueil).', j([a.mesures.renvoi, a.signaler]));
-    verifier('rien de saisi, ou quantité oubliée : message clair, rien ne part', /^À compléter : écris ce qu’il faut commander, indique la quantité/.test(a.vide.erreur) && a.videFile === 0
-      && /^À compléter : indique la quantité \(exemple : 2 boîtes\)\.$/.test(a.sansQuantite.erreur) && a.sansQuantiteFile === 0 && a.sansQuantite.quoi === 'Vis 4×40', j([a.vide.erreur, a.sansQuantite.erreur]));
+    verifier('10.13 — « Quincaillerie » est choisi d’avance, quantité facultative ; « Outils » : « Précision (facultative) » ; case « urgent » décochée', a.depart.sorte === 'commander' && a.depart.label === 'Quantité (facultative)'
+      && a.panneLabel === 'Précision (facultative)' && a.commanderLabel === 'Quantité (facultative)' && a.depart.etat === '' && !a.depart.nonConnecte && a.depart.urgent === false, j([a.depart, a.panneLabel]));
+    verifier('10.13 — trois choix : Quincaillerie, Outils, Matériaux du chantier (vers l’ancien « Signaler ») ; plus de phrase de renvoi ; « commander.html?sorte=panne » ouvre sur « Outils »',
+      j(a.mesures.choix) === j(['Quincaillerie', 'Outils', 'Matériaux du chantier']) && a.mesures.lienMateriaux === 'signaler.html' && a.mesures.renvoi === false && a.parOutils === 'panne', j([a.mesures, a.parOutils]));
+    verifier('10.13 — « Matériaux du chantier » : les trois choix en haut (interrupteur allumé), une case « urgent », plus l’ancien renvoi',
+      a.signaler.visible && j(a.signaler.liens) === j(['commander.html?sorte=commander', 'commander.html?sorte=panne']) && a.signaler.titre === 'Matériaux du chantier'
+      && a.signaler.urgence === 'checkbox' && a.signaler.ancien === false, j(a.signaler));
+    verifier('rien de saisi : message clair, rien ne part', /^À compléter : écris ce qu’il faut commander\.$/.test(a.vide.erreur) && a.videFile === 0, j(a.vide.erreur));
     verifier('envoi avant le passage du jour : « ✓ Elle part dans le récapitulatif d’aujourd’hui (vers 15 h 45). » ; la page est prête pour l’article suivant',
       a.avantPassage === 'Vis 4×40 — 2 boîtes' + AUJOURDHUI && a.apresEnvoi.quoi === '' && a.apresEnvoi.quantite === '' && a.apresEnvoi.sorte === 'commander' && a.apresEnvoi.boutonLibre
       && a.apresEnvoi.bouton === 'Demander' && /ok/.test(a.apresEnvoi.classe), j([a.avantPassage, a.apresEnvoi]));
-    verifier('… et « Mes demandes » la montre : « partira dans le prochain récapitulatif »', a.apresEnvoi.lignes.length === 1 && /^Vis 4×40 — 2 boîtes\d\d\/\d\d · À commander · partira dans le prochain récapitulatif$/.test(a.apresEnvoi.lignes[0])
+    verifier('… et « Mes demandes » la montre : « partira dans le prochain récapitulatif »', a.apresEnvoi.lignes.length === 1 && /^Vis 4×40 — 2 boîtes\d\d\/\d\d · Quincaillerie · partira dans le prochain récapitulatif$/.test(a.apresEnvoi.lignes[0])
       && a.apresEnvoi.info === '', j(a.apresEnvoi));
     verifier('réseau lent (6 s par réponse) : « ⏳ Demande notée » tout de suite, bouton libre, la demande en tête de liste « ⏳ en attente d’envoi » ; puis la réponse du bureau',
       a.lentTout.etat === 'Cartouches silicone blanc — 6⏳ Demande notée' && /attente/.test(a.lentTout.classe) && a.lentTout.boutonLibre && a.lentTout.quoi === ''
@@ -370,8 +389,12 @@ const AUJOURDHUI = '✓ Elle part dans le récapitulatif d’aujourd’hui (vers
       a.listeApresPassage.length === 4 && /^Mousse expansive — 3.*partira dans le prochain récapitulatif$/.test(a.listeApresPassage[0])
       && a.listeApresPassage.slice(1).every(l => /récapitulatif du 17\/11$/.test(l)) && a.recaps.length === 1 && a.recaps[0].sujet === 'À commander — mardi 17/11 (3 demandes)'
       && /Thomas TEST — Vis 4×40 — 2 boîtes/.test(a.recaps[0].texte), j([a.listeApresPassage, a.recaps, a.reveil]));
-    verifier('« Outil en panne » sans précision : accepté ; la page revient sur « À commander »', /^Outil en panne : Visseuse à choc✓/.test(a.panne) && a.apresPanne.sorte === 'commander'
-      && a.apresPanne.label === 'Quantité' && a.lignesServeur.some(l => /^Thomas TEST \| Outil en panne \| Visseuse à choc \|  \| false/.test(l)), j([a.panne, a.apresPanne, a.lignesServeur]));
+    verifier('« Outils » sans précision : accepté ; la page revient sur « Quincaillerie »', /^Outils : Visseuse à choc✓/.test(a.panne) && a.apresPanne.sorte === 'commander'
+      && a.apresPanne.label === 'Quantité (facultative)' && a.lignesServeur.some(l => /^Thomas TEST \| Outil en panne \| Visseuse à choc \|  \| false/.test(l)), j([a.panne, a.apresPanne, a.lignesServeur]));
+    verifier('10.13 — urgente, sans quantité : « ✓ Partie tout de suite au bureau (urgent). », un mail « Urgent — Quincaillerie » au bureau, la case se décoche, « Mes demandes » dit « partie en urgence »',
+      a.urgente === 'Urgent — Embouts PZ2✓ Partie tout de suite au bureau (urgent).' && a.apresUrgente.urgent === false && a.urgents.length === 1
+      && a.urgents[0].sujet === 'Urgent — Quincaillerie : Embouts PZ2 — Thomas TEST' && a.listeUrgente.length === 1 && /Quincaillerie · partie en urgence le 17\/11$/.test(a.listeUrgente[0])
+      && a.lignesServeur.some(l => /^Thomas TEST \| À commander \| Embouts PZ2 \|  \| false \| urgent 17\/11\/2026/.test(l)), j([a.urgente, a.apresUrgente.urgent, a.urgents, a.listeUrgente]));
     verifier('un texte hostile s’affiche comme du texte, jamais comme du code', a.hostile.xss === 0 && a.hostile.balises === 0 && a.hostile.texte.indexOf('<img src=x onerror=') === 0, j(a.hostile));
     verifier('case « Commandé » cochée au bureau : « ✓ Commandé » ; décochée : la mention disparaît', a.commande.length === 1 && /✓ Commandé$/.test(a.commande[0]) && a.classeCommande === 1
       && a.decommande.length === 1 && /récapitulatif du 17\/11$/.test(a.decommande[0]), j([a.commande, a.decommande]));
@@ -379,8 +402,8 @@ const AUJOURDHUI = '✓ Elle part dans le récapitulatif d’aujourd’hui (vers
       && a.brouillon.quoi === 'Scie circulaire' && a.brouillon.quantite === 'lame voilée' && a.brouillon.label === 'Précision (facultative)' && /✓/.test(a.brouillonEnvoye) && a.plusDeBrouillon, j([a.bandeauBrouillon, a.brouillon]));
     verifier('largeur PC (1280 px) : pas de défilement horizontal, mêmes zones de 48 px, la liste est là', a.pc.largeurEcran === 1280 && a.pc.largeur && a.pc.petits.length === 0 && a.pc.listes === 0 && a.pcLignes >= 6, j(a.pc));
     verifier('au bureau : le nom du poseur est celui du COMPTE ; serveur ' + VERSION_SERVEUR + ' ; chaque demande « traité » dans Envois ; aucune erreur dans la page',
-      a.lignesServeur.length === 7 && a.lignesServeur.every(l => /^Thomas TEST \| /.test(l) && / \| poseur1$/.test(l)) && String(a.version).indexOf(VERSION_SERVEUR) > -1
-      && a.envois.length === 7 && a.envois.every(s => s === 'traité') && a.erreursJs.length === 0, j([a.lignesServeur, a.version, a.envois, a.erreursJs]));
+      a.lignesServeur.length === 8 && a.lignesServeur.every(l => /^Thomas TEST \| /.test(l) && / \| poseur1$/.test(l)) && String(a.version).indexOf(VERSION_SERVEUR) > -1
+      && a.envois.length === 8 && a.envois.every(s => s === 'traité') && a.erreursJs.length === 0, j([a.lignesServeur, a.version, a.envois, a.erreursJs]));
 
     console.log('Lot 10a-1 — hors réseau, second compte sur le même téléphone, sans compte');
     const b = lancer('b', scenarioB());
@@ -409,14 +432,14 @@ const AUJOURDHUI = '✓ Elle part dans le récapitulatif d’aujourd’hui (vers
 
     console.log('10.11 — l’interrupteur « À commander (petit matériel) » du bureau');
     const c = lancer('c', scenarioC());
-    verifier('éteint : la tuile de l’accueil est cachée (aussi hors réseau), le renvoi de « Signaler » aussi', c.connexion === 'CONNECTE' && c.tuileEteinte === false && c.tuileEteinteHorsReseau === false
-      && c.renvoiEteint === false, j([c.tuileEteinte, c.tuileEteinteHorsReseau, c.renvoiEteint]));
-    verifier('éteint, page ouverte quand même : elle le dit, la demande reste dans le téléphone, rien au bureau', /n’est pas encore en service/.test(c.infoEteint) && c.fileEteint === 1
-      && c.serveurEteint === 0 && /^Rondelles de 8 — 1 boîte/.test(c.listeEteint[0] || ''), j([c.infoEteint, c.fileEteint, c.serveurEteint, c.listeEteint.slice(0, 2)]));
-    verifier('… et cet essai n’est pas compté comme un refus du serveur : la demande attend sans limite d’essais', j(c.elEteint) === j([['en attente', 0]]), j(c.elEteint));
-    verifier('case cochée : la tuile revient (aussi hors réseau), le renvoi aussi, la demande gardée part une seule fois', c.tuileAllumee === true && c.tuileAllumeeHorsReseau === true && c.renvoiAllume === true
-      && c.partie === true && c.serveurAllume === 1 && !/pas encore en service/.test(c.infoAllume), j([c.tuileAllumee, c.tuileAllumeeHorsReseau, c.renvoiAllume, c.partie, c.serveurAllume, c.infoAllume]));
-    verifier('sans compte : la tuile reste cachée ; aucune erreur dans la page', c.tuileSansCompte === false && c.erreursJs.length === 0, j([c.tuileSansCompte, c.erreursJs]));
+    verifier('10.13 — éteint : la tuile ouvre « Matériaux du chantier » (aussi hors réseau), sans les trois choix', c.connexion === 'CONNECTE' && c.tuileEteinte === 'signaler.html' && c.tuileEteinteHorsReseau === 'signaler.html'
+      && c.renvoiEteint === false && c.aideEteint === true, j([c.tuileEteinte, c.tuileEteinteHorsReseau, c.renvoiEteint, c.aideEteint]));
+    verifier('10.13 — éteint, page « À commander » ouverte quand même : elle le dit, « Demander » ne garde rien dans le téléphone, rien au bureau',
+      /pas encore en service/.test(c.infoEteint) && /^Quincaillerie et Outils ne sont pas encore en service : rien n’est envoyé/.test(c.erreurEteint) && c.fileEteint === 0
+      && c.serveurEteint === 0 && !c.listeEteint.some(l => /Rondelles/.test(l)), j([c.infoEteint, c.erreurEteint, c.fileEteint, c.serveurEteint, c.listeEteint.slice(0, 2)]));
+    verifier('10.13 — case cochée : la tuile ouvre « À commander » (aussi hors réseau), les trois choix reviennent, la demande part une seule fois', c.tuileAllumee === 'commander.html' && c.tuileAllumeeHorsReseau === 'commander.html' && c.renvoiAllume === true
+      && /✓/.test(c.envoiAllume) && c.partie === true && c.serveurAllume === 1 && !/pas encore en service/.test(c.infoAllume), j([c.tuileAllumee, c.tuileAllumeeHorsReseau, c.renvoiAllume, c.envoiAllume, c.partie, c.serveurAllume, c.infoAllume]));
+    verifier('10.13 — sans compte : la tuile ouvrirait « Matériaux du chantier » ; aucune erreur dans la page', c.tuileSansCompte === 'signaler.html' && c.erreursJs.length === 0, j([c.tuileSansCompte, c.erreursJs]));
   } catch (e) { echecs++; console.log('  ✗ ' + e.message); }
   spawnSync('playwright-cli', [SESSION, 'close'], { shell: true });
   site.kill(); faux.kill();

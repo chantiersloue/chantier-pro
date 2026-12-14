@@ -2,6 +2,7 @@
 
 > Pour Franck. Versions de cette livraison : **Planning Loué 1.13**, **serveur v11.12**, **appli 10.12**.
 > **Tout part ensemble, dans l'ordre ci-dessous** : le planning 1.13 (marche 4), puis le serveur v11.12 et l'appli 10.12 (marche 3). Si un planning 1.9 à 1.12 est déjà en production, la 1.13 se recolle par-dessus par les mêmes gestes de la marche 4.
+> **Ensuite, la réorganisation de l'appli (serveur v11.13, appli 10.13)** : marche 7, en bas. Elle se fait **après** les marches 3 et 4 (planning 1.13, serveur v11.12, appli 10.12, déjà décrites dans `docs/production-planning.md`) et après tes essais `docs/essais-reorganisation.md`.
 > **Nouveau en 1.13** : seul le planning change. Une série tapée dans la grille et placée avant son numéro s'écrit tout de suite dans sa semaine (« ⏳a3f9 chantier — désignation »), remplacée par le numéro à son arrivée ; dans COMMANDES, l'alerte s'affiche dans la case « État » ; le point du lundi liste les livraisons après le besoin.
 > **Nouveau en 1.12** : seul le planning change (le serveur et l'appli restent ceux de la 1.11). La grille de PRÉVISION ATELIER perd sa colonne Alerte (les alertes deviennent des notes sur la case N°) ; une série tapée dans la grille se place avant son numéro.
 > **Nouveau en 1.11** : le programme de **publication se colle avant** celui du planning ; et « Faite le » change de place dans SÉRIES, toute seule, **après** l'allumage des séries (marche 6).
@@ -116,6 +117,35 @@ Laisse passer au moins un jour entre deux lignes, pour voir l'effet de chacune.
 **Avant de cocher « Séries d'atelier »**, dis aux conducteurs et aux poseurs ce qui change : une fiche de fabrication reçoit son numéro tout de suite ; le conducteur du chantier reçoit la copie et la vérifie ; il peut annuler la série avec un motif (`docs/guide-utilisateur.md`).
 
 **« Comparer prévu / réalisé »** n'a rien à allumer : c'est un menu du planning, qui ne fait rien tant que tu ne le lances pas. Il ne sert qu'une fois que des séries faites ont leur « Temps réalisé ».
+
+## Marche 7 — la réorganisation de l'appli : serveur v11.13 et appli 10.13 (20 minutes)
+
+À faire **après** ton « essais faits » de `docs/essais-reorganisation.md` **et mon accord**. Le planning ne change pas (1.13).
+
+| Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
+|---|---|---|
+| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.13 | `0622ba7895` |
+| Pages de l'appli | 10.13 | `a41f378f74` |
+
+**Le serveur d'abord, les pages ensuite.** Une page 10.13 avec l'ancien serveur ignore la case « Urgent » (la demande part à 15 h 45) et « Suivi des demandes » dit « serveur pas à jour ». L'inverse (serveur v11.13, pages 10.12) marche comme avant.
+
+- [ ] Éditeur Apps Script **de production** de l'appli : remplace tout `Code.gs` par `A-COLLER-DANS-APPS-SCRIPT/Code.gs`. La ligne `VERSION_API` dit **v11.13**. **Enregistre.** Aucune installation à lancer, aucune nouvelle autorisation attendue.
+- [ ] Lance **`verifierConfig`** : aucune ligne ❌.
+- [ ] **Déployer → Nouveau déploiement** (« Réorganisation — production »). Donne-moi l'adresse.
+- [ ] **Moi** : je mets l'adresse dans `commun/config.js` et je te donne le lien de fusion. **Toi** : tu fusionnes (les pages 10.13 partent avec).
+- [ ] Vérifie : « À propos » dit **10.13** et **v11.13** ; l'accueil a la tuile **À commander** ; un chantier n'a plus Bordereau, Quitus, Attestation ni Note de réunion (ils sont dans **Fiches**).
+
+**L'interrupteur « À commander (petit matériel) »** : tant qu'il est **décoché**, la tuile « À commander » ouvre directement « Matériaux du chantier » (l'ancien « Signaler ») ; Quincaillerie et Outils n'apparaissent pas. **Coche-le** quand tu veux que les gars demandent la quincaillerie et les outils (le bloc D du groupe B est bon). Pour l'éteindre : décoche.
+
+**Ce qui change pour les gars** (à leur dire avant) :
+- « Signaler » n'est plus dans le chantier : c'est **À commander → Matériaux du chantier**, sur l'accueil ; leurs anciens signalements d'un chantier sont dans le **Carnet** ;
+- Bordereau, Quitus, Attestation et Note de réunion sont dans **Fiches** ; le bordereau ne demande plus que le minimum ;
+- la case **« Urgent »** fait partir une demande tout de suite ; c'est pour ce qui bloque vraiment (10 par jour au plus pour toute l'équipe).
+- Leurs brouillons en cours sont gardés.
+
+**Retour arrière de la marche 7** : je remets l'adresse du déploiement v11.12 dans `commun/config.js` et les pages 10.12 (une fusion, 5 minutes). Les demandes urgentes déjà marquées restent dans l'onglet *Demandes* ; elles ne repartent pas.
+
+**Archivage** : n'archive le déploiement v11.12 qu'une semaine après, s'il n'y a rien eu à revenir en arrière.
 
 ## Si quelque chose ne va pas
 

@@ -270,6 +270,7 @@ http.createServer((req, res) => {
       // lot 10 : l'onglet « Demandes » et les récapitulatifs « À commander » partis (sujet et texte)
       demandes: (google.feuilles['Demandes'] || { lignes: [] }).lignes,
       recaps: google.mails.filter(m => /^À commander — /.test(m.sujet)).map(m => ({ to: m.to, sujet: m.sujet, texte: m.texte })),
+      urgents: google.mails.filter(m => /^Urgent — /.test(m.sujet)).map(m => ({ to: m.to, sujet: m.sujet })),   // v11.13 : demandes « urgent »
       // lot 8b : le texte des 5 derniers PDF envoyés (sans les images), pour vérifier ce qui est imprimé
       pdfs: google.mails.filter(m => m.opts && m.opts.attachments && m.opts.attachments[0]).slice(-5)
         .map(m => ({ sujet: m.sujet, texte: String(m.opts.attachments[0].contenu).replace(/base64,[A-Za-z0-9+\/=]+/g, 'base64,…').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 3000),

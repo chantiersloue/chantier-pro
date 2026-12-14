@@ -24,6 +24,8 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 
 ## 4. Envoyer une fiche (cotes, quitus, bordereau, réception de support…)
 
+Dans ton chantier : **Fabrication**, **Prise de cotes**, **Réception support**. Les autres fiches (notes de réunion, bordereau, quitus, attestation) sont dans la tuile **Fiches** de l'accueil : tu y choisis le chantier.
+
 1. Touche la fiche, remplis, fais signer.
 2. Touche **Envoyer**.
 3. Regarde en haut de l'écran :
@@ -38,26 +40,22 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 
 **Huisseries banche** : dans *Réception support*, le bouton **Huisseries banche**. Une ligne par huisserie : trois cotes (haut, milieu, pied), l'appli dit « conforme » ou « non conforme », trois photos. Jusqu'à 25 huisseries dans le même relevé.
 
-## 5. Signaler une casse, un manquant, une chose à recommander
+## 5. À commander : quincaillerie, outils, matériaux du chantier
 
-1. Dans ton chantier, touche **Signaler**.
-2. Choisis : **Casse**, **Manquant** ou **À recommander**, puis l'**urgence**.
-3. Écris où c'est (porte, pièce, étage). Tu peux dicter avec le micro du clavier. Ajoute une photo si tu peux.
-4. Touche **Envoyer le signalement**. Le conducteur reçoit un mail.
+Sur l'**accueil**, touche **À commander** (pas besoin de choisir un chantier). En haut, trois gros boutons :
 
+- **Quincaillerie** : vis, consommables. Écris **quoi**, et la **quantité** si tu la connais (facultative). Touche **Demander**. Un article à la fois.
+- **Outils** : un outil en panne. Écris lequel, et ce qu'il a si tu veux.
+- **Matériaux du chantier** : une menuiserie cassée, manquante ou à recommander. Choisis le **chantier**, puis **Casse**, **Manquant** ou **À recommander**. « Où et quoi exactement » et la photo sont facultatifs, mais aident beaucoup. Touche **Envoyer le signalement** : le conducteur du chantier reçoit un mail tout de suite.
+
+- **La case « Urgent »** :
+  - Quincaillerie et Outils : décochée, ta demande part avec les autres dans la liste que le bureau reçoit **chaque jour vers 15 h 45** ; cochée, elle part **tout de suite** au bureau.
+  - Matériaux du chantier : le mail part tout de suite dans tous les cas ; cochée, il est marqué « Bloquant ».
 - **C'est bloquant et tu n'as pas de réseau ? Téléphone au bureau.**
-- **Signalements** (dans le chantier) te montre où en sont les tiens : À traiter, Commandé, Livré, Clos.
-
-## 5 bis. À commander : vis, consommables, outil en panne
-
-1. Sur l'**accueil**, touche **À commander** (pas besoin de choisir un chantier). Si la tuile n'y est pas, ce n'est pas encore en service : demande au bureau comme d'habitude.
-2. Écris **quoi** et la **quantité**. Pour un outil cassé, touche d'abord **Outil en panne**.
-3. Touche **Demander**. Un article à la fois.
-
-- **Plus vite** : tes articles habituels sont en haut, en gros boutons verts. **Un toucher, puis Demander.** Et pendant que tu écris, la page te propose des articles : touche le bon.
-- Le bureau reçoit la liste **chaque jour vers 15 h 45**. Après, ta demande part le jour suivant : la page te dit lequel.
+- Si Quincaillerie et Outils ne sont pas encore en service, la tuile ouvre directement **Matériaux du chantier**.
+- **Plus vite** : tes articles habituels sont en haut, en gros boutons verts. **Un toucher, puis Demander.**
 - **Mes demandes**, en bas : **✓ Commandé** quand le bureau a commandé.
-- Une menuiserie cassée ou manquante ? Ce n'est pas ici : utilise **Signaler**.
+- Tes signalements d'un chantier : dans le **Carnet** du chantier, lien **Signalements du chantier** (À traiter, Commandé, Livré, Clos).
 
 ## 6. Les notes du chantier (la liste des choses à faire)
 
@@ -65,7 +63,7 @@ L'accueil montre **tes chantiers**. Touche le tien : tout ce qui suit est dedans
 2. Écris en bas, touche **Ajouter**.
 3. Quand c'est fait, **coche la case**.
 
-Toute l'équipe du chantier voit la même liste. Elle n'envoie aucun mail : pour une casse ou un manquant, utilise **Signaler**.
+Toute l'équipe du chantier voit la même liste. Elle n'envoie aucun mail : pour une casse ou un manquant, utilise **À commander** → **Matériaux du chantier**.
 
 ## 7. Le carnet (les plans)
 

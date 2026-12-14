@@ -73,7 +73,7 @@ function scenario(verrou) {
     const oui = await page.$('.loue-brouillon [data-oui]');
     r.bandeau = !!oui;
     if (oui) { await oui.click(); await page.waitForTimeout(1500); }
-    r.brouillon = await page.evaluate(() => ({ type: (document.querySelector('input[name=type]:checked') || {}).value, urgence: (document.querySelector('input[name=urgence]:checked') || {}).value,
+    r.brouillon = await page.evaluate(() => ({ type: (document.querySelector('input[name=type]:checked') || {}).value, urgence: document.getElementById('urgence-bloquant').checked ? 'Bloquant' : 'Pas urgent',   /* 10.13 : une case */
       repere: document.getElementById('meta-repere').value, atelier: document.getElementById('atelier').checked, photos: photos.length }));
   }
   await page.evaluate(() => { envoyer(); });
@@ -119,7 +119,7 @@ function scenarioSuivi() {
   const b = await page.$('.loue-brouillon [data-non]'); if (b) await b.click();
   // 1. poseur1 envoie un signalement au texte hostile
   r.connexion = await connecter('poseur1');
-  await page.check('#type-casse'); await page.check('#urgence-semaine');
+  await page.check('#type-casse');   // 10.13 : case « Urgent » décochée = « Pas urgent »
   await page.fill('#meta-repere', '<img src=x onerror="window.__xss=1">');
   await page.fill('#meta-commentaire', '<script>window.__xss=2</scr' + 'ipt><b>gras</b> & fin');
   await page.evaluate(() => envoyer()); await attendreFileVide();

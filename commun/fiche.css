@@ -36,6 +36,15 @@ textarea.meta-input{min-height:100px;resize:vertical;line-height:1.5;}
 .choix.rouge input:checked+span{background:var(--red);border-color:var(--red);}
 .choix input:focus-visible+span{outline:3px solid var(--teal);outline-offset:2px;}
 .choix-row.error .choix span{border-color:var(--red);background:#FFF0F0;}
+/* 10.13 : « À commander » — trois choix sur une ligne ; « Matériaux du chantier » est une autre page (un lien habillé comme un choix) */
+.choix-demande .choix{flex:1 1 0;min-width:0;}
+.choix-demande .choix span{white-space:normal;line-height:1.2;font-size:16px;padding:8px 4px;}
+a.choix{text-decoration:none;color:inherit;}
+.choix.choix-actif>span{background:var(--header-bg);border-color:var(--header-bg);color:#fff;}
+/* 10.13 : la case « urgent » (rouge quand elle est cochée) */
+.case-urgent{border:2px solid var(--border2);border-radius:var(--r);padding:6px 12px;}
+.case-urgent input{width:26px;height:26px;flex:0 0 auto;}
+.case-urgent:has(input:checked){border-color:var(--red);background:#FFF0F0;color:#8A1F1F;}
 .case-ligne{display:flex;align-items:center;gap:12px;min-height:56px;font-size:17px;font-weight:700;cursor:pointer;}
 .case-ligne input{width:28px;height:28px;flex:none;}
 .sig-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}

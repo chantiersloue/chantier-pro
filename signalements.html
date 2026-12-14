@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9c38524b3e">
-<link rel="stylesheet" href="commun/fiche.css?v=9c38524b3e">
+<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
+<link rel="stylesheet" href="commun/fiche.css?v=a41f378f74">
 <style>
 .sig-carte{background:var(--card);border:1px solid var(--border);border-left:6px solid var(--header-bg);border-radius:var(--rl);margin-bottom:12px;padding:12px 14px;}
 .sig-carte.bloquant{border-left-color:var(--red);}
@@ -34,13 +34,18 @@
 .filtres .btn{flex:1;}
 .filtres .btn.active{background:var(--header-bg);color:#fff;border-color:var(--header-bg);}
 .vide{text-align:center;color:var(--muted);padding:28px 10px;font-size:17px;line-height:1.5;}
+.titre-demandes{font-size:18px;margin:22px 0 8px;color:var(--header-bg);}
+.dem-carte{background:#fff;border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:8px;}
+.dem-carte b{display:block;font-size:16px;overflow-wrap:anywhere;}
+.dem-carte span{display:block;font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere;}
+.dem-carte.commande span.etat{color:#145A31;font-weight:700;}
 </style>
 </head>
 <body>
 
 <div class="topbar no-print">
   <a class="btn btn-secondary btn-petit" href="index.html" aria-label="Retour à l'accueil">‹ Retour</a>
-  <span class="tb-name">Signalements</span>
+  <span class="tb-name" id="tb-nom">Signalements</span>
   <span id="loue-envoi-place"></span>
   <button class="btn btn-secondary btn-petit" type="button" id="btn-actualiser" onclick="charger()">↻ Actualiser</button>
 </div>
@@ -53,6 +58,12 @@
   </div>
   <div class="listes-info" id="info" role="status"></div>
   <div id="liste"></div>
+  <!-- 10.13 : « Suivi des demandes » (tous les chantiers, conducteurs) : la quincaillerie et les outils de tous les gars -->
+  <div id="bloc-demandes" hidden>
+    <h2 class="titre-demandes">Quincaillerie et outils (90 derniers jours)</h2>
+    <div class="listes-info" id="info-demandes" role="status"></div>
+    <div id="liste-demandes"></div>
+  </div>
 </div>
 
 <div class="bottom-bar no-print">
@@ -60,10 +71,10 @@
   <a class="btn btn-green" id="btn-signaler" href="signaler.html" style="flex:1;text-decoration:none">+ Nouveau signalement</a>
 </div>
 
-<script src="commun/config.js?v=9c38524b3e"></script>
-<script src="commun/api.js?v=9c38524b3e"></script>
-<script src="commun/ui.js?v=9c38524b3e"></script>
-<script src="commun/hors-ligne.js?v=9c38524b3e"></script>
+<script src="commun/config.js?v=a41f378f74"></script>
+<script src="commun/api.js?v=a41f378f74"></script>
+<script src="commun/ui.js?v=a41f378f74"></script>
+<script src="commun/hors-ligne.js?v=a41f378f74"></script>
 <script>
 'use strict';
 // Suivi des signalements (lot 7). Tout ce qui vient du serveur a été saisi par quelqu'un d'autre : il n'est JAMAIS
@@ -74,6 +85,8 @@ try { CHANTIER = (new URLSearchParams(location.search).get('chantier') || '').tr
 let TOUT = false;
 let DONNEES = null;          // { signalements, peutChanger, statuts, plein }
 let enCours = 0;             // numéro de la dernière demande : une réponse en retard n'écrase pas la plus récente
+// 10.13 : « Suivi des demandes » = la vue de tous les chantiers, pour un conducteur (les poseurs suivent leurs signalements dans le Carnet)
+const SUIVI = () => !CHANTIER && !!(LOUE.compte() && LOUE.compte().profil.conducteur);
 const STATUTS_DEFAUT = ['À traiter', 'Commandé', 'Livré', 'Clos'];
 
 function el(balise, classe, texte) {
@@ -167,6 +180,7 @@ function charger() {
   }
   $('info').textContent = 'Chargement…';
   $('btn-actualiser').disabled = true;
+  chargerDemandes();
   LOUE.lireSignalements({ chantier: CHANTIER, tout: TOUT }).then(r => { if (moi === enCours) afficher(r); })
     .catch(err => {
       if (moi !== enCours) return;
@@ -178,6 +192,35 @@ function charger() {
       $('liste').appendChild(v);
     })
     .finally(() => { if (moi === enCours) $('btn-actualiser').disabled = false; });
+}
+// 10.13 — la quincaillerie et les outils de tous les gars (réseau seulement : rien n'est gardé dans le téléphone)
+let tourDemandes = 0;
+function chargerDemandes() {
+  const bloc = $('bloc-demandes'), liste = $('liste-demandes'), info = $('info-demandes');
+  $('tb-nom').textContent = SUIVI() ? 'Suivi des demandes' : 'Signalements';
+  bloc.hidden = !SUIVI();
+  if (bloc.hidden) return;
+  const tour = ++tourDemandes;
+  info.textContent = 'Chargement…';
+  liste.textContent = '';
+  LOUE.appeler({ action: 'demandes', tous: true }, 20000).then(rep => {
+    if (tour !== tourDemandes) return;
+    if (!rep || !rep.ok) { info.textContent = 'Liste indisponible : ' + ((rep && rep.message) || 'réponse vide'); return; }
+    const d = rep.data || {};
+    if (d.allume === false) { info.textContent = 'Quincaillerie et Outils ne sont pas encore en service (case de l’onglet Réglages).'; return; }
+    const lignes = (Array.isArray(d.demandes) ? d.demandes : []).filter(x => TOUT || x.etat !== 'commande');
+    info.textContent = d.tous !== true ? 'Le serveur n’est pas encore à jour : seules tes propres demandes sont montrées.' : (d.plein ? 'Seules les 300 plus récentes sont affichées.' : '');
+    if (!lignes.length) { liste.appendChild(el('div', 'vide', TOUT ? 'Aucune demande depuis 90 jours.' : 'Aucune demande en cours.')); return; }
+    const noms = { commander: 'Quincaillerie', panne: 'Outils' }, p = n => ('0' + n).slice(-2);
+    lignes.forEach(x => {
+      const c = el('div', 'dem-carte' + (x.etat === 'commande' ? ' commande' : ''));
+      c.appendChild(el('b', '', (x.quoi || '') + (x.quantite ? ' — ' + x.quantite : '')));
+      const j = x.date ? new Date(x.date) : null, jour = j && !isNaN(j) ? p(j.getDate()) + '/' + p(j.getMonth() + 1) + ' · ' : '';
+      c.appendChild(el('span', '', jour + (noms[x.sorte] || x.type || '') + ' · ' + (x.poseur || '')));
+      c.appendChild(el('span', 'etat', x.etatTexte || ''));
+      liste.appendChild(c);
+    });
+  }).catch(err => { if (tour === tourDemandes) info.textContent = 'Liste indisponible : ' + LOUE.messageClair(err); });
 }
 function choisirFiltre(tout) {
   TOUT = !!tout;

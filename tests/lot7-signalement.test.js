@@ -164,7 +164,7 @@ console.log('Lot 7 — refus');
 test('données invalides : refus DÉFINITIF avant tout (ni ligne dans Envois, ni dans Signalements, ni mail, ni alerte)', () => {
   const g = environnement();
   [{ type_signalement: 'Vol' }, { type_signalement: undefined }, { urgence: 'Urgent' }, { urgence: '' }, { chantier: '   ' }, { chantier: 'x'.repeat(151) },
-    { repere: 'r'.repeat(121) }, { commentaire: 'c'.repeat(2001) }, { repere: '', commentaire: '  ', photosBase64: [] }, { repere: 12 }, { commentaire: { a: 1 } },
+    { repere: 'r'.repeat(121) }, { commentaire: 'c'.repeat(2001) }, { repere: 12 }, { commentaire: { a: 1 } },
     { atelier: 'oui' }, { photosBase64: 'x' }, { photosBase64: [1, 2, 3, 4].map(n => ({ photoRef: 'photo-lot7-bbbb000' + n })) },
     // relecture : date et heure au bon format, photos = références seulement, légendes bornées, pas de caractères de contrôle
     { date: 'x'.repeat(50000) }, { date: { a: 1 } }, { date: '12-11-2026' }, { date: undefined }, { heure: '14:05' }, { heure: 'h'.repeat(50000) }, { heure: 1405 },

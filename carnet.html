@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9c38524b3e">
-<link rel="stylesheet" href="commun/fiche.css?v=9c38524b3e">
+<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
+<link rel="stylesheet" href="commun/fiche.css?v=a41f378f74">
 <style>
 [hidden]{display:none!important;}
 .docs{background:var(--card);border:1px solid var(--border);border-radius:var(--rl);overflow:hidden;}
@@ -50,6 +50,7 @@ body.loue-test #vue{top:40px;}   /* sous le bandeau du mode test */
 #vue-signaler{flex:1 1 100%;}   /* seul sur sa ligne : il ne sort jamais de l'écran */
 .vue-page{font-size:17px;font-weight:700;min-width:70px;text-align:center;}
 #vue-info{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);max-width:92%;background:rgba(26,43,74,.92);color:#fff;font-size:15px;font-weight:700;padding:8px 14px;border-radius:20px;text-align:center;pointer-events:none;}
+.lien-signalements{display:flex;align-items:center;min-height:48px;margin:4px 0 8px;padding:6px 12px;border:1.5px solid #F0C8C8;border-radius:var(--r);background:#FFF6F6;color:#8A1F1F;font-weight:700;text-decoration:none;}
 </style>
 </head>
 <body>
@@ -63,6 +64,8 @@ body.loue-test #vue{top:40px;}   /* sous le bandeau du mode test */
 
 <div class="main">
   <div class="aide" id="entete"></div>
+  <!-- 10.13 : le suivi des signalements du chantier (l'ancienne tuile de la page du chantier) -->
+  <a class="lien-signalements" id="lien-signalements" href="signalements.html">⚠ Signalements du chantier (casse, manquant, à recommander)</a>
   <div class="listes-info" id="info" role="status"></div>
   <button class="dl" type="button" id="dl-tout" onclick="toutTelecharger()" hidden></button>
   <label class="auto-wifi" id="auto-wifi" hidden><input type="checkbox" id="auto-wifi-case" data-brouillon="non" onchange="CARNET.reglerAuto(this.checked)"> Télécharger les plans tout seul quand le téléphone est en Wi-Fi</label>
@@ -90,11 +93,11 @@ body.loue-test #vue{top:40px;}   /* sous le bandeau du mode test */
   </div>
 </div>
 
-<script src="commun/config.js?v=9c38524b3e"></script>
-<script src="commun/api.js?v=9c38524b3e"></script>
-<script src="commun/ui.js?v=9c38524b3e"></script>
-<script src="commun/carnet.js?v=9c38524b3e"></script>
-<script src="commun/hors-ligne.js?v=9c38524b3e"></script>
+<script src="commun/config.js?v=a41f378f74"></script>
+<script src="commun/api.js?v=a41f378f74"></script>
+<script src="commun/ui.js?v=a41f378f74"></script>
+<script src="commun/carnet.js?v=a41f378f74"></script>
+<script src="commun/hors-ligne.js?v=a41f378f74"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -102,6 +105,7 @@ const el = (balise, classe, texte) => { const e = document.createElement(balise)
 const CARNET = LOUE.carnet;
 let CHANTIER = '';
 try { CHANTIER = (new URLSearchParams(location.search).get('chantier') || '').trim().slice(0, 150); } catch (e) {}
+if (CHANTIER) document.getElementById('lien-signalements').href = 'signalements.html?chantier=' + encodeURIComponent(CHANTIER);
 let DOCS = [], enCours = 0;
 
 function poids(o) { return o >= 1048576 ? (o / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(o / 1024)) + ' Ko'; }

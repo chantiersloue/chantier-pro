@@ -23,8 +23,10 @@
 - En dessous, **« Tous les chantiers »** : touche pour déplier. Une recherche apparaît s'il y en a beaucoup. Les chantiers terminés sont en bas, en gris.
 - **L'étoile est à gauche du nom.** Touche **☆** : le chantier va dans « Mes chantiers ». Touche **★** : il en sort (bouton **Annuler** pendant 6 secondes si tu t'es trompé). Ça marche sans réseau.
 - Une étoile que tu as retirée ne revient pas toute seule, sauf si tu es de nouveau planifié sur ce chantier après une coupure.
-- Touche un chantier : son **Carnet** (les plans), ses **Signalements**, ses **Notes** et ses **fiches** (le chantier est **déjà rempli**).
-- Un chantier manque ? Demande au bureau de te le cocher. En attendant : **« Fiche sans chantier choisi »** (tu tapes le chantier ; l'appli te demande de confirmer s'il n'est pas dans tes chantiers).
+- Touche un chantier, dans cet ordre : **Carnet** (les plans, et le lien des signalements du chantier), **Notes**, **Fabrication**, **Prise de cotes**, **Réception support**, **Atelier** (si les séries d'atelier sont en service), **Récapitulatif des notes**. Le chantier y est **déjà rempli**.
+- Sous les chantiers, dans cet ordre : **Notes**, **Fiches**, **À commander**, **Planning**, **Demande d'absence**, **Séries d'atelier** (selon les comptes), et pour les conducteurs **Suivi des demandes**.
+- **Fiches** (accueil) : Fabrication, Prise de cotes, Note de réunion, **Bordereau** (touche-le, puis **Clés** ou **Matériaux**), Quitus, Attestation, Réception support. Le chantier se choisit dans la fiche. Notes de réunion, bordereau, quitus et attestation ne sont plus dans les chantiers.
+- Un chantier manque ? Demande au bureau de te le cocher. En attendant : **Fiches** (tu tapes le chantier ; l'appli te demande de confirmer s'il n'est pas dans tes chantiers).
 - Conducteurs : « Mes chantiers » reçoit tout seuls les chantiers dont tu es le conducteur ; les autres sont dans « Tous les chantiers ».
 
 ## Envoyer une fiche
@@ -38,7 +40,8 @@ Remplis la fiche, signe, touche **Envoyer**.
 - **Pas de réseau sur le chantier ?** Remplis et envoie quand même : la fiche attend dans le téléphone.
 - **Photos** : 10 au maximum par fiche. Elles sont réduites automatiquement (rien à faire).
 - **Photos dans le PDF** : la 1re photo se place sur la page 1, sous la fiche, en aussi grand que possible ; chaque croquis a une page entière (fiche de fabrication : pour la photo d'un croquis sur papier, écris « croquis » dans la légende) ; les autres photos ont leur page (deux par page quand elles y restent aussi grandes).
-- **Bordereau matériaux** : choisis le **Type**, la case **« Matériaux remis »** se remplit avec la liste prévue au bureau. Tu peux la modifier (ajouter, enlever, changer une quantité) : ce que tu tapes n'est jamais remplacé sans ton accord (bouton « Remplacer par la liste du type »).
+- **Bordereau** (10.13) : en haut, **Clés** ou **Matériaux**. Le strict minimum : le chantier, à qui c'est remis (nom et entreprise, ou « Particulier »), **Quoi ?** et **Combien ?**, la **signature du preneur** (obligatoire) ; la photo et les commentaires sont facultatifs. Connecté, ton nom (« Je soussigné ») est celui de ton compte ; la date, l'heure et les destinataires se remplissent seuls. Pour les clés, la mention sur la perte de clés s'affiche avant la signature.
+- **Bordereau matériaux** : choisis le **Quoi ?** (le type), la case **« Matériaux remis »** se remplit avec la liste prévue au bureau. Tu peux la modifier (ajouter, enlever, changer une quantité) : ce que tu tapes n'est jamais remplacé sans ton accord (bouton « Remplacer par la liste du type »).
 - **Aperçu** (en haut) : montre exactement le PDF qui partira. Sur PC : **Imprimer** ou **Enregistrer en PDF** (choisir l'imprimante « Enregistrer au format PDF »).
 
 **Rare : « le téléphone n'a pas pu garder la fiche »** (navigation privée, mémoire pleine) : l'appli l'envoie directement, **page ouverte**. Si elle demande de se connecter, une petite fenêtre de connexion s'ouvre **dans la page** : connecte-toi là, sans quitter la fiche, et elle part.
@@ -127,33 +130,22 @@ Tuile **Note de réunion**. Tu remplis, tu touches **Envoyer la note** : le bure
   - **« ⚠ à vérifier »** à côté d'une photo (rare, après un brouillon restauré) : touche la photo puis **Valider**. L'appli ne laisse pas partir la note avant.
 - **Aperçu** (en haut) : le PDF tel qu'il partira. Le numéro n'y est pas encore : « donné à l'envoi ».
 
-## Signaler une casse, un manquant, une chose à recommander
+## À commander : quincaillerie, outils, matériaux du chantier
 
-Dans un chantier, touche **Signaler**.
+Sur l'accueil, touche **À commander**. Il n'y a pas de chantier à choisir pour la quincaillerie et les outils. En haut, trois gros boutons.
 
-1. **Quoi ?** Casse, Manquant ou À recommander.
-2. **Urgence** : Bloquant, Cette semaine ou Pas urgent.
-3. **Repère** (porte, pièce, étage) et **commentaire** : tu peux dicter avec le micro du clavier.
-4. **Photos** : 3 au plus. Elles ne sont pas obligatoires.
-5. **Prévenir l'atelier** : coche la case si l'atelier doit le savoir.
-6. **Envoyer le signalement.**
+> **Quincaillerie et Outils ne marchent qu'une fois mis en service par Franck** (Sheet de l'appli, onglet *Réglages*, ligne « À commander (petit matériel) » : case cochée). Tant que la case est décochée, la tuile ouvre directement **Matériaux du chantier**, et la page « À commander » ouverte autrement refuse d'envoyer (rien n'est gardé dans le téléphone).
 
-- Il faut au moins un repère, un commentaire ou une photo.
-- Le conducteur du chantier reçoit un mail à chaque fois.
-- Comme une fiche, le signalement est d'abord rangé dans le téléphone, puis il part. Sans réseau, il part tout seul au retour du réseau.
-- **Bloquant et pas de réseau ? Téléphone au bureau** : le mail ne partira qu'au retour du réseau.
-- Après l'envoi, le chantier reste rempli : tu peux signaler autre chose tout de suite.
+**Matériaux du chantier** (l'ancien « Signaler ») : une menuiserie cassée, manquante ou à recommander.
+1. **Chantier**, puis **Quoi ?** : Casse, Manquant ou À recommander.
+2. **Urgent (bloquant)** : coche si ça bloque le chantier. Décochée, c'est « Pas urgent ».
+3. **Où et quoi exactement ?** (facultatif) : repère et commentaire ; tu peux dicter avec le micro du clavier. **Photos** : 3 au plus, facultatives.
+4. **Prévenir l'atelier** si besoin, puis **Envoyer le signalement** : le conducteur du chantier reçoit un mail tout de suite, urgent ou non.
+- Sans réseau, il part tout seul au retour du réseau. **Bloquant et pas de réseau ? Téléphone au bureau.**
 
-- **Ce n'est pas une menuiserie ?** Pour des vis, des consommables ou un outil en panne, utilise **À commander** (sur l'accueil).
-
-## À commander : vis, consommables, outil en panne
-
-> **La tuile « À commander » n'apparaît qu'une fois mise en service par Franck** (Sheet de l'appli, onglet *Réglages*, ligne « À commander (petit matériel) » : case cochée). Tant qu'elle est décochée, la tuile est cachée ; une demande déjà dans un téléphone attend, elle n'est pas perdue.
-
-Sur l'accueil, sous « Hors chantier », touche **À commander**. Il n'y a pas de chantier à choisir. Il faut être connecté : ton nom est celui de ton compte.
-
-1. **À commander** est déjà choisi. Pour un outil cassé, touche **Outil en panne**.
-2. **Quoi ?** : l'article (« Vis 4×40 »). **Quantité** : « 2 boîtes », « 6 »… Pour un outil en panne, le second champ sert à préciser (« ne charge plus ») ; il n'est pas obligatoire.
+**Quincaillerie** (vis, consommables) et **Outils** (un outil en panne) : il faut être connecté, ton nom est celui de ton compte.
+1. **Quoi ?** : l'article (« Vis 4×40 ») ou l'outil. **Quantité** (ou **Précision** pour un outil) : facultative.
+2. **Urgent** : décochée, la demande part avec les autres dans le récapitulatif de 15 h 45 ; cochée, elle part **tout de suite** au bureau, dans un mail à elle seule.
 3. Touche **Demander**. **Un article à la fois** : la page se vide, tu peux demander le suivant.
 
 **Plus vite**
@@ -164,21 +156,21 @@ Sur l'accueil, sous « Hors chantier », touche **À commander**. Il n'y a pas d
 - La page te répond tout de suite :
   - « ✓ Elle part dans le récapitulatif d'aujourd'hui (vers 15 h 45). » : le bureau la reçoit aujourd'hui ;
   - « ✓ Le récapitulatif d'aujourd'hui est déjà parti : elle sera dans celui de lundi 23/11. » : tu l'as faite après 15 h 45 ;
+  - « ✓ Partie tout de suite au bureau (urgent). » : la case « Urgent » était cochée ;
+  - « ⚠ Pas envoyée tout de suite (…) » : déjà 10 demandes urgentes aujourd'hui, ou plus assez de mails Google pour la journée : elle part dans le récapitulatif ; si c'est bloquant, appelle le bureau ;
   - « ⏳ En attente : elle partira au retour du réseau… » : pas de réseau, elle est gardée dans le téléphone.
-- **C'est urgent et il est plus de 15 h 45 ? Téléphone au bureau.**
 - **Mes demandes** (en bas de la page) : tes demandes des 90 derniers jours, et où elles en sont : « ⏳ en attente d'envoi », « partira dans le prochain récapitulatif », « récapitulatif du 17/11 » (le bureau l'a reçue ce jour-là), « ✓ Commandé ». Sans réseau, la dernière liste reçue s'affiche, avec sa date.
 - Pas connecté ? La demande est gardée dans le téléphone et part après la connexion.
 - 30 demandes par jour au plus.
-- **Une menuiserie cassée ou manquante ne se demande pas ici** : utilise **Signaler**, dans le chantier.
 
 **Au bureau (Franck)** : un mail par jour, du lundi au vendredi, vers 15 h 45, avec toutes les demandes depuis le mail précédent ; aucun mail s'il n'y en a pas. Dans le Sheet, onglet *Demandes* : coche **Commandé** quand c'est fait, le poseur le voit dans son téléphone.
 **Le vendredi vers 14 h (Franck)** : un mail « Point du vendredi » avec les signalements de la semaine et leur état, le rappel des « Bloquant » restés « À traiter » depuis une semaine, et le point de santé de l'appli (mails en attente, place du compte, fiches bloquées). Il part toujours, même s'il n'y a rien à signaler : s'il n'arrive pas, préviens-moi.
 
 Onglet *Articles* (facultatif) : écris-y les articles que tu veux proposer à tous pendant la frappe, **un par ligne, dans la colonne A** (500 au plus). Vide, tout marche quand même. Un changement arrive dans les téléphones à l'ouverture suivante de « À commander ».
 
-## Suivre les signalements
+## Suivre les signalements et les demandes
 
-Touche **Signalements** (dans un chantier : ceux du chantier ; à l'accueil : tous). Il faut être connecté.
+Dans un chantier : **Carnet** → lien **Signalements du chantier**. Conducteurs : tuile **Suivi des demandes** de l'accueil (tous les chantiers), avec en dessous **la quincaillerie et les outils de tous les gars** (90 derniers jours ; « En cours » cache ce qui est coché « Commandé »). Il faut être connecté.
 
 - **Poseur** : tu vois les signalements que tu as envoyés avec ton compte, et où ils en sont : À traiter, Commandé, Livré ou Clos.
 - **Conducteur, atelier** : vous voyez tous les signalements et vous changez le statut en touchant l'un des quatre boutons. Il faut du réseau pour le changer.
@@ -198,7 +190,7 @@ Ce qu'il ne faut pas oublier sur ce chantier. Tout le monde sur le chantier voit
 - **Coché par erreur ?** Touche la case de nouveau tout de suite, ou ouvre « Éléments terminés » et décoche.
 - Rien ne se supprime : un élément qui n'a plus lieu d'être se coche.
 - « ● nouveau » et le chiffre rouge de l'accueil montrent ce que les autres ont ajouté ou changé depuis ta dernière visite.
-- La liste n'envoie **aucun mail**. Pour une casse ou un manquant, utilise **Signaler** : le conducteur est prévenu.
+- La liste n'envoie **aucun mail**. Pour une casse ou un manquant, utilise **À commander** → **Matériaux du chantier** : le conducteur est prévenu.
 
 ## Le carnet du chantier : les plans
 

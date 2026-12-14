@@ -1017,7 +1017,7 @@ test('une série tapée dans le planning reçoit son numéro au passage : la lig
   egal([j.length, j[0][1], j[0][13], j[0][14]], [1, 'B0002', 'écrit', 'bureau']);
   // le serveur a signé sa version dans RÉGLAGES ATELIER (ligne 4)
   const r4 = g.classeurs.PLAN.feuilles['RÉGLAGES ATELIER'].lignes[3];
-  egal([/^Serveur de l’appli/.test(r4[0]), r4[1]], [true, 'v11.12']);
+  egal([/^Serveur de l’appli/.test(r4[0]), /^v11\.1[2-9]$/.test(r4[1])], [true, true], r4[1]);   // la version du serveur (v11.12 et suivantes)
   // les passages suivants : rien de plus, aucun mail
   g.mails.length = 0;
   g.now += 10 * 60 * 1000; g.ctx.seriesPassage_();

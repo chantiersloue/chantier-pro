@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9c38524b3e">
-<link rel="stylesheet" href="commun/fiche.css?v=9c38524b3e">
+<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
+<link rel="stylesheet" href="commun/fiche.css?v=a41f378f74">
 <style>
 [hidden]{display:none!important;}   /* un élément caché le reste, même s'il a une mise en forme « flex » */
 /* Sur cette page, toutes les zones à toucher font 48 px au moins (gants) */
@@ -57,8 +57,6 @@ body.dem-clavier.loue-test .dem-champ{scroll-margin-top:46px;}
 .dem-ligne.attente .dem-suivi strong{color:#7A5200;}
 .dem-ligne.erreur .dem-suivi strong{color:#8A1F1F;}
 .vide{text-align:center;color:var(--muted);padding:18px 6px;font-size:16px;line-height:1.5;}
-.renvoi{text-align:center;font-size:16px;margin-top:4px;}
-.renvoi a{display:inline-block;padding:14px 2px;color:var(--header-bg);}
 .loue-file button{min-height:48px;}
 </style>
 </head>
@@ -80,10 +78,15 @@ body.dem-clavier.loue-test .dem-champ{scroll-margin-top:46px;}
   <!-- LA DEMANDE : un article à la fois -->
   <div class="section">
     <div class="section-body">
-      <div class="choix-row" id="choix-sorte" role="radiogroup" aria-label="Type de demande">
-        <label class="choix"><input type="radio" name="sorte" id="sorte-commander" value="commander" checked><span>À commander</span></label>
-        <label class="choix"><input type="radio" name="sorte" id="sorte-panne" value="panne"><span>Outil en panne</span></label>
+      <!-- 10.13 : trois choix. Quincaillerie et Outils restent sur cette page ; « Matériaux du chantier » ouvre l'ancien « Signaler » -->
+      <div class="choix-row choix-demande" id="choix-sorte" role="radiogroup" aria-label="Type de demande">
+        <label class="choix"><input type="radio" name="sorte" id="sorte-commander" value="commander" checked><span>Quincaillerie</span></label>
+        <label class="choix"><input type="radio" name="sorte" id="sorte-panne" value="panne"><span>Outils</span></label>
+        <a class="choix" href="signaler.html" id="lien-materiaux"><span>Matériaux du chantier</span></a>
       </div>
+      <!-- 10.13 : décochée, la demande part dans le récapitulatif de 15 h 45 ; cochée, tout de suite au bureau. Jamais gardée dans le brouillon. -->
+      <label class="case-ligne case-urgent" for="dem-urgent" style="margin-top:12px"><input type="checkbox" id="dem-urgent" data-brouillon="non"> Urgent : l’envoyer tout de suite au bureau</label>
+      <div class="aide" id="aide-urgent" style="margin:4px 0 0">Sinon, elle part avec les autres dans le récapitulatif de 15 h 45.</div>
 
       <!-- Lot 10a-2 : les 5 articles que CE compte demande le plus (rien tant qu'il n'a rien demandé) -->
       <div class="dem-appris" id="dem-appris" role="group" aria-label="Tes articles habituels" hidden></div>
@@ -95,7 +98,7 @@ body.dem-clavier.loue-test .dem-champ{scroll-margin-top:46px;}
         <div class="dem-propositions" id="dem-propositions" role="group" aria-label="Propositions" hidden></div>
       </div>
       <div class="dem-champ">
-        <label class="meta-label" for="dem-quantite" id="label-quantite">Quantité</label>
+        <label class="meta-label" for="dem-quantite" id="label-quantite">Quantité (facultative)</label>
         <input class="meta-input" id="dem-quantite" maxlength="30" autocomplete="off" enterkeyhint="send" placeholder="Ex. : 2 boîtes">
       </div>
 
@@ -115,26 +118,42 @@ body.dem-clavier.loue-test .dem-champ{scroll-margin-top:46px;}
     </div>
   </div>
 
-  <p class="aide renvoi">Menuiserie cassée ou manquante ? Utilise <a href="signaler.html"><strong>Signaler</strong></a>.</p>
-
 </div>
 
-<script src="commun/config.js?v=9c38524b3e"></script>
-<script src="commun/api.js?v=9c38524b3e"></script>
-<script src="commun/ui.js?v=9c38524b3e"></script>
-<script src="commun/commander.js?v=9c38524b3e"></script>
-<script src="commun/brouillon.js?v=9c38524b3e"></script>
-<script src="commun/hors-ligne.js?v=9c38524b3e"></script>
+<script src="commun/config.js?v=a41f378f74"></script>
+<script src="commun/api.js?v=a41f378f74"></script>
+<script src="commun/ui.js?v=a41f378f74"></script>
+<script src="commun/commander.js?v=a41f378f74"></script>
+<script src="commun/brouillon.js?v=a41f378f74"></script>
+<script src="commun/hors-ligne.js?v=a41f378f74"></script>
 <script>
 'use strict';
 const DEM = LOUE.demandes;
 const champ = id => document.getElementById(id);
 const sorteChoisie = () => { const el = document.querySelector('input[name="sorte"]:checked'); return el && el.value === 'panne' ? 'panne' : 'commander'; };
+// 10.13 : « commander.html?sorte=panne » (depuis « Matériaux du chantier ») ouvre directement sur « Outils » (lu avant le brouillon)
+(function () {
+  let s = '';
+  try { s = new URLSearchParams(location.search).get('sorte') || ''; } catch (e) {}
+  if (s === 'panne' || s === 'commander') champ('sorte-' + s).checked = true;
+})();
+// 10.13 : l'interrupteur du bureau, d'après la dernière réponse du serveur gardée dans le téléphone (comme l'accueil) :
+// true (allumé), false (éteint : « Demander » ne met rien en file) ou null (inconnu : la demande attend dans le téléphone, comme avant)
+const CLE_COMMANDER = 'loue_commander_accueil_' + (LOUE.env || 'prod');
+function interrupteur() {
+  const c = LOUE.compte();
+  try { const g = JSON.parse(localStorage.getItem(CLE_COMMANDER) || 'null'); if (g && c && g.id === c.profil.id && typeof g.allume === 'boolean') return g.allume; } catch (e) {}
+  return null;
+}
+function garderInterrupteur(allume) {
+  const c = LOUE.compte();
+  try { if (c && typeof allume === 'boolean') localStorage.setItem(CLE_COMMANDER, JSON.stringify({ id: c.profil.id, allume: allume })); } catch (e) {}
+}
 
 // ── « À commander » ou « Outil en panne » : le second champ change de nom ──
 function majLibelles() {
   const panne = sorteChoisie() === 'panne';
-  champ('label-quantite').textContent = panne ? 'Précision (facultative)' : 'Quantité';
+  champ('label-quantite').textContent = panne ? 'Précision (facultative)' : 'Quantité (facultative)';
   champ('dem-quantite').placeholder = panne ? 'Ex. : ne charge plus' : 'Ex. : 2 boîtes';
   champ('dem-quoi').placeholder = panne ? 'Ex. : visseuse à choc' : 'Ex. : vis 4×40';
 }
@@ -259,6 +278,7 @@ function texteReponse(rep) {
   return rep && rep.code === 'DEJA_RECU' ? '✓ Demande déjà reçue par le bureau.' : '✓ Demande envoyée au bureau.';
 }
 const MSG_RESEAU = '⏳ En attente : elle partira au retour du réseau, dans le récapitulatif qui suivra.';
+const MSG_RESEAU_URGENT = '⏳ En attente : elle partira au bureau au retour du réseau. Si c’est bloquant, appelle le bureau.';
 const MSG_CONNEXION = '⏳ En attente : elle partira après la connexion (depuis l’accueil), dans le récapitulatif qui suivra.';
 
 // ── « Mes demandes » : en tête celles qui attendent encore dans le téléphone, puis celles du bureau (90 jours) ──
@@ -285,7 +305,7 @@ function afficherListe() {
     const enFile = {};
     attente.forEach(e => {
       enFile[e.id] = true;
-      const d = e.donnees || {}, type = DEM.SORTES[d.sorte] || DEM.SORTES.commander;
+      const d = e.donnees || {}, type = (DEM.NOMS[d.sorte] || DEM.NOMS.commander) + (d.urgent === true ? ' · urgent' : '');
       const etat = e.etat === 'erreur' ? '⚠ à vérifier : ' + (e.message || 'refusée') + ' (toucher l’indicateur en haut de l’écran)'
         : '⏳ en attente d’envoi' + (e.attendConnexion ? ' (connexion nécessaire)' : '');
       liste.appendChild(ligne(e.etat === 'erreur' ? 'erreur' : 'attente', d.quoi || '', d.quantite || '', jourCourt(e.cree) + ' · ' + type, etat));
@@ -295,13 +315,13 @@ function afficherListe() {
     APPRIS = LOUE.compte() ? DEM.appris(LISTE ? LISTE.donnees.demandes : [], attente) : [];
     afficherAppris();
     if (document.activeElement === champ('dem-quoi')) afficherPropositions();
-    recues.forEach(x => liste.appendChild(ligne(x.etat === 'commande' ? 'commande' : '', x.quoi || '', x.quantite || '', jourCourt(x.date) + ' · ' + (x.type || ''), x.etatTexte || '')));
+    recues.forEach(x => liste.appendChild(ligne(x.etat === 'commande' ? 'commande' : '', x.quoi || '', x.quantite || '', jourCourt(x.date) + ' · ' + (DEM.NOMS[x.sorte] || x.type || ''), x.etatTexte || '')));
     // La ligne d'information et le texte « rien »
     const info = champ('dem-info'), vide = champ('dem-vide');
     let texteInfo = '', texteVide = '';
     if (!LOUE.compte()) texteVide = attente.length ? '' : 'Connecte-toi depuis l’accueil pour voir tes demandes.';
     // 10.11 : l'interrupteur du bureau est éteint (le serveur le dit) — ce qui est tapé attend dans le téléphone
-    else if (LISTE && !LISTE.depuisLeTelephone && LISTE.donnees.allume === false) texteInfo = '« À commander » n’est pas encore en service : ce que tu envoies attend dans le téléphone.';
+    else if (LISTE && !LISTE.depuisLeTelephone && LISTE.donnees.allume === false) texteInfo = 'Quincaillerie et Outils ne sont pas encore en service. Pour des matériaux du chantier, touche « Matériaux du chantier ».';
     else if (LISTE && LISTE.depuisLeTelephone) texteInfo = lectureEnCours ? 'Liste gardée dans le téléphone (mise à jour en cours…).'
       : 'Pas de réseau : liste du ' + quand(LISTE.date) + ' gardée dans le téléphone.';
     else if (!LISTE) texteVide = lectureEnCours ? 'Chargement…' : (etatLecture || 'Pas de réseau, et aucune liste gardée dans le téléphone pour l’instant.');
@@ -318,7 +338,7 @@ function lireListe() {
   lectureEnCours = true;
   if (!LISTE) LISTE = DEM.gardees();
   afficherListe();
-  return DEM.lire().then(r => { LISTE = r; etatLecture = ''; }, err => {
+  return DEM.lire().then(r => { LISTE = r; etatLecture = ''; if (r && !r.depuisLeTelephone && r.donnees) garderInterrupteur(r.donnees.allume === false ? false : r.donnees.allume === true ? true : undefined); }, err => {
     if (err && err.connexion) { LISTE = null; etatLecture = ''; }
     else etatLecture = err && err.serveur ? 'Liste pas à jour : ' + err.message : '';
     if (!LISTE) LISTE = DEM.gardees();
@@ -342,13 +362,13 @@ LOUE.surEvenement(ev => {
   if (!a || a.type !== 'demande') return;
   const laDerniere = derniere && derniere.id === a.id;
   if (ev.type === 'envoyee') {
-    if (laDerniere) afficherEtat('ok', texteReponse(ev.reponse), derniere.resume);
+    if (laDerniere) { const tx = texteReponse(ev.reponse); afficherEtat(/^⚠/.test(tx) ? 'attente' : 'ok', tx, derniere.resume); }   // 10.13 : urgente non partie → pas de vert
     const g = DEM.gardees();   // commun/commander.js vient d'y ranger la demande
     if (g) LISTE = { donnees: g.donnees, date: LISTE ? LISTE.date : g.date, depuisLeTelephone: LISTE ? LISTE.depuisLeTelephone : true };
     afficherListe(); relireBientot();
   } else if (ev.type === 'en attente') {
     if (laDerniere) afficherEtat('attente', a.attendConnexion ? (/écrit par/.test(a.message || '') ? '⏳ ' + a.message : MSG_CONNEXION)
-      : (a.attenteReseau || a.aConfirmer) ? MSG_RESEAU
+      : (a.attenteReseau || a.aConfirmer) ? (derniere.urgent ? MSG_RESEAU_URGENT : MSG_RESEAU)
       : '⏳ En attente : le bureau n’a pas encore pu la noter (' + (a.message || 'nouvel essai automatique') + '). Elle est gardée dans le téléphone.', derniere.resume);
     afficherListe();
   } else if (ev.type === 'erreur') {
@@ -361,6 +381,7 @@ LOUE.surEvenement(ev => {
 function viderFiche() {
   champ('dem-quoi').value = ''; champ('dem-quantite').value = '';
   champ('sorte-commander').checked = true;
+  champ('dem-urgent').checked = false;
   quantiteMise = null;
   majLibelles(); cacherPropositions(); afficherAppris();
 }
@@ -374,8 +395,13 @@ async function demander() {
   const erreurs = [];
   champ('dem-quoi').classList.remove('error'); champ('dem-quantite').classList.remove('error');
   if (!quoi) { champ('dem-quoi').classList.add('error'); erreurs.push(sorte === 'panne' ? 'écris quel outil est en panne' : 'écris ce qu’il faut commander'); }
-  if (sorte === 'commander' && !quantite) { champ('dem-quantite').classList.add('error'); erreurs.push('indique la quantité (exemple : 2 boîtes)'); }
   const bandeau = champ('valBanner');
+  // 10.13 : interrupteur connu éteint → rien n'est mis en file (sinon la demande attendrait des jours dans le téléphone)
+  if (!erreurs.length && interrupteur() === false) {
+    bandeau.textContent = 'Quincaillerie et Outils ne sont pas encore en service : rien n’est envoyé. Pour des matériaux du chantier, touche « Matériaux du chantier ».';
+    bandeau.classList.add('show'); bandeau.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if (erreurs.length) {
     bandeau.textContent = 'À compléter : ' + erreurs.join(', ') + '.';
     bandeau.classList.add('show'); bandeau.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -386,13 +412,15 @@ async function demander() {
   const bouton = champ('btn-demander');
   const finir = () => { bouton.disabled = false; bouton.textContent = 'Demander'; envoiEnCours = false; };
   bouton.disabled = true; bouton.textContent = 'Rangement dans le téléphone…';
+  const urgent = champ('dem-urgent').checked;
   const d = { sorte: sorte, quoi: quoi, quantite: quantite };
-  const resume = (sorte === 'panne' ? 'Outil en panne : ' : '') + quoi + (quantite ? ' — ' + quantite : '');
+  if (urgent) d.urgent = true;
+  const resume = (urgent ? 'Urgent — ' : '') + (sorte === 'panne' ? 'Outils : ' : '') + quoi + (quantite ? ' — ' + quantite : '');
   let enFile = false;
   try {
-    const el = await LOUE.mettreEnFile('demande', d, [], DEM.SORTES[sorte] + ' : ' + quoi);
+    const el = await LOUE.mettreEnFile('demande', d, [], DEM.NOMS[sorte] + (urgent ? ' (urgent)' : '') + ' : ' + quoi);
     enFile = true;
-    derniere = { id: el.id, resume: resume };
+    derniere = { id: el.id, resume: resume, urgent: urgent };
     await BROUILLON.effacer();   // la demande est à l'abri dans la file d'envoi
     afficherEtat('attente', '⏳ Demande notée', resume);
     viderFiche();
@@ -411,7 +439,8 @@ async function demander() {
     try {
       const rep = await LOUE.envoyerDirect('demande', d, []);
       await BROUILLON.effacer();
-      afficherEtat('ok', texteReponse(rep), resume);
+      const tx = texteReponse(rep);
+      afficherEtat(/^⚠/.test(tx) ? 'attente' : 'ok', tx, resume);
       viderFiche(); BROUILLON.reprendre(); relireBientot();
     } catch (err2) {
       afficherEtat('erreur', err2.stockageBloque ? '⚠ La demande n’est pas partie : ' + err2.message + '.'

@@ -89,7 +89,7 @@ test('une demande : une ligne dans « Demandes » (9 colonnes, nom du COMPTE, ca
   assert.strictEqual(l[0].length, 9, 'neuf colonnes, pas une de plus');
   assert.strictEqual(g.feuilles['Demandes'].cases, 1, 'une seule case posée : celle de la nouvelle ligne');
   assert.strictEqual(g.mails.length, 0, 'aucun mail à l’envoi');
-  assert.deepStrictEqual([E(g)[0][0], E(g)[0][2], E(g)[0][4], E(g)[0][5], E(g)[0][6]], [id, 'demande', 'traité', 'demande « À commander » (aucun mail à l’envoi)', 'poseura']);
+  assert.deepStrictEqual([E(g)[0][0], E(g)[0][2], E(g)[0][4], E(g)[0][5], E(g)[0][6]], [id, 'demande', 'traité', 'demande « À commander » (récapitulatif de 15 h 45, ou mail tout de suite si elle est urgente)', 'poseura']);
 });
 test('« Outil en panne » : le second champ est une précision facultative ; un nom tapé dans les données est ignoré (le poseur est celui du compte)', () => {
   const g = environnement();
@@ -199,9 +199,9 @@ test('avant 15 h 45 : rien ne part ; au premier passage après : UN mail au bure
   const m = recaps(g);
   assert.strictEqual(m.length, 1);
   assert.deepStrictEqual([m[0].to, m[0].sujet, m[0].opts.attachments, m[0].opts.bcc], ['bureau@loue.test', 'À commander — mardi 17/11 (3 demandes)', undefined, undefined]);
-  assert.strictEqual(m[0].texte.split('\n\n')[0], ['À COMMANDER', '  Poseur A — Vis 4×40 — 2 boîtes', '  Poseur B — Cartouches silicone blanc — 6', 'OUTIL EN PANNE', '  Poseur A — Visseuse à choc — ne charge plus'].join('\n'));
+  assert.strictEqual(m[0].texte.split('\n\n')[0], ['QUINCAILLERIE', '  Poseur A — Vis 4×40 — 2 boîtes', '  Poseur B — Cartouches silicone blanc — 6', 'OUTILS', '  Poseur A — Visseuse à choc — ne charge plus'].join('\n'));
   assert.ok(!/chantier|signalement/i.test(m[0].texte.split('\n\n')[0]), 'ni chantier, ni signalements');
-  assert.ok(/<b>À COMMANDER<\/b>/.test(m[0].opts.htmlBody) && /Cartouches silicone blanc/.test(m[0].opts.htmlBody));
+  assert.ok(/<b>QUINCAILLERIE<\/b>/.test(m[0].opts.htmlBody) && /Cartouches silicone blanc/.test(m[0].opts.htmlBody));
   assert.deepStrictEqual(D(g).map(l => l[C.recap]), ['17/11/2026', '17/11/2026', '17/11/2026']);
   assert.strictEqual(g.proprietes.DEMANDES_PASSAGE, MARDI);
   assert.strictEqual(g.etat.quota, 99, 'un seul destinataire pris sur le quota');
@@ -385,8 +385,8 @@ test('quota épuisé toute l’après-midi : essais jusqu’à 17 h 30, puis aba
   reveil(g, P(MERCREDI + ' 15:50'));
   const m = recaps(g);
   assert.deepStrictEqual([m.length, m[0].sujet], [1, 'À commander — mercredi 18/11 (3 demandes)']);
-  assert.strictEqual(m[0].texte.split('\n\n')[0] + '\n\n' + m[0].texte.split('\n\n')[1], ['DEMANDES NON ENVOYÉES HIER', '  À COMMANDER', '    Poseur A — Vis 4×40 — 2 boîtes',
-    '  OUTIL EN PANNE', '    Poseur B — Perceuse — mandrin cassé', '', 'DEMANDES DU JOUR', '  À COMMANDER', '    Poseur A — Demande du soir — 2 boîtes'].join('\n'));
+  assert.strictEqual(m[0].texte.split('\n\n')[0] + '\n\n' + m[0].texte.split('\n\n')[1], ['DEMANDES NON ENVOYÉES HIER', '  QUINCAILLERIE', '    Poseur A — Vis 4×40 — 2 boîtes',
+    '  OUTILS', '    Poseur B — Perceuse — mandrin cassé', '', 'DEMANDES DU JOUR', '  QUINCAILLERIE', '    Poseur A — Demande du soir — 2 boîtes'].join('\n'));
   assert.deepStrictEqual(D(g).map(l => l[C.recap]), ['18/11/2026', '18/11/2026', '18/11/2026']);
   assert.strictEqual(g.proprietes.DEMANDES_REPORT, undefined, 'le report est soldé');
   // le jour d'après : plus de mention
@@ -401,7 +401,7 @@ test('abandon un vendredi : lundi, le titre dit « DEMANDES NON ENVOYÉES DU 20/
   assert.strictEqual(g.proprietes.DEMANDES_PASSAGE, VENDREDI);
   g.etat.quota = 100;
   reveil(g, P(LUNDI + ' 15:50'));
-  assert.ok(/^DEMANDES NON ENVOYÉES DU 20\/11\n {2}À COMMANDER\n {4}Poseur A — Vis 4×40 — 2 boîtes\n\n/.test(recaps(g)[0].texte), recaps(g)[0].texte);
+  assert.ok(/^DEMANDES NON ENVOYÉES DU 20\/11\n {2}QUINCAILLERIE\n {4}Poseur A — Vis 4×40 — 2 boîtes\n\n/.test(recaps(g)[0].texte), recaps(g)[0].texte);
   assert.ok(/NON ENVOYÉES DU 20\/11/.test(recaps(g)[0].opts.htmlBody));
 });
 test('le réveil ne tourne pas entre 15 h 45 et 17 h 30 (panne chez Google) : au premier passage après 17 h 30, on n’envoie plus, c’est reporté au lendemain', () => {
@@ -757,7 +757,7 @@ test('v11.11 — « À commander » arrive ÉTEINT : la ligne est posée case d�
   const r = envoyer(g, 'poseura');
   assert.strictEqual(r.code, 'SERVEUR_OCCUPE', JSON.stringify(r));
   assert.strictEqual(r.attend, true, 'le téléphone ne compte pas cet essai : la demande attend sans limite (relecture du 11/12)');
-  assert.ok(/n’est pas encore en service/.test(r.message), r.message);
+  assert.ok(/pas encore en service/.test(r.message), r.message);
   assert.strictEqual(g.feuilles['Demandes'].lignes.length, avant, 'rien dans « Demandes »');
   assert.strictEqual((g.feuilles['Envois'] || { lignes: [] }).lignes.length, envois, 'rien dans « Envois » : le téléphone garde la demande et réessaie');
   const l = mes(g, 'poseura');
@@ -796,6 +796,99 @@ test('v11.11 — une case qui contient autre chose qu’une coche, la ligne en d
   lignes.splice(lignes.indexOf(ligne), 1); lignes.pop();
   assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: false }, 'ligne absente : éteint');
   assert.ok(/➖ « À commander » : éteint \(la ligne .* manque/.test(g.ctx.verifierConfig()));
+});
+
+console.log('v11.13 — la case « urgent »');
+const urgents = g => g.mails.filter(m => /^Urgent — /.test(m.sujet));
+test('v11.13 — demande urgente : un mail au bureau TOUT DE SUITE, la ligne marquée « urgent jj/mm/aaaa », « Mes demandes » le dit ; à 15 h 45 elle n’est pas répétée, sauf « pour mémoire »', () => {
+  const g = environnement({ quota: 100 }), id = idFiche();
+  const r = envoyer(g, 'poseura', demande({ urgent: true }), id);
+  assert.ok(r.ok, j(r));
+  assert.strictEqual(r.data.recap.texte, '✓ Partie tout de suite au bureau (urgent).');
+  const m = urgents(g);
+  assert.strictEqual(m.length, 1);
+  assert.deepStrictEqual([m[0].to, m[0].sujet], ['bureau@loue.test', 'Urgent — Quincaillerie : Vis 4×40 (2 boîtes) — Poseur A']);
+  assert.ok(/^QUINCAILLERIE — URGENT\n {2}Poseur A — Vis 4×40 — 2 boîtes/.test(m[0].texte), m[0].texte);
+  assert.strictEqual(D(g)[0][C.recap], 'urgent 17/11/2026');
+  assert.strictEqual(mes(g, 'poseura').data.demandes[0].etatTexte, 'partie en urgence le 17/11');
+  // renvoyée (réponse perdue) : pas de second mail, la réponse le dit
+  const r2 = envoyer(g, 'poseura', demande({ urgent: true }), id);
+  assert.ok(/déjà reçue : partie tout de suite au bureau \(urgent\) le 17\/11/.test(r2.data.recap.texte), j(r2));
+  assert.strictEqual(urgents(g).length, 1, 'jamais deux mails pour la même demande');
+  assert.ok(g.feuilles['Journal'].lignes.some(l => l[1] === 'demande urgente' && l[4] === 'envoyé'), 'noté au Journal');
+  // une demande normale ensuite : le récapitulatif ne prend qu'elle, et rappelle l'urgente pour mémoire
+  envoyer(g, 'poseurb', demande({ quoi: 'Cartouches silicone blanc', quantite: '6' }));
+  reveil(g, P(MARDI + ' 15:50'));
+  const rc = recaps(g);
+  assert.strictEqual(rc.length, 1);
+  assert.strictEqual(rc[0].sujet, 'À commander — mardi 17/11 (1 demande)');
+  assert.ok(/QUINCAILLERIE\n {2}Poseur B — Cartouches silicone blanc — 6\n\nDÉJÀ ENVOYÉES EN URGENCE AUJOURD’HUI \(pour mémoire\)\n {2}QUINCAILLERIE\n {4}Poseur A — Vis 4×40 — 2 boîtes/.test(rc[0].texte), rc[0].texte);
+  assert.deepStrictEqual(D(g).map(l => l[C.recap]), ['urgent 17/11/2026', '17/11/2026'], 'la marque « urgent » n’est pas remplacée');
+});
+test('v11.13 (relecture) — une urgente déjà cochée « Commandé » n’est pas rappelée « pour mémoire »', () => {
+  const g = environnement({ quota: 100 });
+  envoyer(g, 'poseura', demande({ urgent: true }));
+  D(g)[0][C.commande] = true;
+  envoyer(g, 'poseurb', demande({ quoi: 'Cartouches silicone blanc', quantite: '6' }));
+  reveil(g, P(MARDI + ' 15:50'));
+  const rc = recaps(g);
+  assert.strictEqual(rc.length, 1);
+  assert.ok(!/pour mémoire/.test(rc[0].texte), rc[0].texte);
+});
+test('v11.13 (relecture) — Réglages illisible un instant : « moi » dit « inconnu » (allume: null), pas « éteint »', () => {
+  const g = environnement();
+  g.ctx.demAllume_ = () => { throw new Error('Service Spreadsheets indisponible'); };
+  assert.deepStrictEqual(poster(g, { action: 'moi', jeton: jeton(g, 'poseura') }).data.commander, { allume: null });
+});
+test('v11.13 — sans autre demande, une urgente seule ne déclenche pas de récapitulatif ; « Outils » urgent porte son nom', () => {
+  const g = environnement({ quota: 100 });
+  envoyer(g, 'poseurb', demande({ sorte: 'panne', quoi: 'Visseuse à choc', quantite: '', urgent: true }));
+  assert.strictEqual(urgents(g)[0].sujet, 'Urgent — Outils : Visseuse à choc — Poseur B');
+  reveil(g, P(MARDI + ' 15:50'));
+  assert.strictEqual(recaps(g).length, 0);
+});
+test('v11.13 — la 11e urgente du jour, ou un quota presque épuisé, ou un mail en panne : elle attend le récapitulatif, et le téléphone nomme le jour', () => {
+  const g = environnement({ quota: 100 });
+  for (let i = 0; i < 10; i++) assert.strictEqual(envoyer(g, i % 2 ? 'poseura' : 'poseurb', demande({ quoi: 'Urgent ' + i, urgent: true })).data.recap.texte, '✓ Partie tout de suite au bureau (urgent).');
+  const r = envoyer(g, 'poseura', demande({ quoi: 'Onzième', urgent: true }));
+  assert.ok(/^⚠ Pas envoyée tout de suite \(déjà 10 demandes urgentes aujourd’hui\) : elle part dans le récapitulatif d’aujourd’hui \(vers 15 h 45\)\. Si c’est bloquant, appelle le bureau\.$/.test(r.data.recap.texte), r.data.recap.texte);
+  assert.strictEqual(urgents(g).length, 10);
+  assert.strictEqual(D(g).find(l => l[C.quoi] === 'Onzième')[C.recap], '');
+  // le lendemain, le compteur repart de zéro
+  g.now = P(MERCREDI + ' 09:00');
+  assert.strictEqual(envoyer(g, 'poseura', demande({ quoi: 'Mercredi', urgent: true })).data.recap.texte, '✓ Partie tout de suite au bureau (urgent).');
+  // quota presque épuisé : place gardée aux signalements et au récapitulatif
+  const h = environnement({ quota: 14 });
+  const r2 = envoyer(h, 'poseura', demande({ urgent: true }));
+  assert.ok(/^⚠ Pas envoyée tout de suite \(les mails du jour sont presque épuisés\)/.test(r2.data.recap.texte), r2.data.recap.texte);
+  assert.deepStrictEqual([urgents(h).length, D(h)[0][C.recap]], [0, '']);
+  // après le passage de 15 h 45 : la phrase nomme le récapitulatif suivant
+  const k = environnement({ quota: 100 });
+  envoyer(k, 'poseurb', demande());
+  reveil(k, P(VENDREDI + ' 15:50'));
+  k.ctx.mailBureau_ = () => 'panne';
+  const r3 = envoyer(k, 'poseura', demande({ quoi: 'Vendredi soir', urgent: true }));
+  assert.ok(/^⚠ Pas envoyée tout de suite \(le mail n’a pas pu partir\) : le récapitulatif d’aujourd’hui est déjà parti : elle sera dans celui de lundi 23\/11\./.test(r3.data.recap.texte), r3.data.recap.texte);
+});
+test('v11.13 — une case « urgent » qui n’est ni vraie ni fausse est refusée ; une quantité vide est acceptée', () => {
+  const g = environnement();
+  assert.strictEqual(envoyer(g, 'poseura', demande({ urgent: 'oui' })).code, 'DONNEES_INVALIDES');
+  assert.ok(envoyer(g, 'poseura', demande({ quantite: '' })).ok);
+  assert.ok(envoyer(g, 'poseura', demande({ quantite: undefined, urgent: false })).ok);
+  assert.strictEqual(urgents(g).length, 0);
+});
+
+test('v11.13 — « Suivi des demandes » : un conducteur demande « tous » et reçoit les demandes de tous les comptes, avec le nom du poseur ; un poseur ne reçoit que les siennes', () => {
+  const g = environnement();
+  envoyer(g, 'poseura', demande({ quoi: 'Vis A' }));
+  envoyer(g, 'poseurb', demande({ sorte: 'panne', quoi: 'Perceuse B', quantite: '' }));
+  const conducteur = poster(g, { action: 'demandes', tous: true, jeton: jeton(g, 'bureau') });
+  assert.ok(conducteur.ok && conducteur.data.tous === true, j(conducteur));
+  assert.deepStrictEqual(conducteur.data.demandes.map(x => [x.quoi, x.poseur]).sort(), [['Perceuse B', 'Poseur B'], ['Vis A', 'Poseur A']]);
+  assert.strictEqual(conducteur.data.articles, undefined, 'pas de liste « Articles » dans cette vue');
+  const poseur = poster(g, { action: 'demandes', tous: true, jeton: jeton(g, 'poseura') });
+  assert.deepStrictEqual([poseur.data.tous, poseur.data.demandes.map(x => x.quoi), poseur.data.demandes[0].poseur], [false, ['Vis A'], undefined]);
+  assert.strictEqual(mes(g, 'bureau').data.demandes.length, 0, 'sans « tous », le conducteur ne voit que les siennes');
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

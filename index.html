@@ -6,7 +6,7 @@
 <title>Loué App</title>
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="commun/style.css?v=9c38524b3e">
+<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -170,6 +170,11 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
 .ch-entete{font-size:15px;color:var(--muted);line-height:1.45;margin-bottom:14px;}
 .tuile-chantier{width:100%;text-align:left;font:inherit;color:inherit;margin-bottom:18px;}
 .label-section{margin:18px 0 12px;}
+.espace-tuiles{margin-top:22px;}
+a.home-tile{text-decoration:none;color:inherit;}
+button.fiche-card{font:inherit;color:inherit;text-align:left;width:100%;cursor:pointer;}
+.choix-bordereau{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:4px 0 6px;}
+@media(max-width:380px){.choix-bordereau{grid-template-columns:1fr;}}
 .page-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
 </style>
 </head>
@@ -251,17 +256,37 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
     </div>
     <div class="annuler-favori" id="annuler-favori" role="status" hidden><span>Retiré de « Mes chantiers »</span><button type="button" onclick="annulerRetrait()">Annuler</button></div>
 
-    <div class="home-label label-section">Hors chantier</div>
-    <div class="home-tiles">
+    <!-- 10.13 : l'ordre de Franck (14/12/2026) : Notes, Fiches, À commander, Planning, Demande d'absence, Séries d'atelier ;
+         « Suivi des demandes » (conducteurs) en dernier -->
+    <div class="home-tiles espace-tuiles">
+      <div class="home-tile" id="tuile-notes-accueil" style="border-color:#EBD9A8" onclick="ouvrirMesNotes()" hidden>
+        <div class="tile-icon" style="background:#FCF1D6"><svg viewBox="0 0 24 24" fill="none" stroke="#7A5200" stroke-width="1.8"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
+        <div class="tile-body">
+          <div class="tile-title">Notes<span class="badge-notes" id="badge-notes-accueil" hidden></span></div>
+          <div class="tile-sub">Les notes que j’ai écrites, tous chantiers</div>
+        </div>
+        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
+      </div>
 
-      <!-- Lot 10 : petit matériel des poseurs (rattaché à aucun chantier) -->
-      <div class="home-tile" id="tuile-commander" style="border-color:#B8DCC6" onclick="location.href='commander.html'" hidden>
+      <div class="home-tile" style="border-color:#B8D0F0" onclick="ouvrirFiches(null)">
+        <div class="tile-icon" style="background:var(--blue-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        </div>
+        <div class="tile-body">
+          <div class="tile-title">Fiches</div>
+          <div class="tile-sub">Fabrication, cotes, réunion, bordereau, quitus, attestation, réception support</div>
+        </div>
+        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
+      </div>
+
+      <!-- 10.13 : « À commander » = Quincaillerie, Outils (le récapitulatif de 15 h 45) et Matériaux du chantier (l'ancien « Signaler ») -->
+      <div class="home-tile" id="tuile-commander" style="border-color:#B8DCC6" onclick="ouvrirCommander()">
         <div class="tile-icon" style="background:var(--green-l)">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.2L21 7H6"/></svg>
         </div>
         <div class="tile-body">
           <div class="tile-title">À commander</div>
-          <div class="tile-sub">Vis, consommables, outil en panne</div>
+          <div class="tile-sub">Quincaillerie, outils, matériaux du chantier</div>
         </div>
         <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
       </div>
@@ -301,15 +326,6 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
       </div>
 
-      <div class="home-tile" id="tuile-signalements-accueil" style="border-color:#F0C8C8" onclick="ouvrirSignalements(true)" hidden>
-        <div class="tile-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
-        <div class="tile-body">
-          <div class="tile-title">Signalements</div>
-          <div class="tile-sub">Casse, manquant, à recommander : le suivi</div>
-        </div>
-        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
-      </div>
-
       <div class="home-tile" id="tuile-series-accueil" style="border-color:#C9D3E6" onclick="location.href='series.html'" hidden>
         <div class="tile-icon" style="background:#E6ECF5"><svg viewBox="0 0 24 24" fill="none" stroke="#1A2B4A" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="4" x2="8" y2="20"/><line x1="11" y1="13" x2="18" y2="13"/><line x1="11" y1="16.5" x2="16" y2="16.5"/></svg></div>
         <div class="tile-body">
@@ -319,26 +335,15 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
       </div>
 
-      <div class="home-tile" id="tuile-notes-accueil" style="border-color:#EBD9A8" onclick="ouvrirMesNotes()" hidden>
-        <div class="tile-icon" style="background:#FCF1D6"><svg viewBox="0 0 24 24" fill="none" stroke="#7A5200" stroke-width="1.8"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
+      <!-- 10.13 : « Suivi des demandes » (signalements, quincaillerie et outils de tous les gars), pour les conducteurs -->
+      <div class="home-tile" id="tuile-signalements-accueil" style="border-color:#F0C8C8" onclick="ouvrirSignalements()" hidden>
+        <div class="tile-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
         <div class="tile-body">
-          <div class="tile-title">Notes<span class="badge-notes" id="badge-notes-accueil" hidden></span></div>
-          <div class="tile-sub">Les notes que j’ai écrites, tous chantiers</div>
+          <div class="tile-title">Suivi des demandes</div>
+          <div class="tile-sub">Matériaux du chantier, quincaillerie, outils</div>
         </div>
         <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
       </div>
-
-      <div class="home-tile" style="border-color:#B8D0F0" onclick="ouvrirFiches(null)">
-        <div class="tile-icon" style="background:var(--blue-l)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        </div>
-        <div class="tile-body">
-          <div class="tile-title">Fiche sans chantier choisi</div>
-          <div class="tile-sub">Toutes les fiches, chantier à taper</div>
-        </div>
-        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
-      </div>
-
     </div>
     <button type="button" class="lien-apropos" onclick="showPage('apropos')">ℹ️ À propos de l’appli (compte, version, installation, place utilisée)</button>
   </div>
@@ -382,28 +387,13 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
   </div>
   <div class="page-body">
     <div class="ch-entete" id="ch-entete"></div>
+    <!-- 10.13 : dans un chantier, l'ordre de Franck : Carnet, Notes, Fabrication, Prise de cotes, Réception support, Atelier,
+         Récapitulatif des notes. Le suivi des signalements du chantier est dans le Carnet. -->
     <button type="button" class="home-tile tuile-chantier" id="tuile-carnet" style="border-color:#B9C8E6" onclick="ouvrirCarnet()">
       <div class="tile-icon" style="background:#E6ECF7"><svg viewBox="0 0 24 24" fill="none" stroke="#1A2B4A" stroke-width="1.8"><path d="M4 4.5A2.5 2.5 0 016.5 2H20v17H6.5A2.5 2.5 0 004 21.5z"/><path d="M4 21.5A2.5 2.5 0 016.5 19H20v3H6.5A2.5 2.5 0 014 21.5z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg></div>
       <div class="tile-body">
         <div class="tile-title">Carnet</div>
         <div class="tile-sub">Les plans validés du chantier, lisibles au zoom</div>
-      </div>
-      <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
-    </button>
-    <!-- Lot 17 : les séries d'atelier du chantier, en lecture seule (cachée tant que les séries d'atelier sont éteintes) -->
-    <button type="button" class="home-tile tuile-chantier" id="tuile-atelier" style="border-color:#C9D6C0" onclick="ouvrirAtelier()" hidden>
-      <div class="tile-icon" style="background:#E9F1E3"><svg viewBox="0 0 24 24" fill="none" stroke="#2F5D1E" stroke-width="1.8"><path d="M3 21V9l6 4V9l6 4V4h6v17z"/><line x1="7" y1="17" x2="9" y2="17"/><line x1="13" y1="17" x2="15" y2="17"/></svg></div>
-      <div class="tile-body">
-        <div class="tile-title">Atelier</div>
-        <div class="tile-sub">Les séries du chantier : à faire, planifiée, prête à charger</div>
-      </div>
-      <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
-    </button>
-    <button type="button" class="home-tile tuile-chantier" id="tuile-signalements" style="border-color:#F0C8C8" onclick="ouvrirSignalements()">
-      <div class="tile-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
-      <div class="tile-body">
-        <div class="tile-title">Signalements</div>
-        <div class="tile-sub">Casse, manquant, à recommander : où ça en est</div>
       </div>
       <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
     </button>
@@ -415,6 +405,47 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
       </div>
       <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
     </button>
+    <a class="home-tile tuile-chantier" id="tuile-fab" href="fiche-fabrication.html" data-base="fiche-fabrication.html" style="border-color:#C8B8F0">
+        <div class="tile-icon" style="background:var(--purple-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="1.8">
+            <rect x="2" y="16" width="20" height="4" rx="1.5"/>
+            <circle cx="14" cy="9" r="5.5"/><circle cx="14" cy="9" r="1.8"/>
+          </svg>
+        </div>
+        <div class="tile-body"><div class="tile-title">Fabrication</div><div class="tile-sub">Divers, portes, croquis</div></div>
+        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
+    </a>
+    <a class="home-tile tuile-chantier" id="tuile-cotes" href="cotes.html" data-base="cotes.html" style="border-color:#B8D0F0">
+        <div class="tile-icon" style="background:var(--blue-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="1.8">
+            <rect x="2" y="7" width="20" height="10" rx="2.5"/>
+            <line x1="5.5" y1="7" x2="5.5" y2="11.5"/><line x1="9" y1="7" x2="9" y2="10"/>
+            <line x1="12.5" y1="7" x2="12.5" y2="11.5"/><line x1="16" y1="7" x2="16" y2="10"/>
+            <line x1="19.5" y1="7" x2="19.5" y2="11.5"/>
+          </svg>
+        </div>
+        <div class="tile-body"><div class="tile-title">Prise de cotes</div><div class="tile-sub">Façades & placards</div></div>
+        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
+    </a>
+    <a class="home-tile tuile-chantier" id="tuile-reception" href="reception-support.html" data-base="reception-support.html" style="border-color:#A8D8D0">
+        <div class="tile-icon" style="background:var(--teal-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="1.8">
+            <polyline points="9 11 12 14 22 4"/>
+            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+          </svg>
+        </div>
+        <div class="tile-body"><div class="tile-title">Réception support</div><div class="tile-sub">Contrôle & conformité</div></div>
+        <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
+    </a>
+    <!-- Lot 17 : les séries d'atelier du chantier, en lecture seule (cachée tant que les séries d'atelier sont éteintes) -->
+    <button type="button" class="home-tile tuile-chantier" id="tuile-atelier" style="border-color:#C9D6C0" onclick="ouvrirAtelier()" hidden>
+      <div class="tile-icon" style="background:#E9F1E3"><svg viewBox="0 0 24 24" fill="none" stroke="#2F5D1E" stroke-width="1.8"><path d="M3 21V9l6 4V9l6 4V4h6v17z"/><line x1="7" y1="17" x2="9" y2="17"/><line x1="13" y1="17" x2="15" y2="17"/></svg></div>
+      <div class="tile-body">
+        <div class="tile-title">Atelier</div>
+        <div class="tile-sub">Les séries du chantier : à faire, planifiée, prête à charger</div>
+      </div>
+      <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
+    </button>
     <button type="button" class="home-tile tuile-chantier" id="tuile-recap" style="border-color:#B0D8CC" onclick="ouvrirRecap()">
       <div class="tile-icon" style="background:var(--teal-l)"><svg viewBox="0 0 24 24" fill="none" stroke="#0D7A6B" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="15" x2="16" y2="15"/><line x1="8" y1="18" x2="13" y2="18"/></svg></div>
       <div class="tile-body">
@@ -423,13 +454,20 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
       </div>
       <div class="tile-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></div>
     </button>
+    <!-- « Fiches » (accueil) : toutes les fiches, le chantier se choisit dans la fiche -->
+    <div id="bloc-fiches">
     <div class="home-label">Fiches</div>
     <div class="fiches-grid">
 
-      <a class="fiche-card" href="signaler.html" data-base="signaler.html" style="border-color:#F0C8C8">
-        <div class="fiche-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
-        <div class="fiche-title">Signaler</div>
-        <div class="fiche-sub">Casse, manquant, à recommander</div>
+      <a class="fiche-card" href="fiche-fabrication.html" data-base="fiche-fabrication.html" style="border-color:#C8B8F0">
+        <div class="fiche-icon" style="background:var(--purple-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="1.8">
+            <rect x="2" y="16" width="20" height="4" rx="1.5"/>
+            <circle cx="14" cy="9" r="5.5"/><circle cx="14" cy="9" r="1.8"/>
+          </svg>
+        </div>
+        <div class="fiche-title">Fabrication</div>
+        <div class="fiche-sub">Divers, portes, croquis</div>
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
 
@@ -447,18 +485,34 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
 
-      <a class="fiche-card" href="fiche-fabrication.html" data-base="fiche-fabrication.html" style="border-color:#C8B8F0">
-        <div class="fiche-icon" style="background:var(--purple-l)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="1.8">
-            <rect x="2" y="16" width="20" height="4" rx="1.5"/>
-            <circle cx="14" cy="9" r="5.5"/><circle cx="14" cy="9" r="1.8"/>
+      <a class="fiche-card" href="note-reunion.html" data-base="note-reunion.html" style="border-color:#B0D8CC">
+        <div class="fiche-icon" style="background:var(--teal-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0D7A6B" stroke-width="1.8">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
           </svg>
         </div>
-        <div class="fiche-title">Fabrication</div>
-        <div class="fiche-sub">Divers, portes, croquis</div>
+        <div class="fiche-title">Note de réunion</div>
+        <div class="fiche-sub">Compte rendu & photos</div>
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
 
+      <!-- 10.13 : une seule carte « Bordereau » ; le choix Clés / Matériaux se fait ici, avant d'ouvrir la fiche (jamais de brouillon sans type) -->
+      <button type="button" class="fiche-card" id="carte-bordereau" style="border-color:#F0C8A0" aria-expanded="false" aria-controls="choix-bordereau" onclick="basculerBordereau()">
+        <div class="fiche-icon" style="background:#FDF0D6">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#7A4200" stroke-width="1.8">
+            <circle cx="7.5" cy="15.5" r="4.5"/>
+            <line x1="11.5" y1="11.5" x2="20" y2="3"/>
+            <line x1="18" y1="5" x2="21" y2="8"/>
+          </svg>
+        </div>
+        <div class="fiche-title">Bordereau</div>
+        <div class="fiche-sub">Clés (organigramme) ou matériaux remis</div>
+        <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>
+      </button>
+      <div class="choix-bordereau" id="choix-bordereau" hidden>
       <a class="fiche-card" href="bordereau.html?type=orga" data-base="bordereau.html?type=orga" style="border-color:#F0C8A0">
         <div class="fiche-icon" style="background:#FDF0D6">
           <svg viewBox="0 0 24 24" fill="none" stroke="#7A4200" stroke-width="1.8">
@@ -471,7 +525,6 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="fiche-sub">Remise organigramme & clés</div>
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
-
       <a class="fiche-card" href="bordereau.html?type=materiaux" data-base="bordereau.html?type=materiaux" style="border-color:#D0C8F0">
         <div class="fiche-icon" style="background:#EDE8F8">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="1.8">
@@ -484,6 +537,7 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="fiche-sub">Remise matériaux</div>
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
+      </div>
 
       <a class="fiche-card" href="quitus.html" data-base="quitus.html" style="border-color:#B0D8B0">
         <div class="fiche-icon" style="background:var(--green-l)">
@@ -494,36 +548,6 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         </div>
         <div class="fiche-title">Quitus</div>
         <div class="fiche-sub">Soldé & signature</div>
-        <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
-      </a>
-
-      <a class="fiche-card" href="reception-support.html" data-base="reception-support.html" style="border-color:#A8D8D0">
-        <div class="fiche-icon" style="background:var(--teal-l)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="1.8">
-            <polyline points="9 11 12 14 22 4"/>
-            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
-          </svg>
-        </div>
-        <div class="fiche-title">Réception support</div>
-        <div class="fiche-sub">Contrôle & conformité</div>
-        <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
-      </a>
-
-    </div>
-    <div class="home-label label-section">Conducteur de travaux</div>
-    <div class="fiches-grid">
-
-      <a class="fiche-card" href="note-reunion.html" data-base="note-reunion.html" style="border-color:#B0D8CC">
-        <div class="fiche-icon" style="background:var(--teal-l)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#0D7A6B" stroke-width="1.8">
-            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-          </svg>
-        </div>
-        <div class="fiche-title">Note de réunion</div>
-        <div class="fiche-sub">Compte rendu & photos</div>
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
 
@@ -540,6 +564,26 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
         <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
       </a>
 
+      <a class="fiche-card" href="reception-support.html" data-base="reception-support.html" style="border-color:#A8D8D0">
+        <div class="fiche-icon" style="background:var(--teal-l)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="1.8">
+            <polyline points="9 11 12 14 22 4"/>
+            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+          </svg>
+        </div>
+        <div class="fiche-title">Réception support</div>
+        <div class="fiche-sub">Contrôle & conformité</div>
+        <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
+      </a>
+
+      <a class="fiche-card" id="carte-signaler" href="signaler.html" data-base="signaler.html" style="border-color:#F0C8C8">
+        <div class="fiche-icon" style="background:var(--red-l)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+        <div class="fiche-title">Matériaux du chantier</div>
+        <div class="fiche-sub">Casse, manquant, à recommander (sans être connecté)</div>
+        <div class="fiche-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></div>
+      </a>
+
+    </div>
     </div>
   </div>
 </div>
@@ -556,13 +600,13 @@ body.loue-test .installer{padding-top:calc(56px + env(safe-area-inset-top,0px));
 </div>
 
 
-<script src="commun/config.js?v=9c38524b3e"></script>
-<script src="commun/api.js?v=9c38524b3e"></script>
-<script src="commun/ui.js?v=9c38524b3e"></script>
-<script src="commun/favoris.js?v=9c38524b3e"></script>
-<script src="commun/notes.js?v=9c38524b3e"></script>
-<script src="commun/commander.js?v=9c38524b3e"></script>
-<script src="commun/hors-ligne.js?v=9c38524b3e"></script>
+<script src="commun/config.js?v=a41f378f74"></script>
+<script src="commun/api.js?v=a41f378f74"></script>
+<script src="commun/ui.js?v=a41f378f74"></script>
+<script src="commun/favoris.js?v=a41f378f74"></script>
+<script src="commun/notes.js?v=a41f378f74"></script>
+<script src="commun/commander.js?v=a41f378f74"></script>
+<script src="commun/hors-ligne.js?v=a41f378f74"></script>
 <script>
 // ── Accueil (lot 2) : connexion, « Mes chantiers », fiches du chantier avec le chantier pré-rempli ──
 // Rien ici n'empêche de remplir une fiche : « Remplir une fiche sans être connecté » est toujours proposé,
@@ -799,10 +843,10 @@ function carteChantier(x, cle, avecEtoile) {
 function renderChantiers() {
   const c = LOUE.compte();
   const compte = MODE === 'compte' && !!c;
-  $('tuile-signalements-accueil').hidden = MODE !== 'compte';   // lot 7 : le suivi demande un compte
+  $('tuile-signalements-accueil').hidden = !(compte && c.profil.conducteur);   // 10.13 : « Suivi des demandes », conducteurs seulement
   $('tuile-notes-accueil').hidden = !compte;   // lot 13 : « Mes notes », pour tout compte (les conducteurs y retrouvent la vue « tous chantiers »)
   majTuileSeries(compte);                      // lot 16
-  majTuileCommander(compte);                   // 10.11
+  majTuileCommander();                         // 10.13 : toujours visible
   majBadgesNotes();
   majFavoris();
   const rg = LOUE.favoris.ranger(FAVORIS, CHANTIERS);
@@ -813,7 +857,7 @@ function renderChantiers() {
   // 1. « Mes chantiers » : les chantiers étoilés, par numéro (sans compte : rien ici, la liste entière est en dessous)
   if (!CHANTIERS.length) {
     elMes.innerHTML = compte && !c.profil.tous
-      ? vide('Aucun chantier pour l’instant', 'Le bureau doit cocher vos chantiers dans le Sheet. En attendant, toutes les fiches sont dans « Fiche sans chantier choisi », plus bas.', ICONE_MAISON)
+      ? vide('Aucun chantier pour l’instant', 'Le bureau doit cocher vos chantiers dans le Sheet. En attendant, toutes les fiches sont dans « Fiches », plus bas.', ICONE_MAISON)
       : vide('Aucun chantier', 'Ajoutez des chantiers dans l’onglet Chantiers du Sheet.', ICONE_MAISON);
   } else if (!compte) {
     elMes.innerHTML = '';
@@ -898,17 +942,22 @@ $('tous-container').addEventListener('click', clicChantier);
 // ── Un chantier : ses tuiles (carnet, signalements, notes) et ses fiches (chantier passé dans l'adresse) ; ou toutes les fiches sans chantier ──
 function ouvrirFiches(ch) {
   currentChantier = ch;
-  $('titre-chantier').textContent = ch ? ch.nom : 'Fiches (chantier à taper)';
+  $('titre-chantier').textContent = ch ? ch.nom : 'Fiches';
   $('ch-entete').innerHTML = ch
     ? [ch.reference ? 'Réf. ' + esc(ch.reference) : '', ch.adresse ? esc(ch.adresse) : '', ch.conducteur ? 'Conducteur : ' + esc(ch.conducteur) : ''].filter(Boolean).join('<br>')
     : 'Le chantier se tape dans la fiche. Une fiche remplie sans être connecté est gardée dans le téléphone et part après la connexion.';
-  $('tuile-signalements').hidden = !ch || MODE !== 'compte';   // le suivi demande un compte
   $('tuile-notes').hidden = !ch || MODE !== 'compte';           // lot 3 : les notes demandent un compte
   $('tuile-carnet').hidden = !ch || MODE !== 'compte';          // lot 4 : le carnet demande un compte
   $('tuile-recap').hidden = !ch || MODE !== 'compte';           // lot 8d : le récapitulatif des notes de réunion aussi
   $('tuile-atelier').hidden = !ch || MODE !== 'compte' || !seriesEnService('atelier');   // lot 17 : un compte, et les séries d'atelier allumées
+  // 10.13 : dans un chantier, Fabrication, Prise de cotes et Réception support sont des tuiles (visibles même sans compte) ;
+  // « Fiches » (sans chantier) montre la grille. « Matériaux du chantier » n'y est que pour qui n'est pas connecté (sinon : « À commander »).
+  ['tuile-fab', 'tuile-cotes', 'tuile-reception'].forEach(id => { $(id).hidden = !ch; });
+  $('bloc-fiches').hidden = !!ch;
+  $('carte-signaler').hidden = MODE === 'compte';
+  $('choix-bordereau').hidden = true; $('carte-bordereau').setAttribute('aria-expanded', 'false');
   majBadgesNotes();
-  document.querySelectorAll('#page-chantier-fiches a.fiche-card[data-base]').forEach(a => {
+  document.querySelectorAll('#page-chantier-fiches a[data-base]').forEach(a => {
     const base = a.getAttribute('data-base');
     a.setAttribute('href', ch ? base + (base.indexOf('?') > -1 ? '&' : '?') + 'chantier=' + encodeURIComponent(ch.nom) : base);
   });
@@ -916,6 +965,12 @@ function ouvrirFiches(ch) {
 }
 
 // ── Notes (lot 3) : celles du chantier ouvert ; lot 13 : « Mes notes » depuis l'accueil ──
+// 10.13 : la carte « Bordereau » déplie le choix Clés / Matériaux
+function basculerBordereau() {
+  const z = $('choix-bordereau'), ouvert = z.hidden;
+  z.hidden = !ouvert;
+  $('carte-bordereau').setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+}
 function ouvrirCarnet() {
   if (currentChantier) location.href = 'carnet.html?chantier=' + encodeURIComponent(currentChantier.nom);
 }
@@ -946,14 +1001,19 @@ function seriesEnService(quoi) {
 const CLE_COMMANDER = 'loue_commander_accueil_' + (LOUE.env || 'prod');
 function garderCommander(commander) {
   const c = LOUE.compte();
+  // 10.13 : réponse « inconnu » (Sheet illisible un instant, allume: null) → on garde ce qu'on savait
+  if (commander && commander.allume !== true && commander.allume !== false && 'allume' in commander) return;
   try { if (c) localStorage.setItem(CLE_COMMANDER, JSON.stringify({ id: c.profil.id, allume: !!(commander && commander.allume === true) })); } catch (e) {}
 }
-function majTuileCommander(compte) {
-  let allume = false;
+// 10.13 : la tuile est TOUJOURS visible (elle porte « Matériaux du chantier », qui marche sans interrupteur et sans compte).
+// Quincaillerie et Outils demandent un compte et l'interrupteur allumé : sinon, la tuile ouvre directement « Matériaux du chantier ».
+function commanderAllume() {
   const c = LOUE.compte();
-  try { const g = JSON.parse(localStorage.getItem(CLE_COMMANDER) || 'null'); allume = !!(g && c && g.id === c.profil.id && g.allume === true); } catch (e) {}
-  $('tuile-commander').hidden = !(compte && allume);
+  try { const g = JSON.parse(localStorage.getItem(CLE_COMMANDER) || 'null'); return !!(MODE === 'compte' && g && c && g.id === c.profil.id && g.allume === true); }
+  catch (e) { return false; }
 }
+function majTuileCommander() { $('tuile-commander').hidden = false; }
+function ouvrirCommander() { location.href = commanderAllume() ? 'commander.html' : (MODE === 'compte' ? 'signaler.html?eteint=1' : 'signaler.html'); }
 function majTuileSeries(compte) {
   let s = null;
   const c = LOUE.compte();
@@ -983,9 +1043,8 @@ function chargerBadgesNotes() {
 }
 
 // ── Suivi des signalements (lot 7) : ceux du chantier ouvert, ou tous (depuis l'accueil) ──
-function ouvrirSignalements(tous) {
-  location.href = 'signalements.html' + (!tous && currentChantier ? '?chantier=' + encodeURIComponent(currentChantier.nom) : '');
-}
+// 10.13 : depuis l'accueil seulement (tous les chantiers) ; ceux d'un chantier s'ouvrent depuis son Carnet
+function ouvrirSignalements() { location.href = 'signalements.html'; }
 
 // ── Planning ──
 // Lot 5c : la liste est relue à CHAQUE ouverture (un document retiré disparaît, le compte connecté peut avoir changé),

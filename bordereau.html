@@ -9,9 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9c38524b3e">
-<link rel="stylesheet" href="commun/fiche.css?v=9c38524b3e">
+<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
+<link rel="stylesheet" href="commun/fiche.css?v=a41f378f74">
 <style>
+[hidden]{display:none!important;}   /* 10.13 : un élément caché le reste (champs retirés de l’écran) */
 .declaration{background:var(--bg);border-radius:var(--r);padding:10px 12px;border:1px solid var(--border);font-size:15px;color:var(--muted);line-height:1.5;}
 .mention-rouge{background:#FFF0F0;border:1.5px solid #EFC0C0;border-radius:var(--r);padding:12px 14px;margin-bottom:12px;font-size:14px;color:var(--red);line-height:1.5;}
 </style>
@@ -29,8 +30,14 @@
 
   <div class="val-banner" id="valBanner" role="alert"></div>
 
-  <!-- DESTINATAIRES -->
-  <div class="section">
+  <!-- 10.13 : bordereau réuni (accord de Franck du 14/12/2026) — ce qui est remis : Clés ou Matériaux -->
+  <div class="choix-row choix-demande" id="choix-bordereau" style="margin-bottom:12px">
+    <a class="choix" id="choix-cles" href="bordereau.html?type=orga"><span>Clés</span></a>
+    <a class="choix" id="choix-materiaux" href="bordereau.html?type=materiaux"><span>Matériaux</span></a>
+  </div>
+
+  <!-- DESTINATAIRES — 10.13 : cachés ; le serveur ajoute lui-même le conducteur du chantier (comme avant) -->
+  <div class="section" id="bloc-destinataires" hidden>
     <div class="section-head" style="color:var(--teal)">Destinataires</div>
     <div class="section-body">
       <div class="aide">Le conducteur du chantier reçoit automatiquement une copie. Ajoutez ici les autres destinataires (2 adresses hors liste au maximum).</div>
@@ -54,52 +61,52 @@
           <datalist id="liste-chantiers"></datalist>
           <div class="listes-info" id="listes-info"></div>
         </div>
-        <div class="meta-field">
+        <div class="meta-field" hidden>
           <label class="meta-label" for="meta-date">Date</label>
           <input class="meta-input" id="meta-date" readonly>
         </div>
-        <div class="meta-field">
+        <div class="meta-field" hidden>
           <label class="meta-label" for="meta-heure">Heure</label>
           <input class="meta-input" id="meta-heure" readonly>
         </div>
-        <div class="meta-field meta-full">
+        <div class="meta-field meta-full" id="champ-soussigne">
           <label class="meta-label" for="meta-soussigne">Je soussigné(e) <span class="oblig">*</span> — Entreprise Loué Menuiserie</label>
           <input class="meta-input" id="meta-soussigne" placeholder="Nom de la personne qui remet" list="liste-soussignes" autocomplete="off">
           <datalist id="liste-soussignes"></datalist>
         </div>
-        <div class="meta-field meta-full declaration">Déclare par la présente avoir remis en main propre à :</div>
+        <div class="meta-field meta-full declaration" id="declaration">Déclare par la présente avoir remis en main propre à :</div>
         <div class="meta-field meta-full">
-          <label class="meta-label" for="meta-preneur">Nom et prénom du preneur <span class="oblig">*</span></label>
+          <label class="meta-label" for="meta-preneur">Remis à : nom du preneur <span class="oblig">*</span></label>
           <input class="meta-input" id="meta-preneur" placeholder="Nom Prénom" autocomplete="off">
         </div>
-        <div class="meta-field">
+        <div class="meta-field" hidden>
           <label class="meta-label" for="meta-fonction">Fonction</label>
           <input class="meta-input" id="meta-fonction" placeholder="Choisir ou saisir" list="liste-fonctions" autocomplete="off">
           <datalist id="liste-fonctions"></datalist>
         </div>
         <div class="meta-field">
-          <label class="meta-label" for="meta-entreprise">Entreprise ou particulier <span class="oblig">*</span></label>
+          <label class="meta-label" for="meta-entreprise">Son entreprise, ou « Particulier » <span class="oblig">*</span></label>
           <input class="meta-input" id="meta-entreprise" placeholder="Nom de l'entreprise, ou « Particulier »" autocomplete="off">
         </div>
         <div class="meta-field">
-          <label class="meta-label" for="meta-type">Type <span class="oblig">*</span></label>
+          <label class="meta-label" for="meta-type" id="label-type">Quoi ? <span class="oblig">*</span></label>
           <input class="meta-input" id="meta-type" placeholder="Choisir ou saisir" list="liste-types" autocomplete="off">
           <datalist id="liste-types"></datalist>
         </div>
         <div class="meta-field">
-          <label class="meta-label" for="meta-nombre">Nombre <span class="oblig" id="nombre-oblig">*</span></label>
+          <label class="meta-label" for="meta-nombre">Combien ? <span class="oblig" id="nombre-oblig">*</span></label>
           <input class="meta-input" id="meta-nombre" inputmode="numeric" placeholder="Ex. : 2" autocomplete="off">
         </div>
         <!-- Bordereau matériaux : liste proposée d'après le Type (onglet « Matériaux bordereau » du Sheet), modifiable -->
         <div class="meta-field meta-full" id="champ-liste" style="display:none">
-          <label class="meta-label" for="meta-liste">Matériaux remis</label>
+          <label class="meta-label" for="meta-liste">Matériaux remis (facultatif)</label>
           <textarea class="meta-input" id="meta-liste" placeholder="Une ligne par matériau, par exemple : 2 × Vis inox"></textarea>
           <input type="hidden" id="meta-liste-auto">
           <div id="aide-liste" style="display:none;font-size:12px;color:var(--muted);margin-top:4px">Liste proposée d’après le Type : vous pouvez la modifier.</div>
           <button class="btn btn-secondary btn-petit" type="button" id="btn-liste-type" style="display:none;margin-top:6px" onclick="remplacerParListeDuType()"></button>
         </div>
         <div class="meta-field meta-full">
-          <label class="meta-label" for="meta-commentaires">Commentaires</label>
+          <label class="meta-label" for="meta-commentaires">Commentaires (facultatif)</label>
           <textarea class="meta-input" id="meta-commentaires" placeholder="Observations, remarques (le micro du clavier permet de dicter)"></textarea>
         </div>
       </div>
@@ -108,7 +115,7 @@
 
   <!-- PHOTOS -->
   <div class="section">
-    <div class="section-head" style="color:var(--teal)">Photos <span class="oblig">*</span></div>
+    <div class="section-head" style="color:var(--teal)">Photo (facultative)</div>
     <div class="section-body">
       <input type="file" id="photo-cam" accept="image/*" capture="environment" hidden onchange="ajouterPhotos(this.files);this.value=''">
       <input type="file" id="photo-galerie" accept="image/*" multiple hidden onchange="ajouterPhotos(this.files);this.value=''">
@@ -120,12 +127,18 @@
     </div>
   </div>
 
+  <!-- MENTION (organigramme seulement) — 10.13 : AVANT la signature, pour que le preneur la lise avant de signer -->
+  <div class="mention-rouge" id="mention-orga" hidden>
+    ⚠️ <strong>Le preneur est informé qu'en cas de perte d'un passe général, l'ensemble de l'organigramme est à refaire. Les frais sont supportés par le preneur de la clé.</strong><br>
+    En cas de perte d'une clé, un forfait de refabrication de <strong>100 € HT</strong> sera facturé au preneur en plus du prix de la clé ou du cylindre complet.
+  </div>
+
   <!-- SIGNATURES -->
   <div class="section">
-    <div class="section-head" style="color:var(--green)">Signatures</div>
+    <div class="section-head" style="color:var(--green)">Signature du preneur <span class="oblig">*</span></div>
     <div class="section-body">
       <div class="sig-row">
-        <div class="sig-box">
+        <div class="sig-box" hidden>
           <div class="sig-label">Entreprise Loué <button class="btn btn-secondary btn-petit" type="button" onclick="SIG.loue.effacer()">Effacer</button></div>
           <canvas class="sig" id="sig-loue"></canvas>
         </div>
@@ -137,11 +150,6 @@
     </div>
   </div>
 
-  <!-- MENTION (organigramme seulement) -->
-  <div class="mention-rouge" id="mention-orga" hidden>
-    ⚠️ <strong>Le preneur est informé qu'en cas de perte d'un passe général, l'ensemble de l'organigramme est à refaire. Les frais sont supportés par le preneur de la clé.</strong><br>
-    En cas de perte d'une clé, un forfait de refabrication de <strong>100 € HT</strong> sera facturé au preneur en plus du prix de la clé ou du cylindre complet.
-  </div>
 
 </div>
 
@@ -164,23 +172,40 @@
   </div>
 </div>
 
-<script src="commun/config.js?v=9c38524b3e"></script>
-<script src="commun/api.js?v=9c38524b3e"></script>
-<script src="commun/ui.js?v=9c38524b3e"></script>
-<script src="commun/photos.js?v=9c38524b3e"></script>
-<script src="commun/signature.js?v=9c38524b3e"></script>
-<script src="commun/brouillon.js?v=9c38524b3e"></script>
-<script src="commun/hors-ligne.js?v=9c38524b3e"></script>
-<script src="commun/adresses.js?v=9c38524b3e"></script>
-<script src="commun/destinataires.js?v=9c38524b3e"></script>
-<script src="modeles/mise-en-page.js?v=9c38524b3e"></script>
-<script src="modeles/bordereau.js?v=9c38524b3e"></script>
+<script src="commun/config.js?v=a41f378f74"></script>
+<script src="commun/api.js?v=a41f378f74"></script>
+<script src="commun/ui.js?v=a41f378f74"></script>
+<script src="commun/photos.js?v=a41f378f74"></script>
+<script src="commun/signature.js?v=a41f378f74"></script>
+<script src="commun/brouillon.js?v=a41f378f74"></script>
+<script src="commun/hors-ligne.js?v=a41f378f74"></script>
+<script src="commun/adresses.js?v=a41f378f74"></script>
+<script src="commun/destinataires.js?v=a41f378f74"></script>
+<script src="modeles/mise-en-page.js?v=a41f378f74"></script>
+<script src="modeles/bordereau.js?v=a41f378f74"></script>
 <script>
 'use strict';
 // ── Organigramme ou matériaux : choisi par l'adresse (bordereau.html?type=orga ou ?type=materiaux) ──
 const ORGA = new URLSearchParams(location.search).get('type') !== 'materiaux';
 const TYPE_DOC = ORGA ? 'bordereau-orga' : 'bordereau-materiaux';
 const LIBELLE = ORGA ? 'Bordereau organigramme' : 'Bordereau matériaux';
+// 10.13 : les deux boutons Clés / Matériaux gardent le chantier de l'adresse ; celui de la page est allumé
+(function () {
+  let ch = '';
+  try { ch = new URLSearchParams(location.search).get('chantier') || ''; } catch (e) {}
+  const suite = ch ? '&chantier=' + encodeURIComponent(ch) : '';
+  const cles = document.getElementById('choix-cles'), mat = document.getElementById('choix-materiaux');
+  cles.href = 'bordereau.html?type=orga' + suite; mat.href = 'bordereau.html?type=materiaux' + suite;
+  (ORGA ? cles : mat).classList.add('choix-actif'); (ORGA ? cles : mat).setAttribute('aria-current', 'page');
+  (ORGA ? mat : cles).addEventListener('click', ev => {
+    const rempli = ['meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-commentaires'].some(id => document.getElementById(id).value.trim());
+    if (rempli && !confirm('Passer au bordereau « ' + (ORGA ? 'Matériaux' : 'Clés') + ' » ? Ce que tu as tapé ici reste gardé dans le brouillon de ce bordereau-ci.')) ev.preventDefault();
+  });
+})();
+// 10.13 : connecté, « Je soussigné(e) » est le compte : le champ et la phrase disparaissent de l'écran (le PDF ne change pas)
+const COMPTE_NOM = (LOUE.compte() && LOUE.compte().profil && LOUE.compte().profil.nom) || '';
+document.getElementById('champ-soussigne').hidden = !!COMPTE_NOM;
+document.getElementById('declaration').hidden = !!COMPTE_NOM;
 document.title = 'Loué App — ' + LIBELLE;
 document.getElementById('titre-page').textContent = LIBELLE;
 document.getElementById('mention-orga').hidden = !ORGA;
@@ -308,7 +333,7 @@ const BROUILLON = LOUE.brouillon({
     sigLoue: SIG.loue.lireTraits(), sigPreneur: SIG.preneur.lireTraits(),
   }),
   restaurer: x => {
-    DEST.remettre(x.destinataires);
+    // 10.13 : le bloc Destinataires est caché : un ancien brouillon ne remet pas d'adresses que le poseur ne verrait plus
     photos = (x.photos || []).filter(p => p.blob).map(p => ({ id: p.id, blob: p.blob, url: URL.createObjectURL(p.blob), label: p.label || '' }));
     afficherPhotos();
     if (x.sigLoue) SIG.loue.ecrireTraits(x.sigLoue);
@@ -323,7 +348,7 @@ function donneesFiche(pourApercu) {
   return {
     type: TYPE_DOC,
     chantier: v('meta-chantier'), date: v('meta-date'), heure: v('meta-heure'),
-    soussigne: v('meta-soussigne'), preneur: v('meta-preneur'), fonction: v('meta-fonction'),
+    soussigne: COMPTE_NOM || v('meta-soussigne'), preneur: v('meta-preneur'), fonction: v('meta-fonction'),
     entreprise: v('meta-entreprise'), typeDoc: v('meta-type'), nombre: v('meta-nombre'),
     listeMateriaux: ORGA ? '' : v('meta-liste'),
     commentaires: document.getElementById('meta-commentaires').value,
@@ -364,8 +389,10 @@ async function envoyer() {
   if (!DEST.verifierAvantEnvoi()) return;   // adresse tapée mais pas encore validée
   const erreurs = [];
   const champ = id => document.getElementById(id);
-  const obligatoires = [['meta-soussigne', 'nom du soussigné'], ['meta-preneur', 'preneur'], ['meta-entreprise', 'entreprise ou particulier'], ['meta-type', 'type']];
-  if (!ORGA) obligatoires.push(['meta-nombre', 'nombre']);
+  const obligatoires = [['meta-preneur', 'nom du preneur'], ['meta-entreprise', 'entreprise ou « Particulier »'], ['meta-type', 'quoi']];
+  if (!COMPTE_NOM) obligatoires.unshift(['meta-soussigne', 'nom du soussigné']);
+  if (!ORGA) obligatoires.push(['meta-nombre', 'combien']);
+  champ('meta-soussigne').classList.remove('error');
   ['meta-chantier'].concat(obligatoires.map(o => o[0])).forEach(id => champ(id).classList.remove('error'));
   const nomChantier = champ('meta-chantier').value.trim();
   const listeChantiers = (LISTES.chantiers || []).map(c => String(c.nom).toLowerCase());
@@ -376,7 +403,7 @@ async function envoyer() {
     }
   }
   obligatoires.forEach(([id, nom]) => { if (!champ(id).value.trim()) { champ(id).classList.add('error'); erreurs.push(nom + ' manquant'); } });
-  if (!photos.length) erreurs.push('au moins une photo');
+  if (SIG.preneur.estVide()) erreurs.push('signature du preneur manquante');   // 10.13 : la photo devient facultative, la signature du preneur obligatoire
   const bandeau = document.getElementById('valBanner');
   if (erreurs.length) {
     bandeau.textContent = 'À compléter : ' + erreurs.join(', ') + '.';

@@ -24,7 +24,8 @@
 
   D.MAX_QUOI = 80;
   D.MAX_QUANTITE = 30;
-  D.SORTES = { commander: 'À commander', panne: 'Outil en panne' };
+  D.SORTES = { commander: 'À commander', panne: 'Outil en panne' };   // ce qu'écrit l'onglet « Demandes » (inchangé)
+  D.NOMS = { commander: 'Quincaillerie', panne: 'Outils' };           // 10.13 : ce que la page montre
   D.TEXTE_ATTENTE = 'partira dans le prochain récapitulatif';
   D.MAX_BOUTONS = 5;        // lot 10a-2 : gros boutons des articles habituels, au plus
   D.MAX_PROPOSITIONS = 3;   // propositions pendant la frappe, au plus (clavier ouvert : peu de place)
