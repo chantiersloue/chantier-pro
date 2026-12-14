@@ -1,9 +1,15 @@
-# Feuille de route — mise à jour du 12/12/2026 : planning 1.12 construit sur `lot-22` (pas encore dans ton dossier), rien sur TEST
+# Feuille de route — mise à jour du 14/12/2026 : planning 1.12 dans ton dossier ; planning 1.13 construit sur `lot-23` (pas encore dans ton dossier), rien sur TEST
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 nonies. 14/12/2026 : planning 1.13 construit — branche `lot-23` (pas encore dans ton dossier)
+
+- **Ton dossier `chantier-pro-lot16`** contient la 1.12 (planning `889eecbb9d`, publication `83af31bee4`), pour ta séance du 14/12 (`docs/essais-1-12.md`, puis le bloc D).
+- **Planning 1.13** (tes réponses du 14/12) : « ⏳ chantier — désignation » écrit dans la semaine avant le numéro, remplacé par le numéro à son arrivée ; alertes de COMMANDES affichées dans « État » ; rubrique « Livraisons après le besoin » dans le point du lundi. Planning `c75a2a75ea`, publication `52b5e27e0e` ; serveur v11.12 et appli 10.12 inchangés. Essais : `docs/essais-1-13.md` (30 minutes), après ta séance 1.12.
+- Types de portes (fichier privé, TYPES À COLLER) : EI30 et EI60 ajoutés.
 
 ## 0 octies. 12/12/2026 : tes retours des essais 1.11 sont construits — branche `lot-22` (pas encore dans ton dossier)
 
