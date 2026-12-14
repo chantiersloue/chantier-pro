@@ -1,9 +1,17 @@
-# Feuille de route — mise à jour du 14/12/2026 : planning 1.12 dans ton dossier ; planning 1.13 construit sur `lot-23` (pas encore dans ton dossier), rien sur TEST
+# Feuille de route — mise à jour du 14/12/2026 (soir) : planning 1.13 dans ton dossier, production du planning en cours ; réorganisation de l'appli (serveur v11.13, appli 10.13) construite sur `lot-24`, rien sur TEST
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 decies. 14/12/2026 (soir) : la réorganisation de l'appli est construite — branche `lot-24` (pas encore dans ton dossier)
+
+- **Ton dossier `chantier-pro-lot16`** contient la 1.13 et la procédure `docs/production-planning.md` (planning en production, serveur v11.12, appli 10.12, interrupteur « À commander » éteint).
+- **La livraison suivante est sur la branche `lot-24`** (dossier `chantier-pro-lot18`, commit `d6da030`, poussée sur GitHub) : **serveur v11.13** (TEST avec porte **`1f85acda4e`**, production **`0622ba7895`**) et **appli 10.13** (pages **`a41f378f74`**). Le planning ne change pas (1.13).
+- **Dedans** : une seule tuile « À commander » (Quincaillerie, Outils, Matériaux du chantier, case « Urgent ») ; accueil, Fiches et chantier réordonnés ; « Suivi des demandes » pour les conducteurs ; bordereau réduit (Clés / Matériaux).
+- **Relecture indépendante (un tour)** : aucun bloquant, 4 importants corrigés (`DECISIONS.md`, D24-14 et D24-15).
+- **Quand tu le demandes** : j'amène `lot-24` dans `chantier-pro-lot16`. Feuille d'essais : `docs/essais-reorganisation.md` (50 minutes ; **serveur d'abord, puis la copie d'essai**). Production : marche 7 de `docs/production-atelier.md`.
 
 ## 0 nonies. 14/12/2026 : planning 1.13 construit — branche `lot-23` (pas encore dans ton dossier)
 
