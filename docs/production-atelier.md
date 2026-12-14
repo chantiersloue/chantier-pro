@@ -2,7 +2,7 @@
 
 > Pour Franck. Versions de cette livraison : **Planning Loué 1.13**, **serveur v11.12**, **appli 10.12**.
 > **Tout part ensemble, dans l'ordre ci-dessous** : le planning 1.13 (marche 4), puis le serveur v11.12 et l'appli 10.12 (marche 3). Si un planning 1.9 à 1.12 est déjà en production, la 1.13 se recolle par-dessus par les mêmes gestes de la marche 4.
-> **Ensuite, la réorganisation de l'appli (serveur v11.13, appli 10.13)** : marche 7, en bas. Elle se fait **après** les marches 3 et 4 (planning 1.13, serveur v11.12, appli 10.12, déjà décrites dans `docs/production-planning.md`) et après tes essais `docs/essais-reorganisation.md`.
+> **Décision de Franck du 14/12 (soir)** : une seule mise en production du serveur et de l'appli, **directement en v11.13 / 10.13** (marche 3 faite avec la v11.13, qui contient la marche 7). L'ordre à suivre est l'étape 8 de `docs/production-planning.md`, après tes essais `docs/essais-reorganisation.md`.
 > **Nouveau en 1.13** : seul le planning change. Une série tapée dans la grille et placée avant son numéro s'écrit tout de suite dans sa semaine (« ⏳a3f9 chantier — désignation »), remplacée par le numéro à son arrivée ; dans COMMANDES, l'alerte s'affiche dans la case « État » ; le point du lundi liste les livraisons après le besoin.
 > **Nouveau en 1.12** : seul le planning change (le serveur et l'appli restent ceux de la 1.11). La grille de PRÉVISION ATELIER perd sa colonne Alerte (les alertes deviennent des notes sur la case N°) ; une série tapée dans la grille se place avant son numéro.
 > **Nouveau en 1.11** : le programme de **publication se colle avant** celui du planning ; et « Faite le » change de place dans SÉRIES, toute seule, **après** l'allumage des séries (marche 6).
@@ -124,8 +124,8 @@ Laisse passer au moins un jour entre deux lignes, pour voir l'effet de chacune.
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.13 | `0622ba7895` |
-| Pages de l'appli | 10.13 | `a41f378f74` |
+| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.13 | `37c08873cf` |
+| Pages de l'appli | 10.13 | `9982fdd0c3` |
 
 **Le serveur d'abord, les pages ensuite.** Une page 10.13 avec l'ancien serveur ignore la case « Urgent » (la demande part à 15 h 45) et « Suivi des demandes » dit « serveur pas à jour ». L'inverse (serveur v11.13, pages 10.12) marche comme avant.
 

@@ -112,6 +112,13 @@ test('quitus, bordereaux, attestation : signatures AVANT les photos (une photo q
   });
 });
 
+test('10.13 — bordereau de clés : « Numéros / repères » imprimé (texte échappé) ; jamais pour les matériaux ; absent s’il est vide', () => {
+  const o = M.modele_bordereau({ type: 'bordereau-orga', nombre: '3', typeDoc: 'Clé', reperesCles: 'clé 12, passe <b>général</b>' }, esc);
+  assert.ok(/Numéros \/ repères : <span[^>]*>clé 12, passe &lt;b&gt;général&lt;\/b&gt;<\/span>/.test(o), o);
+  assert.ok(!/Numéros \/ repères/.test(M.modele_bordereau({ type: 'bordereau-materiaux', nombre: '1', typeDoc: 'Kit', reperesCles: 'clé 12' }, esc)));
+  assert.ok(!/Numéros \/ repères/.test(M.modele_bordereau({ type: 'bordereau-orga', nombre: '1', typeDoc: 'Clé', reperesCles: '  ' }, esc)));
+});
+
 test('réception support : photos de chaque point sur leurs pages, titre du point en haut de chaque page', () => {
   const html = M.modele_reception({ chantier: 'C', points: [{ label: 'Planéité', state: 'nok', photos: [photo(1600, 1200), photo(1200, 1600)] },
     { label: 'Sol', state: 'ok', photos: [] }] }, esc);

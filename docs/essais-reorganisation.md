@@ -17,8 +17,8 @@
 
 | Quoi | Version | Empreinte |
 |---|---|---|
-| Serveur de TEST (avec porte) | v11.13 | `1f85acda4e` |
-| Pages de l'appli | 10.13 | `a41f378f74` |
+| Serveur de TEST (avec porte) | v11.13 | `6920f7a970` |
+| Pages de l'appli | 10.13 | `9982fdd0c3` |
 | Programme du planning, inchangé | Planning Loué 1.13 | `c75a2a75ea` |
 
 ## Bloc 1 — installation (5 minutes)
@@ -63,10 +63,10 @@ Avant **15 h 45** pour B2, B3 et B5 (sinon tout part dans le récapitulatif de d
 
 | N° | Geste | Ce que tu dois voir |
 |---|---|---|
-| C1 | Fiches → Bordereau → **Clés** | en haut, **Clés** (allumé) et **Matériaux**. Puis : Chantier ; **pas** de « Je soussigné » (c'est ton compte) ; « Remis à : nom du preneur », « Son entreprise, ou « Particulier » », « Quoi ? », « Combien ? », Commentaires (facultatif), Photo (facultative), la mention rouge sur la perte de clés, puis **Signature du preneur** (une seule case). Plus de date, d'heure, de fonction, de destinataires ni de signature Loué |
-| C2 | Touche **Envoyer le bordereau** sans rien remplir | « À compléter : … nom du preneur, entreprise ou « Particulier », quoi, signature du preneur manquante » (« combien » seulement pour Matériaux) |
-| C3 | Remplis le minimum (chantier, preneur, « Particulier », un type, signe), **sans photo**, Envoyer | accepté ; le PDF reçu a le même aspect qu'avant : ton nom dans « Je soussigné(e) », la date et l'heure, la signature du preneur ; la case de la signature Loué est vide |
-| C4 | Touche **Matériaux** en haut | le bordereau matériaux, le chantier gardé ; « Combien ? » obligatoire ; pas de mention rouge |
+| C1 | Fiches → Bordereau → **Clés** | en haut, **Clés** (allumé) et **Matériaux**. Puis : Chantier ; **pas** de « Je soussigné » (c'est ton compte) ; « Remis à : nom du preneur », « Son entreprise, ou « Particulier » », « Quoi ? », « Combien ? », « Numéros / repères des clés (facultatif) », Commentaires (facultatif), Photo (facultative), la mention rouge sur la perte de clés, puis **Signature du preneur** (une seule case). Plus de date, d'heure, de fonction, de destinataires ni de signature Loué |
+| C2 | Touche **Envoyer le bordereau** sans rien remplir | « À compléter : … nom du preneur, entreprise ou « Particulier », quoi, combien, signature du preneur manquante » |
+| C3 | Remplis le minimum (chantier, preneur, « Particulier », un type, un nombre, signe), écris « clé 12, passe général » dans les repères, **sans photo**, Envoyer | accepté ; le PDF reçu a le même aspect qu'avant : ton nom dans « Je soussigné(e) », la date et l'heure, « Numéros / repères : clé 12, passe général » sous le nombre de clés, la signature du preneur ; la case de la signature Loué est vide |
+| C4 | Touche **Matériaux** en haut | le bordereau matériaux, le chantier gardé ; pas de ligne des repères ni de mention rouge |
 | C5 | Hors réseau (mode avion) : remplis et envoie un bordereau, puis remets le réseau | « ⏳ en attente », puis il part tout seul |
 
 ## Bloc D — « Suivi des demandes » et les anciens brouillons (10 minutes)

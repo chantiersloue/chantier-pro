@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=a41f378f74">
-<link rel="stylesheet" href="commun/fiche.css?v=a41f378f74">
+<link rel="stylesheet" href="commun/style.css?v=9982fdd0c3">
+<link rel="stylesheet" href="commun/fiche.css?v=9982fdd0c3">
 <style>
 [hidden]{display:none!important;}   /* 10.13 : un élément caché le reste (champs retirés de l’écran) */
 .declaration{background:var(--bg);border-radius:var(--r);padding:10px 12px;border:1px solid var(--border);font-size:15px;color:var(--muted);line-height:1.5;}
@@ -97,6 +97,11 @@
           <label class="meta-label" for="meta-nombre">Combien ? <span class="oblig" id="nombre-oblig">*</span></label>
           <input class="meta-input" id="meta-nombre" inputmode="numeric" placeholder="Ex. : 2" autocomplete="off">
         </div>
+        <!-- 10.13 (réponse de Franck du 14/12) : clés seulement, facultatif, imprimé dans le PDF -->
+        <div class="meta-field meta-full" id="champ-reperes" hidden>
+          <label class="meta-label" for="meta-reperes">Numéros / repères des clés (facultatif)</label>
+          <input class="meta-input" id="meta-reperes" placeholder="Ex. : clé 12, passe général" autocomplete="off">
+        </div>
         <!-- Bordereau matériaux : liste proposée d'après le Type (onglet « Matériaux bordereau » du Sheet), modifiable -->
         <div class="meta-field meta-full" id="champ-liste" style="display:none">
           <label class="meta-label" for="meta-liste">Matériaux remis (facultatif)</label>
@@ -172,17 +177,17 @@
   </div>
 </div>
 
-<script src="commun/config.js?v=a41f378f74"></script>
-<script src="commun/api.js?v=a41f378f74"></script>
-<script src="commun/ui.js?v=a41f378f74"></script>
-<script src="commun/photos.js?v=a41f378f74"></script>
-<script src="commun/signature.js?v=a41f378f74"></script>
-<script src="commun/brouillon.js?v=a41f378f74"></script>
-<script src="commun/hors-ligne.js?v=a41f378f74"></script>
-<script src="commun/adresses.js?v=a41f378f74"></script>
-<script src="commun/destinataires.js?v=a41f378f74"></script>
-<script src="modeles/mise-en-page.js?v=a41f378f74"></script>
-<script src="modeles/bordereau.js?v=a41f378f74"></script>
+<script src="commun/config.js?v=9982fdd0c3"></script>
+<script src="commun/api.js?v=9982fdd0c3"></script>
+<script src="commun/ui.js?v=9982fdd0c3"></script>
+<script src="commun/photos.js?v=9982fdd0c3"></script>
+<script src="commun/signature.js?v=9982fdd0c3"></script>
+<script src="commun/brouillon.js?v=9982fdd0c3"></script>
+<script src="commun/hors-ligne.js?v=9982fdd0c3"></script>
+<script src="commun/adresses.js?v=9982fdd0c3"></script>
+<script src="commun/destinataires.js?v=9982fdd0c3"></script>
+<script src="modeles/mise-en-page.js?v=9982fdd0c3"></script>
+<script src="modeles/bordereau.js?v=9982fdd0c3"></script>
 <script>
 'use strict';
 // ── Organigramme ou matériaux : choisi par l'adresse (bordereau.html?type=orga ou ?type=materiaux) ──
@@ -198,7 +203,7 @@ const LIBELLE = ORGA ? 'Bordereau organigramme' : 'Bordereau matériaux';
   cles.href = 'bordereau.html?type=orga' + suite; mat.href = 'bordereau.html?type=materiaux' + suite;
   (ORGA ? cles : mat).classList.add('choix-actif'); (ORGA ? cles : mat).setAttribute('aria-current', 'page');
   (ORGA ? mat : cles).addEventListener('click', ev => {
-    const rempli = ['meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-commentaires'].some(id => document.getElementById(id).value.trim());
+    const rempli = ['meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-commentaires'].some(id => document.getElementById(id).value.trim());
     if (rempli && !confirm('Passer au bordereau « ' + (ORGA ? 'Matériaux' : 'Clés') + ' » ? Ce que tu as tapé ici reste gardé dans le brouillon de ce bordereau-ci.')) ev.preventDefault();
   });
 })();
@@ -209,7 +214,7 @@ document.getElementById('declaration').hidden = !!COMPTE_NOM;
 document.title = 'Loué App — ' + LIBELLE;
 document.getElementById('titre-page').textContent = LIBELLE;
 document.getElementById('mention-orga').hidden = !ORGA;
-document.getElementById('nombre-oblig').hidden = ORGA;   // nombre obligatoire pour les matériaux seulement (comme avant)
+document.getElementById('champ-reperes').hidden = !ORGA;   // 10.13 : « Combien ? » obligatoire pour les deux (clés et matériaux)
 
 // ── État de la fiche ──
 let photos = [];
@@ -351,6 +356,7 @@ function donneesFiche(pourApercu) {
     soussigne: COMPTE_NOM || v('meta-soussigne'), preneur: v('meta-preneur'), fonction: v('meta-fonction'),
     entreprise: v('meta-entreprise'), typeDoc: v('meta-type'), nombre: v('meta-nombre'),
     listeMateriaux: ORGA ? '' : v('meta-liste'),
+    reperesCles: ORGA ? v('meta-reperes') : '',
     commentaires: document.getElementById('meta-commentaires').value,
     sigLoue: SIG.loue.versDataUrl(), sigPreneur: SIG.preneur.versDataUrl(),
     destinataires: DEST.liste(),   // le serveur ajoute lui-même le conducteur du chantier (ou Franck)
@@ -373,7 +379,7 @@ function imprimer(enPdf) {
 }
 
 function viderFiche() {
-  ['meta-preneur', 'meta-fonction', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-commentaires', 'meta-liste', 'meta-liste-auto'].forEach(id => { document.getElementById(id).value = ''; });
+  ['meta-preneur', 'meta-fonction', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-commentaires', 'meta-liste', 'meta-liste-auto'].forEach(id => { document.getElementById(id).value = ''; });
   majChampListe(); majAideListe();
   DEST.vider();
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; afficherPhotos();
@@ -391,7 +397,7 @@ async function envoyer() {
   const champ = id => document.getElementById(id);
   const obligatoires = [['meta-preneur', 'nom du preneur'], ['meta-entreprise', 'entreprise ou « Particulier »'], ['meta-type', 'quoi']];
   if (!COMPTE_NOM) obligatoires.unshift(['meta-soussigne', 'nom du soussigné']);
-  if (!ORGA) obligatoires.push(['meta-nombre', 'combien']);
+  obligatoires.push(['meta-nombre', 'combien']);   // 10.13 : aussi pour les clés (réponse de Franck)
   champ('meta-soussigne').classList.remove('error');
   ['meta-chantier'].concat(obligatoires.map(o => o[0])).forEach(id => champ(id).classList.remove('error'));
   const nomChantier = champ('meta-chantier').value.trim();

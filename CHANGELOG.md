@@ -9,11 +9,11 @@ Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaill
 - **Accueil** : favoris, Tous les chantiers, Notes, Fiches, À commander, Planning, Demande d'absence, Séries d'atelier, et pour les conducteurs **Suivi des demandes** (les signalements de tous les chantiers, plus la quincaillerie et les outils de tous les gars).
 - **Fiches** : Fabrication, Prise de cotes, Note de réunion, Bordereau (Clés / Matériaux), Quitus, Attestation, Réception support.
 - **Dans un chantier** : Carnet (avec le lien des signalements du chantier), Notes, Fabrication, Prise de cotes, Réception support, Atelier, Récapitulatif des notes.
-- **Bordereau réduit** : chantier, à qui c'est remis, quoi et combien, signature du preneur ; photo facultative. Le PDF ne change pas.
+- **Bordereau réduit** : chantier, à qui c'est remis, quoi et combien (obligatoire, clés comprises), signature du preneur ; photo facultative ; pour les clés, une ligne facultative « Numéros / repères des clés », imprimée dans le PDF. Le reste du PDF ne change pas.
 
 **Pourquoi** : demande de Franck du 14/12/2026 (moins de tuiles, moins de champs).
 
-**Comment déployer** : `docs/essais-reorganisation.md` (TEST : serveur d'abord, puis la copie d'essai), puis `docs/production-atelier.md` (production : serveur d'abord, puis les pages).
+**Comment déployer** : `docs/essais-reorganisation.md` (TEST : serveur d'abord, puis la copie d'essai), puis l'étape 8 de `docs/production-planning.md` (une seule mise en production, directement en v11.13 / 10.13).
 
 ## Lot 17 — Numéros de série « B0001 », prévision de charge par épaisseur, point atelier du lundi, **Planning Loué 1.6** — programmes du planning (**Planning Loué 1.6**, **Prévision de charge 1.1**, **Onglets 1.0**) — **construit et testé contre le faux Google ; rien sur TEST, rien en production** (09/12/2026)
 

@@ -1,6 +1,6 @@
 # Le planning en production, puis le serveur et l'appli — procédure courte
 
-> Pour Franck, écrite le 14/12/2026. Versions : **Planning Loué 1.13**, **serveur v11.12**, **appli 10.12**.
+> Pour Franck, écrite le 14/12/2026, mise à jour le soir même. Versions : **Planning Loué 1.13**, puis directement **serveur v11.13** et **appli 10.13** (la réorganisation de l'appli), en **une seule** mise en production.
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
@@ -99,32 +99,44 @@ Tout se tape dans l'onglet **RÉGLAGES ATELIER**, comme sur TEST.
 
 **Retour arrière** : ne coche plus « Publier » ; un PDF publié se retire à la main du dossier Drive « Planning ».
 
-## Étape 8 — le serveur v11.12 et l'appli 10.12 en production (25 minutes)
+## Étape 7 bis — les essais de la réorganisation sur TEST (50 minutes)
 
-C'est la **marche 3** de `docs/production-atelier.md`, avec ces précisions :
+Avant l'étape 8 : `docs/essais-reorganisation.md` (serveur v11.13 sur TEST, puis la copie d'essai en 10.13). Écris-moi « essais faits » et ce qui ne va pas ; je corrige, puis je te reconfirme les empreintes de l'étape 8.
 
-- [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (v11.12, empreinte `1d87ca792b`). Enregistre.
+## Étape 8 — le serveur v11.13 et l'appli 10.13 en production (30 minutes)
+
+Une seule mise en production : la **marche 3** de `docs/production-atelier.md` (installations, propriétés, séries d'atelier) faite **directement avec la v11.13**, qui contient aussi la **marche 7** (la réorganisation). On saute la v11.12.
+
+| Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
+|---|---|---|
+| `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (sans outils d'essai) | v11.13 | `37c08873cf` |
+| Pages de l'appli | 10.13 | `9982fdd0c3` |
+
+- [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (**v11.13**, empreinte `37c08873cf`). Enregistre.
 - [ ] **`installerLot10Production`**, puis **`installerLot16Production`**. Si Google demande une autorisation, envoie-la-moi avant d'accepter.
 - [ ] ⚙ Propriétés du script : **`PLANNING_SHEET_ID`** = l'identifiant du Sheet « Planning Loué » (le même que `PLANNING_ID` de l'étape 2). Elle n'existe pas encore : ajoute-la.
 - [ ] Facultatif : **`demarrerPointDuVendredi`** (ton mail du vendredi vers 14 h).
 - [ ] **`verifierConfig`** : la ligne « Séries d'atelier » dit **PRODUCTION**, aucune ligne ❌.
-- [ ] **Déployer → Nouveau déploiement**, « Atelier — production ». Donne-moi l'adresse : je la mets dans l'appli et je te donne le lien de fusion. Tu fusionnes. « À propos » dit **10.12 / v11.12**.
+- [ ] **Déployer → Nouveau déploiement**, « Atelier et réorganisation — production ». Donne-moi l'adresse : je la mets dans l'appli et je te donne le lien de fusion. Tu fusionnes. « À propos » dit **10.13 / v11.13**. **Le serveur d'abord, les pages ensuite** : c'est l'ordre de ce geste (les pages ne partent qu'à ta fusion).
+- [ ] Vérifie : l'accueil a la tuile **À commander** ; un chantier n'a plus Bordereau, Quitus, Attestation ni Note de réunion (ils sont dans **Fiches**).
 - [ ] Sheet de l'appli, onglet *Réglages* : **coche « Séries d'atelier »**. Dans les 10 minutes (ou tout de suite avec le bouton **Numéroter les séries tapées dans le planning** de la page Séries d'atelier), tes « ⏳ » deviennent B0001, B0002…, dans la grille et dans les semaines.
 - [ ] Puis, à ton rythme : la ligne « Chef d'atelier : identifiant du compte… » et la case « Le chef d'atelier reçoit les fiches de fabrication » (marche 6 de `docs/production-atelier.md`).
 - [ ] Dans COMMANDES, écris le numéro B dans « Série(s) » des commandes dont la série vient d'être numérotée.
 
-### L'interrupteur « À commander » : je te conseille de le laisser ÉTEINT
+### L'interrupteur « À commander (petit matériel) »
 
-Le bloc D est bon, mais la tuile va changer dans quelques jours (priorité 2 : un seul « À commander » avec Quincaillerie, Outils et Matériaux du chantier, quantité facultative, case « urgent »). Allumée maintenant, les gars apprendraient deux fois un écran différent, avec une quantité obligatoire que tu ne veux pas. Éteinte, rien n'est perdu : tout est installé, tu coches la case le jour de la réorganisation. **Si tu préfères l'allumer quand même**, c'est une case à cocher, sans danger : préviens seulement les gars que la quantité est encore demandée.
+Il arrive **décoché**. Décoché, la tuile « À commander » ouvre directement **Matériaux du chantier** (l'ancien « Signaler ») : les gars peuvent signaler une casse ou un manquant dès l'étape 8. **Coche-le** quand tu veux qu'ils demandent aussi la quincaillerie et les outils (le bloc D du groupe B est bon, et la quantité est maintenant facultative). Pour l'éteindre : décoche.
 
-### Ce qui change pour les gars à la fin de l'étape 8 (interrupteur éteint)
+### Ce qui change pour les gars à la fin de l'étape 8 (à leur dire avant)
 
-- **Poseurs** : rien de visible, sauf les fiches de fabrication : la fiche reçoit son numéro de série dès l'envoi (« Série B00xx : fiche enregistrée »), et ils retrouvent leurs fiches envoyées. Le temps prévu ne leur est pas montré.
-- **Conducteurs** : la tuile **Séries d'atelier** (la liste des séries, « Nouvelle série », l'annulation avec un motif).
+- **Tous** : l'accueil change d'ordre ; « Signaler » n'est plus dans le chantier : c'est **À commander → Matériaux du chantier**, sur l'accueil ; leurs signalements d'un chantier sont dans le **Carnet** ; Bordereau, Quitus, Attestation et Note de réunion sont dans **Fiches** ; le bordereau ne demande plus que le minimum (avec « Combien ? » et, pour les clés, les numéros si on veut) ; leurs brouillons en cours sont gardés.
+- **Case « Urgent »** : pour ce qui bloque vraiment (10 par jour au plus pour toute l'équipe).
+- **Poseurs** : la fiche de fabrication reçoit son numéro de série dès l'envoi (« Série B00xx : fiche enregistrée »), et ils retrouvent leurs fiches envoyées. Le temps prévu ne leur est pas montré.
+- **Conducteurs** : la tuile **Séries d'atelier** et la tuile **Suivi des demandes** (en dernier).
 - **Chef d'atelier** : les fiches de fabrication par mail, une fois sa ligne réglée.
-- **Toi** : le récapitulatif « À commander » ne part pas (aucune demande possible) ; le mail du vendredi, si tu l'as démarré.
+- **Toi** : le récapitulatif « À commander » ne part que si l'interrupteur est coché et qu'il y a des demandes ; le mail du vendredi, si tu l'as démarré.
 
-**Retour arrière de l'étape 8** : décoche « Séries d'atelier » (les fiches repartent comme avant) ; si l'appli elle-même pose problème, je remets l'ancienne adresse de déploiement dans `commun/config.js`, une fusion, 5 minutes. Le planning continue de marcher seul.
+**Retour arrière de l'étape 8** : décoche « Séries d'atelier » (les fiches repartent comme avant) ; si l'appli elle-même pose problème, je remets les pages d'avant et l'ancienne adresse de déploiement (`commun/config.js`), une fusion, 5 minutes. Le planning continue de marcher seul.
 
 ## Étape 9 — l'archivage des anciens déploiements (5 minutes, dans une semaine)
 
