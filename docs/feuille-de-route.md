@@ -1,9 +1,15 @@
-# Feuille de route — mise à jour du 14/12/2026 (soir) : planning 1.13 dans ton dossier, production du planning en cours ; réorganisation de l'appli (serveur v11.13, appli 10.13) construite sur `lot-24`, rien sur TEST
+# Feuille de route — mise à jour du 14/12/2026 (soir) : étapes 1 à 3 du planning faites ; `lot-24` (serveur v11.13, appli 10.13) dans ton dossier ; une seule mise en production prévue en v11.13 / 10.13
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 undecies. 14/12/2026 (soir) : `lot-24` dans ton dossier, une seule mise en production
+
+- **Production du planning** : étapes 1 à 3 faites (vérification de la publication toute verte, 46 chantiers lus, grille à jour). Demain : étapes 4 à 7, puis les essais `docs/essais-reorganisation.md`, puis l'étape 8 **directement en v11.13 / 10.13**.
+- **Ton dossier `chantier-pro-lot16`** (`lot-17` = `c751300`) : planning 1.13 inchangé (`c75a2a75ea`, `52b5e27e0e`) ; serveur v11.13 (TEST **`6920f7a970`**, production **`37c08873cf`**) ; pages 10.13 (**`9982fdd0c3`**).
+- **Tes réponses** : « Combien ? » obligatoire pour les clés ; ligne facultative « Numéros / repères des clés » imprimée dans le PDF ; 10 urgentes par jour pour l'équipe.
 
 ## 0 decies. 14/12/2026 (soir) : la réorganisation de l'appli est construite — branche `lot-24` (pas encore dans ton dossier)
 
