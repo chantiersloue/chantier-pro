@@ -6,7 +6,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 
 - **Depuis l'appli** : une fiche de fabrication envoyée reçoit son numéro tout de suite (**B0012**). Le conducteur du chantier en reçoit la copie par mail, avec le PDF.
 - **Depuis le bureau, sans fiche** : onglet RÉGLAGES ATELIER → lien **Nouvelle série** (chantier, type, semaine souhaitée) → **Copier le numéro**.
-- **Depuis PRÉVISION ATELIER** (en réunion) : sur la ligne **« ➕ »** tout en bas, tape le chantier et le type (et la désignation, le délai, les heures), puis **ok** dans la colonne N°. Un chantier hors liste (SAV) est accepté. Le numéro arrive tout seul en 10 à 20 minutes ; plus vite : appli, page **Séries**, bouton **Numéroter les séries tapées dans le planning**. **Tu peux la placer sans attendre** : tape les initiales sur sa ligne « ⏳ » ; l'onglet de la semaine ne la montre qu'une fois le numéro arrivé.
+- **Depuis PRÉVISION ATELIER** (en réunion) : sur la ligne **« ➕ »** tout en bas, tape le chantier et le type (et la désignation, le délai, les heures), puis **ok** dans la colonne N°. Un chantier hors liste (SAV) est accepté. Le numéro arrive tout seul en 10 à 20 minutes ; plus vite : appli, page **Séries**, bouton **Numéroter les séries tapées dans le planning**. **Tu peux la placer sans attendre** : tape les initiales sur sa ligne « ⏳ » ; l'onglet de la semaine la montre tout de suite (« ⏳a3f9 LE CHANTIER — désignation »), et le numéro la remplace quand il arrive.
 - Une erreur ? Appli, page **Séries** → **Annuler**, avec un motif. Ne tape jamais un numéro toi-même dans l'onglet SÉRIES.
 
 ## La placer
