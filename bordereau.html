@@ -214,7 +214,9 @@ document.getElementById('declaration').hidden = !!COMPTE_NOM;
 document.title = 'Loué App — ' + LIBELLE;
 document.getElementById('titre-page').textContent = LIBELLE;
 document.getElementById('mention-orga').hidden = !ORGA;
-document.getElementById('champ-reperes').hidden = !ORGA;   // 10.13 : « Combien ? » obligatoire pour les deux (clés et matériaux)
+document.getElementById('champ-reperes').hidden = !ORGA;
+// 10.13 (réponse de Franck du 14/12) : « Combien ? » obligatoire pour les clés, facultatif pour les matériaux
+document.getElementById('nombre-oblig').hidden = !ORGA;
 
 // ── État de la fiche ──
 let photos = [];
@@ -397,7 +399,7 @@ async function envoyer() {
   const champ = id => document.getElementById(id);
   const obligatoires = [['meta-preneur', 'nom du preneur'], ['meta-entreprise', 'entreprise ou « Particulier »'], ['meta-type', 'quoi']];
   if (!COMPTE_NOM) obligatoires.unshift(['meta-soussigne', 'nom du soussigné']);
-  obligatoires.push(['meta-nombre', 'combien']);   // 10.13 : aussi pour les clés (réponse de Franck)
+  if (ORGA) obligatoires.push(['meta-nombre', 'combien']);   // 10.13 : clés seulement (réponse de Franck)
   champ('meta-soussigne').classList.remove('error');
   ['meta-chantier'].concat(obligatoires.map(o => o[0])).forEach(id => champ(id).classList.remove('error'));
   const nomChantier = champ('meta-chantier').value.trim();

@@ -129,7 +129,7 @@ Il arrive **décoché**. Décoché, la tuile « À commander » ouvre directemen
 
 ### Ce qui change pour les gars à la fin de l'étape 8 (à leur dire avant)
 
-- **Tous** : l'accueil change d'ordre ; « Signaler » n'est plus dans le chantier : c'est **À commander → Matériaux du chantier**, sur l'accueil ; leurs signalements d'un chantier sont dans le **Carnet** ; Bordereau, Quitus, Attestation et Note de réunion sont dans **Fiches** ; le bordereau ne demande plus que le minimum (avec « Combien ? » et, pour les clés, les numéros si on veut) ; leurs brouillons en cours sont gardés.
+- **Tous** : l'accueil change d'ordre ; « Signaler » n'est plus dans le chantier : c'est **À commander → Matériaux du chantier**, sur l'accueil ; leurs signalements d'un chantier sont dans le **Carnet** ; Bordereau, Quitus, Attestation et Note de réunion sont dans **Fiches** ; le bordereau ne demande plus que le minimum (pour les clés : « Combien ? » obligatoire, et les numéros si on veut) ; leurs brouillons en cours sont gardés.
 - **Case « Urgent »** : pour ce qui bloque vraiment (10 par jour au plus pour toute l'équipe).
 - **Poseurs** : la fiche de fabrication reçoit son numéro de série dès l'envoi (« Série B00xx : fiche enregistrée »), et ils retrouvent leurs fiches envoyées. Le temps prévu ne leur est pas montré.
 - **Conducteurs** : la tuile **Séries d'atelier** et la tuile **Suivi des demandes** (en dernier).
