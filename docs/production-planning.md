@@ -1,0 +1,145 @@
+# Le planning en production, puis le serveur et l'appli — procédure courte
+
+> Pour Franck, écrite le 14/12/2026. Versions : **Planning Loué 1.13**, **serveur v11.12**, **appli 10.12**.
+> Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
+> Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
+
+## En deux phrases
+
+Il n'existe pas encore de vrai Sheet du planning : on en **crée un neuf**, « Planning Loué », avec le compte Google de Loué (étapes 1 à 7). Tu peux t'en servir dès l'étape 7, avant même que le serveur suive ; le serveur et l'appli passent ensuite (étape 8), et seulement alors les séries tapées dans la grille reçoivent leur numéro.
+
+**Pourquoi un Sheet neuf**, et pas une copie de « Planning Loué TEST » : la copie emporterait les données d'essai, l'environnement « TEST » et des séries d'essai déjà numérotées ; le Sheet neuf s'installe proprement par les menus, en 10 minutes.
+
+## À préparer avant (10 minutes)
+
+- [ ] Être connecté au **compte Google de Loué** (celui qui possède le Sheet et le serveur de l'appli), dans une fenêtre où aucun autre compte Google n'est ouvert.
+- [ ] Le dossier `chantier-pro-lot16` à jour (je te le confirme : planning `c75a2a75ea`, publication `52b5e27e0e`, serveur `1d87ca792b`).
+- [ ] `_prive\ids-drive.txt` ouvert : l'identifiant du **Sheet de l'appli de production** et celui du dossier Drive **« Planning »** de l'appli.
+- [ ] Le dossier `_prive\jour1-atelier\` : `temps-par-epaisseur-a-coller.txt`, `fournisseurs-depart.xlsx`, `import-depuis-planning-S50.xlsx`, `anciennes-series.xlsx`.
+- [ ] Sur papier : la **liste de tes gars** (pose et atelier) et de tes **véhicules**, et tes heures « vitrage » et « oculus » (celles tapées sur TEST).
+- [ ] **Le temps** : environ 2 h 30 en tout, en trois fois si tu veux : étapes 1 à 3 (45 min), étapes 4 à 7 (1 h 15), étape 8 (25 min). Tu peux t'arrêter entre deux étapes.
+
+## Étape 1 — le Sheet et son programme (15 minutes)
+
+- [ ] Drive du compte Loué → **Nouveau → Google Sheets**. Nomme-le exactement **Planning Loué**. **Le nom ne doit pas contenir « TEST »** : c'est lui qui dit au programme qu'il est en production.
+- [ ] **Extensions → Apps Script**. Efface tout, colle `A-COLLER-PLANNING\1-Programme-du-planning.gs`. Empreinte en haut : `c75a2a75ea`. Ctrl+S. Ferme l'onglet de l'éditeur.
+- [ ] Recharge le Sheet (F5). Menu **Planning Loué → Installer le planning (une seule fois)**. Autorisations attendues : « **ce** classeur seulement » et « afficher des fenêtres dans Google Sheets » (écran « Google n'a pas validé… » → *Paramètres avancés* → *Accéder à …*). Relance le menu : trois lignes ✅ (LISTES, SALARIÉS, première semaine).
+- [ ] Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)**. Dans RÉGLAGES ATELIER, l'environnement dit **PRODUCTION**.
+- [ ] Menu **À propos** : « Planning Loué **1.13** ».
+- [ ] **Partager** : toi et le chef d'atelier en **Éditeur**, la direction en **Lecteur** si elle le veut. **Jamais par lien.** Roue dentée du partage : décoche « Les éditeurs peuvent modifier les autorisations et partager ».
+
+**Retour arrière** : mets le Sheet à la corbeille. Rien d'autre n'a bougé.
+
+## Étape 2 — le programme de publication (15 minutes)
+
+C'est lui qui recopie la liste des chantiers de l'appli, publie le PDF des gars, redessine PRÉVISION ATELIER toutes les 10 minutes et envoie le point du lundi.
+
+- [ ] **script.google.com** (compte Loué) → **Nouveau projet**, nommé **Planning Loué — publication**. Efface tout, colle `A-COLLER-PLANNING\2-Programme-de-publication.gs`. Empreinte `52b5e27e0e`. Ctrl+S.
+- [ ] ⚙ **Paramètres du projet → Propriétés du script** :
+
+  | Propriété | Valeur |
+  |---|---|
+  | `PLANNING_ID` | l'identifiant du Sheet « Planning Loué » (dans son adresse, entre `/d/` et `/edit`) |
+  | `APPLI_SHEET_ID` | l'identifiant du **Sheet de l'appli de production** (il est seulement lu) |
+  | `DOSSIER_PLANNING_ID` | l'identifiant du dossier Drive **« Planning »** de l'appli |
+
+  Ne mets **pas** `BOITE_COMMANDES_ID` ni `BOITE_TRAITES_ID` : la boîte des commandes reste éteinte.
+- [ ] Fonction **`installerPublication`** → ▶. Autorisations attendues, et **seulement** celles-là : vos feuilles de calcul, votre Drive, se connecter à un service externe (fabriquer le PDF), envoyer des mails en votre nom (point du lundi, éteint), exécuter quand vous n'êtes pas là. **Une autre : n'accepte pas, dis-le-moi.**
+- [ ] Le journal montre les **deux minuteries** ✅ : toutes les 10 minutes (`passagePublication`) et chaque nuit vers 3 h (`passageDeNuit`). Le planning lui-même n'a pas de minuterie.
+- [ ] Dans le Sheet, onglet **LISTES** : coche **« Mettre à jour maintenant »** (case N2). Dans les 10 minutes, les colonnes A à D se remplissent avec tes chantiers.
+
+**Retour arrière** : fonction **`arreterPublication`** → ▶ (les minuteries sont retirées).
+
+## Étape 3 — les gars et les véhicules (15 minutes)
+
+- [ ] Onglet **LISTES**, colonnes F et G : tes véhicules et leur couleur.
+- [ ] Menu **Ajouter un gars…**, un par un : pose ou atelier. Il se range tout seul.
+- [ ] Menu **Vérifier l'atelier**. Il crée PRÉVISION ATELIER et PLACEMENTS À VENIR et range les onglets, puis écrit l'initiale et la couleur de chaque gars d'atelier dans SALARIÉS (colonnes E et F ; menu **Afficher les onglets cachés**). Change-les si deux gars ont la même initiale (« Ba », « Be »), puis relance le menu.
+- [ ] Projet de publication : **`verifierPublication`** → ▶. Les lignes doivent être ✅ ou dire « à jour ».
+
+**Retour arrière** : menu **Retirer un gars…** ; une ligne de LISTES s'efface à la main.
+
+## Étape 4 — les réglages de l'atelier (15 minutes)
+
+Tout se tape dans l'onglet **RÉGLAGES ATELIER**, comme sur TEST.
+
+- [ ] Colonnes **R et S** : les temps par épaisseur (`temps-par-epaisseur-a-coller.txt`), puis tes heures sur les lignes « vitrage » et « oculus ».
+- [ ] « Fabrication à l’atelier le vendredi : oui ou non » et « Lundi de Pentecôte travaillé : oui ou non ».
+- [ ] « Point atelier du lundi (mail à 7 h) » : laisse « non » pour l'instant. Tu le passeras à « oui », avec ton adresse sur la ligne « … adresses qui le reçoivent », quand le planning sera rempli (menu **Point atelier : aperçu** pour le voir avant).
+- [ ] Colonnes **U et V** : les types de portes et de vitrage, depuis l'onglet **TYPES À COLLER** de `import-depuis-planning-S50.xlsx` (EI30 et EI60 y sont), sous leur titre. Ctrl+Maj+V (coller en valeurs).
+- [ ] Facultatif : dans la liste des types, colonne **F** l'ordre d'affichage, colonne **J** le titre écrit dans la semaine.
+
+**Retour arrière** : Ctrl+Z, ou *Fichier → Historique des versions*.
+
+## Étape 5 — fournisseurs et commandes en cours (25 minutes)
+
+- [ ] `fournisseurs-depart.xlsx`, onglet FOURNISSEURS, les lignes **sans les titres** → onglet **FOURNISSEURS** du planning, case A2, Ctrl+Maj+V. Puis tape tes **délais habituels** (un nombre de semaines, ou « Portes 6, Vitrage 3 »).
+- [ ] Menu **Afficher toutes les commandes**. `import-depuis-planning-S50.xlsx`, onglet **COMMANDES EN COURS**, colonnes **A à U**, **sans les titres** → première case libre de la colonne A de **COMMANDES**, Ctrl+Maj+V. Rien dans les colonnes de droite. **Ne colle pas** `commandes-en-cours.xlsx` en plus (doublons).
+- [ ] Menu **Vérifier l'atelier**. Compare avec l'onglet **APERÇU 1.9** du même fichier : les alertes se lisent maintenant dans la case « État » (« commandée — ⚠ en retard »…).
+- [ ] Coche **Reçu** et note le BL de ce qui est déjà arrivé ; puis menu **Ranger les commandes**.
+
+**Retour arrière** : Ctrl+Z tout de suite, ou *Fichier → Historique des versions*.
+
+## Étape 6 — l'historique (5 minutes, facultatif)
+
+- [ ] *Fichier → Importer* → `anciennes-series.xlsx` → **« Insérer de nouvelles feuilles »**. L'onglet s'appelle ANCIENNES SÉRIES.
+
+**Retour arrière** : supprime l'onglet.
+
+## Étape 7 — la première semaine et les séries en cours (40 minutes) — à partir d'ici, tu te sers du planning
+
+- [ ] Remplis la semaine créée par l'installation (chantiers, véhicules, absences), puis menu **Créer la semaine suivante** autant que tu veux.
+- [ ] **Les séries en cours**, depuis la ligne **« ➕ »** en bas de PRÉVISION ATELIER : chantier (dans la liste, ou tapé librement), type, désignation, délai, heures, puis **« ok »** dans la colonne N°. La ligne montre « ⏳ » au lieu du numéro. Ta liste de départ : l'onglet **SÉRIES À PLANIFIER** de `import-depuis-planning-S50.xlsx` (chantier, type, heures ; celles à 8 semaines ou moins d'abord).
+- [ ] **Place-les tout de suite** : l'initiale du gars dans ses jours, ou menu **Placer une série…**. Les jours sont gardés ; dans la semaine, la case montre « ⏳… chantier — désignation ».
+- [ ] Quand une semaine est prête : coche **Publier pour les gars**. Dans les 10 minutes, le PDF est dans la tuile **Planning** de l'appli.
+
+**Tant que l'étape 8 n'est pas faite** : les séries gardent leur « ⏳ ». Elles se placent, se déplacent et comptent dans la charge ; elles reçoivent leur numéro B0001… à l'étape 8. Si tu veux, garde ton Excel une semaine en parallèle, par prudence.
+
+**Ce qui change pour les gars à la fin de l'étape 7** : rien, tant que tu ne coches pas « Publier » ; ensuite, le PDF de la semaine vient du nouveau planning.
+
+**Retour arrière** : ne coche plus « Publier » ; un PDF publié se retire à la main du dossier Drive « Planning ».
+
+## Étape 8 — le serveur v11.12 et l'appli 10.12 en production (25 minutes)
+
+C'est la **marche 3** de `docs/production-atelier.md`, avec ces précisions :
+
+- [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (v11.12, empreinte `1d87ca792b`). Enregistre.
+- [ ] **`installerLot10Production`**, puis **`installerLot16Production`**. Si Google demande une autorisation, envoie-la-moi avant d'accepter.
+- [ ] ⚙ Propriétés du script : **`PLANNING_SHEET_ID`** = l'identifiant du Sheet « Planning Loué » (le même que `PLANNING_ID` de l'étape 2). Elle n'existe pas encore : ajoute-la.
+- [ ] Facultatif : **`demarrerPointDuVendredi`** (ton mail du vendredi vers 14 h).
+- [ ] **`verifierConfig`** : la ligne « Séries d'atelier » dit **PRODUCTION**, aucune ligne ❌.
+- [ ] **Déployer → Nouveau déploiement**, « Atelier — production ». Donne-moi l'adresse : je la mets dans l'appli et je te donne le lien de fusion. Tu fusionnes. « À propos » dit **10.12 / v11.12**.
+- [ ] Sheet de l'appli, onglet *Réglages* : **coche « Séries d'atelier »**. Dans les 10 minutes (ou tout de suite avec le bouton **Numéroter les séries tapées dans le planning** de la page Séries d'atelier), tes « ⏳ » deviennent B0001, B0002…, dans la grille et dans les semaines.
+- [ ] Puis, à ton rythme : la ligne « Chef d'atelier : identifiant du compte… » et la case « Le chef d'atelier reçoit les fiches de fabrication » (marche 6 de `docs/production-atelier.md`).
+- [ ] Dans COMMANDES, écris le numéro B dans « Série(s) » des commandes dont la série vient d'être numérotée.
+
+### L'interrupteur « À commander » : je te conseille de le laisser ÉTEINT
+
+Le bloc D est bon, mais la tuile va changer dans quelques jours (priorité 2 : un seul « À commander » avec Quincaillerie, Outils et Matériaux du chantier, quantité facultative, case « urgent »). Allumée maintenant, les gars apprendraient deux fois un écran différent, avec une quantité obligatoire que tu ne veux pas. Éteinte, rien n'est perdu : tout est installé, tu coches la case le jour de la réorganisation. **Si tu préfères l'allumer quand même**, c'est une case à cocher, sans danger : préviens seulement les gars que la quantité est encore demandée.
+
+### Ce qui change pour les gars à la fin de l'étape 8 (interrupteur éteint)
+
+- **Poseurs** : rien de visible, sauf les fiches de fabrication : la fiche reçoit son numéro de série dès l'envoi (« Série B00xx : fiche enregistrée »), et ils retrouvent leurs fiches envoyées. Le temps prévu ne leur est pas montré.
+- **Conducteurs** : la tuile **Séries d'atelier** (la liste des séries, « Nouvelle série », l'annulation avec un motif).
+- **Chef d'atelier** : les fiches de fabrication par mail, une fois sa ligne réglée.
+- **Toi** : le récapitulatif « À commander » ne part pas (aucune demande possible) ; le mail du vendredi, si tu l'as démarré.
+
+**Retour arrière de l'étape 8** : décoche « Séries d'atelier » (les fiches repartent comme avant) ; si l'appli elle-même pose problème, je remets l'ancienne adresse de déploiement dans `commun/config.js`, une fusion, 5 minutes. Le planning continue de marcher seul.
+
+## Étape 9 — l'archivage des anciens déploiements (5 minutes, dans une semaine)
+
+Éditeur Apps Script de production → **Déployer → Gérer les déploiements** → choisis le déploiement → **Archiver**.
+
+- [ ] **« Lot 5c — production »** : dès maintenant, s'il est encore actif (le groupe A l'a remplacé le 09/12).
+- [ ] **« Groupe A — production »** : **une semaine après** la fusion de l'étape 8, pas avant. Les liens des mails d'absence restent valables 7 jours, et c'est ton retour arrière le plus rapide pendant cette semaine.
+- [ ] Ne touche jamais au déploiement « Atelier — production ».
+
+## Si quelque chose ne va pas
+
+| Ce que tu vois | Ce que tu fais |
+|---|---|
+| Une autorisation que je n'ai pas annoncée | n'accepte pas, envoie-moi une capture |
+| LISTES reste vide après 10 minutes | projet de publication, `verifierPublication`, envoie-moi le journal |
+| RÉGLAGES ATELIER dit « TEST » | le nom du Sheet contient « TEST » : renomme-le « Planning Loué », puis menu **Vérifier l'atelier** |
+| Une « ⏳ » ne devient pas un numéro après l'étape 8 | bouton **Numéroter…** de la page Séries d'atelier ; sinon lis la colonne « Remarque » de sa ligne dans SÉRIES |
+| Le reste | le tableau « Si quelque chose ne va pas » de `docs/production-atelier.md` |
