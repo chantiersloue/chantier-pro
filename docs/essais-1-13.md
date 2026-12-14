@@ -14,8 +14,8 @@
 
 | Quoi | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` (**à coller en premier**) | Planning Loué 1.13 | `0e1efbda2e` |
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.13 | `d9a41a4369` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` (**à coller en premier**) | Planning Loué 1.13 | `52b5e27e0e` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.13 | `c75a2a75ea` |
 | Serveur de TEST (avec porte), inchangé | v11.12 | `f8aa0353e6` |
 | Pages de l'appli, inchangées | 10.12 | `9c38524b3e` |
 
@@ -39,7 +39,7 @@ Prends une semaine **déjà créée** (S51 ou S52) et une semaine **pas encore c
 | X3 | Dans **cette même case de l'onglet de la semaine**, ajoute à la main une ligne **hui 901** (Alt+Entrée pour aller à la ligne) | la ligne « ⏳… » reste **telle quelle** ; « Huisseries » et « 901 … » sont rangés dessous comme d'habitude |
 | X4 | Dans la grille, **efface** l'initiale de X2 | dans la semaine, « ⏳… » et son titre « Préparation » partent ; « Huisseries / 901 … » reste |
 | X5 | Remets l'initiale. Puis appli « Loué ESSAI », page **Séries d'atelier**, bouton **Numéroter les séries tapées dans le planning** ; attends son « ✅ ». Puis, dans le planning, tape et efface une lettre dans une case vide de la grille (ou menu **Vérifier l'atelier**) | la grille porte le numéro (B00xx). Dans l'onglet de la semaine : « Préparation » et dessous « **B00xx Pl. …** » ; **plus de « ⏳ »** ; rien d'autre n'a bougé dans la case. Le message de « Vérifier l'atelier » dit « … le numéro arrivé remplace « ⏳ » dans les semaines » |
-| X6 | *(peut sauter)* Une autre série « ➕ » : une initiale dans la semaine créée, une dans la semaine pas créée. Puis **efface son « ⏳ »** dans la colonne N° | « Série annulée … Ses jours déjà placés (2) sont retirés. » ; dans l'onglet de la semaine, sa ligne « ⏳ » et son titre sont partis |
+| X6 | *(peut sauter)* Une autre série « ➕ » : une initiale dans la semaine créée, une dans la semaine pas créée. Puis **efface son « ⏳ »** dans la colonne N° | « Série annulée … Ses jours placés à venir (2) sont retirés. » ; dans l'onglet de la semaine, sa ligne « ⏳ » et son titre sont partis |
 | X7 | *(peut sauter)* Une série « ⏳ » placée dans la **dernière semaine créée** ; menu **Créer la semaine suivante** | la nouvelle semaine ne recopie **ni** la ligne « ⏳ » **ni** son titre |
 
 ## Bloc Y — les alertes de COMMANDES (10 minutes)

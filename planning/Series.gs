@@ -610,8 +610,10 @@ function srgCalculer_(ss, aujourdhui, options) {
   const lues = srgSemaines_(ss, aujourdhui, remarques);
   // (planning 1.13) LE NUMÉRO EST ARRIVÉ : dans les semaines lues, « ⏳a3f9 … » devient la ligne de la série (« B0200 Pl. LES LILAS »).
   // Programme du planning seulement : le programme de publication n'écrit jamais dans une semaine.
-  if (typeof pagRenumeroter_ === 'function' && !memoireLue) {
-    try { const n = pagRenumeroter_(ss, reg, lues); if (n) remarques.push(n + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.'); }
+  if (typeof pagSemainesAttente_ === 'function' && !memoireLue) {
+    try { const n = pagSemainesAttente_(ss, reg, lues, aujourdhui);
+      if (n.remplacees) remarques.push(n.remplacees + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.');
+      if (n.retirees) remarques.push(n.retirees + ' case(s) : une série annulée avant son numéro est retirée des semaines.'); }
     catch (err) { console.error('numéros arrivés, semaines :', err && err.message); remarques.push('Le numéro arrivé n’a pas pu remplacer « ⏳ » dans les semaines (' + String(err && err.message).slice(0, 100) + ') : menu « Vérifier l’atelier ».'); }
   }
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)

@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 0e1efbda2e
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 52b5e27e0e
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1823,8 +1823,10 @@ function srgCalculer_(ss, aujourdhui, options) {
   const lues = srgSemaines_(ss, aujourdhui, remarques);
   // (planning 1.13) LE NUMÉRO EST ARRIVÉ : dans les semaines lues, « ⏳a3f9 … » devient la ligne de la série (« B0200 Pl. LES LILAS »).
   // Programme du planning seulement : le programme de publication n'écrit jamais dans une semaine.
-  if (typeof pagRenumeroter_ === 'function' && !memoireLue) {
-    try { const n = pagRenumeroter_(ss, reg, lues); if (n) remarques.push(n + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.'); }
+  if (typeof pagSemainesAttente_ === 'function' && !memoireLue) {
+    try { const n = pagSemainesAttente_(ss, reg, lues, aujourdhui);
+      if (n.remplacees) remarques.push(n.remplacees + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.');
+      if (n.retirees) remarques.push(n.retirees + ' case(s) : une série annulée avant son numéro est retirée des semaines.'); }
     catch (err) { console.error('numéros arrivés, semaines :', err && err.message); remarques.push('Le numéro arrivé n’a pas pu remplacer « ⏳ » dans les semaines (' + String(err && err.message).slice(0, 100) + ') : menu « Vérifier l’atelier ».'); }
   }
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
@@ -2324,7 +2326,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   const chantiers = L.chantiers || { parNom: {}, parNumero: {} }, familles = L.familles && L.familles.length ? L.familles : CD_FAMILLES_DEFAUT;
   const fournisseurs = L.fournisseurs && L.fournisseurs.nb ? L.fournisseurs : null, delai = L.delaiEnvoi > 0 ? L.delaiEnvoi : CD_ENVOI_SEMAINES;
   const bilan = { nb: 0, derniere: 1, bons: 0, aRecevoir: 0, recues: 0, alertes: {}, fournisseursInconnus: [], famillesInconnues: [] };   // derniere = la dernière ligne remplie
-  const formats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts)
+  const formats = {}, etats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts), et l'état donné
   Object.keys(A).forEach(k => { bilan.alertes[A[k]] = []; });
   const registre = {}, ordre = [];
   (series || []).forEach((r, i) => {
@@ -2405,7 +2407,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
-    formats[ligne] = cdFormatEtat_(alerte);
+    formats[ligne] = cdFormatEtat_(alerte); etats[ligne] = etat;
     if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
@@ -2459,7 +2461,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   });
   [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats, etats: etats };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -2521,7 +2523,7 @@ function cdJjmmaaaa_(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/
 // (les autres alertes restent dans la colonne cachée et dans le point du lundi).
 const CD_CACHEES = [CD_C.devis, CD_C.besoin, CD_C.alerte, CD_C.bon];
 const CD_RETARDS = [CD_ALERTES.retard, CD_ALERTES.habituelDepasse];
-const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90;
+const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90, CD_LARGEUR_ETAT = 300;
 // La formule des deux règles « en retard » (une somme de comparaisons : aucun séparateur d'arguments, qui change avec la langue du Sheet)
 function cdFormuleRetard_() { const a = '$' + cdCol_(CD_C.alerte) + '2'; return '=' + CD_RETARDS.map(x => '(' + a + '="' + x + '")').join('+'); }
 // Les règles de couleur de COMMANDES pour les alertes : la ligne en rouge, la case « État » en rouge gras
@@ -2534,6 +2536,8 @@ function cdgReglesRetard_(co) {
 function cdgVue_(co) {
   CD_CACHEES.forEach(c => co.hideColumns(c));
   co.setColumnWidth(CD_C.recu, CD_LARGEUR_RECU);
+  // (planning 1.13) « État » porte aussi l'alerte en mots courts (« ARC reçu — ⚠ livraison après le besoin ») : plus large
+  if (co.getColumnWidth(CD_C.etat) < CD_LARGEUR_ETAT) co.setColumnWidth(CD_C.etat, CD_LARGEUR_ETAT);
   co.getRange(2, CD_C.recu, Math.max(1, co.getMaxRows() - 1), 1).setBackground(CD_FOND_RECU);
   co.getRange(1, CD_C.recu).setBackground(CD_FOND_RECU_TITRE).setFontWeight('bold');
 }
@@ -2624,6 +2628,10 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
   if (!sautees && r.bilan.derniere >= 2) {
     try {
       const n = r.bilan.derniere - 1, plage = sh.getRange(2, CD_C.etat, n, 1), avant = plage.getNumberFormats();
+      // (relecture du 14/12) une ligne insérée ou déplacée pendant le calcul : la colonne « État » relue n'est plus celle que le
+      // calcul vient de donner ; rien n'est écrit, le calcul suivant le fera
+      const maintenant = plage.getValues(), bouge = maintenant.some((l, i) => plTexte_(l[0]) !== (r.etats[i + 2] || ''));
+      if (bouge) throw new Error('COMMANDES a bougé pendant le calcul');
       const voulus = avant.map((f, i) => [r.formats[i + 2] || (plTexte_(lignes[i] && lignes[i][CD_C.etat - 1]) ? '@' : f[0])]);
       if (voulus.some((v, i) => v[0] !== avant[i][0])) plage.setNumberFormats(voulus);
     } catch (err) { console.error('commandes, alertes dans État :', err && err.message); }

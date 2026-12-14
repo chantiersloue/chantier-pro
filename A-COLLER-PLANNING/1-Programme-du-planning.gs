@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte d9a41a4369
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte c75a2a75ea
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1826,8 +1826,10 @@ function srgCalculer_(ss, aujourdhui, options) {
   const lues = srgSemaines_(ss, aujourdhui, remarques);
   // (planning 1.13) LE NUMÉRO EST ARRIVÉ : dans les semaines lues, « ⏳a3f9 … » devient la ligne de la série (« B0200 Pl. LES LILAS »).
   // Programme du planning seulement : le programme de publication n'écrit jamais dans une semaine.
-  if (typeof pagRenumeroter_ === 'function' && !memoireLue) {
-    try { const n = pagRenumeroter_(ss, reg, lues); if (n) remarques.push(n + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.'); }
+  if (typeof pagSemainesAttente_ === 'function' && !memoireLue) {
+    try { const n = pagSemainesAttente_(ss, reg, lues, aujourdhui);
+      if (n.remplacees) remarques.push(n.remplacees + ' case(s) : le numéro arrivé remplace « ⏳ » dans les semaines.');
+      if (n.retirees) remarques.push(n.retirees + ' case(s) : une série annulée avant son numéro est retirée des semaines.'); }
     catch (err) { console.error('numéros arrivés, semaines :', err && err.message); remarques.push('Le numéro arrivé n’a pas pu remplacer « ⏳ » dans les semaines (' + String(err && err.message).slice(0, 100) + ') : menu « Vérifier l’atelier ».'); }
   }
   // Planning 1.6 : les semaines pas encore créées, fabriquées d'après PLACEMENTS À VENIR (null : la prévision d'atelier n'est pas installée)
@@ -2327,7 +2329,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   const chantiers = L.chantiers || { parNom: {}, parNumero: {} }, familles = L.familles && L.familles.length ? L.familles : CD_FAMILLES_DEFAUT;
   const fournisseurs = L.fournisseurs && L.fournisseurs.nb ? L.fournisseurs : null, delai = L.delaiEnvoi > 0 ? L.delaiEnvoi : CD_ENVOI_SEMAINES;
   const bilan = { nb: 0, derniere: 1, bons: 0, aRecevoir: 0, recues: 0, alertes: {}, fournisseursInconnus: [], famillesInconnues: [] };   // derniere = la dernière ligne remplie
-  const formats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts)
+  const formats = {}, etats = {};      // (planning 1.13) ligne → format de la case « État » (l'alerte en mots courts), et l'état donné
   Object.keys(A).forEach(k => { bilan.alertes[A[k]] = []; });
   const registre = {}, ordre = [];
   (series || []).forEach((r, i) => {
@@ -2408,7 +2410,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const alerte = cdAlerte_({ semaine: sem, besoin: besoin, signal: cdSignal_(cel(CD_C.signal)), commandeeLe: commandeeLe, habituelle: habituelle }, etat, aujourdhui, delai);
     if (etat !== texte(CD_C.etat)) ecrire(CD_C.etat, etat);
     if (alerte !== texte(CD_C.alerte)) ecrire(CD_C.alerte, alerte);
-    formats[ligne] = cdFormatEtat_(alerte);
+    formats[ligne] = cdFormatEtat_(alerte); etats[ligne] = etat;
     if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
@@ -2462,7 +2464,7 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
   });
   [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats, etats: etats };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -2524,7 +2526,7 @@ function cdJjmmaaaa_(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/
 // (les autres alertes restent dans la colonne cachée et dans le point du lundi).
 const CD_CACHEES = [CD_C.devis, CD_C.besoin, CD_C.alerte, CD_C.bon];
 const CD_RETARDS = [CD_ALERTES.retard, CD_ALERTES.habituelDepasse];
-const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90;
+const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90, CD_LARGEUR_ETAT = 300;
 // La formule des deux règles « en retard » (une somme de comparaisons : aucun séparateur d'arguments, qui change avec la langue du Sheet)
 function cdFormuleRetard_() { const a = '$' + cdCol_(CD_C.alerte) + '2'; return '=' + CD_RETARDS.map(x => '(' + a + '="' + x + '")').join('+'); }
 // Les règles de couleur de COMMANDES pour les alertes : la ligne en rouge, la case « État » en rouge gras
@@ -2537,6 +2539,8 @@ function cdgReglesRetard_(co) {
 function cdgVue_(co) {
   CD_CACHEES.forEach(c => co.hideColumns(c));
   co.setColumnWidth(CD_C.recu, CD_LARGEUR_RECU);
+  // (planning 1.13) « État » porte aussi l'alerte en mots courts (« ARC reçu — ⚠ livraison après le besoin ») : plus large
+  if (co.getColumnWidth(CD_C.etat) < CD_LARGEUR_ETAT) co.setColumnWidth(CD_C.etat, CD_LARGEUR_ETAT);
   co.getRange(2, CD_C.recu, Math.max(1, co.getMaxRows() - 1), 1).setBackground(CD_FOND_RECU);
   co.getRange(1, CD_C.recu).setBackground(CD_FOND_RECU_TITRE).setFontWeight('bold');
 }
@@ -2627,6 +2631,10 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
   if (!sautees && r.bilan.derniere >= 2) {
     try {
       const n = r.bilan.derniere - 1, plage = sh.getRange(2, CD_C.etat, n, 1), avant = plage.getNumberFormats();
+      // (relecture du 14/12) une ligne insérée ou déplacée pendant le calcul : la colonne « État » relue n'est plus celle que le
+      // calcul vient de donner ; rien n'est écrit, le calcul suivant le fera
+      const maintenant = plage.getValues(), bouge = maintenant.some((l, i) => plTexte_(l[0]) !== (r.etats[i + 2] || ''));
+      if (bouge) throw new Error('COMMANDES a bougé pendant le calcul');
       const voulus = avant.map((f, i) => [r.formats[i + 2] || (plTexte_(lignes[i] && lignes[i][CD_C.etat - 1]) ? '@' : f[0])]);
       if (voulus.some((v, i) => v[0] !== avant[i][0])) plage.setNumberFormats(voulus);
     } catch (err) { console.error('commandes, alertes dans État :', err && err.message); }
@@ -6176,17 +6184,29 @@ function pagVerser_(ss, aujourdhui, regLu) {
   pagMemoireEcrire_(pagMemoireLire_(ss) || mem, restent, net.illisibles);
   return r;
 }
-// (planning 1.13) LE NUMÉRO EST ARRIVÉ. Dans les semaines lues (lues = srgSemaines_ : depuis la semaine dernière), chaque ligne
-// « ⏳a3f9 … » d'une série numérotée devient sa ligne ordinaire (« B0200 Pl. LES LILAS »). Si la série y est déjà écrite sous son
-// numéro, la ligne « ⏳ » part simplement. Rien d'autre de la case ne change. Rend le nombre de cases réécrites.
-function pagRenumeroter_(ss, reg, lues) {
-  const et = reg.etiquettes || {};
-  const arrivee = l => { const m = PL_ATTENTE_RE.exec(plTexte_(l)); return m && et[m[0]] && !et[m[0]].attente && reg.parNumero[et[m[0]].numero] ? m[0] : ''; };
+// (planning 1.13) LES LIGNES « ⏳ » DES SEMAINES, tenues à jour par le programme du planning (jamais par la publication).
+// Dans les semaines lues (lues = srgSemaines_ : depuis la semaine dernière) :
+//   - une série qui a reçu son NUMÉRO : sa ligne « ⏳a3f9 LES LILAS — Bât. A » devient « B0200 Pl. LES LILAS ». Ce que Franck a pu
+//     ajouter au bout de la ligne est gardé (« … finir chants » → « B0200 Pl. LES LILAS finir chants »). Si la série est déjà dans
+//     la case sous son numéro, la ligne « ⏳ » part, et son titre aussi s'il ne sert plus ;
+//   - une série ANNULÉE (ou faite) avant son numéro : sa ligne et son titre partent des jours à partir d'aujourd'hui (les jours
+//     passés restent : c'est ce qui a été fait).
+// seule = une étiquette : seulement celle-là (l'annulation, juste après). Rien d'autre de la case ne change.
+// Rend { remplacees, retirees } (des cases).
+function pagSemainesAttente_(ss, reg, lues, aujourdhui, seule) {
+  const et = reg.etiquettes || {}, r0 = { remplacees: 0, retirees: 0 };
+  const sorte = l => {
+    const m = PL_ATTENTE_RE.exec(plTexte_(l)), x = m ? et[m[0]] : null;
+    if (!x || (seule && m[0] !== seule)) return null;
+    if (!x.attente && reg.parNumero[x.numero]) return { e: m[0], numero: x.numero };
+    if (x.attente && !x.ouverte) return { e: m[0], fermee: true };
+    return null;
+  };
   const lundis = [];
-  (lues.semaines || []).forEach(s => { if (!s.virtuelle && (s.atelier || []).some(g => (g.jours || []).some(v => plMorceaux_(v).some(arrivee)))) lundis.push(s.lundi); });
-  if (!lundis.length) return 0;
-  const listes = plgListes_(ss), types = srgReglages_(ss).types;
-  let n = 0;
+  (lues.semaines || []).forEach(s => { if (!s.virtuelle && (s.atelier || []).some(g => (g.jours || []).some(v => plMorceaux_(v).some(sorte)))) lundis.push(s.lundi); });
+  if (!lundis.length) return r0;
+  const listes = plgListes_(ss), types = srgReglages_(ss).types, titres = srTitres_(types).map(plNorm_);
+  const estSerie = l => !!srSerieDe_(l, reg.parNumero) || plEstLigneAttente_(l);
   lundis.forEach(lundi => {
     const sh = ss.getSheetByName(plNomOnglet_(lundi)), nb = sh ? sh.getLastRow() : 0;
     if (nb < PL_S.lig1) return;
@@ -6194,27 +6214,43 @@ function pagRenumeroter_(ss, reg, lues) {
     for (let l = PL_S.lig1; l <= nb; l++) {
       if (plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) !== PL_M.atelier) continue;
       for (let j = 0; j < 5; j++) {
-        const col = PL_S.colJour1 + j, lignes = plMorceaux_(valeurs[l - 1][col - 1]);
-        if (!lignes.some(arrivee)) continue;
+        const col = PL_S.colJour1 + j, lignes = plMorceaux_(valeurs[l - 1][col - 1]), jour = plDecaler_(lundi, j);
+        if (!lignes.some(sorte)) continue;
         const deja = {};
-        lignes.forEach(x => { if (!arrivee(x)) { const s = srSerieDe_(x, reg.parNumero); if (s) deja[s.numero] = true; } });
-        const neuves = [];
-        lignes.forEach(x => {
-          const e = arrivee(x);
-          if (!e) { neuves.push(x); return; }
-          const numero = et[e].numero;
-          if (deja[numero]) return;
-          deja[numero] = true;
-          neuves.push(srTexteCase_(reg.parNumero[numero], types, listes.index));
+        lignes.forEach(x => { if (!plEstLigneAttente_(x)) { const s = srSerieDe_(x, reg.parNumero); if (s) deja[s.numero] = true; } });
+        const garder = lignes.map(() => true), neuves = lignes.slice();
+        let change = false, retire = false;
+        lignes.forEach((x, i) => {
+          const s = sorte(x);
+          if (!s) return;
+          if (s.fermee) { if (jour >= aujourdhui) { garder[i] = false; change = retire = true; } return; }
+          if (deja[s.numero]) { garder[i] = false; change = true; return; }
+          deja[s.numero] = true;
+          // ce que Franck a ajouté au bout de la ligne est gardé
+          const serie = reg.parNumero[s.numero], texte = plTexte_(x), attendu = srTexteAttente_({ numero: s.e, chantier: serie.chantier, precision: serie.precision });
+          const reste = texte.indexOf(attendu) === 0 ? texte.slice(attendu.length).trim() : '';
+          neuves[i] = srTexteCase_(serie, types, listes.index) + (reste ? ' ' + reste : '');
+          change = true;
         });
-        valeurs[l - 1][col - 1] = neuves.join('\n');
+        if (!change) continue;
+        // un titre qui ne sert plus (la ligne « ⏳ » qu'il coiffait est partie, et rien d'autre de son bloc ne reste dessous)
+        lignes.forEach((x, i) => {
+          if (garder[i] || i === 0 || !garder[i - 1]) return;
+          const titre = lignes[i - 1];
+          if (!plEstTitre_(titre) || estSerie(titre) || titres.indexOf(plNorm_(titre)) < 0) return;
+          let k = i;
+          while (k < lignes.length && !garder[k]) k++;
+          const suivante = lignes[k];
+          if (suivante === undefined || !(estSerie(suivante) || plEstChantier_(suivante))) garder[i - 1] = false;
+        });
+        valeurs[l - 1][col - 1] = neuves.filter((x, i) => garder[i]).join('\n');
         (touchees[l] = touchees[l] || []).push(col);
-        n++;
+        if (retire) r0.retirees++; else r0.remplacees++;
       }
     }
     if (Object.keys(touchees).length) pagEcrireCases_(sh, valeurs, listes, touchees);
   });
-  return n;
+  return r0;
 }
 // À l'ouverture du Sheet : si la grille est restée sur une semaine passée (le passage de nuit n'a pas eu lieu), elle est redessinée
 function pagOuverture_(ss, aujourdhui) {
@@ -6370,24 +6406,23 @@ function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
   if (srLireNumero_(lu[SR_C.numero - 1]) || plTexte_(lu[SR_C.ref - 1]) !== x.ref)
     return { ok: false, message: 'Cette série vient de recevoir son numéro : pour l’annuler, passe par la page « Séries » de l’appli.' };
   const aElle = (srEtiquettes_(reg.lignes)[etiquette] || {}).ligne === x.ligne;      // (une copie numérotée garde les jours)
-  // (planning 1.13) ses jours placés à partir d'aujourd'hui sont retirés avec elle, AVANT qu'elle soit notée annulée (ensuite le registre ne la connaît plus) : dans les semaines (« ⏳a3f9 … » et son titre
-  // s'il ne sert plus) et dans PLACEMENTS À VENIR. Les jours passés restent (signalés comme une série annulée encore écrite).
-  let jours = 0;
-  if (aElle) {
-    try {
-      const ctx = pagLire_(ss, aujourdhui), pl = ctx && ctx.placements ? (ctx.placements[etiquette] || []) : [];
-      const ops = pl.filter(p => p.jour >= aujourdhui).map(p => ({ numero: etiquette, jour: p.jour, ajouter: [], retirer: [p.nom] }));
-      if (ops.length) jours = pagAppliquer_(ss, ops, ctx, { sansLimite: true }).faits;
-      // les jours gardés dans PLACEMENTS À VENIR (semaines pas créées) : retirés au calcul qui suit (une série annulée n'y garde rien)
-      const mem = pagMemoireLire_(ss);
-      jours += mem ? mem.lignes.filter(r => plTexte_(r[PA_M.colNumero - 1]) === etiquette).length : 0;
-    } catch (err) { console.error('annulation, jours placés :', err && err.message); }
-  }
+  // (planning 1.13) notée annulée TOUT DE SUITE après le contrôle du numéro (relecture du 14/12 : le serveur peut numéroter pendant
+  // un long travail) ; ses jours à venir sont retirés ENSUITE : dans les semaines (sa ligne « ⏳ » et son titre s'il ne sert plus) ;
+  // ceux de PLACEMENTS À VENIR partent au calcul qui suit (une série annulée n'y garde rien). Les jours passés restent écrits.
   reg.sh.getRange(x.ligne, SR_C.etat).setValue(SR_ETATS.annulee);
   const p = aujourdhui.split('-'), rem = plTexte_(reg.sh.getRange(x.ligne, SR_C.remarque).getValue()), mot = 'Annulée avant son numéro, dans ' + PA_ONGLETS.prevision + ' (' + p[2] + '/' + p[1] + ')';
   reg.sh.getRange(x.ligne, SR_C.remarque).setValue(rem ? rem + ' — ' + mot : mot);
+  let jours = 0;
+  if (aElle) {
+    try {
+      const mem = pagMemoireLire_(ss);
+      jours = mem ? mem.lignes.filter(r => plTexte_(r[PA_M.colNumero - 1]) === etiquette && (srIso_(r[PA_M.colJour - 1]) || plTexte_(r[PA_M.colJour - 1])) >= aujourdhui).length : 0;
+      const reg2 = srgRegistre_(ss);
+      if (reg2) jours += pagSemainesAttente_(ss, reg2, srgSemaines_(ss, aujourdhui), aujourdhui, etiquette).retirees;
+    } catch (err) { console.error('annulation, jours placés :', err && err.message); }
+  }
   return { ok: true, jours: jours, message: 'Série annulée (elle n’aura pas de numéro) : ' + x.chantier + ' — ' + x.type + (x.precision ? ' — ' + x.precision : '') + '.'
-    + (jours ? ' Ses jours déjà placés (' + jours + ') sont retirés.' : '') };
+    + (jours ? ' Ses jours placés à venir (' + jours + ') sont retirés.' : '') };
 }
 // UNE FRAPPE DANS PRÉVISION ATELIER (appelée par onEdit ; ne lève jamais d'erreur, n'ouvre jamais de fenêtre).
 // tapee = ce que Google dit avoir été tapé quand UNE seule case est touchée (sinon rien).

@@ -2360,7 +2360,7 @@ test('(1.13) annuler une série placée avant son numéro : ses jours à venir p
   const x = sh.getRange(p.ligne(B), G.colNumero);
   p.g.journal.length = 0; x.setValue('');
   p.ctx.onEdit({ range: x, source: p.ss, oldValue: B });
-  assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES LILAS — Plinthes — Bât\. B\. Ses jours déjà placés \(2\) sont retirés\.$/.test(p.toasts()[0] || ''), j(p.toasts()));
+  assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES LILAS — Plinthes — Bât\. B\. Ses jours placés à venir \(2\) sont retirés\.$/.test(p.toasts()[0] || ''), j(p.toasts()));
   egal([lB[4], lA[4] === 'annulée', p.mem(), /B0300/.test(p.cases('2026-S48', 'Paul M.')[1]), p.cases('2026-S48', 'Paul M.')[2]], ['annulée', false, [[A, '2026-12-01', 'Thomas R.', '']], true, ''],
     'B est annulée, ses deux jours sont retirés (la semaine et la mémoire) ; A garde les siens');
   // sans l'ancienne valeur (Google ne la donne pas toujours) : la ligne est reconnue à son chantier, son type et sa désignation
@@ -2426,6 +2426,22 @@ test('(1.13) un jour gardé sous étiquette, dont la semaine vient d’être cr�
   const r = p.calculer();
   egal([p.cases('2026-S48', 'Paul M.')[1], p.mem(), p.caseDe(etq, '2026-11-24'), p.charge('Paul M.', '2026-11-23')], ['Préparation\n' + etq + ' LES LILAS — Bât. A', [], 'P', '1/5']);
   assert.ok(r.remarques.some(x => /1 placement\(s\) gardé\(s\) écrit\(s\)/.test(x)), j(r.remarques));
+  egal(p.erreurs(), []);
+});
+test('(1.13, relecture) au numéro, ce que Franck a ajouté au bout de la ligne « ⏳ » est gardé ; une ligne « ⏳ » en double (la série est déjà dans la case sous son numéro) part avec son titre, sans rien toucher d’autre', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A'); b.taper(G.colNumero, 'ok');
+  const l = b.attente()[0], etq = String(l[0]);
+  p.frappe(etq, '2026-11-24', 'p'); p.frappe(etq, '2026-11-25', 'p');
+  const s48 = p.ss.getSheetByName('2026-S48'), lig = p.ligneDe('2026-S48', 'Paul M.');
+  // mardi : Franck complète la ligne ; mercredi : la série est déjà écrite sous son numéro (sous un autre titre), avec un chantier à part
+  s48.getRange(lig, 4).setValue('Préparation\n' + etq + ' LES LILAS — Bât. A finir chants');
+  s48.getRange(lig, 5).setValue('Préparation\n' + etq + ' LES LILAS — Bât. A\nHuisseries\nB0200 Pl. LES LILAS\nGaines techniques\n901 LES TILLEULS');
+  l[0] = 'B0200'; l[4] = 'à planifier';
+  p.calculer();
+  const c = p.cases('2026-S48', 'Paul M.');
+  assert.ok(/^Préparation\nB0200 .* finir chants$/.test(c[1]), c[1]);
+  egal(c[2], 'Huisseries\nB0200 Pl. LES LILAS\nGaines techniques\n901 LES TILLEULS');
   egal(p.erreurs(), []);
 });
 test('(1.12, relecture) une ligne de SÉRIES recopiée : une seule ligne « ⏳ » dans la grille ; l’original annulé n’emporte pas les jours de sa copie qui attend ; c’est dit dans « Vérifier l’atelier »', () => {
