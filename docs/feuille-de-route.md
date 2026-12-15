@@ -1,9 +1,16 @@
-# Feuille de route — mise à jour du 15/12/2026 : tout est en production (serveur v11.13, appli 10.13, planning) ; planning 1.17 à recoller par toi en production ; deux guides livrés
+# Feuille de route — mise à jour du 15/12/2026 (soir) : planning 1.17 en production ; planning 1.18 et 1.19 dans ton dossier, à recoller
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 terdecies. 15/12/2026 (soir) : planning 1.18 et 1.19 construits, dans ton dossier
+
+- **Planning 1.18** (branche `lot-26`) : « Jours » et « Reste » sur les séries prévues et « ⏳ » ; « Cdt ✎ » partout (colonne AG de SÉRIES).
+- **Planning 1.19** (branche `lot-27`, dans ton dossier `chantier-pro-lot16`, contient la 1.18) : saisie rapide à gauche dans PRÉVISION ATELIER (file d'attente, un seul recalcul, mesure dans les Exécutions) ; **calendrier des absences connues d'avance** (onglet par année scolaire, codes F E C R Rc A et ½). Empreintes : publication `0ba33e3be6`, planning `bca0780668`. Essais : `docs/essais-1-19.md`. Relecture indépendante faite, corrigée.
+- **À faire par toi** : recoller la 1.19 (publication d'abord), « Vérifier l'atelier », menu « Calendrier des absences » ; m'envoyer les lignes de mesure (Apps Script → Exécutions).
+- **Cdt vide en production** : à vérifier par toi (colonne D de l'onglet Chantiers de l'appli, colonne P de LISTES, ligne « dernier passage de nuit » de `verifierPublication`).
 
 ## 0 duodecies. 15/12/2026 : production faite, planning 1.17 et guides
 
