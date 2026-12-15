@@ -2,6 +2,17 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.17 (15/12, après la mise en production) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - la Qté tapée sur la ligne « ➕ » avant « ok » est gardée et montrée sur la ligne « ⏳ » ;
+  - une ligne « ⏳ » se modifie (désignation, délai, Qté, heures) ;
+  - **séries prévues** : « prévue » (ou « p ») dans N° de la ligne « ➕ » → notée sans numéro (« prévue a3f9 », fond vert pâle), modifiable, plaçable, comptée ; « ok » dans son N° la lance, N° effacé l'annule ;
+  - la case N° prend la couleur de l'alerte la plus grave, avec une légende en haut à gauche de la grille ;
+  - deux guides : `guides/prise-en-main.md` et `guides/guide-complet.md` (PDF dans `_prive/guides/`).
+- **Pourquoi** : retours de Franck du 15/12 après la production.
+- **Comment déployer** : seul le planning change (le serveur v11.13 et l'appli 10.13 ne bougent pas). `docs/production-planning.md`, encadré « Planning 1.17 ».
+
 ## Étape 8, adresse de production (15/12)
 
 - **Quoi** : `commun/config.js` pointe sur le nouveau déploiement « Atelier et réorganisation — production » (vérifié en ligne : v11.13, empreinte `864852955f`). Pages 10.13 : empreinte `2c10970724` ; le serveur ne change pas.

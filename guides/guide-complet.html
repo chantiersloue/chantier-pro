@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChantierPro — guide complet</title>
+<style>
+@page { size: A4; margin: 13mm 14mm 15mm 14mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; color: #777; } }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
+html { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.3pt; line-height: 1.36; color: #1b1b1b; }
+body { margin: 0; }
+@media screen { body { max-width: 190mm; margin: 8mm auto; padding: 0 6mm; } }
+h1 { font-size: 21pt; color: #1A4A8A; margin: 0 0 1mm; letter-spacing: -0.2pt; }
+h1 + p { margin-top: 0; color: #555; }
+h2 { font-size: 14pt; color: #fff; background: #1A4A8A; padding: 1.4mm 3mm; border-radius: 1.6mm; margin: 5mm 0 2.5mm; break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 11.6pt; color: #1A4A8A; border-bottom: 1.2px solid #c9d3e6; margin: 4mm 0 1.6mm; padding-bottom: 0.6mm; break-after: avoid; page-break-after: avoid; }
+p { margin: 1.2mm 0 2mm; }
+ul, ol { margin: 0.8mm 0 2.2mm; padding-left: 5.5mm; }
+li { margin: 0.5mm 0; }
+li > ul, li > ol { margin: 0.5mm 0 0.8mm; }
+table { border-collapse: collapse; width: 100%; margin: 1.5mm 0 3mm; font-size: 9.3pt; }
+th, td { border: 1px solid #b9c2d0; padding: 1mm 1.8mm; vertical-align: top; text-align: left; }
+th { background: #E8EEF7; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+code { font-family: Consolas, "Courier New", monospace; background: #EEF1F5; padding: 0 1mm; border-radius: 1mm; font-size: 9.3pt; }
+blockquote { border-left: 3px solid #F0C8A0; background: #FFF8EF; margin: 2mm 0 3mm; padding: 1.4mm 3mm; }
+.saut { break-before: page; page-break-before: always; }
+.schema { border: 1px solid #c9d3e6; border-radius: 2mm; padding: 2.5mm 3mm; margin: 2.5mm 0 3mm; background: #FBFCFE; break-inside: avoid; page-break-inside: avoid; }
+.titre-schema { font-weight: 700; font-size: 9.6pt; color: #1A4A8A; margin-bottom: 1.8mm; }
+svg { display: block; }
+/* téléphones */
+.tels { display: flex; gap: 4mm; align-items: flex-start; }
+.tel { width: 58mm; flex: none; border: 2mm solid #2B2F36; border-radius: 6mm; padding: 2.4mm 2.2mm 3mm; background: #fff; font-size: 7.6pt; line-height: 1.2; }
+.haut-tel { text-align: center; font-size: 7pt; color: #777; margin-bottom: 1.2mm; }
+.bonjour { font-weight: 700; font-size: 9pt; color: #1A2B4A; margin-bottom: 1mm; }
+.bonjour small, .ch small { font-size: 6.6pt; color: #555; font-weight: 400; }
+.lab { font-size: 6.8pt; text-transform: uppercase; color: #777; margin: 1mm 0 0.6mm; letter-spacing: 0.3pt; }
+.ch { border: 1px solid #d3d9e3; border-radius: 1.6mm; padding: 1.2mm 1.6mm; margin: 0.8mm 0; font-weight: 700; }
+.etoile { color: #E0A800; margin-right: 1.2mm; }
+.tous { border: 1px dashed #9AA8BD; border-radius: 1.6mm; padding: 1mm 1.6mm; margin: 1mm 0 1.6mm; color: #1A4A8A; font-weight: 600; }
+.tuile { display: flex; align-items: center; gap: 1.4mm; border: 1px solid #d3d9e3; border-left: 2.2mm solid #ccc; border-radius: 1.6mm; padding: 1mm 1.4mm; margin: 0.9mm 0; }
+.tuile .ordre { flex: none; width: 3.6mm; height: 3.6mm; border-radius: 50%; background: #1A4A8A; color: #fff; font-size: 6.4pt; text-align: center; line-height: 3.6mm; font-weight: 700; }
+.tuile .tt { flex: 1; } .tuile .tt i { display: block; font-style: normal; color: #666; font-size: 6.6pt; }
+.tuile .note-t { font-size: 6pt; color: #8A5A00; background: #FFF2CC; border-radius: 1mm; padding: 0 0.8mm; }
+.tuile .fl { color: #999; }
+.expl-tel { font-size: 8.8pt; } .expl-tel p { margin: 0 0 2mm; }
+/* grille de la prévision */
+table.grille { table-layout: fixed; font-size: 6.2pt; margin: 0; }
+table.grille td, table.grille th { padding: 0.5mm 0.6mm; border: 1px solid #b7b7b7; text-align: center; vertical-align: middle; overflow: hidden; white-space: nowrap; }
+table.grille th { background: #1A4A8A; color: #fff; font-weight: 600; font-size: 5.5pt; white-space: normal; line-height: 1.1; }
+table.grille th.modif { background: #2E6BB8; }
+table.grille th.jour { width: 5.2mm; background: #3D5A80; }
+table.grille td.g { text-align: left; }
+table.grille td.sans { border: none; background: transparent; text-align: left; }
+table.grille tr.leg td { font-size: 6.4pt; }
+table.grille tr.charge td { font-weight: 700; }
+table.grille td.droite { text-align: right; border: none; font-weight: 400; color: #444; }
+table.grille tr.sem td { font-weight: 700; background: #E8EEF7; border: 1px solid #b7b7b7; }
+table.grille tr.sem td:first-child { background: transparent; border: none; }
+table.grille td.encours { background: #1F4E79 !important; color: #fff; }
+table.grille tr.plus td:first-child { font-weight: 700; color: #1A4A8A; }
+.leg-grille { font-size: 8pt; margin-top: 1.6mm; color: #333; }
+.leg-grille span { display: inline-block; margin: 0.4mm 3.5mm 0.4mm 0; }
+.leg-grille i { display: inline-block; width: 3.4mm; height: 3.4mm; border: 1px solid #999; vertical-align: -0.6mm; margin-right: 1mm; }
+/* onglet de semaine */
+table.semaine { font-size: 7.8pt; table-layout: fixed; margin: 0; }
+table.semaine td, table.semaine th { padding: 0.8mm 1.2mm; border: 1px solid #9aa5b5; vertical-align: middle; }
+table.semaine th { background: #E8EEF7; }
+table.semaine small { font-size: 6.4pt; color: #333; }
+table.semaine .section td { background: #1A4A8A; color: #fff; font-weight: 700; font-size: 7pt; padding: 0.4mm 1.2mm; }
+table.semaine .veh { font-size: 6.4pt; }
+table.semaine .vdj td { font-size: 6.4pt; color: #444; }
+table.semaine .b2 { font-weight: 700; background: #FFF8EF; }
+table.semaine .etat { color: #2E6B2E; font-size: 7pt; }
+table.semaine .titre-sem td { text-align: center; font-weight: 700; color: #1A4A8A; border: none; }
+table.semaine .titre-sem td:first-child { border: none; }
+.case { font-size: 9pt; }
+.puces { display: flex; flex-wrap: wrap; gap: 1.2mm 1.6mm; align-items: center; font-size: 7.6pt; margin-bottom: 1.6mm; }
+.puces span { border: 1px solid #999; padding: 0.3mm 1.6mm; border-radius: 0.8mm; }
+.puces b { font-weight: 600; margin-right: 0.6mm; }
+html.compact { font-size: 9.5pt; line-height: 1.3; }
+html.compact h1 { font-size: 19pt; }
+html.compact h2 { font-size: 12.5pt; margin: 3.2mm 0 1.8mm; padding: 1.1mm 3mm; }
+html.compact h3 { font-size: 11pt; margin: 2.6mm 0 1.2mm; }
+html.compact p { margin: 0.8mm 0 1.4mm; }
+html.compact ul, html.compact ol { margin: 0.5mm 0 1.4mm; }
+html.compact li { margin: 0.3mm 0; }
+html.compact table { font-size: 8.8pt; margin: 1mm 0 2mm; }
+html.compact th, html.compact td { padding: 0.7mm 1.6mm; }
+html.compact .schema { margin: 1.6mm 0 2mm; padding: 2mm 2.6mm; }
+html.compact .tel { width: 52mm; font-size: 7.2pt; padding: 1.8mm 2mm 2mm; }
+html.compact .tuile { padding: 0.6mm 1.2mm; margin: 0.6mm 0; }
+html.compact .ch { padding: 0.8mm 1.4mm; margin: 0.6mm 0; }
+html.compact .expl-tel { font-size: 8.4pt; }
+html.compact blockquote { margin: 1.2mm 0 2mm; padding: 1mm 3mm; }
+</style>
+</head>
+<body>
+<h1>ChantierPro — guide complet</h1>
+<p><i>L'appli de chantier, le planning et tous leurs réglages. Appli 10.13, serveur v11.13, planning 1.17 — décembre 2026.</i></p>
+<blockquote>Les chantiers, les personnes et les fournisseurs de ce guide sont inventés : 901 LES TILLEULS, 903 LES LILAS, Paul M. (pose), Kévin L. et Thomas R. (atelier).<br>Pour démarrer vite : la <b>prise en main</b>. Ici, tout est expliqué, réglages compris.</blockquote>
+<p><b>Sommaire</b> : 1. Comment c'est organisé · 2. L'appli, écran par écran · 3. Les rôles et les comptes · 4. Le Sheet de l'appli et ses réglages · 5. Les mails automatiques · 6. Le planning de la semaine · 7. L'atelier : séries et prévision · 8. Les commandes · 9. Les réglages du planning · 10. Ce que fait chaque menu du planning · 11. Les limites du compte Google gratuit · 12. En cas de problème · 13. Ce qu'il ne faut pas faire</p>
+<h2>1. Comment c'est organisé</h2>
+<div class="schema"><div class="titre-schema">Qui parle à qui</div><svg viewBox="0 0 724 268" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Qui parle à qui"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><rect x="8" y="84" width="122" height="64" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="69" y="106.8" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Téléphone</text><text x="69" y="119.6" text-anchor="middle" font-size="10" fill="#1a1a1a">l’appli</text><text x="69" y="132.4" text-anchor="middle" font-size="10" fill="#1a1a1a">(marche sans réseau)</text><rect x="214" y="84" width="150" height="64" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="289" y="106.8" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Serveur</text><text x="289" y="119.6" text-anchor="middle" font-size="10" fill="#1a1a1a">programme Google :</text><text x="289" y="132.4" text-anchor="middle" font-size="10" fill="#1a1a1a">PDF, mails, numéros</text><path d="M130 106 L212 106" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="171" y="99" text-anchor="middle" font-size="9" fill="#333">fiches, demandes</text><path d="M212 128 L132 128" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="171" y="142" text-anchor="middle" font-size="9" fill="#333">listes, plans</text><rect x="452" y="8" width="140" height="48" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="522" y="29.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Sheet de l’appli</text><text x="522" y="41.5" text-anchor="middle" font-size="9.5" fill="#1a1a1a">chantiers, comptes, réglages</text><rect x="452" y="70" width="140" height="40" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="522" y="87.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Google Drive</text><text x="522" y="99.5" text-anchor="middle" font-size="9.5" fill="#1a1a1a">PDF, plans du carnet</text><rect x="452" y="124" width="140" height="40" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="522" y="141.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Mails</text><text x="522" y="153.5" text-anchor="middle" font-size="9.5" fill="#1a1a1a">fiches, récapitulatifs</text><path d="M364 96 L408 32 L450 32" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><path d="M364 110 L450 90" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><path d="M364 126 L450 144" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="620" y="70" width="100" height="64" rx="8" fill="#F3EEFC" stroke="#6A52A3" stroke-width="1.4"/><text x="670" y="93.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">PC du bureau</text><text x="670" y="105.4" text-anchor="middle" font-size="9.5" fill="#1a1a1a">MEGA (archive)</text><text x="670" y="117.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">programme du PC</text><path d="M618 92 L594 92" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="606" y="64" text-anchor="middle" font-size="9" fill="#333">plans</text><rect x="214" y="200" width="150" height="62" rx="8" fill="#FFF8EF" stroke="#C27A1A" stroke-width="1.4"/><text x="289" y="222.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Sheet du planning</text><text x="289" y="234.4" text-anchor="middle" font-size="9.5" fill="#1a1a1a">semaines, atelier, commandes</text><text x="289" y="246.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">+ programme de publication</text><path d="M270 148 L270 198" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="264" y="172" text-anchor="end" font-size="9" fill="#333">numéros, liste des chantiers</text><path d="M310 198 L310 150" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="316" y="172" text-anchor="start" font-size="9" fill="#333">registre SÉRIES</text><path d="M214 232 L69 232 L69 150" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="140" y="248" text-anchor="middle" font-size="9" fill="#333">PDF de la semaine publié</text></svg></div>
+<ul><li>
+<b>L'appli</b> : des pages web qui s'installent sur le téléphone comme une application. Elles marchent sans réseau : ce qui est fait hors réseau attend dans le téléphone et part tout seul.
+</li><li>
+<b>Le serveur</b> : un programme Google (« Apps Script » : un programme attaché à un Google Sheets) qui reçoit les fiches, fabrique les PDF, envoie les mails et donne les numéros de série. Il passe aussi <b>toutes les 10 minutes</b> pour le travail de fond (mails en attente, récapitulatifs, séries tapées dans le planning).
+</li><li>
+<b>Le Sheet de l'appli</b> : les chantiers, les comptes, les réglages, les demandes, les signalements. Il n'est partagé qu'avec le conducteur de travaux.
+</li><li>
+<b>Le Sheet du planning</b> : les semaines, l'atelier, les commandes. Deux programmes y sont attachés : <b>celui du planning</b> (le menu <b>Planning Loué</b>, et tout ce qui se passe quand tu tapes dans une case) et <b>celui de publication</b> (toutes les 10 minutes et chaque nuit : le PDF des gars, la liste des chantiers, le rangement des onglets, le calcul des commandes).
+</li><li>
+<b>Google Drive</b> : les PDF et les plans. <b>MEGA</b> reste l'archive maître des dossiers chantier, sur le PC. Le <b>programme du PC</b> dépose les plans dans le carnet et recopie les fiches.
+</li></ul>
+<p><b>Les mots utiles</b></p>
+<table><thead><tr><th>Mot</th><th>Ce qu'il veut dire</th></tr></thead><tbody><tr><td>onglet</td><td>une page d'un Google Sheets (les noms en bas de l'écran)</td></tr><tr><td>case à cocher</td><td>une case qui se coche d'un clic ; cochée = allumé</td></tr><tr><td>menu</td><td>la liste qui s'ouvre en cliquant sur <b>Planning Loué</b>, en haut du Sheet du planning</td></tr><tr><td>hors réseau</td><td>sans 4G ni Wi-Fi ; l'appli garde tout dans le téléphone</td></tr><tr><td>brouillon</td><td>ce que tu as tapé, gardé tout seul dans le téléphone</td></tr><tr><td>passage des 10 minutes, de nuit</td><td>les moments où les programmes travaillent seuls</td></tr><tr><td>série</td><td>un lot de fabrication de l'atelier, avec un numéro : <b>B</b> et quatre chiffres (B0021)</td></tr><tr><td>délai</td><td>la semaine où la série doit être prête (« 2027-S03 »)</td></tr><tr><td>Pd</td><td>la profondeur d'une huisserie, en mm ; elle donne le temps de fabrication</td></tr><tr><td>ARC</td><td>l'accusé de réception de commande du fournisseur (avec sa semaine de livraison)</td></tr><tr><td>BL, reliquat</td><td>le bon de livraison ; ce qui manque à une livraison incomplète</td></tr></tbody></table>
+<h2>2. L'appli, écran par écran</h2>
+<h3>2.1 Installer, se connecter</h3>
+<ul><li>
+<b>Installer</b> (une fois) : iPhone, dans <b>Safari</b> : <b>Partager</b> → <b>Sur l'écran d'accueil</b> → <b>Ajouter</b>. Android, dans <b>Chrome</b> : <b>⋮</b> → <b>Installer l'application</b>. Ouvre ensuite toujours l'appli par son icône : sur iPhone, sans installation, les brouillons et les fiches pas encore parties peuvent être effacés au bout de 7 jours sans visite. Une fiche commencée dans Safari ne se retrouve pas dans l'appli installée : envoie-la avant d'installer.
+</li><li>
+<b>Se connecter</b> : identifiant + mot de passe provisoire (une seule fois, 48 heures) → ton mot de passe (8 caractères au moins), tapé deux fois. Bouton <b>Afficher</b> pour voir ce que tu tapes. L'appli reste connectée ; elle redemande le mot de passe après <b>90 jours</b> sans l'ouvrir, ou si le bureau déconnecte le téléphone (téléphone perdu).
+</li><li>
+<b>Mot de passe oublié, ou « identifiant bloqué »</b> (5 erreurs) : le bureau donne un nouveau provisoire.
+</li><li>
+<b>Sans compte ou sans réseau</b> : <b>« Remplir une fiche sans être connecté »</b> ; la fiche part après la connexion.
+</li><li>
+<b>Se déconnecter</b> (téléphone prêté) : Accueil → <b>À propos</b> → <b>Se déconnecter</b>. Les fiches pas encore parties restent dans le téléphone.
+</li></ul>
+<h3>2.2 L'accueil et les chantiers</h3>
+<div class="schema"><div class="titre-schema">L’accueil (à gauche) et un chantier (à droite)</div><div class="tels"><div class="tel"><div class="haut-tel">ChantierPro</div><div class="bonjour">Bonjour Paul M.</div><div class="lab">Mes chantiers</div><div class="ch"><span class="etoile">★</span><small>901</small> LES TILLEULS</div><div class="ch"><span class="etoile">★</span><small>903</small> LES LILAS</div><div class="tous">Tous les chantiers ▾</div><div class="tuile" style="border-left-color:#EBD9A8"><span class="ordre">1</span><span class="tt"><b>Notes</b><i>les notes que j’ai écrites</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8D0F0"><span class="ordre">2</span><span class="tt"><b>Fiches</b><i>fabrication, cotes, réunion…</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8DCC6"><span class="ordre">3</span><span class="tt"><b>À commander</b><i>quincaillerie, outils, matériaux</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0D8B0"><span class="ordre">4</span><span class="tt"><b>Planning</b><i>le PDF de la semaine</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0C8A0"><span class="ordre">5</span><span class="tt"><b>Demande d’absence</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C9D3E6"><span class="ordre">6</span><span class="tt"><b>Séries d’atelier</b></span><span class="note-t">si en service</span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0C8C8"><span class="ordre">7</span><span class="tt"><b>Suivi des demandes</b></span><span class="note-t">conducteurs</span><span class="fl">›</span></div></div><div class="tel"><div class="haut-tel">‹ Retour</div><div class="bonjour"><small>901</small> LES TILLEULS</div><div class="lab">Dans le chantier</div><div class="tuile" style="border-left-color:#B9C8E6"><span class="ordre">1</span><span class="tt"><b>Carnet</b><i>les plans, au zoom</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#EBD9A8"><span class="ordre">2</span><span class="tt"><b>Notes</b><i>les choses à faire</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C8B8F0"><span class="ordre">3</span><span class="tt"><b>Fabrication</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8D0F0"><span class="ordre">4</span><span class="tt"><b>Prise de cotes</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#A8D8D0"><span class="ordre">5</span><span class="tt"><b>Réception support</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C9D6C0"><span class="ordre">6</span><span class="tt"><b>Atelier</b><i>les séries du chantier</i></span><span class="note-t">si en service</span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B0D8CC"><span class="ordre">7</span><span class="tt"><b>Récapitulatif des notes</b></span><span class="fl">›</span></div></div><div class="expl-tel"><p><b>★</b> = un chantier favori : il est dans « Mes chantiers ». Touche <b>☆</b> pour l’ajouter, <b>★</b> pour le retirer.</p><p><b>Touche un chantier</b> : l’écran de droite s’ouvre, le chantier est déjà rempli dans chaque fiche.</p><p>Les chiffres donnent <b>l’ordre des tuiles</b>, de haut en bas.</p><p>Les autres fiches (note de réunion, bordereau, quitus, attestation) sont dans la tuile <b>Fiches</b>.</p></div></div></div>
+<ul><li>
+<b>Mes chantiers</b> : les chantiers marqués <b>★</b>, classés par numéro. Y arrivent tout seuls : ceux que le bureau t'a donnés, ceux où tu es planifié ; pour un conducteur, ceux dont il est le conducteur.
+</li><li>
+<b>☆ / ★</b>, à gauche du nom : ajoute ou retire un favori (bouton <b>Annuler</b> pendant 6 secondes). Ça marche sans réseau. Une étoile retirée ne revient pas toute seule, sauf si tu es de nouveau planifié sur ce chantier après une coupure.
+</li><li>
+<b>Tous les chantiers</b> : touche pour déplier ; recherche s'il y en a beaucoup ; les terminés en bas, en gris.
+</li><li>
+<b>Dans un chantier</b> : Carnet, Notes, Fabrication, Prise de cotes, Réception support, Atelier (si les séries sont en service), Récapitulatif des notes. Carnet, Notes, Atelier et Récapitulatif demandent un compte.
+</li><li>
+<b>Sous les chantiers</b> : Notes, Fiches, À commander, Planning, Demande d'absence, Séries d'atelier, Suivi des demandes (conducteurs). Sans compte, la tuile Fiches propose aussi <b>Matériaux du chantier</b>.
+</li><li>
+Un chantier manque ? Demande au bureau de te le donner. En attendant, passe par <b>Fiches</b> et tape le chantier : l'appli te demande de confirmer.
+</li></ul>
+<h3>2.3 Envoyer une fiche</h3>
+<ul><li>
+Remplis, fais signer, <b>Envoyer</b>. La fiche est d'abord rangée dans le téléphone, puis elle part. En haut : <b>✓ Tout est envoyé</b>, ou <b>⏳ 1 fiche en attente</b> (touche l'indicateur pour voir la liste ou relancer).
+</li><li>
+<b>« Pas encore confirmée par le bureau »</b> : la fiche est sans doute arrivée ; l'appli redemande seule. <b>Ne refais pas la fiche</b> : un renvoi automatique ne crée jamais de second mail, une fiche refaite à la main, si.
+</li><li>
+<b>Photos</b> : 10 au plus, réduites toutes seules. Dans le PDF, la première est sur la page 1, chaque croquis a sa page.
+</li><li>
+<b>Aperçu</b> : le PDF exact qui partira ; sur PC, <b>Imprimer</b> ou <b>Enregistrer en PDF</b>.
+</li><li>
+<b>Destinataires</b> : choisis dans la liste, ou tape une adresse puis <b>+ Ajouter</b> (elle apparaît dans une bulle). Une adresse incomplète bloque l'envoi. <b>2 adresses tapées à la main au plus par fiche</b> (la personne reçoit le PDF avec un message standard, et le conducteur du chantier est prévenu). Pour quelqu'un qui revient souvent, le bureau l'ajoute à la liste.
+</li><li>
+<b>Rare : « le téléphone n'a pas pu garder la fiche »</b> (navigation privée, mémoire pleine) : elle part directement, page ouverte ; si on te demande de te connecter, fais-le dans la petite fenêtre, sans quitter la fiche.
+</li></ul>
+<h3>2.4 Les fiches, une par une</h3>
+<ul><li>
+<b>Fabrication</b> : ce que l'atelier doit fabriquer. Remplis <b>« Bâtiment / Étage / Zone »</b> : c'est ce qui distingue deux séries du même chantier dans le planning. « Type de série » : laisse <b>Automatique</b> ou choisis le type. À l'envoi : <b>« Série B0021 : fiche enregistrée. »</b> Le conducteur du chantier reçoit la fiche par mail et la vérifie ; le chef d'atelier aussi, si c'est réglé.
+<ul><li>
+<b>Huisseries</b> : choisis le type de support (Cloison, Doublage, Tunnel, Feuillure, SAD) et son épaisseur. La case <b>« Section (Pd) »</b> montre en gris la profondeur calculée ; tape la tienne si ce n'est pas la bonne (« 90 » ou « 90x57 » : le plus grand nombre est le Pd).
+</li><li>
+<b>Châssis</b> : bouton <b>« Châssis »</b>, et dans <b>« Vitrages »</b> le nombre de vitrages <b>par châssis</b>. <b>Porte vitrée</b> : nature « Vitrée » et le nombre de vitrages. <b>Porte à oculus</b> : nature « À oculus » et le <b>nombre d'oculus par porte</b>. Ces nombres servent à calculer le temps de l'atelier.
+</li><li>
+<b>« Temps prévu (heures) »</b> : seulement pour les conducteurs et le compte Atelier ; facultatif.
+</li><li>
+20 fiches de fabrication par jour au plus pour un compte qui n'est pas conducteur.
+</li></ul>
+</li><li>
+<b>Prise de cotes</b> : façades et placards.
+</li><li>
+<b>Note de réunion</b> : chantier et « Rédigé par » obligatoires. Écris ou dicte avec le micro du clavier. <b>Dessiner sur une photo</b> : touche la photo ; stylo, flèche, rectangle, six couleurs, gomme (elle efface tes traits, pas la photo), ↶ pour annuler, <b>Valider</b>. Le conducteur du chantier reçoit toujours une copie ; 10 adresses de la liste au plus. Message de fin : « ✓ Compte rendu du … envoyé — 3 destinataires ».
+</li><li>
+<b>Bordereau</b> : s'ouvre sur <b>Clés</b> ; <b>Matériaux</b> en haut de la fiche.
+<ul><li>
+<b>Clés</b> : le chantier, à qui c'est remis (nom et entreprise, ou « Particulier »), <b>Quoi ?</b>, <b>Combien ?</b>, la <b>signature du preneur</b> (obligatoire) ; une ligne facultative « Numéros / repères des clés ». La mention sur la perte de clés s'affiche avant la signature.
+</li><li>
+<b>Matériaux</b> : une seule case <b>« Ce qui est remis »</b>, une ligne par matériau. « Remis à », l'entreprise et la signature sont facultatifs. <b>« Remplir avec une liste type »</b> si le bureau en a préparé (onglet <i>Matériaux bordereau</i>).
+</li></ul>
+</li><li>
+<b>Quitus</b> : le chantier soldé, avec signature. <b>Attestation</b> : mise en œuvre, DAS, levée d'observations.
+</li><li>
+<b>Réception support</b> : le contrôle du support. <b>Huisseries banche</b> : le type de porte (cote théorique, mini, maxi), puis <b>+ Ajouter une huisserie</b> ; largeur mesurée en haut, au milieu et en pied → <b>✓ Conforme</b>, ou <b>✗ Non conforme</b> + la cote relevée dans la case de sa position. Hauteur, aplomb, commentaire, 3 photos au plus. 25 huisseries au plus par relevé. Le PDF part au conducteur.
+</li></ul>
+<h3>2.5 À commander</h3>
+<div class="schema"><div class="titre-schema">Le trajet d’une demande « À commander »</div><svg viewBox="0 0 724 288" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Le trajet d’une demande « À commander »"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><text x="10" y="14" text-anchor="start" font-size="11" fill="#1A4A8A" font-weight="700">Quincaillerie et Outils</text><rect x="10" y="32" width="128" height="62" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="74" y="52.9" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Le gars</text><text x="74" y="67.0" text-anchor="middle" font-size="11" fill="#1a1a1a">Quoi ? Quantité</text><text x="74" y="81.0" text-anchor="middle" font-size="11" fill="#1a1a1a">→ Demander</text><rect x="170" y="43" width="84" height="40" rx="20" fill="#FFF8EF" stroke="#C27A1A" stroke-width="1.4"/><text x="212" y="67.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Urgent ?</text><path d="M138 63 L168 63" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="298" y="20" width="170" height="44" rx="8" fill="#FDE2E2" stroke="#B03030" stroke-width="1.4"/><text x="383" y="39.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Tout de suite au bureau</text><text x="383" y="52.0" text-anchor="middle" font-size="10" fill="#1a1a1a">un mail à elle seule (10 / jour)</text><rect x="298" y="76" width="170" height="44" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="383" y="95.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Récapitulatif de 15 h 45</text><text x="383" y="108.0" text-anchor="middle" font-size="10" fill="#1a1a1a">du lundi au vendredi</text><path d="M254 56 L276 42 L296 42" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="262" y="34" text-anchor="middle" font-size="9.5" fill="#333">cochée</text><path d="M254 70 L276 98 L296 98" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="262" y="108" text-anchor="middle" font-size="9.5" fill="#333">décochée</text><rect x="494" y="45" width="118" height="50" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="553" y="60.8" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Le bureau commande</text><text x="553" y="73.6" text-anchor="middle" font-size="10" fill="#1a1a1a">et coche</text><text x="553" y="86.4" text-anchor="middle" font-size="10" fill="#1a1a1a">« Commandé »</text><path d="M468 42 L480 42 L480 60 L492 60" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><path d="M468 98 L480 98 L480 80 L492 80" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="628" y="45" width="92" height="50" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="674" y="61.3" text-anchor="middle" font-size="9.5" fill="#1a1a1a">Le gars voit</text><text x="674" y="73.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">« ✓ Commandé »</text><text x="674" y="85.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">Mes demandes</text><path d="M612 70 L626 70" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><line x1="10" y1="140" x2="714" y2="140" stroke="#c9d3e6" stroke-dasharray="3 3"/><text x="10" y="160" text-anchor="start" font-size="11" fill="#1A4A8A" font-weight="700">Matériaux du chantier (casse, manquant, à recommander)</text><rect x="10" y="172" width="128" height="58" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="74" y="190.9" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Le gars</text><text x="74" y="205.0" text-anchor="middle" font-size="11" fill="#1a1a1a">chantier, Casse…</text><text x="74" y="219.0" text-anchor="middle" font-size="11" fill="#1a1a1a">→ Envoyer</text><path d="M138 201 L168 201" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="170" y="172" width="298" height="58" rx="8" fill="#FDE2E2" stroke="#B03030" stroke-width="1.4"/><text x="319" y="198.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Mail tout de suite au conducteur du chantier</text><text x="319" y="211.0" text-anchor="middle" font-size="10" fill="#1a1a1a">« Bloquant » si la case Urgent est cochée</text><path d="M468 201 L498 201" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="500" y="166" width="214" height="70" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="607" y="185.4" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">État du signalement</text><text x="607" y="198.2" text-anchor="middle" font-size="10" fill="#1a1a1a">À traiter → Commandé → Livré → Clos</text><text x="607" y="211.0" text-anchor="middle" font-size="10" fill="#1a1a1a">changé par le conducteur ou l’atelier</text><text x="607" y="223.8" text-anchor="middle" font-size="10" fill="#1a1a1a">(tuile Suivi des demandes)</text><text x="362" y="262" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">Pas de réseau ? La demande attend dans le téléphone (⏳) et part toute seule au retour du réseau.</text><text x="362" y="278" text-anchor="middle" font-size="10.5" fill="#B03030" font-weight="700">C’est bloquant et il n’y a pas de réseau : téléphone au bureau.</text></svg></div>
+<ul><li>
+<b>Quincaillerie</b> et <b>Outils</b> : il faut être connecté ; ton nom est celui de ton compte. <b>Quoi ?</b>, la quantité (ou la précision pour un outil), facultative ; <b>Demander</b>. Un article à la fois. Tes 5 articles les plus demandés sont en haut, en boutons verts ; dès 2 lettres tapées, l'appli propose jusqu'à 3 articles (ceux de l'onglet <i>Articles</i>, et tes anciennes demandes).
+</li><li>
+<b>Urgent</b> décochée : la demande part dans le <b>récapitulatif de 15 h 45</b> (du lundi au vendredi ; faite après 15 h 45, elle part dans celui du jour ouvré suivant). Cochée : <b>tout de suite</b>, dans un mail à elle seule (10 par jour au plus pour toute l'équipe ; les suivantes attendent le récapitulatif, l'appli le dit).
+</li><li>
+<b>Matériaux du chantier</b> (l'ancien « Signaler ») : marche aussi sans compte. Chantier, <b>Casse</b>, <b>Manquant</b> ou <b>À recommander</b>, <b>Urgent (bloquant)</b>, où et quoi, 3 photos, <b>Prévenir l'atelier</b> si besoin, <b>Envoyer le signalement</b> : le conducteur du chantier reçoit un mail tout de suite.
+</li><li>
+<b>Les réponses de la page</b> : « ✓ Elle part dans le récapitulatif d'aujourd'hui », « ✓ Partie tout de suite au bureau (urgent) », « ⚠ Pas envoyée tout de suite » (quota du jour : elle part au récapitulatif ; bloquant : appelle), « ⏳ En attente » (pas de réseau).
+</li><li>
+<b>Mes demandes</b> : les 90 derniers jours et leur état, jusqu'à <b>« ✓ Commandé »</b>. 30 demandes par jour au plus.
+</li><li>
+<b>L'interrupteur</b> : Quincaillerie et Outils ne marchent que si la ligne « À commander (petit matériel) » est cochée dans l'onglet <i>Réglages</i> (chapitre 4). Sinon la tuile ouvre directement Matériaux du chantier, et une demande déjà dans un téléphone attend sans se perdre.
+</li></ul>
+<h3>2.6 Notes, Mes notes, Récapitulatif des notes</h3>
+<ul><li>
+<b>Notes</b> (dans un chantier) : la liste des choses à faire. Écris (ou dicte), <b>Ajouter</b> ; coche quand c'est fait (l'élément descend dans « Éléments terminés »). Touche un texte pour le corriger. Rien ne se supprime. « ● nouveau » et le chiffre rouge montrent ce que les autres ont changé. Aucun mail.
+</li><li>
+<b>Notes</b> (accueil) = <b>Mes notes</b> : tout ce que tu as écrit, tous chantiers ; coche la grande case quand c'est fait.
+</li><li>
+<b>Récapitulatif des notes</b> (dans un chantier) : toutes les notes de réunion du chantier, la plus récente en haut (sans les photos). Lisible sans réseau.
+</li></ul>
+<h3>2.7 Le carnet (les plans)</h3>
+<ul><li>
+Les plans validés par le bureau, toujours au dernier indice, déposés par le programme du PC. Un doigt déplace, deux doigts (ou deux tapes, ou <b>+ −</b>) grossissent, <b>⟳</b> tourne, <b>‹ ›</b> changent de page. <b>« ⚠ Signaler ici »</b> ouvre un signalement avec le chantier et le plan notés. Le lien <b>Signalements du chantier</b> est dans le carnet.
+</li><li>
+<b>Sans réseau</b> : ce qui a déjà été ouvert se relit. <b>« ⬇ Tout télécharger »</b> (par document ou tout le chantier), en Wi-Fi, appli ouverte ; compter 7 minutes pour trois grands plans. « ✓ disponible sans réseau, en entier ». « ⚠ plus disponible en entier » : retélécharger. <b>« ⚠ ANCIEN INDICE »</b> : un nouvel indice existe.
+</li><li>
+<b>Android</b> : en Wi-Fi, les plans ouverts se téléchargent seuls (case à décocher si le forfait est limité : un partage de connexion compte comme du Wi-Fi). <b>iPhone</b> : rien ne part seul.
+</li></ul>
+<h3>2.8 Atelier (dans un chantier) et Séries d'atelier (accueil)</h3>
+<ul><li>
+<b>Atelier</b> : les séries du chantier, en lecture seule : <b>À faire</b>, <b>Planifiée semaine 49</b>, <b>En cours</b>, <b>Prête à charger</b> (affichée 30 jours). Sans réseau : la dernière liste reçue, avec sa date.
+</li><li>
+<b>Séries d'atelier</b> → <b>Mes fiches de fabrication</b> (poseurs) : tes fiches, leur numéro, <b>Voir le PDF</b> ; <i>Annulée</i> avec le motif si le conducteur l'a annulée.
+</li><li>
+<b>Pour les conducteurs</b>, même page :
+<ul><li>
+<b>Dernières séries</b> : les 30 dernières, avec <b>Voir le PDF</b>.
+</li><li>
+<b>Annuler la série…</b> : motif obligatoire. Le numéro n'est jamais redonné ; le registre passe « annulée ». L'appli ne prévient personne : préviens l'atelier et la personne. Une série déjà « faite » ne s'annule plus ; une série plus ancienne que les 30 dernières s'annule dans le planning (onglet SÉRIES, état « annulée »).
+</li><li>
+<b>Nouvelle série</b> : chantier, type, semaine, précision → un numéro sans fiche (bouton <b>Copier le numéro</b>).
+</li><li>
+<b>Numéroter les séries tapées dans le planning</b> : donne tout de suite leur numéro aux « ⏳ » de PRÉVISION ATELIER (sinon : 10 minutes au plus).
+</li><li>
+Il faut du réseau pour annuler ou demander un numéro.
+</li></ul>
+</li></ul>
+<h3>2.9 Suivi des demandes et signalements</h3>
+<ul><li>
+<b>Dans un chantier</b> : <b>Carnet</b> → <b>Signalements du chantier</b>. Un poseur voit ceux qu'il a envoyés et leur état : <b>À traiter</b>, <b>Commandé</b>, <b>Livré</b>, <b>Clos</b>.
+</li><li>
+<b>Tuile Suivi des demandes</b> (conducteurs) : d'abord <b>la quincaillerie et les outils de tous les gars</b> (90 jours), avec la case <b>« Commandé »</b> (la même que dans l'onglet <i>Demandes</i> ; cochée, la ligne se grise et le gars voit « ✓ Commandé » ; décochable tout de suite si c'est une erreur) ; ensuite les <b>signalements</b> de tous les chantiers, avec les quatre boutons d'état. « En cours » cache ce qui est commandé ou clos, « Tout » le remontre. Il faut du réseau pour changer un état.
+</li><li>
+Les comptes <b>Atelier</b> voient aussi tous les signalements et changent leur état.
+</li></ul>
+<h3>2.10 Demande d'absence</h3>
+<ul><li>
+Ton nom, la date (un jour, une période, une semaine), la durée, sur quoi les heures sont prises, le motif (Congés, RTT, Récupération, École, Formation, autre), ta signature, <b>Envoyer la demande</b>. 5 demandes par jour au plus.
+</li><li>
+Elle part à <b>la direction</b>, à elle seule (les adresses de la ligne « Adresses de la direction » de l'onglet <i>Réglages</i>). La réponse se lit <b>dans l'appli</b> : En attente, <b>Acceptée</b>, <b>Refusée</b> ; « Sans réponse » après 7 jours ; « ⏳ dans le téléphone » si elle n'est pas partie.
+</li><li>
+<b>Une absence acceptée s'inscrit toute seule dans le planning</b> (chapitre 6.7).
+</li></ul>
+<h3>2.11 Le planning dans l'appli</h3>
+<ul><li>
+Tuile <b>Planning</b> → touche le document : « ⏳ Téléchargement… », « ✓ Prêt », <b>touche encore</b> : le PDF s'ouvre. Réseau et compte obligatoires (un lien transféré ne marche pas). Le PDF est celui que le bureau a <b>publié</b> ; le lundi, celui de la semaine finie disparaît.
+</li></ul>
+<h3>2.12 Ne rien perdre</h3>
+<ul><li>
+<b>Brouillon automatique</b> : tout est gardé dans le téléphone, photos et signatures comprises. À la réouverture : <b>« Brouillon retrouvé — chantier X — Le restaurer ? »</b> → <b>Restaurer</b> ou <b>Repartir à zéro</b>. Vérifie le chantier écrit dans le bandeau.
+</li><li>
+<b>« 📝 Garder pour plus tard »</b> : range la fiche en cours et en ouvre une vide ; <b>« 📝 Brouillons gardés »</b> → <b>Reprendre</b>. 5 au plus par sorte de fiche, 30 jours chacun. Ce n'est pas une archive.
+</li><li>
+<b>Bandeau rouge « Brouillon NON enregistré »</b> ou « Photos non gardées » : mémoire pleine ou navigation privée. Envoie avant de fermer.
+</li><li>
+<b>Mise à jour</b> : bandeau <b>« Nouvelle version — Mettre à jour »</b>, quand tu veux ; le brouillon est gardé. <b>À propos</b> : la version, la place utilisée, les fiches en attente, <b>Vérifier les mises à jour</b>.
+</li></ul>
+<h2>3. Les rôles et les comptes</h2>
+<table><thead><tr><th>Rôle</th><th>Chantiers qu'il ouvre</th><th>Ce qu'il a en plus</th></tr></thead><tbody><tr><td><b>Poseur</b></td><td>ses chantiers cochés dans <i>Accès chantiers</i> (ou tous, si le réglage « Tous les comptes ouvrent tous les chantiers » est allumé)</td><td>ses fiches, ses demandes, ses signalements, Mes fiches de fabrication</td></tr><tr><td><b>Atelier</b></td><td>comme un poseur</td><td>la case « Temps prévu » de la fiche de fabrication ; tous les signalements et leur état ; il peut recevoir les fiches de fabrication (chef d'atelier)</td></tr><tr><td><b>Conducteur</b></td><td>tous</td><td>les fiches de fabrication de ses chantiers en copie ; Séries d'atelier (annuler, nouvelle série, numéroter) ; <b>Suivi des demandes</b> ; tous les signalements</td></tr><tr><td><b>Admin</b></td><td>tous</td><td>tout ce que fait un conducteur, et les alertes de l'appli</td></tr></tbody></table>
+<p><b>Gérer les comptes</b> — Sheet de l'appli, onglet <i>Utilisateurs</i> :</p>
+<ul><li>
+<b>Nouveau compte</b> : une ligne ; l'<b>identifiant</b> (minuscules, chiffres, - ou _), le <b>nom</b> (pris dans <i>Contacts</i>), le <b>rôle</b>, coche <b>Actif</b>, puis coche <b>Réinitialiser le mot de passe</b> : dans les 10 minutes, le <b>mot de passe provisoire</b> apparaît (valable 48 heures) ; donne-le à la personne avec son identifiant.
+</li><li>
+<b>Mot de passe oublié, identifiant bloqué</b> : recoche <b>Réinitialiser le mot de passe</b>.
+</li><li>
+<b>Téléphone perdu</b> : coche <b>Déconnecter ses téléphones</b>. <b>Quelqu'un s'en va</b> : décoche <b>Actif</b>.
+</li><li>
+<b>Tous les chantiers</b> (case) : ce compte ouvre tous les chantiers.
+</li><li>
+Onglet <i>Accès chantiers</i> : une case par chantier et par personne (sans effet quand le réglage « Tous les comptes ouvrent tous les chantiers » est allumé).
+</li><li>
+<b>Le Sheet de l'appli ne se partage avec personne</b> : qui peut le modifier peut se faire passer pour n'importe quel compte.
+</li></ul>
+<h2>4. Le Sheet de l'appli et ses réglages</h2>
+<h3>4.1 L'onglet <i>Réglages</i> : les interrupteurs</h3>
+<p>Colonne A : le nom du réglage (<b>ne le change jamais</b>) ; colonne B : la case (ou le texte) ; colonne C : ce que l'appli a compris, écrit par elle dans les 10 minutes. La case agit tout de suite. <b>Tout ce qui n'est pas « une seule ligne à ce nom, case cochée » vaut éteint</b> (un texte « oui », une ligne en double, une ligne renommée).</p>
+<table><thead><tr><th>Ligne (colonne A)</th><th>Colonne B</th><th>Ce que ça fait</th></tr></thead><tbody><tr><td><b>Tous les comptes ouvrent tous les chantiers</b></td><td>case</td><td>cochée : tout compte actif voit et ouvre tous les chantiers ; décochée : chacun ses chantiers cochés dans <i>Accès chantiers</i> (les cases sont gardées)</td></tr><tr><td><b>À commander (petit matériel)</b></td><td>case</td><td>cochée : Quincaillerie et Outils marchent, le récapitulatif de 15 h 45 part ; décochée : la tuile ouvre Matériaux du chantier, les demandes attendent dans les téléphones</td></tr><tr><td><b>Séries d'atelier (numéro automatique, registre)</b></td><td>case</td><td>cochée : numéros de série, registre SÉRIES du planning, tuiles Atelier et Séries d'atelier ; décochée : les fiches de fabrication repartent comme avant</td></tr><tr><td><b>Chef d'atelier : identifiant du compte qui reçoit les fiches de fabrication</b></td><td>texte</td><td>l'identifiant d'un compte de <i>Utilisateurs</i> ; vide : la personne cochée « chef d'atelier » dans <i>Contacts</i>. Identifiant faux ou compte désactivé : l'administrateur reçoit à sa place, et une alerte part</td></tr><tr><td><b>Le chef d'atelier reçoit les fiches de fabrication</b></td><td>case</td><td>cochée : ce compte reçoit <b>toutes</b> les fiches de fabrication, tous chantiers ; le mail du conducteur le dit</td></tr><tr><td><b>Adresses de la direction (demandes d'absence)</b></td><td>texte</td><td>1 à 3 adresses séparées par une virgule : les demandes d'absence partent là. Vide : elles partent comme avant, avec une alerte</td></tr></tbody></table>
+<h3>4.2 Les autres onglets que tu touches</h3>
+<table><thead><tr><th>Onglet</th><th>Ce que tu y fais</th></tr></thead><tbody><tr><td><i>Chantiers</i></td><td>numéro, nom, <b>statut</b> (En préparation, En cours, Terminé), <b>conducteur</b> (colonne D : il reçoit les copies), chemin MEGA. Un chantier « Terminé » sort de « Mes chantiers »</td></tr><tr><td><i>Utilisateurs</i>, <i>Accès chantiers</i></td><td>les comptes (chapitre 3)</td></tr><tr><td><i>Contacts</i></td><td>les personnes proposées comme destinataires, et la case « chef d'atelier »</td></tr><tr><td><i>Demandes</i></td><td>la case <b>Commandé</b>, seule colonne à remplir. Tu peux trier, supprimer une ligne faite par erreur ; ne change pas les titres et ne vide pas la colonne « Récapitulatif du »</td></tr><tr><td><i>Articles</i></td><td>facultatif : un article par ligne, colonne A (500 au plus), proposés à tous pendant la frappe</td></tr><tr><td><i>Matériaux bordereau</i></td><td>les listes types du bordereau matériaux (type, matériau, quantité)</td></tr><tr><td><i>Signalements</i></td><td>l'état se change plutôt dans l'appli ; ne change pas la ligne de titres</td></tr><tr><td><i>Stockage</i>, <i>Purges</i></td><td>la place du compte et ce qui peut aller à la corbeille (chapitre 11)</td></tr></tbody></table>
+<p>Les autres onglets (<i>Journal</i>, <i>Mails en attente</i>, <i>Envois</i>, <i>Planifiés</i>, <i>Séries (journal)</i>…) sont écrits par l'appli : on les lit, on n'y touche pas.</p>
+<h2>5. Les mails automatiques</h2>
+<ul><li>
+<b>Les fiches</b> : chaque fiche part en PDF à ses destinataires. Si Google refuse un mail (quota du jour atteint, panne), il est <b>reporté</b> (onglet <i>Mails en attente</i>) et renvoyé toutes les 2 heures ; rien n'est perdu.
+</li><li>
+<b>Le récapitulatif de 15 h 45</b> (du lundi au vendredi) : un mail au bureau avec toutes les demandes de quincaillerie et d'outils depuis le précédent. Aucun mail s'il n'y a rien. Seulement si « À commander (petit matériel) » est coché. Ce qui est déjà coché « Commandé » y figure avec « (déjà commandé) ».
+</li><li>
+<b>Le point du vendredi</b> (vers 14 h, au conducteur de travaux seul) : les signalements de la semaine et leur état, le rappel des « Bloquant » restés « À traiter » depuis une semaine, et la santé de l'appli (mails en attente, place du compte, fiches bloquées). <b>Il part toujours, même vide</b> : s'il n'arrive pas un vendredi, quelque chose ne tourne plus (préviens Claude). Il a été mis en route une fois depuis l'éditeur du serveur.
+</li><li>
+<b>Le point atelier du lundi</b> (mail à 7 h, programme du planning) : les rubriques <b>séries à planifier</b>, <b>commandes en retard</b>, <b>ARC manquants</b>, <b>livraisons après le besoin</b>, <b>arrivages de la semaine</b>, <b>séries placées avant l'arrivée de leur matériel</b> (et d'anciennes fiches « à valider » s'il en reste). Il ne part que si RÉGLAGES ATELIER dit « oui » <b>et</b> qu'il y a au moins une adresse (chapitre 9.1). À tout moment : menu <b>Point atelier : aperçu</b> (aucun mail ne part).
+</li><li>
+<b>Les alertes</b> : quand quelque chose cloche (adresse fausse, onglet abîmé), l'appli envoie un mail d'alerte à l'administrateur, une fois par jour au plus. Si tu ne le comprends pas : ne coche rien de plus, transfère-le à Claude.
+</li></ul>
+<h2>6. Le planning de la semaine</h2>
+<h3>6.1 Les onglets</h3>
+<div class="schema"><div class="titre-schema">Un onglet de semaine (exemple inventé)</div><table class="semaine"><tr><td colspan="2" class="b2"><span class="case">☑</span> Publier pour les gars</td><td colspan="2" class="etat">Publié le 11/12 à 16 h 10</td><td class="b2"><span class="case">☐</span> Vérifier la semaine</td><td colspan="2" class="etat">✅ Rien à signaler (11/12 à 16 h 02)</td></tr><tr class="titre-sem"><td colspan="2"></td><td colspan="5">2026-S51 — du lundi 14 au vendredi 18 décembre</td></tr><tr><th>Véhicule</th><th>Gars</th><th>Lundi 14</th><th>Mardi 15</th><th>Mercredi 16</th><th>Jeudi 17</th><th>Vendredi 18</th></tr><tr class="section"><td colspan="7">POSE</td></tr><tr style="background:#BDD7EE"><td class="veh">Fourgon 1</td><td><b>Paul M.</b></td><td><small>901</small> LES TILLEULS</td><td><small>901</small> LES TILLEULS</td><td><small>901</small> LES TILLEULS<br><small>903</small> LES LILAS</td><td style="background:#D9D9D9"><small>903</small> LES LILAS</td><td style="background:#595959;color:#fff">Congés</td></tr><tr class="vdj" style="background:#BDD7EE"><td></td><td>véhicule du jour</td><td></td><td></td><td></td><td style="background:#D9D9D9">Camion 2</td><td></td></tr><tr class="section"><td colspan="7">ATELIER</td></tr><tr style="background:#C6E0B4"><td class="veh">Atelier</td><td><b>Thomas R.</b></td><td><b>Huisseries</b><br>B0021 Huiss. 901</td><td><b>Huisseries</b><br>B0021 Huiss. 901</td><td><b>Huisseries</b><br>B0021 Huiss. 901</td><td><b>Préparation</b><br>⏳a3f9 LES LILAS — Bât. A</td><td></td></tr><tr style="background:#F8CBAD"><td class="veh">Atelier</td><td><b>Kévin L.</b></td><td><b>Gaines techniques</b><br><small>903</small> LES LILAS</td><td style="background:#595959;color:#fff">Absent</td><td><b>Préparation</b><br>B0022 Pl. 903</td><td><b>Préparation</b><br>B0022 Pl. 903</td><td></td></tr></table><div class="leg-grille"><span><i style="background:#BDD7EE"></i>la couleur du véhicule de la semaine (colonne A)</span><span><i style="background:#D9D9D9"></i>camion qui n’est à personne ce jour-là</span><span><i style="background:#595959"></i>absence</span><span>le numéro du chantier est écrit plus petit que son nom</span></div></div>
+<ul><li>
+<b>De gauche à droite</b> : ACCUEIL, la semaine en cours, la suivante, SÉRIES, COMMANDES, À COMMANDER, AFFICHE A3, puis le reste. <b>Couleurs</b> : bleu = le planning, orange = l'atelier et les commandes, gris = technique.
+</li><li>
+<b>ACCUEIL</b> : une page de liens ; plus bas, une <b>case à cocher par onglet technique caché</b> (LISTES, SALARIÉS, RÉGLAGES ATELIER…) : coche-la, l'onglet s'ouvre. Il se recache la nuit. N'écris rien d'autre sur cette page.
+</li><li>
+<b>Cachés</b> : les semaines passées depuis plus d'une semaine, et les onglets techniques. Les semaines de plus de deux mois sont recopiées dans HISTORIQUE puis retirées (HISTORIQUE garde 12 mois).
+</li></ul>
+<h3>6.2 Remplir une case</h3>
+<table><thead><tr><th>Tu tapes</th><th>Tu obtiens</th></tr></thead><tbody><tr><td><code>901</code></td><td>901 LES TILLEULS (le numéro plus petit que le nom)</td></tr><tr><td><code>901 903</code> ou <code>901 + 903</code></td><td>les deux chantiers, l'un sous l'autre (4 au plus)</td></tr><tr><td><code>+903</code> / <code>-903</code></td><td>ajoute / retire ce chantier ; une case à la fois</td></tr><tr><td><code>abs</code>, <code>cong</code>, <code>eco</code>, <code>for</code>, <code>fer</code></td><td>Absent, Congés, École, Formation, Férié</td></tr><tr><td><code>1/2 cong + 901</code></td><td>½ Congés, et dessous 901 LES TILLEULS</td></tr><tr><td><code>Mr DUPONT</code>, <code>SAV</code></td><td>accepté tel quel</td></tr></tbody></table>
+<ul><li>
+Rien n'est jamais refusé ; le petit triangle rouge de Google sur une saisie libre est normal.
+</li><li>
+<code>901 R+1</code> reste « 901 R+1 » : pour deux chantiers, mets des espaces. Si « +903 » remplace la case au lieu d'ajouter, tape toute la case (<code>901 903</code>).
+</li><li>
+<b>Jamais de mot de santé</b> : écris <b>Absent</b> (une case qui en contient un passe en rouge).
+</li></ul>
+<h3>6.3 Les véhicules, les couleurs, le binôme</h3>
+<ul><li>
+<b>Colonne A</b> : le véhicule de la semaine, écrit en petit ; toute la ligne du gars prend sa couleur (LISTES, colonnes F et G).
+</li><li>
+<b>Ligne « véhicule du jour »</b>, sous chaque gars : seulement le jour où il change de véhicule ; sa case prend la couleur de ce véhicule (gris clair si ce camion n'est à personne cette semaine).
+</li><li>
+<b>Absence</b> : case <b>gris foncé</b>, texte blanc. Une demi-journée d'absence avec un chantier garde la couleur du véhicule.
+</li><li>
+<b>Le binôme</b> : les gars du même véhicule forment une équipe. Le chantier (ou le texte libre) tapé pour l'un se recopie dans la case <b>vide</b> du même jour de l'autre ; jamais une absence. L'équipier suit tes changements tant que tu n'as pas touché sa case à la main. Remplis le véhicule du jour <b>avant</b> les chantiers.
+</li></ul>
+<h3>6.4 L'atelier dans la semaine</h3>
+<table><thead><tr><th>Tu tapes</th><th>Tu obtiens</th></tr></thead><tbody><tr><td><code>hui 901</code></td><td>Huisseries, et dessous 901 LES TILLEULS</td></tr><tr><td><code>hui 901 + prep 903</code></td><td>Huisseries / 901 LES TILLEULS, puis Préparation / 903 LES LILAS</td></tr><tr><td><code>gt 903</code></td><td>Gaines techniques / 903 LES LILAS (les initiales d'une tâche de plusieurs mots)</td></tr><tr><td><code>hui b21</code></td><td>Huisseries, et dessous la série B0021</td></tr></tbody></table>
+<ul><li>
+Les tâches sont dans LISTES, colonne K ; ajoute les tiennes. Deux lettres suffisent quand une seule tâche commence ainsi. Un début commun à deux tâches (« pré » : Préparation ou Prémontage) n'est pas deviné. Une tâche hors liste est acceptée ; « Vérifier la semaine » propose de l'ajouter.
+</li><li>
+<b>« B » suivi d'un nombre</b> est lu comme une série (si elle existe et n'est ni faite ni annulée) : écris « plans B5 » plutôt que « B5 plans », et <b>« bât. B2 »</b> pour un bâtiment.
+</li></ul>
+<h3>6.5 Vérifier, créer la semaine suivante, ajouter un gars</h3>
+<ul><li>
+<b>Case « Vérifier la semaine »</b> (ligne 2, à droite de « Publier ») : le programme complète, remet les couleurs et l'ordre, puis écrit « ✅ Rien à signaler (heure) » ou « ⚠ 3 remarques » (survole le résultat pour lire la liste). Elle ne bloque rien.
+</li><li>
+<b>Créer la semaine suivante</b> : mêmes gars, véhicules, chantiers et largeurs ; pas les absences. Les placements d'atelier gardés pour cette semaine s'y écrivent.
+</li><li>
+<b>Ajouter un gars… / Retirer un gars…</b> : dans la semaine ouverte et les suivantes, à sa place alphabétique. N'ajoute jamais une ligne à la main.
+</li><li>
+<b>Largeurs de colonnes</b> : règle-les comme tu veux ; la semaine suivante les reprend.
+</li></ul>
+<h3>6.6 Publier pour les gars, l'affiche A3</h3>
+<ul><li>
+<b>Publier</b> : coche <b>Publier pour les gars</b> (case B2). Dans les 10 minutes : le PDF est dans l'appli, la case se décoche, « Publié le 20/11 à 16 h 10 ». Changement après coup : « ⚠ Modifié depuis la publication » → <b>recoche</b>. Décocher avant la publication l'annule. Publie la semaine en cours et, dès qu'elle est prête, la suivante.
+</li><li>
+<b>Affiche A3</b> : menu <b>Affiche A3 : vérifier, préparer, imprimer</b> : il vérifie, refait l'onglet AFFICHE A3 et ouvre la fenêtre d'impression en A3 paysage ; clique <b>Imprimer</b>. Couleurs absentes : <b>Plus de paramètres</b> → <b>Graphiques d'arrière-plan</b>. Rien ne s'ouvre : lien <b>ouvre le PDF A3</b> dans la petite fenêtre.
+</li><li>
+<b>Raccourci clavier</b> (à régler une fois) : <b>Extensions → Macros → Importer une macro</b> → ligne <i>menuAffiche</i> → <b>Ajouter la fonction</b> ; puis <b>Gérer les macros</b> → tape <b>1</b> → <b>Mettre à jour</b>. Ensuite <b>Ctrl + Alt + Maj + 1</b> (le 1 du <b>pavé numérique</b>).
+</li><li>
+<b>Texte trop petit sur l'affiche</b> : donne un <b>nom court</b> au chantier (LISTES, colonne C).
+</li></ul>
+<h3>6.7 Les absences acceptées</h3>
+<ul><li>
+Une demande d'absence <b>acceptée</b> s'inscrit seule dans les cases du gars (« Congés », « École », « Formation », sinon « Absent »), la nuit et juste avant une publication. Une demi-journée s'ajoute sans rien retirer.
+</li><li>
+L'onglet ABSENCES en tient le journal, avec <b>ce qui reste à inscrire à la main</b> (gars sans compte dans SALARIÉS, dates illisibles). Une case corrigée à la main n'est pas réécrite.
+</li></ul>
+<h2>7. L'atelier : séries et prévision</h2>
+<h3>7.1 Les séries</h3>
+<ul><li>
+Un numéro unique : <b>B</b> + 4 chiffres (B0001, B0002…), donné <b>par l'appli seule</b>, quel que soit le type. Le type (Huisseries, Plinthes, Gaines techniques…) est à part. Pour taper un numéro, « b21 » suffit.
+</li><li>
+<b>Trois façons d'en créer une</b> : une fiche de fabrication envoyée de l'appli ; le lien <b>Nouvelle série</b> (RÉGLAGES ATELIER, ou page Séries d'atelier) ; la ligne <b>« ➕ »</b> de PRÉVISION ATELIER.
+</li><li>
+<b>États</b> : à planifier → planifiée (placée) → en cours (le jour venu) → faite ; ou annulée.
+</li><li>
+<b>Onglet SÉRIES</b> (le registre) : une ligne par série. Tu ne remplis que les colonnes <b>sur fond blanc</b> : opérateur, temps réalisé, « Faite le », remarque, « Portes commandées », « Vitrage commandé », type de portes ou de vitrage à commander. Les colonnes grises sont écrites par les programmes. <b>Ne tape jamais un numéro, ne supprime ni ne déplace une ligne.</b>
+</li><li>
+Une série faite reste 15 jours dans PRÉVISION ATELIER, grisée ; sept jours après, sa ligne de SÉRIES est masquée et se lit dans SÉRIES FAITES. <b>ANCIENNES SÉRIES</b> : l'historique d'avant, à consulter seulement.
+</li></ul>
+<h3>7.2 Le trajet d'une série tapée dans le planning</h3>
+<div class="schema"><div class="titre-schema">Le trajet d’une série : ➕ → prévue → ⏳ → B0021</div><svg viewBox="0 0 724 244" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Le trajet d’une série : ➕ → prévue → ⏳ → B0021"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><rect x="8" y="96" width="140" height="78" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="78" y="117.8" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Ligne « ➕ »</text><text x="78" y="131.9" text-anchor="middle" font-size="11" fill="#1a1a1a">chantier, type,</text><text x="78" y="146.0" text-anchor="middle" font-size="11" fill="#1a1a1a">désignation, délai,</text><text x="78" y="160.1" text-anchor="middle" font-size="11" fill="#1a1a1a">Qté, heures</text><!-- 1.17 --><rect x="198" y="16" width="162" height="84" rx="8" fill="#D9EAD3" stroke="#4E8A3E" stroke-width="1.4"/><text x="279" y="36.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">prévue a3f9</text><text x="279" y="48.8" text-anchor="middle" font-size="10" fill="#1a1a1a">sans numéro, gardée</text><text x="279" y="61.6" text-anchor="middle" font-size="10" fill="#1a1a1a">aussi longtemps qu’il faut ;</text><text x="279" y="74.4" text-anchor="middle" font-size="10" fill="#1a1a1a">modifiable, plaçable,</text><text x="279" y="87.2" text-anchor="middle" font-size="10" fill="#1a1a1a">comptée dans la charge</text><path d="M120 96 L120 58 L196 58" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="158" y="51" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« prévue »</text><path d="M360 58 L470 58 L470 94" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="416" y="51" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« ok »</text><text x="279" y="114" text-anchor="middle" font-size="9.5" fill="#B03030">N° effacé → annulée</text><!-- fin 1.17 --><rect x="398" y="96" width="150" height="78" rx="8" fill="#FFF2CC" stroke="#B58A00" stroke-width="1.4"/><text x="473" y="119.4" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">⏳a3f9</text><text x="473" y="132.2" text-anchor="middle" font-size="10" fill="#1a1a1a">attend son numéro :</text><text x="473" y="145.0" text-anchor="middle" font-size="10" fill="#1a1a1a">10 à 20 minutes, ou bouton</text><text x="473" y="157.8" text-anchor="middle" font-size="10" fill="#1a1a1a">« Numéroter… » de l’appli</text><path d="M148 150 L396 150" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="272" y="143" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« ok » dans N°</text><text x="473" y="189" text-anchor="middle" font-size="9.5" fill="#B03030">« ⏳ » effacé → annulée</text><rect x="598" y="104" width="118" height="62" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="657" y="125.8" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">B0021</text><text x="657" y="138.6" text-anchor="middle" font-size="10" fill="#1a1a1a">le numéro, donné</text><text x="657" y="151.4" text-anchor="middle" font-size="10" fill="#1a1a1a">par l’appli seule</text><path d="M548 135 L596 135" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="588" y="8" width="128" height="54" rx="8" fill="#F3EEFC" stroke="#6A52A3" stroke-width="1.4"/><text x="652" y="26.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Fiche de fabrication</text><text x="652" y="38.4" text-anchor="middle" font-size="9.5" fill="#1a1a1a">envoyée de l’appli :</text><text x="652" y="50.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">numéro tout de suite</text><path d="M657 62 L657 102" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="362" y="216" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">À chaque étape, les jours déjà placés (initiales dans PRÉVISION ATELIER) restent : rien n’est à retaper.</text><text x="362" y="233" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">Dans les semaines : « ⏳a3f9 LES LILAS — Bât. A », puis « B0021 Pl. LES LILAS » à l’arrivée du numéro.</text></svg></div>
+<ol start="1"><li>
+Ligne <b>« ➕ »</b> (tout en bas de PRÉVISION ATELIER) : <b>chantier</b> (liste déroulante qui se réduit pendant la frappe ; « 901 » suffit ; un numéro seul hors liste est refusé, un chantier hors liste comme un SAV est accepté), <b>type</b>, puis si tu veux la <b>désignation</b>, le <b>délai</b>, la <b>Qté</b>, les <b>heures</b>.
+<!-- 1.17 -->
+</li><li>
+La <b>Qté</b> tapée avant « ok » est gardée : elle s'affiche sur la ligne de la série.
+<!-- fin 1.17 -->
+</li><li>
+<b>ok</b> dans <b>N°</b> : la série s'affiche au-dessus avec <b>« ⏳a3f9 »</b> (quatre caractères à la place du numéro). Le numéro arrive en 10 à 20 minutes (ou bouton <b>Numéroter les séries tapées dans le planning</b>) et remplace « ⏳a3f9 » partout.
+<!-- 1.17 -->
+</li><li>
+<b>prévue</b> (ou <b>p</b>) dans <b>N°</b>, au lieu de « ok » : la série est notée <b>sans numéro</b>. N° affiche <b>« prévue a3f9 »</b> sur <b>fond vert pâle</b>. Elle est gardée <b>aussi longtemps qu'il faut</b> (aucune durée limite, « Vérifier l'atelier » ne la réclame pas), <b>modifiable</b> (Désignation ✎, Délai ✎, Qté ✎, Heures ✎), <b>plaçable</b> (initiales, « Placer une série… »), <b>comptée dans la charge</b>, et visible dans les semaines comme une « ⏳ ». Elle ne compte pas dans les 20 séries qui peuvent attendre un numéro.
+<ul><li>
+<b>La lancer</b> : tape <b>ok</b> dans son N° : elle passe en « ⏳ », puis reçoit son numéro. <b>Ses jours placés restent.</b>
+</li><li>
+<b>L'annuler</b> : efface son N°. Elle passe « annulée » dans SÉRIES (jamais supprimée), ses jours à venir sont retirés.
+<!-- fin 1.17 -->
+<!-- 1.17 -->
+</li></ul>
+</li><li>
+<b>Une « ⏳ » se modifie aussi</b> dans Désignation ✎, Délai ✎, Qté ✎, Heures ✎, comme une série numérotée ; ta saisie est gardée même si le numéro arrive pendant que tu tapes. « Faite ✎ » attend le numéro.
+<!-- fin 1.17 -->
+</li><li>
+<b>Placée avant son numéro</b> : dans une semaine déjà créée, la case du gars porte tout de suite le titre et « <b>⏳a3f9 LES LILAS — Bât. A</b> » ; dans une semaine pas encore créée, le jour est gardé et écrit à sa création. Au numéro, la ligne devient « B0022 Pl. LES LILAS ». <b>Ne retape pas la ligne « ⏳… » à la main.</b>
+</li><li>
+<b>Annuler une « ⏳ »</b> : efface son « ⏳ » dans N° ; ses jours placés sont retirés.
+</li><li>
+<b>Refus</b> : deux séries du même chantier et du même type <b>sans désignation</b> (la seconde attend que la première ait son numéro : mets une désignation) ; 20 séries au plus en attente. Si le serveur la refuse (type inconnu) ou si elle attend depuis la veille, sa case N° est orange et sa note dit pourquoi ; la raison est aussi dans la colonne « Remarque » de SÉRIES.
+</li></ol>
+<h3>7.3 L'onglet PRÉVISION ATELIER</h3>
+<div class="schema"><div class="titre-schema">PRÉVISION ATELIER : les colonnes, une ligne par série, la charge en haut (semaines 2 et 3 de 2027)</div><!-- 1.17 --><div class="puces"><b>Couleur de la case N° :</b><span style="background:#F6A543">en retard</span><span style="background:#EA9999">matériel (commande)</span><span style="background:#D5C4F0">sans délai</span><span style="background:#6FA8DC">sans heures</span><span style="background:#CCCCCC">non versé</span><span style="background:#D9EAD3">prévue</span></div><!-- fin 1.17 --><table class="grille"><colgroup><col style="width:6mm"><col style="width:24mm"><col style="width:15mm"><col style="width:12mm"><col style="width:8mm"><col style="width:7mm"><col style="width:19mm"><col style="width:7mm"><col style="width:9mm"><col style="width:7mm"><col style="width:7mm"><col style="width:8mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"></colgroup><tr class="charge"><td colspan="12" class="droite">Charge (jours pris / jours disponibles) — T = Thomas R.</td><td colspan="5" style="background:#BDD7EE">4/4</td><td colspan="5" style="background:#BDD7EE">1/4</td></tr><tr class="charge"><td colspan="12" class="droite">K = Kévin L.</td><td colspan="5" style="background:#C6E0B4">1/4</td><td colspan="5" style="background:#C6E0B4">2/4</td></tr><tr class="sem"><td colspan="12"></td><td colspan="5">2027-S02</td><td colspan="5">2027-S03</td></tr><tr class="tit"><th>Cdt</th><th>Chantier</th><th>Type</th><th class="modif">Désignation ✎</th><th class="modif">Délai ✎</th><th class="modif">Qté ✎</th><th>N°</th><th>Gars</th><th class="modif">Heures ✎</th><th>Jours</th><th>Reste</th><th class="modif">Faite ✎</th><th class="jour">L</th><th class="jour">M</th><th class="jour">M</th><th class="jour">J</th><th class="jour">V</th><th class="jour">L</th><th class="jour">M</th><th class="jour">M</th><th class="jour">J</th><th class="jour">V</th></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Huisseries</td><td style="background:#FFFFFF">Bât. A</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">24</td><td style="background:#FFFFFF;font-weight:700">B0021</td><td style="background:#F3F3F3">T</td><td style="background:#FFFFFF">28</td><td style="background:#F3F3F3">4</td><td style="background:#F3F3F3">1</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#FFDDB5"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Plinthes</td><td style="background:#FFFFFF">R+1</td><td style="background:#FFFFFF">S02</td><td style="background:#FFFFFF">10</td><td style="background:#F6A543;font-weight:700">B0022</td><td style="background:#F3F3F3">K</td><td style="background:#FFFFFF">21</td><td style="background:#F3F3F3">3</td><td style="background:#F3F3F3">1</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#C6E0B4;color:#CC0000">K</td><td class="jour" style="background:#C6E0B4;color:#CC0000">K</td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Gaines</td><td style="background:#FFFFFF">Bât. B</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">6</td><td style="background:#EA9999;font-weight:700">B0023</td><td style="background:#F3F3F3">T</td><td style="background:#FFFFFF">14</td><td style="background:#F3F3F3">2</td><td style="background:#F3F3F3">0</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Divers</td><td style="background:#FFFFFF">reprise</td><td style="background:#FFFFFF"></td><td style="background:#FFFFFF">1</td><td style="background:#D5C4F0;font-weight:700">B0024</td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF"></td><td style="background:#F3F3F3"></td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Plinthes</td><td style="background:#FFFFFF">Bât. A</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">12</td><td style="background:#FFFFFF;font-weight:700">⏳a3f9</td><td style="background:#F3F3F3">K</td><td style="background:#FFFFFF">7</td><td style="background:#F3F3F3">1</td><td style="background:#F3F3F3">0</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#C6E0B4">K</td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><!-- 1.17 --><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Huisseries</td><td style="background:#FFFFFF">Bât. C</td><td style="background:#FFFFFF">S05</td><td style="background:#FFFFFF">30</td><td style="background:#D9EAD3;font-weight:700">prévue b7c2</td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF">35</td><td style="background:#F3F3F3">5</td><td style="background:#F3F3F3">5</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><!-- fin 1.17 --><tr class="plus"><td style="background:#FFFFFF">➕</td><td class="g" style="background:#FFFFFF">903 LES LILAS</td><td style="background:#FFFFFF">Huisseries</td><td style="background:#FFFFFF">Bât. D</td><td style="background:#FFFFFF">4</td><td style="background:#FFFFFF">16</td><td style="background:#FFFFFF;font-weight:700">ok</td><td></td><td style="background:#FFFFFF">20</td><td></td><td></td><td></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr></table><div class="leg-grille"><span><i style="background:#BDD7EE"></i>couleur du gars (ses jours)</span><span><i style="background:#FFD400"></i>semaine du délai</span><span><i style="background:#FFDDB5"></i>fenêtre de fabrication</span><span><i style="background:#E0E0E0"></i>vendredi sans fabrication, férié</span><span><b style="color:#CC0000">K</b> placé après le délai</span><span><i style="background:#FFFFFF"></i>colonnes « ✎ » : se tapent</span><span><i style="background:#F3F3F3"></i>écrit par le programme</span></div><div class="leg-grille">Ligne du bas : <b>➕</b> nouvelle série (on tape « ok » ou « prévue » dans N°). « CT » : les initiales du conducteur (inventées). Survole une case N° colorée pour lire ses alertes.</div></div>
+<ul><li>
+<b>Une ligne par série à faire</b>, <b>une colonne par jour ouvré des 24 prochaines semaines</b>, et en haut <b>la charge de chaque gars</b> : jours pris / jours disponibles (absences, fériés et vendredis sans fabrication retirés). « 4/4 » = plein.
+</li><li>
+<b>Les colonnes</b> : Cdt (le conducteur), Chantier, Type, <b>Désignation ✎</b> (la précision : bâtiment, étage, zone), <b>Délai ✎</b>, <b>Qté ✎</b>, N°, Gars, <b>Heures ✎</b>, Jours, Reste (jours encore à placer), <b>Faite ✎</b>. <b>Seules les colonnes « ✎ » se tapent</b> ; ailleurs, une frappe est effacée.
+</li><li>
+<b>Le délai</b> : « 51 », « s51 » ou une date = la semaine 51 la plus proche ; une année tapée est gardée (« 2027-s51 »). Effacé : la série descend en bas de son type, « sans délai ».
+</li><li>
+<b>Qté ✎</b> : un nombre seul ; il remplace à l'écran la quantité de la fiche sans l'effacer et ne calcule pas d'heures. <b>Heures ✎</b> : ta valeur l'emporte sur la fiche et sur le calcul ; efface-la et elles reviennent.
+<!-- 1.17 -->
+</li><li>
+<b>L'ordre des lignes</b> : par type (ordre réglable, chapitre 9.1), puis par délai. En bas : les « ⏳ » et les « prévue », puis la ligne « ➕ ».
+<!-- fin 1.17 -->
+</li><li>
+<b>Placer</b> : l'<b>initiale</b> du gars dans la case du jour (« t » ; deux gars : « t+k ») ; copier-coller et poignée acceptés. <b>Retirer</b> : efface la case. <b>Changer de gars</b> : tape l'autre initiale. Initiale <b>grise</b> = reçue, <b>noire</b> = écrite dans la semaine ; grise après une demi-minute : retape-la (le témoin dit « ⏳ 1 case(s) en attente »).
+</li><li>
+<b>Refusé, avec un message en bas de l'écran</b> : un jour passé (corrige dans l'onglet de la semaine), un férié, un vendredi sans fabrication, un gars absent toute la journée, une initiale inconnue, une case qui a déjà 3 travaux.
+</li><li>
+<b>Dans les deux sens</b> : ce qui est tapé dans l'onglet d'une semaine se relit ici. <b>L'onglet de la semaine fait foi.</b> Semaine pas encore créée : le placement est gardé (onglet caché PLACEMENTS À VENIR) et écrit à sa création.
+</li><li>
+<b>Le titre dans la semaine</b> : « Huisseries », « Gaines techniques » ou « Vantaux GT » pour ces types, « Préparation » pour les autres (réglable). Deux séries du même titre le même jour chez un gars : le titre une seule fois. Le titre part avec la série quand il ne sert plus.
+</li><li>
+<b>Deux séries le même jour pour un gars</b> : permis, rien ne le signale ; la charge compte une journée.
+</li><li>
+<b>Faite ✎</b> : <b>x</b> (aujourd'hui) ou une date (« 12/11 ») ; effacée, la série est rouverte. Une date future est refusée.
+</li><li>
+<b>Ne déplace pas une case en la glissant ou par couper-coller</b> ; n'ajoute ni ne retire de colonne ou de ligne dans cet onglet.
+</li></ul>
+<p><b>Les couleurs de la grille</b></p>
+<table><thead><tr><th>Couleur</th><th>Ce qu'elle dit</th></tr></thead><tbody><tr><td>une couleur par gars</td><td>ses jours (SALARIÉS, colonne F)</td></tr><tr><td><b>jaune vif</b></td><td>la semaine du délai</td></tr><tr><td><b>orange pâle</b></td><td>la fenêtre de fabrication : les jours nécessaires à la série, juste avant la semaine du délai</td></tr><tr><td>initiale <b>rouge</b></td><td>jour placé après le délai</td></tr><tr><td>gris clair</td><td>férié, ou vendredi sans fabrication</td></tr><tr><td>ligne gris moyen</td><td>série faite</td></tr><tr><td>bleu foncé</td><td>la semaine en cours</td></tr></tbody></table>
+<!-- 1.17 -->
+<p><b>La couleur de la case N°</b> : celle de l'alerte <b>la plus grave</b> ; <b>toutes</b> les alertes restent écrites dans la <b>note</b> de la case (survole la case pour la lire). Une légende est en haut de la grille.</p>
+<table><thead><tr><th>Rang</th><th>Couleur</th><th>Alerte</th></tr></thead><tbody><tr><td>1</td><td><b>orange</b></td><td>en retard sur le délai : « délai passé », « en retard sur le délai » (plus assez de jours avant la semaine du délai), « après délai » ; ou une « ⏳ » refusée, ou qui attend depuis la veille</td></tr><tr><td>2</td><td><b>rouge clair</b></td><td>matériel : la série est placée avant l'arrivée de sa commande (commande en retard ou pas partie)</td></tr><tr><td>3</td><td><b>violet clair</b></td><td>sans délai</td></tr><tr><td>4</td><td><b>bleu moyen</b></td><td>sans heures (la charge compte alors une journée par case)</td></tr><tr><td>5</td><td><b>gris</b></td><td>non versé : un jour placé qui n'a pas pu être écrit dans sa semaine (le gars n'y est pas, la case est pleine)</td></tr><tr><td>—</td><td><b>vert pâle</b></td><td>une série <b>prévue</b> (pas une alerte)</td></tr></tbody></table>
+<!-- fin 1.17 -->
+<ul><li>
+<b>Le témoin</b>, en haut à droite : « Rien à signaler. » ou « ⚠ 2 écart(s) : … ». Corrige, puis menu <b>Vérifier l'atelier</b>. Rien n'est effacé tout seul.
+</li></ul>
+<h3>7.4 La prévision de charge (les heures)</h3>
+<ul><li>
+Les heures d'une série viennent, dans l'ordre : des <b>Heures ✎</b> tapées dans la grille ; sinon du <b>temps prévu</b> de la fiche ; sinon du <b>calcul</b> : les quantités de la fiche × ta <b>table des temps</b> (RÉGLAGES ATELIER). Les huisseries sont comptées par <b>Pd</b> (« 8x90 + 4x68 »), les châssis et portes vitrées par <b>vitrage</b> (« 6v »), les portes à oculus par <b>oculus</b> (« 2o »).
+</li><li>
+Il manque un Pd, un nombre de vitrages ou d'oculus (« 3x? », « ?v ») : la série est <b>« sans heures »</b> ; aucun chiffre n'est inventé. <b>Vérifier l'atelier</b> donne la raison.
+</li><li>
+<b>Qui voit la charge</b> : ce Sheet n'est partagé qu'avec l'encadrement. La charge n'est jamais sur l'affiche ni dans le PDF des gars, et rien n'est comparé par personne.
+</li></ul>
+<h3>7.5 « Placer une série… » (menu)</h3>
+<ul><li>
+Clique d'abord sur la ligne de la série (SÉRIES ou PRÉVISION ATELIER), ou sur la case du gars le jour où il commence. Le programme demande ce qui manque (la série, le gars, le jour « 24/11 »), <b>montre les jours</b> qu'il va remplir et n'écrit qu'après ton accord.
+</li><li>
+Il remplit autant de jours que le <b>reste à placer</b>, saute absences, congés, fériés (le <b>lundi de Pentecôte</b> selon le réglage) et vendredis sans fabrication, continue sur les semaines suivantes : une semaine pas encore créée garde ses jours et les reçoit à sa création (la semaine du premier jour, elle, doit exister). Case occupée : <b>sauter</b> ou <b>ajouter</b>. Jamais dans le passé.
+</li></ul>
+<h3>7.6 Le renfort ponctuel à l'atelier</h3>
+<ul><li>
+Menu <b>Renfort à l'atelier…</b> : le nom d'un poseur ou d'un intérimaire, puis « 3 » (semaine 3) ou « 3 à 5 ». Il a sa ligne à l'atelier <b>ces semaines-là seulement</b> et ne compte dans la charge que ces semaines-là. Après, le poseur retrouve sa ligne de pose et son véhicule ; l'intérimaire s'en va.
+</li><li>
+Changer ses semaines : relance le menu sur lui. Arrêter avant : relance et tape <b>0</b>.
+</li><li>
+Pendant son renfort, un poseur n'a pas de ligne de pose (il ne reçoit pas de chantier dans l'appli). Rien n'est jamais effacé : une ligne qui porte encore quelque chose est laissée, et le message le dit. Les semaines passées ne changent pas.
+</li><li>
+Le renfort est noté dans SALARIÉS, colonne « Renfort à l'atelier » ; pour garder le gars à l'atelier pour de bon, efface cette case. Le menu refuse un gars qui est déjà à l'atelier sans renfort noté. Jusqu'à <b>8 gars</b> à l'atelier.
+</li></ul>
+<h3>7.7 Finir une série, « Comparer prévu / réalisé »</h3>
+<ul><li>
+<b>Finie</b> : <b>x</b> dans « Faite ✎ » (ou la date dans « Faite le » de SÉRIES, ou « faite » dans sa colonne État). Dans SÉRIES, écris l'<b>opérateur</b> et le <b>temps réalisé</b> : <b>le total de la série, tous gars confondus</b> (deux gars pendant 6 h : 12).
+</li><li>
+<b>Comparer prévu / réalisé…</b> (menu, à la demande seulement) : il demande « Depuis quelle date ? » (vide = 6 mois ; « 01/06/2026 » ; « 01/06/2026 - 30/09/2026 »). Il lit les séries faites qui ont un temps réalisé et propose, pour chaque ligne de la table des temps : <b>valeur proposée = valeur actuelle × (réalisé ÷ prévu)</b> en moyenne. Résultat dans l'onglet <b>PRÉVU-RÉALISÉ</b> : valeur actuelle, proposée, écart, nombre de séries, mini et maxi, avertissements (« ⚠ échantillon trop petit » sous 5 séries ou 30 unités, « ⚠ très loin », « ⚠ à vérifier (faute de frappe ?) »), et les séries écartées avec leur raison.
+</li><li>
+<b>Appliquer</b> : coche la case de la ligne (le jour du calcul seulement) ; la valeur va dans RÉGLAGES ATELIER et les séries <b>ouvertes</b> reprennent leurs heures. Relance ensuite : l'écart se réduit à chaque tour. <b>Retour arrière</b> : retape l'ancienne valeur (elle est dans la colonne « Valeur actuelle » du résultat).
+</li><li>
+La colonne « Opérateur » n'est <b>jamais</b> lue : le résultat ne dit pas qui a fait quoi.
+</li></ul>
+<h2>8. Les commandes</h2>
+<div class="schema"><div class="titre-schema">Le trajet d’une commande dans COMMANDES</div><svg viewBox="0 0 724 210" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Le trajet d’une commande dans COMMANDES"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><rect x="8" y="30" width="104" height="44" rx="8" fill="#FFF8EF" stroke="#C27A1A" stroke-width="1.4"/><text x="60" y="49.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">à commander</text><text x="60" y="62.0" text-anchor="middle" font-size="10" fill="#1a1a1a">bon prêt</text><rect x="196" y="30" width="104" height="44" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="248" y="56.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">commandée</text><rect x="384" y="30" width="104" height="44" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="436" y="56.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">ARC reçu</text><rect x="610" y="30" width="104" height="44" rx="8" fill="#D9EAD3" stroke="#4E8A3E" stroke-width="1.4"/><text x="662" y="49.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">reçue</text><text x="662" y="62.0" text-anchor="middle" font-size="10" fill="#1a1a1a">ligne grisée</text><rect x="470" y="112" width="132" height="44" rx="8" fill="#FFDDB5" stroke="#C27A1A" stroke-width="1.4"/><text x="536" y="131.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">reçue partiellement</text><text x="536" y="144.0" text-anchor="middle" font-size="10" fill="#1a1a1a">fond orange</text><rect x="196" y="124" width="104" height="40" rx="8" fill="#EEEEEE" stroke="#888" stroke-width="1.4"/><text x="248" y="148.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">annulée</text><path d="M112 52 L194 52" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="153" y="22" text-anchor="middle" font-size="9.5" fill="#333">« a » dans</text><text x="153" y="34" text-anchor="middle" font-size="9.5" fill="#333">Commandée le</text><path d="M300 52 L382 52" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="341" y="22" text-anchor="middle" font-size="9.5" fill="#333">ARC reçu le</text><text x="341" y="34" text-anchor="middle" font-size="9.5" fill="#333">+ Livraison (ARC)</text><path d="M488 52 L608 52" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="548" y="34" text-anchor="middle" font-size="9.5" fill="#333">coche Reçu + N° BL</text><path d="M436 74 L436 134 L468 134" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="430" y="100" text-anchor="end" font-size="9.5" fill="#333">Reliquat</text><path d="M602 134 L662 134 L662 76" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="668" y="100" text-anchor="start" font-size="9.5" fill="#333">reliquat arrivé :</text><text x="668" y="112" text-anchor="start" font-size="9.5" fill="#333">effacé ou « ras »</text><path d="M248 74 L248 122" fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#pointe)"/><text x="256" y="100" text-anchor="start" font-size="9.5" fill="#333">case Annulée (à tout moment)</text><text x="362" y="186" text-anchor="middle" font-size="10" fill="#333">Les alertes s’affichent dans la case « État » : « — ⚠ ARC manquant », « — ⚠ livraison après le besoin », « — ⚠ en retard » (ligne rouge).</text><text x="362" y="201" text-anchor="middle" font-size="10" fill="#333" font-style="italic">Ce que tu tapes : les cases blanches. L’état et l’alerte : écrits par le programme. Rien n’est envoyé à un fournisseur.</text></svg></div>
+<ul><li>
+<b>COMMANDES</b> : une ligne par commande, toutes familles (portes, vitrage, panneaux et chants, bois massif, quincaillerie, machines et consommables, divers). En haut les commandes en cours, en dessous les reçues. <b>Aucun programme n'envoie quoi que ce soit à un fournisseur.</b>
+</li></ul>
+<table><thead><tr><th>Tu veux</th><th>Tu fais</th><th>Le programme écrit</th></tr></thead><tbody><tr><td>noter un bon prêt, pas encore envoyé</td><td>une ligne : fournisseur, famille, chantier ou série, résumé</td><td>état <b>à commander</b></td></tr><tr><td>relier à une série</td><td>« Série(s) » : <code>b21</code> (plusieurs : <code>b21 b22</code>)</td><td>B0021, le chantier, la famille, la semaine du besoin</td></tr><tr><td>dire que la commande est partie</td><td>« Commandée le » : la date, ou <code>a</code></td><td><b>commandée</b></td></tr><tr><td>noter l'ARC</td><td>« ARC reçu le » : <code>a</code> ; « Livraison (ARC) » : <code>2</code></td><td>« 2027-S02 » ; <b>ARC reçu</b></td></tr><tr><td>livraison incomplète</td><td>« Reliquat » : ce qui manque</td><td><b>reçue partiellement</b> (fond orange)</td></tr><tr><td>réception</td><td>coche <b>Reçu</b>, tape le <b>N° BL</b></td><td>« Reçue le » ; <b>reçue</b></td></tr><tr><td>annuler</td><td>coche <b>Annulée</b> (ne supprime pas la ligne)</td><td><b>annulée</b></td></tr></tbody></table>
+<ul><li>
+<b>Sans série</b> : choisis le chantier (ou tape « 901 ») et la <b>semaine du besoin</b> (« 50 »).
+</li><li>
+<b>Les alertes</b> se lisent dans la case <b>« État »</b>, après l'état : « commandée — ⚠ ARC manquant » (5 jours ouvrés sans ARC), « ARC reçu — ⚠ livraison après le besoin », « ⚠ en retard » (semaine de livraison passée : <b>ligne rouge</b>), « à envoyer » (bon pas parti, besoin dans moins de 4 semaines), « semaine à vérifier », « ARC modifié », « remplacée : à annuler ». En cliquant sur la case, la barre de formule ne montre que l'état : c'est normal.
+</li><li>
+<b>À COMMANDER</b> : les séries dont le type demande des portes ou du vitrage et qui n'ont aucune commande partie (en rouge : déjà placée), et les bons pas partis. Coche <b>« Commandée »</b> : la ligne est créée dans COMMANDES (date, famille, chantier, série, résumé, besoin) ; il te reste le <b>fournisseur</b> (la livraison est alors estimée, suivie de « ? ») et le <b>n° de commande</b>. <b>« Rien à commander »</b> : tu as le stock (la série reçoit « sans » dans SÉRIES). <b>« Type de portes ✎ »</b> / de vitrage : liste de choix, texte libre accepté. Rien d'autre ne s'écrit dans cet onglet.
+</li><li>
+<b>Cochée par erreur</b> : décoche tout de suite <b>dans SÉRIES</b> (« Portes commandées », « Vitrage commandé ») ; la ligne de COMMANDES est vidée si rien n'y a été tapé, sinon coche « Annulée ».
+</li><li>
+<b>Rangement</b> : chaque nuit, à « Vérifier l'atelier » ou par le menu <b>Ranger les commandes</b>, les reçues (N° BL rempli) descendent sous les commandes en cours, la plus récente d'abord. Avec un reliquat, la ligne reste en haut, en orange : quand il est arrivé, efface-le ou écris « ras ». <b>Trois mois</b> après la réception (quinze jours après une annulation), la ligne est masquée, jamais supprimée : menu <b>Afficher toutes les commandes</b>. <b>CDE REÇUES</b> : l'historique.
+</li><li>
+<b>Vue allégée</b> : « N° devis », « Besoin », « Alerte » et « Bon » sont des colonnes <b>cachées</b> (pas supprimées). Pour en revoir une : sélectionne les colonnes voisines, clic droit, <i>Afficher les colonnes</i> ; « Vérifier l'atelier » les recache.
+</li><li>
+<b>Dans SÉRIES</b> : le rappel court (« ▸ ARC reçu S02 ») est dans les deux colonnes tout à droite. <b>« ⚠ »</b> : série placée alors que sa commande n'est pas partie, pas confirmée, en retard, ou annoncée après.
+</li><li>
+<b>Tu tapes pendant que le programme calcule</b> : ta frappe gagne toujours.
+</li><li>
+<b>Archiver</b> (quand « Vérifier l'atelier » dit que l'onglet approche de sa limite, pas avant plusieurs années) : <b>Afficher toutes les commandes</b>, clic droit sur l'onglet → Dupliquer, renomme « COMMANDES 2026 », puis supprime à la main, dans COMMANDES, les lignes reçues de l'année finie.
+</li></ul>
+<h2>9. Les réglages du planning</h2>
+<p>Ces onglets sont cachés : menu <b>Afficher les onglets cachés</b>, ou la case de l'onglet sur la page ACCUEIL. Ils se recachent la nuit.</p>
+<h3>9.1 RÉGLAGES ATELIER</h3>
+<table><thead><tr><th>Où</th><th>Quoi</th><th>À savoir</th></tr></thead><tbody><tr><td>en haut : « Environnement », lien <b>Nouvelle série</b>, version du serveur</td><td>écrits à l'installation et par l'appli</td><td><b>ne pas modifier</b> (sauf cliquer le lien)</td></tr><tr><td>colonnes A à C : préfixe « B », dernier numéro donné</td><td>écrits par l'appli</td><td><b>ne pas modifier</b></td></tr><tr><td>colonne E et G : <b>les types de série</b> et leur abréviation (« Huiss. », « Pl. »)</td><td>à toi</td><td>l'abréviation est écrite dans le planning (« B0021 Huiss. 901 »)</td></tr><tr><td>colonne F : <b>Ordre dans la prévision (1, 2, 3…)</b></td><td>à toi</td><td>1 en premier ; vide : l'ordre de la liste. La grille se redessine tout de suite</td></tr><tr><td>colonnes H et I : <b>commande de portes / de vitrage</b></td><td>cases à cocher</td><td>les types qui demandent cette commande (ils sortent dans À COMMANDER)</td></tr><tr><td>colonne J : <b>Titre écrit dans la semaine</b></td><td>à toi</td><td>vide : « Huisseries », « Gaines techniques », « Vantaux GT » pour ces types, « Préparation » pour les autres. Les titres déjà écrits ne sont pas refaits</td></tr><tr><td>colonne K : <b>Familles de commandes</b></td><td>à toi</td><td>« Portes » et « Vitrage » doivent garder ces noms</td></tr><tr><td>colonnes M et N : délai de l'alerte « à envoyer »</td><td>4 (semaines)</td><td></td></tr><tr><td>— : « Prévision de charge : heures de travail par jour »</td><td>7</td><td></td></tr><tr><td>— : <b>« Point atelier du lundi (mail à 7 h) : oui ou non »</b></td><td>« non » au départ</td><td>« oui » pour le mail du lundi</td></tr><tr><td>— : <b>« Point atelier du lundi : adresses qui le reçoivent »</b></td><td>séparées par des virgules</td><td>5 au plus ; sans adresse, aucun mail</td></tr><tr><td>— : <b>« Lundi de Pentecôte travaillé : oui ou non »</b></td><td>« non »</td><td>non : sauté comme un férié</td></tr><tr><td>— : <b>« Fabrication à l'atelier le vendredi : oui ou non »</b></td><td>« non »</td><td>non : 4 jours par semaine et par gars, vendredi gris et refusé ; ce qui est déjà écrit un vendredi reste compté (« 5/4 »). « oui » pour une période où l'atelier fabrique le vendredi</td></tr><tr><td>colonne P : la liste des chantiers</td><td>une formule</td><td><b>ne rien y écrire</b></td></tr><tr><td>colonnes R et S : <b>la table des temps</b></td><td>à toi</td><td>« jusqu'à … mm » (75, 98, 128, et plus) → heures par huisserie ; ligne <b>vitrage</b> (heures par vitrage) ; ligne <b>oculus</b> (heures par oculus). Aucune heure n'est écrite d'office : c'est toi qui les tapes</td></tr><tr><td>colonnes U et V : <b>types de portes / de vitrage à commander</b></td><td>à toi</td><td>les listes de choix de la colonne « Type de portes ✎ » d'À COMMANDER</td></tr></tbody></table>
+<p>Un réglage changé est pris en compte tout de suite (tout est recompté). Un « oui / non » illisible est signalé par « Vérifier l'atelier ».</p>
+<h3>9.2 LISTES</h3>
+<ul><li>
+<b>A, B, D</b> : les chantiers (numéro, nom, liste de saisie), écrits par le programme de publication depuis l'onglet <i>Chantiers</i> de l'appli (un chantier sans numéro ou « Terminé » n'y est pas). « Mettre à jour maintenant » : la case à cocher pour relire tout de suite. « ⚠ pas mise à jour le … » : l'ancienne liste est gardée, elle se remettra à jour la nuit.
+</li><li>
+<b>C</b> : le <b>nom court</b> d'un chantier pour l'affiche (à toi ; il est gardé).
+</li><li>
+<b>F, G</b> : les <b>véhicules</b> et leur <b>couleur</b> (« #RRGGBB », pastel).
+</li><li>
+<b>I</b> : les autres cas (Absent, Congés, RTT, Récupération, École, Formation, Férié, Atelier, Bureau, SAV / divers).
+</li><li>
+<b>K</b> : les <b>tâches de l'atelier</b> (Huisseries, Préparation, Gaines techniques, Vantaux GT…) : ajoute les tiennes à la suite.
+</li></ul>
+<h3>9.3 SALARIÉS</h3>
+<table><thead><tr><th>Colonne</th><th>Contenu</th><th>Qui l'écrit</th></tr></thead><tbody><tr><td>A</td><td>Nom (prénom et initiale) : « Thomas R. »</td><td>menu Ajouter un gars</td></tr><tr><td>B</td><td>Équipe : Pose ou Atelier</td><td>menu</td></tr><tr><td>C</td><td>Véhicule habituel</td><td>toi</td></tr><tr><td>D</td><td>Compte de l'appli</td><td><b>réservée au conducteur de travaux</b> (colonne verrouillée) : sert à inscrire les absences et à donner les chantiers dans l'appli</td></tr><tr><td>E</td><td><b>Initiales à l'atelier</b> (« T », « Ba », « Be »)</td><td>« Vérifier l'atelier » si vide ; tu peux la changer</td></tr><tr><td>F</td><td><b>Couleur à l'atelier (1 à 8)</b> : bleu, vert, orange, violet, rose, turquoise, olive, brun clair</td><td>idem</td></tr><tr><td>G</td><td><b>Renfort à l'atelier</b> (« 2027-S02 à 2027-S03 »)</td><td>le menu Renfort</td></tr></tbody></table>
+<ul><li>
+Deux gars qui commencent par la même lettre : « Ba » et « Be » ; tape « ba+be » pour les deux. Après un changement : relance <b>Vérifier l'atelier</b> (une frappe dans SALARIÉS ne redessine rien).
+</li><li>
+Un nouveau gars reçoit la plus courte initiale libre et la première couleur libre ; celles d'un intérimaire reparti lui restent réservées.
+</li></ul>
+<h3>9.4 FOURNISSEURS</h3>
+<ul><li>
+Une ligne par fournisseur, tenue par toi : <b>Fournisseur</b>, <b>Famille(s)</b> (séparées par une virgule), <b>Contact(s)</b>, <b>Adresse mail</b>, <b>Téléphone</b>, <b>Mode de commande</b> (bon joint, texte du mail, site ou devis signé), <b>Délai habituel (semaines)</b> (« 6 », ou « Portes 6, Vitrage 3 » : il sert à estimer la livraison), <b>À consulter</b>, <b>Remarque</b>. Ne change pas les titres.
+</li><li>
+Il sert de liste de choix à COMMANDES ; un fournisseur d'une seule famille remplit la famille tout seul. Un fournisseur hors liste est accepté et signalé par « Vérifier l'atelier ».
+</li></ul>
+<h2>10. Ce que fait chaque menu du planning</h2>
+<p>Menu <b>Planning Loué</b>, en haut du Sheet du planning (sur PC).</p>
+<table><thead><tr><th>Menu</th><th>Ce qu'il fait</th></tr></thead><tbody><tr><td><b>Vérifier la semaine</b></td><td>comme la case du même nom : complète, remet couleurs et ordre, et montre les remarques dans une fenêtre (case trop chargée, tâche hors liste, début de tâche ambigu…)</td></tr><tr><td><b>Affiche A3 : vérifier, préparer, imprimer</b></td><td>vérifie la semaine, refait l'onglet AFFICHE A3, ouvre la fenêtre d'impression en A3 paysage. À refaire après chaque changement</td></tr><tr><td><b>Vérifier l'atelier (séries, commandes)</b></td><td>relit les cases d'atelier, remet les états des séries, <b>redessine PRÉVISION ATELIER en entier</b>, écrit les placements gardés, masque les séries faites, recalcule les commandes et les range, relit FOURNISSEURS, pose les initiales et couleurs manquantes, et liste ce qui est à regarder. Il propose (Oui / Non) de retirer les titres de tâche restés seuls et les jours à venir d'une série faite. Ne bloque jamais rien</td></tr><tr><td><b>Afficher toutes les commandes</b></td><td>remontre les lignes masquées de COMMANDES, jusqu'à la nuit suivante</td></tr><tr><td><b>Ranger les commandes (les reçues en bas)</b></td><td>en haut les commandes en cours, en dessous les reçues (la plus récente d'abord), puis les annulées ; aucune ligne supprimée</td></tr><tr><td><b>Point atelier : aperçu</b></td><td>le texte du point du lundi dans une fenêtre ; aucun mail ne part</td></tr><tr><td><b>Placer une série…</b></td><td>remplit les cases d'un gars de l'atelier sur le reste à placer, après t'avoir montré les jours (chapitre 7.5)</td></tr><tr><td><b>Comparer prévu / réalisé…</b></td><td>mesure les temps réels d'après les séries faites, dans l'onglet PRÉVU-RÉALISÉ (chapitre 7.7)</td></tr><tr><td><b>Créer la semaine suivante</b></td><td>nouvel onglet : mêmes gars, véhicules, chantiers et largeurs, sans les absences ; y écrit les placements d'atelier gardés</td></tr><tr><td><b>Ajouter un gars…</b></td><td>dans la semaine ouverte et les suivantes, à sa place alphabétique (pose ou atelier)</td></tr><tr><td><b>Retirer un gars…</b></td><td>idem ; les semaines passées ne changent pas ; il dit si un renfort est encore noté</td></tr><tr><td><b>Renfort à l'atelier…</b></td><td>un poseur ou un intérimaire à l'atelier pour « 3 » ou « 3 à 5 » ; « 0 » pour terminer (chapitre 7.6)</td></tr><tr><td><b>Ranger les onglets</b></td><td>remet l'ordre, cache les anciennes semaines et les onglets techniques, pose les couleurs, refait ACCUEIL (fait seul chaque nuit)</td></tr><tr><td><b>Afficher les onglets cachés</b></td><td>remontre les onglets techniques ou tous les onglets cachés, jusqu'à la nuit</td></tr><tr><td><b>Installer le planning (une seule fois)</b></td><td>crée LISTES, SALARIÉS (colonne « Compte de l'appli » verrouillée) et une première semaine ; ne touche pas à ce qui existe</td></tr><tr><td><b>Installer les séries d'atelier (une seule fois)</b></td><td>crée SÉRIES, SÉRIES FAITES, RÉGLAGES ATELIER (types, réglages, table des temps sans heures) ; relançable sans danger</td></tr><tr><td><b>Installer les commandes d'atelier (une seule fois)</b></td><td>crée COMMANDES, À COMMANDER, CDE REÇUES et les listes de RÉGLAGES ATELIER ; la première fois, propose de marquer « sans » les séries déjà en cours</td></tr><tr><td><b>À propos</b></td><td>les versions des programmes</td></tr></tbody></table>
+<h2>11. Les limites du compte Google gratuit</h2>
+<p>Le compte est un compte Google gratuit. Ses limites (elles peuvent changer : Google les publie sur sa page « Quotas for Google Services ») :</p>
+<table><thead><tr><th>Limite</th><th>Ce que ça veut dire pour toi</th></tr></thead><tbody><tr><td><b>100 destinataires de mails par jour</b></td><td>chaque adresse d'une fiche compte. Au-delà, les mails sont <b>reportés</b> au lendemain (onglet <i>Mails en attente</i>) ; rien n'est perdu. D'où les plafonds de l'appli : 10 demandes urgentes par jour, 2 adresses tapées à la main par fiche, 10 adresses de la liste par note</td></tr><tr><td><b>15 Go pour Drive, Gmail et Photos ensemble</b></td><td>onglet <i>Stockage</i> : la place utilisée (alerte à 80 %), le poids de chaque chantier, la place pour d'autres chantiers. Les mails envoyés comptent aussi</td></tr><tr><td>6 minutes par programme, 90 minutes par jour de passages automatiques</td><td>c'est pourquoi les programmes travaillent par petits morceaux (toutes les 10 minutes, la nuit). Une publication peut attendre le passage suivant</td></tr></tbody></table>
+<p><b>Faire de la place</b> : onglet <i>Purges</i> du Sheet de l'appli. Le serveur propose ce qui peut aller à la corbeille (anciens indices du carnet, chantiers terminés depuis 30 jours, mails envoyés de plus de 3 mois). Coche <b>« Mettre à la corbeille »</b> sur une ligne « Proposé » ; c'est fait dans la demi-heure. <b>« Annuler »</b> pendant 25 jours : tout ressort de la corbeille. La place est libérée 30 jours après (la corbeille compte dans les 15 Go). MEGA garde l'archive maître.</p>
+<h2>12. En cas de problème</h2>
+<h3>Pour les gars</h3>
+<table><thead><tr><th>Tu vois</th><th>Tu fais</th></tr></thead><tbody><tr><td>⏳ fiche en attente</td><td>rien : elle part au retour du réseau, même appli fermée. <b>Ne la refais pas</b></td></tr><tr><td>« Pas encore confirmée par le bureau »</td><td>rien : l'appli redemande seule</td></tr><tr><td>« Brouillon retrouvé »</td><td><b>Restaurer</b> (vérifie le chantier du bandeau)</td></tr><tr><td>bandeau rouge « Brouillon NON enregistré »</td><td>envoie la fiche avant de fermer ; fais de la place dans le téléphone</td></tr><tr><td>pas de réseau sur le chantier</td><td>remplis et envoie quand même ; les plans se lisent s'ils ont été téléchargés</td></tr><tr><td>quelque chose de bloquant, sans réseau</td><td><b>téléphone au bureau</b></td></tr><tr><td>« identifiant bloqué », mot de passe oublié</td><td>demande un nouveau provisoire au bureau</td></tr><tr><td>un chantier manque</td><td>demande au bureau ; en attendant, <b>Fiches</b></td></tr><tr><td>« Trop de fiches aujourd'hui pour ce compte »</td><td>la fiche reste dans le téléphone : <b>Réessayer</b> demain, ou vois avec le bureau</td></tr><tr><td>tout le reste</td><td><b>préviens le bureau</b> (le conducteur de travaux)</td></tr></tbody></table>
+<h3>Pour le conducteur de travaux</h3>
+<table><thead><tr><th>Tu vois</th><th>Tu fais</th></tr></thead><tbody><tr><td>une série garde « ⏳ » plus de 20 minutes</td><td>appli, <b>Séries d'atelier</b> → <b>Numéroter les séries tapées dans le planning</b>. Toujours rien : lis la colonne « Remarque » de sa ligne dans SÉRIES (la raison y est). Les séries d'atelier doivent être allumées (onglet <i>Réglages</i>)</td></tr><tr><td>la case N° d'une série est orange avec « refusée »</td><td>corrige la ligne dans SÉRIES (type inconnu, chantier vide) ; le numéro viendra au passage suivant</td></tr><tr><td>« ⚠ Pas encore publié (…) : nouvel essai dans 10 minutes »</td><td>attends. Au 3e échec la case se décoche : recoche plus tard</td></tr><tr><td>« ⚠ Onglet illisible, pas publié : la ligne 14 … »</td><td>efface ce qui a été tapé sous le tableau ; si les repères ont été effacés : <i>Fichier → Historique des versions</i></td></tr><tr><td>« ⚠ Trop tôt »</td><td>la semaine est à plus de 5 semaines : recoche plus tard</td></tr><tr><td>un message du planning que tu ne comprends pas</td><td>lis-le jusqu'au bout (il dit souvent quoi faire), puis menu <b>Vérifier l'atelier</b></td></tr><tr><td>PRÉVISION ATELIER montre n'importe quoi</td><td>menu <b>Vérifier l'atelier</b> : il la redessine en entier (rien n'y est gardé à part)</td></tr><tr><td>une initiale reste grise</td><td>attends une demi-minute ; sinon tape une autre case, puis retape l'initiale</td></tr><tr><td>le témoin dit « ⚠ 2 écart(s) »</td><td>corrige la case de la semaine (gars absent, case pleine), puis <b>Vérifier l'atelier</b></td></tr><tr><td>une série passée « en cours » par erreur (« B5 plans »)</td><td>corrige la case, puis remets son état à la main dans SÉRIES</td></tr><tr><td>SÉRIES a ses colonnes mélangées après « Vérifier l'atelier »</td><td><b>ne touche à rien</b> dans SÉRIES, préviens Claude : l'onglet d'avant est dans une copie cachée « SÉRIES copie … »</td></tr><tr><td>un chantier manque dans LISTES</td><td>il n'a pas de numéro dans l'onglet <i>Chantiers</i> de l'appli, ou il est « Terminé » ; sinon coche « Mettre à jour maintenant »</td></tr><tr><td>le mail du vendredi n'est pas arrivé</td><td>préviens Claude</td></tr><tr><td>une demande de Google d'<b>autorisation</b> que personne n'a annoncée</td><td><b>n'accepte pas</b>, envoie une capture à Claude</td></tr><tr><td>un mail d'alerte que tu ne comprends pas</td><td>ne coche rien de plus, transfère-le à Claude</td></tr></tbody></table>
+<h3>Revenir en arrière</h3>
+<ul><li>
+<b>Une case ou un onglet abîmé</b> : Ctrl + Z tout de suite, ou <i>Fichier → Historique des versions</i> (Google garde les versions précédentes du Sheet).
+</li><li>
+<b>Une fonction de l'appli qui pose problème</b> : décoche son interrupteur dans l'onglet <i>Réglages</i> (« À commander (petit matériel) », « Séries d'atelier »…) : elle s'éteint tout de suite, rien n'est perdu.
+</li><li>
+<b>L'appli elle-même</b> : préviens Claude ; l'ancienne version se remet en quelques minutes.
+</li><li>
+<b>Le planning</b> : il continue de marcher seul, même si l'appli a un souci ; ne coche plus « Publier » si le PDF est faux (un PDF publié se retire à la main du dossier Drive « Planning »).
+</li><li>
+<b>Qui appeler</b> : les gars → <b>le bureau</b> ; le bureau → <b>Claude</b>.
+</li></ul>
+<h2>13. Ce qu'il ne faut pas faire</h2>
+<ul><li>
+Ne supprime pas la <b>colonne H</b> cachée d'une semaine ; ne renomme pas un onglet de semaine ; n'ajoute pas de ligne à la main (menu <b>Ajouter un gars…</b>).
+</li><li>
+Ne modifie pas les onglets APPLI, ABSENCES, PLACEMENTS À VENIR, ni les colonnes A, B, D de LISTES.
+</li><li>
+Dans SÉRIES : ne tape jamais un numéro, ne supprime ni ne déplace de ligne.
+</li><li>
+Dans COMMANDES : ne supprime, ne déplace ni ne trie de ligne ; ne change pas la ligne de titres ; n'écris pas dans État, Alerte et les trois dernières colonnes ; ne colle pas un bloc par-dessus des lignes masquées (affiche d'abord toutes les commandes).
+</li><li>
+Dans PRÉVISION ATELIER : n'ajoute ni ne retire de colonne ou de ligne, ne glisse pas une case.
+</li><li>
+Ne partage le Sheet de l'appli avec personne ; le Sheet du planning seulement avec l'encadrement.
+</li><li>
+Ne change pas le nom d'un réglage (colonne A de <i>Réglages</i>), ni les titres des onglets de l'appli.
+</li><li>
+N'écris jamais un mot de santé dans le planning.
+</li></ul>
+</body>
+</html>

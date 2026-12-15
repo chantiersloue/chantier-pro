@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr" class="compact">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChantierPro — prise en main</title>
+<style>
+@page { size: A4; margin: 13mm 14mm 15mm 14mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 8pt; color: #777; } }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
+html { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.3pt; line-height: 1.36; color: #1b1b1b; }
+body { margin: 0; }
+@media screen { body { max-width: 190mm; margin: 8mm auto; padding: 0 6mm; } }
+h1 { font-size: 21pt; color: #1A4A8A; margin: 0 0 1mm; letter-spacing: -0.2pt; }
+h1 + p { margin-top: 0; color: #555; }
+h2 { font-size: 14pt; color: #fff; background: #1A4A8A; padding: 1.4mm 3mm; border-radius: 1.6mm; margin: 5mm 0 2.5mm; break-after: avoid; page-break-after: avoid; }
+h3 { font-size: 11.6pt; color: #1A4A8A; border-bottom: 1.2px solid #c9d3e6; margin: 4mm 0 1.6mm; padding-bottom: 0.6mm; break-after: avoid; page-break-after: avoid; }
+p { margin: 1.2mm 0 2mm; }
+ul, ol { margin: 0.8mm 0 2.2mm; padding-left: 5.5mm; }
+li { margin: 0.5mm 0; }
+li > ul, li > ol { margin: 0.5mm 0 0.8mm; }
+table { border-collapse: collapse; width: 100%; margin: 1.5mm 0 3mm; font-size: 9.3pt; }
+th, td { border: 1px solid #b9c2d0; padding: 1mm 1.8mm; vertical-align: top; text-align: left; }
+th { background: #E8EEF7; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+code { font-family: Consolas, "Courier New", monospace; background: #EEF1F5; padding: 0 1mm; border-radius: 1mm; font-size: 9.3pt; }
+blockquote { border-left: 3px solid #F0C8A0; background: #FFF8EF; margin: 2mm 0 3mm; padding: 1.4mm 3mm; }
+.saut { break-before: page; page-break-before: always; }
+.schema { border: 1px solid #c9d3e6; border-radius: 2mm; padding: 2.5mm 3mm; margin: 2.5mm 0 3mm; background: #FBFCFE; break-inside: avoid; page-break-inside: avoid; }
+.titre-schema { font-weight: 700; font-size: 9.6pt; color: #1A4A8A; margin-bottom: 1.8mm; }
+svg { display: block; }
+/* téléphones */
+.tels { display: flex; gap: 4mm; align-items: flex-start; }
+.tel { width: 58mm; flex: none; border: 2mm solid #2B2F36; border-radius: 6mm; padding: 2.4mm 2.2mm 3mm; background: #fff; font-size: 7.6pt; line-height: 1.2; }
+.haut-tel { text-align: center; font-size: 7pt; color: #777; margin-bottom: 1.2mm; }
+.bonjour { font-weight: 700; font-size: 9pt; color: #1A2B4A; margin-bottom: 1mm; }
+.bonjour small, .ch small { font-size: 6.6pt; color: #555; font-weight: 400; }
+.lab { font-size: 6.8pt; text-transform: uppercase; color: #777; margin: 1mm 0 0.6mm; letter-spacing: 0.3pt; }
+.ch { border: 1px solid #d3d9e3; border-radius: 1.6mm; padding: 1.2mm 1.6mm; margin: 0.8mm 0; font-weight: 700; }
+.etoile { color: #E0A800; margin-right: 1.2mm; }
+.tous { border: 1px dashed #9AA8BD; border-radius: 1.6mm; padding: 1mm 1.6mm; margin: 1mm 0 1.6mm; color: #1A4A8A; font-weight: 600; }
+.tuile { display: flex; align-items: center; gap: 1.4mm; border: 1px solid #d3d9e3; border-left: 2.2mm solid #ccc; border-radius: 1.6mm; padding: 1mm 1.4mm; margin: 0.9mm 0; }
+.tuile .ordre { flex: none; width: 3.6mm; height: 3.6mm; border-radius: 50%; background: #1A4A8A; color: #fff; font-size: 6.4pt; text-align: center; line-height: 3.6mm; font-weight: 700; }
+.tuile .tt { flex: 1; } .tuile .tt i { display: block; font-style: normal; color: #666; font-size: 6.6pt; }
+.tuile .note-t { font-size: 6pt; color: #8A5A00; background: #FFF2CC; border-radius: 1mm; padding: 0 0.8mm; }
+.tuile .fl { color: #999; }
+.expl-tel { font-size: 8.8pt; } .expl-tel p { margin: 0 0 2mm; }
+/* grille de la prévision */
+table.grille { table-layout: fixed; font-size: 6.2pt; margin: 0; }
+table.grille td, table.grille th { padding: 0.5mm 0.6mm; border: 1px solid #b7b7b7; text-align: center; vertical-align: middle; overflow: hidden; white-space: nowrap; }
+table.grille th { background: #1A4A8A; color: #fff; font-weight: 600; font-size: 5.5pt; white-space: normal; line-height: 1.1; }
+table.grille th.modif { background: #2E6BB8; }
+table.grille th.jour { width: 5.2mm; background: #3D5A80; }
+table.grille td.g { text-align: left; }
+table.grille td.sans { border: none; background: transparent; text-align: left; }
+table.grille tr.leg td { font-size: 6.4pt; }
+table.grille tr.charge td { font-weight: 700; }
+table.grille td.droite { text-align: right; border: none; font-weight: 400; color: #444; }
+table.grille tr.sem td { font-weight: 700; background: #E8EEF7; border: 1px solid #b7b7b7; }
+table.grille tr.sem td:first-child { background: transparent; border: none; }
+table.grille td.encours { background: #1F4E79 !important; color: #fff; }
+table.grille tr.plus td:first-child { font-weight: 700; color: #1A4A8A; }
+.leg-grille { font-size: 8pt; margin-top: 1.6mm; color: #333; }
+.leg-grille span { display: inline-block; margin: 0.4mm 3.5mm 0.4mm 0; }
+.leg-grille i { display: inline-block; width: 3.4mm; height: 3.4mm; border: 1px solid #999; vertical-align: -0.6mm; margin-right: 1mm; }
+/* onglet de semaine */
+table.semaine { font-size: 7.8pt; table-layout: fixed; margin: 0; }
+table.semaine td, table.semaine th { padding: 0.8mm 1.2mm; border: 1px solid #9aa5b5; vertical-align: middle; }
+table.semaine th { background: #E8EEF7; }
+table.semaine small { font-size: 6.4pt; color: #333; }
+table.semaine .section td { background: #1A4A8A; color: #fff; font-weight: 700; font-size: 7pt; padding: 0.4mm 1.2mm; }
+table.semaine .veh { font-size: 6.4pt; }
+table.semaine .vdj td { font-size: 6.4pt; color: #444; }
+table.semaine .b2 { font-weight: 700; background: #FFF8EF; }
+table.semaine .etat { color: #2E6B2E; font-size: 7pt; }
+table.semaine .titre-sem td { text-align: center; font-weight: 700; color: #1A4A8A; border: none; }
+table.semaine .titre-sem td:first-child { border: none; }
+.case { font-size: 9pt; }
+.puces { display: flex; flex-wrap: wrap; gap: 1.2mm 1.6mm; align-items: center; font-size: 7.6pt; margin-bottom: 1.6mm; }
+.puces span { border: 1px solid #999; padding: 0.3mm 1.6mm; border-radius: 0.8mm; }
+.puces b { font-weight: 600; margin-right: 0.6mm; }
+html.compact { font-size: 9.5pt; line-height: 1.3; }
+html.compact h1 { font-size: 19pt; }
+html.compact h2 { font-size: 12.5pt; margin: 3.2mm 0 1.8mm; padding: 1.1mm 3mm; }
+html.compact h3 { font-size: 11pt; margin: 2.6mm 0 1.2mm; }
+html.compact p { margin: 0.8mm 0 1.4mm; }
+html.compact ul, html.compact ol { margin: 0.5mm 0 1.4mm; }
+html.compact li { margin: 0.3mm 0; }
+html.compact table { font-size: 8.8pt; margin: 1mm 0 2mm; }
+html.compact th, html.compact td { padding: 0.7mm 1.6mm; }
+html.compact .schema { margin: 1.6mm 0 2mm; padding: 2mm 2.6mm; }
+html.compact .tel { width: 52mm; font-size: 7.2pt; padding: 1.8mm 2mm 2mm; }
+html.compact .tuile { padding: 0.6mm 1.2mm; margin: 0.6mm 0; }
+html.compact .ch { padding: 0.8mm 1.4mm; margin: 0.6mm 0; }
+html.compact .expl-tel { font-size: 8.4pt; }
+html.compact blockquote { margin: 1.2mm 0 2mm; padding: 1mm 3mm; }
+</style>
+</head>
+<body>
+<h1>ChantierPro — prise en main</h1>
+<p><i>L'appli de chantier (sur le téléphone) et le planning (Google Sheets, au bureau). Appli 10.13, planning 1.17, décembre 2026.</i></p>
+<blockquote>Chantiers et personnes inventés : 901 LES TILLEULS, 903 LES LILAS, Paul M., Kévin L., Thomas R. Tout le détail et tous les réglages : le <b>guide complet</b>.</blockquote>
+<h2>Partie 1 — Pour les gars, sur le téléphone</h2>
+<h3>Installer et se connecter (une seule fois)</h3>
+<ul><li>
+<b>Installer</b> : ouvre l'adresse de l'appli donnée par le bureau. <b>iPhone</b> : Safari → <b>Partager</b> (carré avec une flèche) → <b>Sur l'écran d'accueil</b> → <b>Ajouter</b>. <b>Android</b> : Chrome → <b>⋮</b> → <b>Installer l'application</b>. Ensuite, ouvre <b>toujours</b> l'appli par son icône (sinon un iPhone peut effacer tes fiches pas encore parties).
+</li><li>
+<b>Se connecter</b> : le bureau te donne un <b>identifiant</b> et un <b>mot de passe provisoire</b> (une seule fois, 48 heures). <b>Connexion</b> → tape les deux → choisis <b>ton</b> mot de passe (8 caractères au moins). L'appli reste connectée 90 jours.
+</li><li>
+<b>Pas de compte, ou pas de réseau ?</b> <b>« Remplir une fiche sans être connecté »</b> : la fiche est gardée et part plus tard.
+</li></ul>
+<h3>L'accueil</h3>
+<div class="schema"><div class="titre-schema">L’accueil (à gauche) et un chantier (à droite)</div><div class="tels"><div class="tel"><div class="haut-tel">ChantierPro</div><div class="bonjour">Bonjour Paul M.</div><div class="lab">Mes chantiers</div><div class="ch"><span class="etoile">★</span><small>901</small> LES TILLEULS</div><div class="ch"><span class="etoile">★</span><small>903</small> LES LILAS</div><div class="tous">Tous les chantiers ▾</div><div class="tuile" style="border-left-color:#EBD9A8"><span class="ordre">1</span><span class="tt"><b>Notes</b><i>les notes que j’ai écrites</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8D0F0"><span class="ordre">2</span><span class="tt"><b>Fiches</b><i>fabrication, cotes, réunion…</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8DCC6"><span class="ordre">3</span><span class="tt"><b>À commander</b><i>quincaillerie, outils, matériaux</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0D8B0"><span class="ordre">4</span><span class="tt"><b>Planning</b><i>le PDF de la semaine</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0C8A0"><span class="ordre">5</span><span class="tt"><b>Demande d’absence</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C9D3E6"><span class="ordre">6</span><span class="tt"><b>Séries d’atelier</b></span><span class="note-t">si en service</span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#F0C8C8"><span class="ordre">7</span><span class="tt"><b>Suivi des demandes</b></span><span class="note-t">conducteurs</span><span class="fl">›</span></div></div><div class="tel"><div class="haut-tel">‹ Retour</div><div class="bonjour"><small>901</small> LES TILLEULS</div><div class="lab">Dans le chantier</div><div class="tuile" style="border-left-color:#B9C8E6"><span class="ordre">1</span><span class="tt"><b>Carnet</b><i>les plans, au zoom</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#EBD9A8"><span class="ordre">2</span><span class="tt"><b>Notes</b><i>les choses à faire</i></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C8B8F0"><span class="ordre">3</span><span class="tt"><b>Fabrication</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B8D0F0"><span class="ordre">4</span><span class="tt"><b>Prise de cotes</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#A8D8D0"><span class="ordre">5</span><span class="tt"><b>Réception support</b></span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#C9D6C0"><span class="ordre">6</span><span class="tt"><b>Atelier</b><i>les séries du chantier</i></span><span class="note-t">si en service</span><span class="fl">›</span></div><div class="tuile" style="border-left-color:#B0D8CC"><span class="ordre">7</span><span class="tt"><b>Récapitulatif des notes</b></span><span class="fl">›</span></div></div><div class="expl-tel"><p><b>★</b> = un chantier favori : il est dans « Mes chantiers ». Touche <b>☆</b> pour l’ajouter, <b>★</b> pour le retirer.</p><p><b>Touche un chantier</b> : l’écran de droite s’ouvre, le chantier est déjà rempli dans chaque fiche.</p><p>Les chiffres donnent <b>l’ordre des tuiles</b>, de haut en bas.</p><p>Les autres fiches (note de réunion, bordereau, quitus, attestation) sont dans la tuile <b>Fiches</b>.</p></div></div></div>
+<ul><li>
+<b>Mes chantiers</b> : tes favoris (★). Ceux que le bureau t'a donnés et ceux où tu es au planning y arrivent seuls. <b>☆</b> ajoute, <b>★</b> retire (bouton <b>Annuler</b> pendant 6 secondes). <b>Tous les chantiers</b> : touche pour déplier.
+</li></ul>
+<h3>Les fiches</h3>
+<table><thead><tr><th>Fiche</th><th>À quoi elle sert</th></tr></thead><tbody><tr><td><b>Fabrication</b></td><td>ce que l'atelier doit fabriquer. Elle reçoit son <b>numéro de série</b> dès l'envoi : « Série B0021 : fiche enregistrée. »</td></tr><tr><td><b>Prise de cotes</b></td><td>les cotes des façades et des placards</td></tr><tr><td><b>Note de réunion</b></td><td>le compte rendu, avec photos (tu peux dessiner dessus) ; le conducteur en reçoit toujours une copie</td></tr><tr><td><b>Bordereau</b></td><td>s'ouvre sur <b>Clés</b> (quoi, combien, signature du preneur obligatoire) ; <b>Matériaux</b> en haut (une ligne par matériau, signature facultative)</td></tr><tr><td><b>Quitus</b>, <b>Attestation</b></td><td>chantier soldé ; mise en œuvre, DAS, levée d'observations</td></tr><tr><td><b>Réception support</b></td><td>le contrôle du support ; bouton <b>Huisseries banche</b> pour le relevé des cotes</td></tr></tbody></table>
+<p>Remplis, fais signer, <b>Envoyer</b>. En haut : <b>✓ Tout est envoyé</b>, ou <b>⏳ 1 fiche en attente</b> (pas de réseau : <b>ne refais pas la fiche</b>, elle part seule). <b>Aperçu</b> = le PDF qui partira. 10 photos au plus.</p>
+<h3>À commander</h3>
+<div class="schema"><div class="titre-schema">Le trajet d’une demande « À commander »</div><svg viewBox="0 0 724 288" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Le trajet d’une demande « À commander »"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><text x="10" y="14" text-anchor="start" font-size="11" fill="#1A4A8A" font-weight="700">Quincaillerie et Outils</text><rect x="10" y="32" width="128" height="62" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="74" y="52.9" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Le gars</text><text x="74" y="67.0" text-anchor="middle" font-size="11" fill="#1a1a1a">Quoi ? Quantité</text><text x="74" y="81.0" text-anchor="middle" font-size="11" fill="#1a1a1a">→ Demander</text><rect x="170" y="43" width="84" height="40" rx="20" fill="#FFF8EF" stroke="#C27A1A" stroke-width="1.4"/><text x="212" y="67.0" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Urgent ?</text><path d="M138 63 L168 63" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="298" y="20" width="170" height="44" rx="8" fill="#FDE2E2" stroke="#B03030" stroke-width="1.4"/><text x="383" y="39.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Tout de suite au bureau</text><text x="383" y="52.0" text-anchor="middle" font-size="10" fill="#1a1a1a">un mail à elle seule (10 / jour)</text><rect x="298" y="76" width="170" height="44" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="383" y="95.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Récapitulatif de 15 h 45</text><text x="383" y="108.0" text-anchor="middle" font-size="10" fill="#1a1a1a">du lundi au vendredi</text><path d="M254 56 L276 42 L296 42" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="262" y="34" text-anchor="middle" font-size="9.5" fill="#333">cochée</text><path d="M254 70 L276 98 L296 98" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="262" y="108" text-anchor="middle" font-size="9.5" fill="#333">décochée</text><rect x="494" y="45" width="118" height="50" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="553" y="60.8" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Le bureau commande</text><text x="553" y="73.6" text-anchor="middle" font-size="10" fill="#1a1a1a">et coche</text><text x="553" y="86.4" text-anchor="middle" font-size="10" fill="#1a1a1a">« Commandé »</text><path d="M468 42 L480 42 L480 60 L492 60" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><path d="M468 98 L480 98 L480 80 L492 80" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="628" y="45" width="92" height="50" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="674" y="61.3" text-anchor="middle" font-size="9.5" fill="#1a1a1a">Le gars voit</text><text x="674" y="73.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">« ✓ Commandé »</text><text x="674" y="85.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">Mes demandes</text><path d="M612 70 L626 70" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><line x1="10" y1="140" x2="714" y2="140" stroke="#c9d3e6" stroke-dasharray="3 3"/><text x="10" y="160" text-anchor="start" font-size="11" fill="#1A4A8A" font-weight="700">Matériaux du chantier (casse, manquant, à recommander)</text><rect x="10" y="172" width="128" height="58" rx="8" fill="#EAF6EE" stroke="#3C8D5A" stroke-width="1.4"/><text x="74" y="190.9" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Le gars</text><text x="74" y="205.0" text-anchor="middle" font-size="11" fill="#1a1a1a">chantier, Casse…</text><text x="74" y="219.0" text-anchor="middle" font-size="11" fill="#1a1a1a">→ Envoyer</text><path d="M138 201 L168 201" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="170" y="172" width="298" height="58" rx="8" fill="#FDE2E2" stroke="#B03030" stroke-width="1.4"/><text x="319" y="198.2" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">Mail tout de suite au conducteur du chantier</text><text x="319" y="211.0" text-anchor="middle" font-size="10" fill="#1a1a1a">« Bloquant » si la case Urgent est cochée</text><path d="M468 201 L498 201" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="500" y="166" width="214" height="70" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="607" y="185.4" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">État du signalement</text><text x="607" y="198.2" text-anchor="middle" font-size="10" fill="#1a1a1a">À traiter → Commandé → Livré → Clos</text><text x="607" y="211.0" text-anchor="middle" font-size="10" fill="#1a1a1a">changé par le conducteur ou l’atelier</text><text x="607" y="223.8" text-anchor="middle" font-size="10" fill="#1a1a1a">(tuile Suivi des demandes)</text><text x="362" y="262" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">Pas de réseau ? La demande attend dans le téléphone (⏳) et part toute seule au retour du réseau.</text><text x="362" y="278" text-anchor="middle" font-size="10.5" fill="#B03030" font-weight="700">C’est bloquant et il n’y a pas de réseau : téléphone au bureau.</text></svg></div>
+<ul><li>
+<b>Quincaillerie</b> (vis, consommables) : <b>Quoi ?</b>, la quantité si tu la connais, <b>Demander</b>. Un article à la fois ; tes habituels sont en gros boutons verts. <b>Outils</b> : un outil en panne.
+</li><li>
+<b>Matériaux du chantier</b> : chantier, puis <b>Casse</b>, <b>Manquant</b> ou <b>À recommander</b> ; « Où et quoi » et 3 photos, facultatifs mais utiles ; <b>Envoyer le signalement</b>.
+</li><li>
+<b>Urgent</b> : pour ce qui bloque vraiment. <b>Mes demandes</b> (en bas) : où en est chaque demande, jusqu'à <b>« ✓ Commandé »</b>. Si Quincaillerie et Outils ne sont pas en service, la tuile ouvre Matériaux du chantier.
+</li></ul>
+<h3>Les notes, le carnet, l'absence, le planning</h3>
+<ul><li>
+<b>Notes</b> (dans un chantier) : les choses à faire, la même liste pour l'équipe. Écris en bas, <b>Ajouter</b> ; fait : <b>coche la case</b>. Rien ne s'efface, aucun mail ne part.
+</li><li>
+<b>Carnet</b> : les plans au dernier indice. Un doigt déplace, deux doigts grossissent, <b>⟳</b> tourne. <b>Avant un chantier sans réseau</b> : en Wi-Fi, <b>« ⬇ Tout télécharger »</b>, appli ouverte, jusqu'à « ✓ disponible sans réseau, en entier ». <b>« ⚠ ANCIEN INDICE »</b> : le plan a changé.
+</li><li>
+<b>Demande d'absence</b> : date, durée, motif, signature, <b>Envoyer la demande</b>. La réponse se lit dans l'appli (En attente, <b>Acceptée</b>, <b>Refusée</b>) ; acceptée, elle s'inscrit seule au planning.
+</li><li>
+<b>Planning</b> : touche le document, « ✓ Prêt », <b>touche encore</b> : le PDF de la semaine s'ouvre (réseau et compte obligatoires).
+</li></ul>
+<h3>Ne rien perdre</h3>
+<ul><li>
+Tout ce que tu tapes est <b>gardé seul</b> dans le téléphone, photos et signatures comprises. À la réouverture : <b>« Brouillon retrouvé »</b> → <b>Restaurer</b> (vérifie le chantier du bandeau). <b>« 📝 Garder pour plus tard »</b> range une fiche commencée.
+</li><li>
+<b>Bandeau rouge « Brouillon NON enregistré »</b> : téléphone plein. <b>Envoie avant de fermer.</b>
+</li><li>
+<b>Sans réseau, tout marche</b> : fiches, notes, demandes attendent (« ⏳ ») et partent seules. <b>Ne refais jamais une fiche. Bloquant et pas de réseau : téléphone au bureau.</b>
+</li></ul>
+<div class="saut"></div>
+<h2>Partie 2 — Pour le conducteur de travaux (Sheet du planning, sur PC)</h2>
+<p>Un onglet par semaine (« 2026-S51 »), plus l'atelier et les commandes. Les commandes du programme sont dans le menu <b>Planning Loué</b>.</p>
+<h3>Remplir une semaine</h3>
+<table><thead><tr><th>Tu tapes dans la case d'un gars</th><th>Tu obtiens</th></tr></thead><tbody><tr><td><code>901</code> · <code>901 903</code></td><td>901 LES TILLEULS · les deux chantiers l'un sous l'autre (4 au plus)</td></tr><tr><td><code>+903</code> · <code>-903</code></td><td>ajoute · retire ce chantier, le reste ne bouge pas</td></tr><tr><td><code>abs</code> <code>cong</code> <code>eco</code> <code>for</code> <code>fer</code> · <code>1/2 cong + 901</code></td><td>Absent, Congés, École, Formation, Férié · ½ Congés et le chantier dessous</td></tr><tr><td>à l'atelier : <code>hui 901</code> · <code>hui b21</code></td><td>Huisseries et, dessous, le chantier · la série B0021</td></tr></tbody></table>
+<ul><li>
+<b>Colonne A</b> : le véhicule ; la ligne du gars prend sa couleur. Même véhicule = équipe : le chantier de l'un se recopie dans la case vide de l'autre (jamais une absence). <b>Jamais de mot de santé</b> : écris <b>Absent</b>.
+</li><li>
+<b>Case « Vérifier la semaine »</b> (en haut) : le résultat s'écrit à côté (survole-le). Menu <b>Créer la semaine suivante</b> : mêmes gars et chantiers, sans les absences.
+</li></ul>
+<h3>Créer et placer une série d'atelier</h3>
+<div class="schema"><div class="titre-schema">Le trajet d’une série : ➕ → prévue → ⏳ → B0021</div><svg viewBox="0 0 724 244" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Le trajet d’une série : ➕ → prévue → ⏳ → B0021"><defs><marker id="pointe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#444"/></marker></defs><rect x="8" y="96" width="140" height="78" rx="8" fill="#FFFFFF" stroke="#1A4A8A" stroke-width="1.4"/><text x="78" y="117.8" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1a1a">Ligne « ➕ »</text><text x="78" y="131.9" text-anchor="middle" font-size="11" fill="#1a1a1a">chantier, type,</text><text x="78" y="146.0" text-anchor="middle" font-size="11" fill="#1a1a1a">désignation, délai,</text><text x="78" y="160.1" text-anchor="middle" font-size="11" fill="#1a1a1a">Qté, heures</text><!-- 1.17 --><rect x="198" y="16" width="162" height="84" rx="8" fill="#D9EAD3" stroke="#4E8A3E" stroke-width="1.4"/><text x="279" y="36.0" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">prévue a3f9</text><text x="279" y="48.8" text-anchor="middle" font-size="10" fill="#1a1a1a">sans numéro, gardée</text><text x="279" y="61.6" text-anchor="middle" font-size="10" fill="#1a1a1a">aussi longtemps qu’il faut ;</text><text x="279" y="74.4" text-anchor="middle" font-size="10" fill="#1a1a1a">modifiable, plaçable,</text><text x="279" y="87.2" text-anchor="middle" font-size="10" fill="#1a1a1a">comptée dans la charge</text><path d="M120 96 L120 58 L196 58" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="158" y="51" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« prévue »</text><path d="M360 58 L470 58 L470 94" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="416" y="51" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« ok »</text><text x="279" y="114" text-anchor="middle" font-size="9.5" fill="#B03030">N° effacé → annulée</text><!-- fin 1.17 --><rect x="398" y="96" width="150" height="78" rx="8" fill="#FFF2CC" stroke="#B58A00" stroke-width="1.4"/><text x="473" y="119.4" text-anchor="middle" font-size="10" font-weight="700" fill="#1a1a1a">⏳a3f9</text><text x="473" y="132.2" text-anchor="middle" font-size="10" fill="#1a1a1a">attend son numéro :</text><text x="473" y="145.0" text-anchor="middle" font-size="10" fill="#1a1a1a">10 à 20 minutes, ou bouton</text><text x="473" y="157.8" text-anchor="middle" font-size="10" fill="#1a1a1a">« Numéroter… » de l’appli</text><path d="M148 150 L396 150" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="272" y="143" text-anchor="middle" font-size="10" fill="#333" font-weight="700">« ok » dans N°</text><text x="473" y="189" text-anchor="middle" font-size="9.5" fill="#B03030">« ⏳ » effacé → annulée</text><rect x="598" y="104" width="118" height="62" rx="8" fill="#E8EEF7" stroke="#1A4A8A" stroke-width="1.4"/><text x="657" y="125.8" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">B0021</text><text x="657" y="138.6" text-anchor="middle" font-size="10" fill="#1a1a1a">le numéro, donné</text><text x="657" y="151.4" text-anchor="middle" font-size="10" fill="#1a1a1a">par l’appli seule</text><path d="M548 135 L596 135" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><rect x="588" y="8" width="128" height="54" rx="8" fill="#F3EEFC" stroke="#6A52A3" stroke-width="1.4"/><text x="652" y="26.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1a1a1a">Fiche de fabrication</text><text x="652" y="38.4" text-anchor="middle" font-size="9.5" fill="#1a1a1a">envoyée de l’appli :</text><text x="652" y="50.6" text-anchor="middle" font-size="9.5" fill="#1a1a1a">numéro tout de suite</text><path d="M657 62 L657 102" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#pointe)"/><text x="362" y="216" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">À chaque étape, les jours déjà placés (initiales dans PRÉVISION ATELIER) restent : rien n’est à retaper.</text><text x="362" y="233" text-anchor="middle" font-size="10.5" fill="#333" font-style="italic">Dans les semaines : « ⏳a3f9 LES LILAS — Bât. A », puis « B0021 Pl. LES LILAS » à l’arrivée du numéro.</text></svg></div>
+<ol start="1"><li>
+<b>PRÉVISION ATELIER</b>, dernière ligne <b>« ➕ »</b> : le chantier (liste, ou « 901 » ; un SAV hors liste est accepté), le type ; si tu les as : désignation (bâtiment, étage), délai (« 3 » = semaine 3), Qté, heures.
+</li><li>
+<b>ok</b> dans <b>N°</b> : la série affiche <b>« ⏳a3f9 »</b>, puis son numéro en 10 à 20 minutes (plus vite : appli, <b>Séries d'atelier</b> → <b>Numéroter les séries tapées dans le planning</b>).
+<!-- 1.17 -->
+</li><li>
+Pas encore décidée ? <b>prévue</b> (ou <b>p</b>) au lieu de « ok » : notée <b>sans numéro</b> (« prévue a3f9 », vert pâle), gardée aussi longtemps qu'il faut, modifiable, plaçable, comptée dans la charge. Pour la lancer : <b>ok</b> dans son N°. N° effacé : annulée.
+<!-- fin 1.17 -->
+</li><li>
+<b>Placer</b> : l'<b>initiale du gars</b> dans la case du jour (« t » ; deux gars : « t+k ») ; poignée pour plusieurs jours ; <b>effacer</b> retire. Grise = reçue, noire = écrite dans la semaine. Plusieurs jours d'un coup : menu <b>Placer une série…</b> La semaine se remplit seule (« Huisseries » / « B0021 Huiss. 901 »).
+</li></ol>
+<div class="schema"><div class="titre-schema">PRÉVISION ATELIER : les colonnes, une ligne par série, la charge en haut (semaines 2 et 3 de 2027)</div><!-- 1.17 --><div class="puces"><b>Couleur de la case N° :</b><span style="background:#F6A543">en retard</span><span style="background:#EA9999">matériel (commande)</span><span style="background:#D5C4F0">sans délai</span><span style="background:#6FA8DC">sans heures</span><span style="background:#CCCCCC">non versé</span><span style="background:#D9EAD3">prévue</span></div><!-- fin 1.17 --><table class="grille"><colgroup><col style="width:6mm"><col style="width:24mm"><col style="width:15mm"><col style="width:12mm"><col style="width:8mm"><col style="width:7mm"><col style="width:19mm"><col style="width:7mm"><col style="width:9mm"><col style="width:7mm"><col style="width:7mm"><col style="width:8mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"><col style="width:4.5mm"></colgroup><tr class="charge"><td colspan="12" class="droite">Charge (jours pris / jours disponibles) — T = Thomas R.</td><td colspan="5" style="background:#BDD7EE">4/4</td><td colspan="5" style="background:#BDD7EE">1/4</td></tr><tr class="charge"><td colspan="12" class="droite">K = Kévin L.</td><td colspan="5" style="background:#C6E0B4">1/4</td><td colspan="5" style="background:#C6E0B4">2/4</td></tr><tr class="sem"><td colspan="12"></td><td colspan="5">2027-S02</td><td colspan="5">2027-S03</td></tr><tr class="tit"><th>Cdt</th><th>Chantier</th><th>Type</th><th class="modif">Désignation ✎</th><th class="modif">Délai ✎</th><th class="modif">Qté ✎</th><th>N°</th><th>Gars</th><th class="modif">Heures ✎</th><th>Jours</th><th>Reste</th><th class="modif">Faite ✎</th><th class="jour">L</th><th class="jour">M</th><th class="jour">M</th><th class="jour">J</th><th class="jour">V</th><th class="jour">L</th><th class="jour">M</th><th class="jour">M</th><th class="jour">J</th><th class="jour">V</th></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Huisseries</td><td style="background:#FFFFFF">Bât. A</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">24</td><td style="background:#FFFFFF;font-weight:700">B0021</td><td style="background:#F3F3F3">T</td><td style="background:#FFFFFF">28</td><td style="background:#F3F3F3">4</td><td style="background:#F3F3F3">1</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#FFDDB5"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Plinthes</td><td style="background:#FFFFFF">R+1</td><td style="background:#FFFFFF">S02</td><td style="background:#FFFFFF">10</td><td style="background:#F6A543;font-weight:700">B0022</td><td style="background:#F3F3F3">K</td><td style="background:#FFFFFF">21</td><td style="background:#F3F3F3">3</td><td style="background:#F3F3F3">1</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#C6E0B4;color:#CC0000">K</td><td class="jour" style="background:#C6E0B4;color:#CC0000">K</td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Gaines</td><td style="background:#FFFFFF">Bât. B</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">6</td><td style="background:#EA9999;font-weight:700">B0023</td><td style="background:#F3F3F3">T</td><td style="background:#FFFFFF">14</td><td style="background:#F3F3F3">2</td><td style="background:#F3F3F3">0</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#BDD7EE">T</td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Divers</td><td style="background:#FFFFFF">reprise</td><td style="background:#FFFFFF"></td><td style="background:#FFFFFF">1</td><td style="background:#D5C4F0;font-weight:700">B0024</td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF"></td><td style="background:#F3F3F3"></td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">903 LES LILAS</td><td style="background:#F3F3F3">Plinthes</td><td style="background:#FFFFFF">Bât. A</td><td style="background:#FFFFFF">S03</td><td style="background:#FFFFFF">12</td><td style="background:#FFFFFF;font-weight:700">⏳a3f9</td><td style="background:#F3F3F3">K</td><td style="background:#FFFFFF">7</td><td style="background:#F3F3F3">1</td><td style="background:#F3F3F3">0</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#C6E0B4">K</td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#FFD400"></td><td class="jour" style="background:#E0E0E0"></td></tr><!-- 1.17 --><tr><td style="background:#F3F3F3">CT</td><td class="g" style="background:#F3F3F3">901 LES TILLEULS</td><td style="background:#F3F3F3">Huisseries</td><td style="background:#FFFFFF">Bât. C</td><td style="background:#FFFFFF">S05</td><td style="background:#FFFFFF">30</td><td style="background:#D9EAD3;font-weight:700">prévue b7c2</td><td style="background:#F3F3F3"></td><td style="background:#FFFFFF">35</td><td style="background:#F3F3F3">5</td><td style="background:#F3F3F3">5</td><td style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr><!-- fin 1.17 --><tr class="plus"><td style="background:#FFFFFF">➕</td><td class="g" style="background:#FFFFFF">903 LES LILAS</td><td style="background:#FFFFFF">Huisseries</td><td style="background:#FFFFFF">Bât. D</td><td style="background:#FFFFFF">4</td><td style="background:#FFFFFF">16</td><td style="background:#FFFFFF;font-weight:700">ok</td><td></td><td style="background:#FFFFFF">20</td><td></td><td></td><td></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#FFFFFF"></td><td class="jour" style="background:#E0E0E0"></td></tr></table><div class="leg-grille"><span><i style="background:#BDD7EE"></i>couleur du gars (ses jours)</span><span><i style="background:#FFD400"></i>semaine du délai</span><span><i style="background:#FFDDB5"></i>fenêtre de fabrication</span><span><i style="background:#E0E0E0"></i>vendredi sans fabrication, férié</span><span><b style="color:#CC0000">K</b> placé après le délai</span><span><i style="background:#FFFFFF"></i>colonnes « ✎ » : se tapent</span><span><i style="background:#F3F3F3"></i>écrit par le programme</span></div><div class="leg-grille">Ligne du bas : <b>➕</b> nouvelle série (on tape « ok » ou « prévue » dans N°). « CT » : les initiales du conducteur (inventées). Survole une case N° colorée pour lire ses alertes.</div></div>
+<!-- 1.17 -->
+<ul><li>
+<b>Case N°</b> : la couleur de l'alerte la plus grave (légende en haut de la grille) ; survole-la pour lire toutes ses alertes.
+<!-- fin 1.17 -->
+</li><li>
+<b>Série finie</b> : <b>x</b> dans « Faite ✎ ». <b>Un doute</b> : menu <b>Vérifier l'atelier</b> (il redessine tout et dit ce qui est à regarder).
+</li></ul>
+<h3>Suivre les commandes</h3>
+<ul><li>
+<b>À COMMANDER</b> (séries qui demandent portes ou vitrage) : coche <b>« Commandée »</b> (la ligne est créée dans COMMANDES) ou <b>« Rien à commander »</b>.
+</li><li>
+<b>COMMANDES</b> : fournisseur, n° de commande ; <b>a</b> dans « Commandée le » ; l'ARC et sa semaine. Livrée : coche <b>« Reçu »</b> et tape le <b>N° BL</b> (il manque quelque chose : « Reliquat »). Ligne <b>rouge</b> = en retard ; les autres alertes sont dans « État ». Menu <b>Ranger les commandes</b>. Rien n'est envoyé à un fournisseur.
+</li></ul>
+<h3>Publier, imprimer, suivre les demandes</h3>
+<ul><li>
+<b>Publier pour les gars</b> : coche la case <b>B2</b> de la semaine ; dans les 10 minutes, le PDF est dans l'appli (« Publié le … »). « ⚠ Modifié depuis la publication » : <b>recoche</b>.
+</li><li>
+<b>Affiche A3</b> : menu <b>Affiche A3 : vérifier, préparer, imprimer</b> (ou Ctrl + Alt + Maj + 1 du pavé numérique) ; A3 paysage, <b>Imprimer</b>. À refaire après chaque changement.
+</li><li>
+<b>Suivi des demandes</b> (tuile de l'appli) : la quincaillerie et les outils de tous les gars, puis les signalements. Coche <b>« Commandé »</b> : le gars voit « ✓ Commandé ». Un signalement : <b>À traiter</b>, <b>Commandé</b>, <b>Livré</b>, <b>Clos</b>.
+</li></ul>
+<h3>Ta semaine en bref</h3>
+<ul><li>
+<b>Chaque jour</b> : le mail de 15 h 45 (les demandes) → coche « Commandé ».
+</li><li>
+<b>Lundi</b> : le point atelier (mail, ou menu <b>Point atelier : aperçu</b>) ; PRÉVISION ATELIER ; les lignes rouges de COMMANDES ; « x » sur les séries finies.
+</li><li>
+<b>Vendredi</b> : le mail « Point du vendredi » (vers 14 h) ; <b>Créer la semaine suivante</b>, <b>Vérifier l'atelier</b>, <b>Vérifier la semaine</b>, <b>Publier</b>, l'affiche.
+</li><li>
+<b>Un message que tu ne comprends pas</b> : ne touche à rien de plus, préviens Claude.
+</li></ul>
+</body>
+</html>
