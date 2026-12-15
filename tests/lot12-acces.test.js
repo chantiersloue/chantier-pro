@@ -353,7 +353,7 @@ test('une lecture toutes les 30 minutes au plus ; planning inchangé : une seule
   assert.ok(/^lu/.test(g.ctx.planifPassage_()), 'le lendemain : relu en entier');
   assert.deepStrictEqual(planifies(g, 'thomas27'), { 'CHANTIER TEST 4': S48 });
 });
-test('SENS UNIQUE : l’appli n’écrit JAMAIS dans le planning (aucune écriture dans aucun de ses onglets), quoi qu’il arrive', () => {
+test('SENS UNIQUE : la lecture des chantiers planifiés n’écrit JAMAIS dans le planning (aucune écriture dans aucun de ses onglets), quoi qu’il arrive', () => {
   const g = environnement({ planning: true });
   regler(g, true);
   planning(g, 'm1', [semaine(S48)].concat(['0501', '0502', '0504', '0505', '0506'].map(n => planifie(S48, 'kevin', n)), [planifie(S48, 'inconnu', '0502'), planifie(S48, 'thomas27', '0502')]));
@@ -365,7 +365,9 @@ test('SENS UNIQUE : l’appli n’écrit JAMAIS dans le planning (aucune écritu
   const source = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Planifies.gs'), 'utf8');
   assert.strictEqual((source.match(/openById\(/g) || []).length, 1, 'une seule fonction ouvre le planning');
   const tout = fs.readdirSync(path.join(__dirname, '..', 'apps-script')).filter(f => f.endsWith('.gs')).map(f => fs.readFileSync(path.join(__dirname, '..', 'apps-script', f), 'utf8')).join('\n');
-  assert.strictEqual((tout.match(/openById\(/g) || []).length, 1, 'et nulle part ailleurs dans le serveur');
+  // Lot 16 : une seconde ouverture existe, dans Series.gs, pour le seul onglet SÉRIES (registre) : voir tests/lot16-series.test.js
+  assert.strictEqual((tout.match(/openById\(/g) || []).length, 2, 'et, ailleurs dans le serveur, seulement le registre des séries (Series.gs)');
+  assert.strictEqual((fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Series.gs'), 'utf8').match(/openById\(/g) || []).length, 1);
   const lire = source.slice(source.indexOf('function planifLire_('), source.indexOf('// ── Le passage'));
   assert.ok(!/set(Value|Values|Formula|NumberFormat)|appendRow|clear|insert|delete|protect/.test(lire), 'planifLire_ ne contient aucune commande d’écriture');
 });

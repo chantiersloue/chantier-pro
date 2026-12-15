@@ -14,7 +14,7 @@
   - **✗ Non conforme** : trois cases s'ouvrent, **Haut / Milieu / Pied**. Tu tapes la cote relevée **dans la case de sa position** (une seule suffit ; « 0,940 » devient 940). **La cote est obligatoire** : sans elle, l'envoi est refusé et l'appli rouvre la carte.
   - La **hauteur** (une seule : sous traverse, depuis le trait de niveau) marche pareil : Conforme, ou Non conforme + la cote.
   - **C'est celui qui mesure qui juge** : l'appli ne vérifie pas un « Conforme » donné sans cote. Si une cote tapée est hors de la plage admise, elle le dit (« trop de jeu au milieu (940) »).
-- **« Saisir les 3 cotes (l'appli calcule) »** : l'ancienne façon reste, pour qui veut tout noter. L'avis se calcule alors tout seul pendant la frappe : *Conforme*, *Non conforme : trop de jeu au milieu (940)*, ou *Non évaluée* (avec ce qui manque) ; il faut les **trois largeurs** et une plage **complète** (le mini et le maxi). Tu peux **corriger l'avis à la main** : le PDF l'écrit (« avis corrigé à la main ») ; si tu changes ensuite une cote ou la plage, ta correction est retirée (l'appli te le dit).
+- **Le bouton « Saisir les 3 cotes » est retiré dans le groupe B (ta demande du 08/12/2026)** ; il reste dans le groupe A, déjà essayé. Il ne reste que **Conforme / Non conforme**. Ce qui ne change pas : sous « Non conforme », tu peux toujours remplir les trois cases ; une cote hors de la plage admise est dite par l'appli (« trop de jeu au milieu (940) ») ; un relevé commencé avec l'ancien bouton (brouillon gardé dans le téléphone) revient avec ses cotes, et l'appli calcule l'avis comme avant.
 - **Dans tous les cas** : jamais « conforme » par défaut (une huisserie dont la largeur n'est ni jugée ni relevée est « non évaluée ») ; si tu as saisi une plage de hauteur pour ce type de porte, la hauteur doit être jugée ou relevée ; **l'aplomb n'est pas exigé** (« Pas bon » rend non conforme).
 - **Huisserie suivante** : elle reprend le type de porte et **propose le repère d'après** (B101 → B102) ; corrige-le s'il le faut.
 - Quand tu ajoutes une huisserie, la précédente **se replie** en une ligne (repère, cotes, avis). Un appui la rouvre.
@@ -43,7 +43,6 @@ L'envoi est celui du groupe A (`docs/essais-groupes.md`, partie 1). Ensuite, **m
 3. **+ Ajouter une huisserie** : repère « B101 », puis **✓ Conforme** (largeur) → « Conforme », en vert. Un seul appui.
 4. Une deuxième : le repère **« B102 » est déjà proposé**. **✗ Non conforme** → tape **940** dans la case **Milieu** → « Non conforme : trop de jeu au milieu (940) », la case en rouge ; la première s'est repliée. (Essaie d'envoyer sans la cote : l'appli refuse.)
 5. Sur la deuxième : **Pas bon**, 4 mm ; puis **3 vraies photos** (le plan, l'écran du télémètre, le niveau). **Avec des gants** : les boutons sont-ils assez gros ?
-5 bis. Une troisième, avec **« Saisir les 3 cotes »** : **934 / 935 / 936** → « Conforme », calculé par l'appli.
 6. Une remarque : « Palier — pied de feuillure non rebouché », avec une photo.
 7. **Aperçu** (en haut) : le tableau et les photos sont là.
 8. Ferme l'appli en pleine saisie, rouvre la page : le bandeau propose de **restaurer** ; tout revient, photos comprises.

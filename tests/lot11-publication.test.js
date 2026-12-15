@@ -38,7 +38,7 @@ function monde(o = {}) {
     classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } }, APPLI: { nom: 'ChantierPro', onglets: { 'Chantiers': CHANTIERS_APPLI(), 'Utilisateurs': [['Identifiant']] } } },
     dossiers: { DOSSIER: 'Planning', SAUV: 'Sauvegardes du planning' }, actif: 'PLANNING',
     proprietes: Object.assign({ PLANNING_ID: 'PLANNING', APPLI_SHEET_ID: 'APPLI', DOSSIER_PLANNING_ID: 'DOSSIER' }, o.proprietes || {}) });
-  const ctx = charger(g, ['Regles.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']);
+  const ctx = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Planning.gs', 'Publication.gs']);
   const ss = g.classeurs.PLANNING.api;
   const m = { g: g, ctx: ctx, ss: ss };
   m.creer = (lundi, modele) => { const sh = ss.insertSheet(ctx.plNomOnglet_(lundi), 0); ctx.plgEcrireSemaine_(ss, sh, modele || semaineModele(lundi), ctx.plgListes_(ss)); return sh; };
@@ -80,7 +80,7 @@ test('« Publier » coché : le PDF est dans le dossier Planning, au nom clair ;
   egal(m.g.crees.map(id => m.g.fichiers[id].corbeille), [true]);
   const affiche = m.g.classeurs[m.g.crees[0]].onglets[0].lignes;
   egal(affiche[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
-  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1 [Fou.]\n0502 CHANTIER TEST 2']);
+  egal(affiche[3].slice(0, 5), ['Plateau 1', 'Kévin E.', '0501 Test 1', '0501 Test 1', '0501 Test 1\n0502 CHANTIER TEST 2\nFourgon 2']);
 });
 test('… et l’onglet APPLI dit à l’appli qui est planifié où (pose seulement, gars avec un compte, chantiers à numéro)', () => {
   const m = monde(); m.cocher('2026-S47'); m.ctx.passagePublication();
@@ -237,7 +237,10 @@ test('le Sheet de l’appli est SEULEMENT LU : aucune écriture, jamais, quoi qu
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Publication.gs'), 'utf8').replace(/\/\/.*$/gm, '');
   egal((code.match(/pubProp_\(PUB_PROP\.appli\)/g) || []).length, 1);
   assert.ok(/function pubLireAppli_\(onglet, nbCol, facultatif\) \{[^}]*pubProp_\(PUB_PROP\.appli\)/.test(code));
-  assert.ok(!/GmailApp|MailApp/.test(code), 'aucun mail');
+  // lot 17 : UN seul envoi de mail dans tout le programme (le point atelier du lundi), à l'adresse du réglage, sans pièce jointe
+  assert.ok(!/GmailApp/.test(code), 'jamais par Gmail');
+  egal((code.match(/MailApp\.sendEmail/g) || []).length, 1);
+  assert.ok(/MailApp\.sendEmail\(\{ to: adresses\.join\(','\), subject: [^}]*, body: m\.corps \}\)/.test(code), 'les adresses du réglage du Sheet (5 au plus), pas de pièce jointe');
 });
 test('liste illisible (Sheet de l’appli indisponible, onglet absent, ou liste vide) : l’ancienne liste est gardée, l’état le dit, le reste de la nuit se fait', () => {
   const pannes = [m => { m.g.classeurs.APPLI.enPanne = true; }, m => { m.g.classeurs.APPLI.onglets = m.g.classeurs.APPLI.onglets.filter(o => o.nom !== 'Chantiers'); },
@@ -333,6 +336,19 @@ test('le serveur de l’appli lit l’onglet APPLI écrit par la publication : l
   const planifies = a.feuilles['Planifiés'].lignes.slice(1).filter(l => l[0]).map(l => l.slice(0, 5));
   egal(planifies.map(l => [l[0], l[1], l[3], l[4]]).sort(), [['kevin', '0501', '2026-11-16', '2026-11-23'], ['kevin', '0502', '2026-11-16', '2026-11-23'], ['thomas27', '901', '2026-11-16', '2026-11-23']]);
   egal(Object.values(a.classeurs.PLAN.feuilles).reduce((n, f) => n + (f.ecritures || 0), 0), 0, 'l’appli n’écrit jamais dans le planning');
+});
+
+test('verifierPublication : les droits Google manquants sont redemandés d’abord (écran à cases) ; les passages automatiques ne le font jamais', () => {
+  const m = monde(), S = m.ctx.ScriptApp, appels = [];
+  assert.ok(/ne sait pas les contrôler/.test(m.ctx.verifierPublication()));
+  S.AuthMode = { FULL: 'FULL' }; S.requireAllScopes = mode => { appels.push(mode); };
+  assert.ok(/✅ Autorisations Google : toutes données/.test(m.ctx.verifierPublication()));
+  m.ctx.installerPublication();
+  egal(appels, ['FULL', 'FULL']);
+  m.ctx.passagePublication(); m.ctx.passageDeNuit();
+  egal(appels.length, 2, 'un réveil ne redemande rien : personne n’est là pour répondre');
+  S.requireAllScopes = () => { throw new Error('autorisation demandée'); };
+  assert.throws(() => m.ctx.verifierPublication(), /autorisation demandée/);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

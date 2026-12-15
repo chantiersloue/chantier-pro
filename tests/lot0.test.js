@@ -436,6 +436,8 @@ test('installerDeclencheurs + verifierConfig', () => {
   assert.ok(/installation terminée/.test(g.ctx.installerLot7Production()), 'lot 7 installé');
   assert.ok(g.ctx.verifierConfig().indexOf('❌ Onglet « Stockage »') > -1, 'lot 5 pas installé : signalé');
   assert.ok(/installation terminée/.test(g.ctx.installerLot5Production()), 'lot 5 installé');
+  assert.ok(g.ctx.verifierConfig().indexOf('❌ Onglet « Demandes »') > -1, 'lot 10 pas installé : signalé');
+  assert.ok(/installation terminée/.test(g.ctx.installerLot10Production()), 'lot 10 installé');
   const rapport = g.ctx.verifierConfig();
   assert.ok(rapport.indexOf('❌') < 0, rapport);
 });
@@ -665,6 +667,16 @@ test('listerPartagesPlans : limite de temps — s’arrête proprement, reprend 
   D.now = () => t;
   assert.ok(/^Liste terminée : 6 ligne/.test(g.ctx.listerPartagesPlans()));
   assert.deepStrictEqual(lignesPlans(g).map(x => x.slice(0, 5).join(' | ')).sort(), attendu);
+});
+
+test('verifierConfig : les droits Google manquants sont redemandés d’abord (écran à cases) ; rien n’est avalé si Google arrête l’exécution', () => {
+  const g = environnement(), S = g.ctx.ScriptApp, appels = [];
+  assert.ok(/ne sait pas les contrôler/.test(g.ctx.verifierConfig()), 'un Google sans cette commande : dit, sans erreur');
+  S.AuthMode = { FULL: 'FULL' }; S.requireAllScopes = mode => { appels.push(mode); };
+  assert.ok(/✅ Autorisations Google : toutes données/.test(g.ctx.verifierConfig()));
+  assert.deepStrictEqual(appels, ['FULL']);
+  S.requireAllScopes = () => { throw new Error('autorisation demandée'); };
+  assert.throws(() => g.ctx.verifierConfig(), /autorisation demandée/, 'l’arrêt de Google n’est pas avalé : l’écran peut s’afficher');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

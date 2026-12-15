@@ -16,13 +16,20 @@
 // Dans Drive, il ne supprime jamais rien pour de bon (corbeille), et ne met à la corbeille que les fichiers qu'il a
 // LUI-MÊME déposés (il garde leurs identifiants). Dans le planning, deux choses sont effacées pour de bon, exprès : l'onglet
 // d'une semaine de plus de deux mois, une fois ses lignes recopiées et relues dans HISTORIQUE ; et les lignes de plus de
-// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli. Il n'envoie aucun mail.
+// 12 mois de HISTORIQUE et du journal ABSENCES. Il n'écrit JAMAIS dans le Sheet de l'appli.
+//   - lot 17 : le lundi à 7 h, il envoie UN mail, le « point atelier » (Point.gs), à UNE seule adresse — celle du réglage
+//     de RÉGLAGES ATELIER (case « adresses qui le reçoivent ») — et seulement si « Point atelier du lundi » vaut « oui » dans RÉGLAGES ATELIER. C'est le seul mail
+//     de ce programme : aucun autre destinataire, aucune pièce jointe.
+//   - lot 16 C3 : toutes les 10 minutes aussi, il lit la « boîte des commandes » (Boite.gs) : les fichiers déposés par le
+//     programme du PC y deviennent des lignes de l'onglet COMMANDES, puis sont rangés dans « traités » (corbeille à 12 mois).
 //
 // Réglages (Propriétés du script, jamais dans le dépôt) :
 //   PLANNING_ID          : identifiant du Sheet « Planning Loué »
 //   APPLI_SHEET_ID       : identifiant du Sheet de l'appli (lu seulement : onglet Chantiers)
 //   DOSSIER_PLANNING_ID  : identifiant du dossier Drive « Planning » de l'appli (où vont les PDF)
 //   DOSSIER_SAUVEGARDE_ID: (facultatif) un AUTRE dossier, où une copie de chaque PDF publié est gardée
+//   BOITE_COMMANDES_ID   : (facultatif, lot 16 C3) le dossier « boîte » où le programme du PC dépose les fichiers « commande » et « arc »
+//   BOITE_TRAITES_ID     : (facultatif, lot 16 C3) le dossier où ces fichiers sont rangés une fois lus. Les DEUX vides : la boîte est éteinte
 // Les règles (calculs) sont dans Regles.gs ; l'écriture de l'affiche dans Affiche.gs.
 // ═══════════════════════════════════════════════════════════════════════════════
 const PUB_PROP = { planning: 'PLANNING_ID', appli: 'APPLI_SHEET_ID', dossier: 'DOSSIER_PLANNING_ID', sauvegarde: 'DOSSIER_SAUVEGARDE_ID', etat: 'PUB_ETAT' };
@@ -40,6 +47,9 @@ const PUB_ABS_JAMAIS_VUE_JOURS = 14;      // une demande acceptée depuis plus l
 const PUB_ABS_ACCEPTEE = 'Acceptée';
 const PUB_ABS_TITRES = ['Numéro', 'Nom (planning)', 'Du', 'Au', 'Durée', 'Appellation', 'Résultat', 'Jours inscrits', 'Ce qui était écrit', 'Vue le'];
 const PUB_ABS_GARDER_JOURS = 365;
+// Lot 17 — le point atelier : la propriété de l'adresse, l'heure (de Paris) à partir de laquelle il part le lundi, le nombre de
+// jours de rattrapage (lundi, mardi, mercredi : au-delà, il attend le lundi suivant), et les essais par jour
+const PUB_POINT = { heure: 7, jours: 3, essaisParJour: 3 };
 var PUB_HORLOGE_ = null;                  // remplacée dans les tests
 
 function pubMaintenant_() { return typeof PUB_HORLOGE_ === 'function' ? PUB_HORLOGE_() : Date.now(); }
@@ -132,8 +142,66 @@ function pubPassage_() {
     bilan.push('liste : ' + r);
     li.sh.getRange(PL_L.lig1, PL_L.colEtat).setValue(false);
   }
+  // Lot 16 C3 : la boîte des commandes (Boite.gs), éteinte tant que ses deux propriétés sont vides. Une panne de la boîte ne
+  // touche pas à la publication : elle est seulement dite dans le bilan du passage.
+  try { const b = typeof btgPassage_ === 'function' ? btgPassage_(ss, pubAujourdhui_(), pubMaintenant_()) : ''; if (b) bilan.push('boîte : ' + b); }
+  catch (err) { console.error('Boîte des commandes :', pubMessage_(err)); bilan.push('boîte : ⚠ ' + pubMessage_(err)); }
+  // Planning 1.9 : une série créée (ou annulée) par l'appli apparaît toute seule dans PRÉVISION ATELIER. Une panne ici ne touche
+  // pas à la publication : elle est seulement dite dans le bilan du passage.
+  try { const a = pubAtelier_(ss, etat); if (a) bilan.push('atelier : ' + a); }
+  catch (err) { console.error('Atelier :', pubMessage_(err)); bilan.push('atelier : ⚠ ' + pubMessage_(err)); }
   pubGarderEtat_(etat);
+  // Lot 17 : le point atelier du lundi. Une étape À PART, après que l'état des publications est gardé : elle ne peut ni
+  // empêcher une publication, ni la faire oublier.
+  const point = pubPoint_(ss, etat, false);
+  if (point) bilan.push(point);
   return bilan.length ? bilan.join(' ; ') : 'rien à faire';
+}
+
+// PLANNING 1.9 — LE REGISTRE A-T-IL CHANGÉ SANS FRAPPE ? L'appli écrit dans SÉRIES (une série créée, annulée) sans que personne
+// tape dans le Sheet : rien ne relançait le calcul avant la nuit. À chaque passage, pagAJour_ compare (deux lectures) les séries
+// ouvertes du registre à ce que montre PRÉVISION ATELIER. Si la grille n'est pas à jour, le calcul des états et des commandes est
+// relancé, et la grille redessinée. PLACEMENTS À VENIR est seulement LU (une saisie du planning peut y écrire au même instant).
+// PLANNING 1.12 — LE DESSIN EST CONTRÔLÉ. Avant, la signature du registre était retenue AVANT le calcul : si la grille n'était
+// pas redessinée (une ligne ajoutée au même instant, une panne), ce registre-là n'était plus jamais réessayé, sans un mot. Maintenant
+// la comparaison est refaite APRÈS le dessin ; si la grille ne dit toujours pas le registre, le passage suivant réessaie —
+// PUB_ATELIER_ESSAIS fois au plus pour un même registre (les déclencheurs d'un compte gratuit n'ont que 90 minutes par jour) —, et
+// la raison est gardée : dans l'état (« verifierPublication » la montre) et dans la case I1 de PLACEMENTS À VENIR (« Vérifier
+// l'atelier » la montre).
+// Rend '' quand il n'y a rien à faire.
+const PUB_ATELIER_ESSAIS = 3;
+function pubAtelier_(ss, etat) {
+  if (typeof pagAJour_ !== 'function') return '';
+  const a = pagAJour_(ss);
+  const reparee = () => { delete etat.atelier; delete etat.atelierEssais; if (etat.atelierPanne) { delete etat.atelierPanne; pubAtelierDire_(ss, ''); } };
+  if (!a || a.ok) { reparee(); return ''; }
+  const essais = etat.atelier === a.signature ? (etat.atelierEssais || 1) : 0;
+  if (essais >= PUB_ATELIER_ESSAIS) return '';
+  etat.atelier = a.signature; etat.atelierEssais = essais + 1;
+  const aujourdhui = pubAujourdhui_(), r = srgCalculer_(ss, aujourdhui, { memoireLue: true });
+  try { cdgCalculer_(ss, aujourdhui); } catch (err) { console.error('Atelier, commandes :', pubMessage_(err)); }
+  if (!r) return 'pas installé';
+  let b = null;
+  try { SpreadsheetApp.flush(); b = pagAJour_(ss); } catch (err) { console.error('Atelier, contrôle :', pubMessage_(err)); }
+  if (b && b.ok) { reparee(); return 'prévision redessinée' + (a.manquantes.length ? ' (' + a.manquantes.length + ' série(s) arrivée(s) : ' + a.manquantes.slice(0, 5).join(', ') + ')' : ''); }
+  // (relecture du 12/12) SÉRIES a changé pendant le dessin (une série ajoutée par l'appli au même moment) : ce n'est pas une panne,
+  // le passage suivant refait la grille sans compter d'essai
+  if (b && b.signature && b.signature !== a.signature) { delete etat.atelier; delete etat.atelierEssais; return 'prévision redessinée ; ' + SR_ONGLETS.series + ' a changé pendant le dessin : le passage suivant la refait'; }
+  const raison = r.pasDessine || (b && b.manquantes.length ? b.manquantes.length + ' série(s) toujours absente(s) après le dessin (' + b.manquantes.slice(0, 5).join(', ') + ')'
+    : 'après le dessin, la grille ne dit toujours pas la même chose que ' + SR_ONGLETS.series);
+  const panne = Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'dd/MM HH:mm') + ' — ' + raison + ' (essai ' + (essais + 1) + ' sur ' + PUB_ATELIER_ESSAIS + ')';
+  etat.atelierPanne = panne;
+  pubAtelierDire_(ss, panne);
+  if (!r.attend) console.error('Atelier, grille pas à jour :', panne);      // (la disposition d'avant : attendu juste après un collage, pas une panne)
+  return '⚠ grille pas à jour : ' + raison;
+}
+function pubAtelierDire_(ss, texte) {
+  try {
+    const sh = ss.getSheetByName(PA_ONGLETS.memoire);
+    if (!sh) return;
+    if (sh.getMaxColumns() < PA_M.colPanne) { if (!texte) return; sh.insertColumnsAfter(sh.getMaxColumns(), PA_M.colPanne - sh.getMaxColumns()); }
+    sh.getRange(1, PA_M.colPanne).setNumberFormat('@').setValue(texte);
+  } catch (err) { console.error('Atelier, panne à noter :', pubMessage_(err)); }
 }
 
 // Publier UNE semaine. Rend 'publiée', ou la raison pour laquelle elle ne l'est pas. Ne lève jamais d'erreur.
@@ -248,6 +316,69 @@ function pubEcrireAppli_(ss, s, quand, listes) {
 }
 
 // ══════════════════════════════════════════════════════════
+// LOT 17 — LE POINT ATELIER DU LUNDI (le seul mail de ce programme)
+// ══════════════════════════════════════════════════════════
+// Ceux qui le reçoivent : la case « adresses qui le reçoivent » de RÉGLAGES ATELIER (1 à 5 adresses, séparées par des virgules ;
+// décision de Franck du 09/12/2026). Elles ne sont jamais écrites dans le journal ni dans le code. Une case vide : rien ne part.
+function pubPointAdresses_(ss) { const d = pvgReglages_(ss).destinataires || { adresses: [], refusees: 0 }; return d; }
+// Décide s'il faut envoyer le point, et l'envoie. Rend '' (rien à faire) ou un mot pour le bilan. Ne lève jamais d'erreur.
+//   - il part le lundi à partir de 7 h (heure de Paris), au premier passage ; si le programme n'a pas tourné, il est rattrapé
+//     jusqu'au mercredi ; UNE seule fois par semaine (etat.point.semaine) ;
+//   - l'essai est noté et GARDÉ avant l'envoi, « parti » est gardé juste après : une panne au milieu ne le fait pas repartir
+//     toutes les 10 minutes (3 essais par jour, au plus) ;
+//   - force (la fonction envoyerPointAtelier, lancée à la main) : envoie tout de suite, sans regarder ni le jour, ni le réglage,
+//     ni les essais ; l'objet commence par « [ESSAI] » et la semaine n'est pas marquée comme faite.
+function pubPoint_(ss, etat, force) {
+  const p = etat.point = etat.point || {};
+  try {
+    if (typeof ptgPoint_ !== 'function' || typeof pvgReglages_ !== 'function') return '';
+    const aujourdhui = pubAujourdhui_(), lundi = plLundi_(aujourdhui), code = plNomOnglet_(lundi);
+    if (!force) {
+      if (p.semaine === code) return '';
+      const rang = Math.round((plDate_(aujourdhui) - plDate_(lundi)) / 86400000);            // 0 = lundi
+      const heure = Number(Utilities.formatDate(new Date(pubMaintenant_()), 'Europe/Paris', 'HH'));
+      if (rang >= PUB_POINT.jours || (rang === 0 && heure < PUB_POINT.heure)) return '';
+      if (p.essaisLe === aujourdhui && p.essais >= PUB_POINT.essaisParJour) return '';
+      if (!pvgReglages_(ss).point) return '';
+    }
+    const adresses = pubPointAdresses_(ss).adresses;
+    if (!adresses.length) {
+      const dit = '⚠ pas envoyé : la case des adresses du point du lundi (onglet ' + SR_ONGLETS.reglages + ') est vide ou illisible';
+      if (p.dernier !== dit) { p.dernier = dit; pubGarderEtat_(etat); }
+      return 'point atelier : adresse absente';
+    }
+    const point = ptgPoint_(ss, aujourdhui);
+    if (!point) return force ? 'point atelier : les séries d’atelier ne sont pas installées' : '';
+    const notes = point.notes.slice();
+    if (etat.nuit !== aujourdhui) notes.push('Attention : le passage de la nuit n’a pas tourné aujourd’hui (dernier : ' + (etat.nuit || 'jamais') + '). Les états des séries peuvent dater.');
+    notes.push('Pour ne plus recevoir ce point : onglet RÉGLAGES ATELIER, « Point atelier du lundi » → non.');
+    const m = ptTexte_(point, { lien: ss.getUrl(), notes: notes });
+    if (!force) { p.essais = p.essaisLe === aujourdhui ? (p.essais || 0) + 1 : 1; p.essaisLe = aujourdhui; pubGarderEtat_(etat); }
+    MailApp.sendEmail({ to: adresses.join(','), subject: (force ? '[ESSAI] ' : '') + m.objet, body: m.corps });
+    if (!force) p.semaine = code;
+    p.dernier = (force ? 'essai envoyé le ' : 'envoyé le ') + pubQuand_();
+    pubGarderEtat_(etat);
+    return 'point atelier : ' + (force ? 'essai envoyé' : 'envoyé');
+  } catch (err) {
+    console.error('Point atelier :', pubMessage_(err));
+    try { p.dernier = '⚠ pas envoyé le ' + pubQuand_() + ' (' + pubMessage_(err) + ')'; pubGarderEtat_(etat); } catch (x) { /* l'état sera gardé au prochain passage */ }
+    return 'point atelier : ⚠ ' + pubMessage_(err);
+  }
+}
+// À lancer À LA MAIN dans l'éditeur : envoie le point tout de suite, à l'adresse du réglage (pour l'essayer sans attendre lundi).
+function envoyerPointAtelier() {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(30000)) return 'occupé';
+  try {
+    const id = pubProp_(PUB_PROP.planning);
+    if (!id) return 'pas réglé';
+    const r = pubPoint_(SpreadsheetApp.openById(id), pubEtat_(), true) || 'point atelier : pas disponible dans ce programme';
+    Logger.log(r);
+    return r;
+  } finally { verrou.releaseLock(); }
+}
+
+// ══════════════════════════════════════════════════════════
 // CHAQUE NUIT
 // ══════════════════════════════════════════════════════════
 function passageDeNuit() {
@@ -268,6 +399,14 @@ function pubNuit_() {
   etape('PDF des semaines terminées', () => pubRetirerTerminees_(etat, lundiCourant));
   etape('historique', () => pubRanger_(ss, etat, aujourdhui));
   etape('journal des absences', () => pubPurgerAbsences_(ss, aujourdhui));
+  // Lot 16 : le calcul des états des séries d'atelier (le même que dans le planning), et le masquage des séries faites depuis 7 jours
+  etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
+  // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes anciennes)
+  // Planning 1.9 : la nuit, les commandes reçues (N° BL rempli) sont d'abord rangées sous les commandes en cours
+  etape('rangement des commandes', () => { const x = cdgRanger_(ss); return !x ? 'pas installées' : (x.pourquoi || x.rangees + ' ligne(s) déplacée(s)'); });
+  etape('commandes d’atelier', () => { const r = cdgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
+  // Planning 1.3 : l'ordre des onglets, les onglets masqués (jamais supprimés), les couleurs, la page d'accueil
+  etape('onglets', () => (typeof oggRanger_ === 'function' ? ogTexte_(oggRanger_(ss, aujourdhui)) : 'pas installé'));
   etat.nuit = aujourdhui;
   pubGarderEtat_(etat);
   return bilan.join(' ; ');
@@ -304,6 +443,14 @@ function pubListe_(ss) {
     if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colNumero, PL_L.max - liste.length, 3).clearContent();
     if (choix.length) li.getRange(PL_L.lig1, PL_L.colChoix, choix.length, 1).setValues(choix.map(c => [c]));
     if (choix.length < PL_L.max) li.getRange(PL_L.lig1 + choix.length, PL_L.colChoix, PL_L.max - choix.length, 1).clearContent();
+    // Planning 1.6 : le conducteur de chaque chantier (colonne P), pour l'onglet PRÉVISION ATELIER. Écrit À PART : une panne ici ne
+    // touche pas la liste.
+    try {
+      if (li.getMaxColumns() < PL_L.colConducteur) li.insertColumnsAfter(li.getMaxColumns(), PL_L.colConducteur - li.getMaxColumns());
+      li.getRange(1, PL_L.colConducteur).setValue('Conducteur (écrit par le programme)');
+      if (liste.length) li.getRange(PL_L.lig1, PL_L.colConducteur, liste.length, 1).setValues(liste.map(c => [c.conducteur]));
+      if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colConducteur, PL_L.max - liste.length, 1).clearContent();
+    } catch (err) { console.error('liste des chantiers, conducteurs :', pubMessage_(err)); }
     dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)');
     return liste.length + ' chantiers';
   } catch (err) {
@@ -359,19 +506,47 @@ function pubRanger_(ss, etat, aujourdhui) {
 // ══════════════════════════════════════════════════════════
 // INSTALLATION ET VÉRIFICATION (à lancer à la main dans l'éditeur, par le compte de Loué)
 // ══════════════════════════════════════════════════════════
-// Vérifie les réglages SANS rien modifier, et dit ce qui manque
+// Google laisse maintenant cocher les droits UN PAR UN sur son écran d'autorisation (« granular OAuth consent », 2025) : s'il en
+// manque un, le programme tourne quand même et n'échoue qu'à la ligne qui en a besoin (« Vous n'êtes pas autorisé à appeler… »),
+// sans rien redemander. Lancée À LA MAIN dans l'éditeur, cette fonction fait revenir l'écran quand un droit manque (l'exécution
+// s'arrête là : c'est voulu, il n'y a donc PAS de try/catch autour) ; quand tout est donné, elle ne fait rien.
+// Elle n'agit que sur le projet où elle est lancée. Ne jamais l'appeler depuis un réveil ou depuis l'appli (personne pour répondre).
+function redemanderAutorisations() {
+  if (typeof ScriptApp.requireAllScopes !== 'function' || !ScriptApp.AuthMode) return 'Autorisations Google : ce Google ne sait pas les contrôler (rien n’est redemandé)';
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  return 'Autorisations Google : toutes données';
+}
+// Vérifie les réglages et dit ce qui manque. Ne modifie rien, sauf UNE case technique du planning : la version de ce programme
+// (planning 1.6 : le programme du planning sait ainsi, sans attendre la nuit, que les deux programmes ont été recollés).
 function verifierPublication() {
-  const lignes = [PL_VERSION + ' — programme de publication'];
+  const droits = redemanderAutorisations();   // d'abord : un droit manquant (envoyer des mails…) fait revenir l'écran de Google
+  const lignes = [PL_VERSION + ' — programme de publication', '✅ ' + droits];
   const voir = (nom, f) => { try { lignes.push('✅ ' + nom + ' : ' + f()); } catch (err) { lignes.push('❌ ' + nom + ' : ' + pubMessage_(err)); } };
   voir('Planning (' + PUB_PROP.planning + ')', () => { const ss = SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)); return '« ' + ss.getName() + ' », ' + pubOngletsSemaine_(ss).length + ' semaine(s)'; });
+  voir('Version signée dans le planning', () => (pagSigner_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)), pubAujourdhui_()) ? '« ' + PL_VERSION + ' »'
+    : 'pas encore possible : l’onglet ' + PA_ONGLETS.memoire + ' n’existe pas. Dans le planning, menu « Vérifier l’atelier », puis relance ce contrôle'));
   voir('Sheet de l’appli (' + PUB_PROP.appli + '), lu seulement', () => pubLireChantiersAppli_().length + ' ligne(s) dans l’onglet Chantiers');
   voir('Dossier « Planning » de l’appli (' + PUB_PROP.dossier + ')', () => '« ' + DriveApp.getFolderById(pubProp_(PUB_PROP.dossier)).getName() + ' »');
   const sauv = pubProp_(PUB_PROP.sauvegarde);
   if (!sauv) lignes.push('• Copie de sauvegarde (' + PUB_PROP.sauvegarde + ') : pas réglée (facultatif)');
   else if (sauv === pubProp_(PUB_PROP.dossier)) lignes.push('❌ Copie de sauvegarde : c’est le même dossier que « Planning » (les copies seraient montrées aux gars) : elle n’est pas faite');
   else voir('Copie de sauvegarde (' + PUB_PROP.sauvegarde + ')', () => '« ' + DriveApp.getFolderById(sauv).getName() + ' »');
+  try { if (typeof btgVerifier_ === 'function') lignes.push(btgVerifier_(() => SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)))); } catch (err) { lignes.push('❌ Boîte des commandes : ' + pubMessage_(err)); }
   const poses = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
   ['passagePublication', 'passageDeNuit'].forEach(f => lignes.push((poses.indexOf(f) > -1 ? '✅' : '❌') + ' Minuterie ' + f + (poses.indexOf(f) > -1 ? ' : posée' : ' : absente (lance installerPublication)')));
+  // Lot 17 : le point atelier du lundi (l'adresse n'est jamais affichée)
+  if (typeof ptgPoint_ === 'function') voir('Point atelier du lundi', () => {
+    const regl = pvgReglages_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))), allume = regl.point, d = regl.destinataires || { adresses: [], refusees: 0 }, p = pubEtat_().point || {};
+    return (allume ? 'allumé' : 'éteint (onglet RÉGLAGES ATELIER)') + ' ; adresses (onglet RÉGLAGES ATELIER) : ' + (d.adresses.length ? d.adresses.length + ' réglée(s)' : 'AUCUNE lisible : rien ne partira')
+      + (d.refusees ? ', ' + d.refusees + ' illisible(s) ou en trop (' + PV_DESTINATAIRES_MAX + ' au plus)' : '')
+      + ' ; dernier : ' + (p.dernier || 'jamais envoyé') + ' ; mails encore possibles aujourd’hui : ' + MailApp.getRemainingDailyQuota();
+  });
+  // (planning 1.12) la grille de PRÉVISION ATELIER dit-elle toutes les séries de SÉRIES ? et la dernière panne du dessin
+  if (typeof pagAJour_ === 'function') voir('Grille de la prévision d’atelier', () => {
+    const a = pagAJour_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning))), p = pubEtat_().atelierPanne;
+    return (!a ? 'pas installée' : (a.ok ? 'à jour avec ' + SR_ONGLETS.series : 'PAS à jour' + (a.manquantes.length ? ' : ' + a.manquantes.length + ' série(s) absente(s) (' + a.manquantes.slice(0, 8).join(', ') + ')' : '')
+      + ' — le prochain passage la refait')) + (p ? ' ; dernière panne : ' + p : '');
+  });
   const e = pubEtat_();
   lignes.push('Semaines publiées connues : ' + (Object.keys(e.semaines).sort().join(', ') || 'aucune') + ' ; dernier passage de nuit : ' + (e.nuit || 'jamais'));
   Logger.log(lignes.join('\n'));

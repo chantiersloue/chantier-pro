@@ -177,6 +177,63 @@ Une ligne par note de réunion reçue, écrite **en une fois** par l'appli. Un c
 - Sur la copie TEST seulement, les colonnes K à N portaient encore les titres des points (lot 8c, retiré le 19/11/2026 avant toute mise en production). Elles sont vidées par la porte de service (`viderColonnesPoints`) avant l'installation du lot 8d, qui a besoin de la colonne K.
 - **Deux chantiers de même N°** : le récapitulatif (lot 8d) ne les mélange jamais ; il suit alors chaque chantier par son nom exact.
 
+## Onglet « Demandes » (lot 10a-1 — créé par `installerLot10Test` / `installerLot10Production`, ou à la première demande)
+
+Une ligne par demande « À commander » ou « Outil en panne » d'un poseur (petit matériel : visserie, consommables, outillage). Aucun chantier.
+
+|Colonne|Titre|Contenu|Exemple fictif|
+|-|-|-|-|
+|A|Date|Heure d'arrivée au serveur. **C'est elle qui décide du récapitulatif**, pas l'heure du téléphone|17/11/2026 10:02|
+|B|Poseur|Le nom du **compte** qui a envoyé (jamais saisi)|Poseur A|
+|C|Type|« À commander » ou « Outil en panne »|À commander|
+|D|Quoi|80 caractères au plus|Vis 4×40|
+|E|Quantité|30 caractères au plus ; pour un outil en panne : la précision (facultative)|2 boîtes|
+|F|Commandé|**Case à cocher, posée par l'appli sur chaque nouvelle ligne. C'est la seule colonne que Franck remplit.** Cochée : le poseur voit « ✓ Commandé »|☐|
+|G|Récapitulatif du|Vide = pas encore partie dans un mail. Sinon la date du mail (jj/mm/aaaa), écrite par l'appli|17/11/2026|
+|H|Compte|Identifiant du compte (technique)|poseura|
+|I|N° de fiche|Créé par le téléphone ; sert à ne jamais noter deux fois la même demande (technique)||
+
+- **Le mail** : du lundi au vendredi, au premier passage du réveil des 10 minutes après 15 h 45 (heure de Paris), toutes les lignes dont la colonne G est vide partent dans un mail à Franck, puis la date est écrite en G. Réglages : `DEMANDES_HEURE_LIMITE` et `DEMANDES_FIN_ESSAIS` dans `apps-script/Config.gs`.
+- Case cochée **avant** le mail : la ligne y figure quand même, avec « (déjà commandé) ».
+- Une cellule F **sans case** (colonne refaite à la main) est tolérée : « oui », « x », « ok » comptent comme cochée.
+- **Ne change pas la ligne de titres et ne déplace pas les colonnes.** Sinon l'appli ne lit et n'écrit plus rien ici : les demandes attendent dans les téléphones, le mail ne part pas, et Franck reçoit un mail d'alerte (un par jour au plus). Remets les titres : tout repart, rien n'est perdu.
+- **Ne vide pas la colonne G à la main** : la ligne repartirait dans le prochain mail.
+- Tu peux **trier** l'onglet et **supprimer** une ligne (demande faite par erreur) : l'appli retrouve une demande par son N° de fiche, jamais par sa place.
+- Colonnes de texte en « texte brut » ; une formule tapée dans « Quoi » reste du texte.
+- 30 demandes par compte et par jour au plus.
+- Deux réglages techniques sont gardés dans les Propriétés du script (pas dans le Sheet) : `DEMANDES_PASSAGE` (le dernier jour dont le récapitulatif est fait) et `DEMANDES_REPORT` (un récapitulatif qui n'a pas pu partir avant 17 h 30).
+
+## Onglet « Articles » (lot 10a-2 — facultatif ; créé vide par `installerLot10Test` / `installerLot10Production`)
+
+La liste des articles que Franck propose à **tous** les poseurs pendant la frappe, sur la page « À commander ». **Une seule colonne, un article par ligne.**
+
+|Colonne|Titre|Contenu|Exemple fictif|
+|-|-|-|-|
+|A|Article|Le nom de l'article, comme tu veux le voir écrit dans les demandes. 80 caractères au plus (le reste est coupé)|Vis 4×40|
+
+- **Facultatif** : vide ou absent, tout marche (les poseurs ont quand même les propositions tirées de leurs propres demandes).
+- **500 articles au plus** : les 500 premiers sont proposés (lus dans les 2 000 premières lignes). `verifierConfig` le dit si la liste est trop longue.
+- **L'ordre compte** : quand plusieurs articles conviennent, ceux du haut sont proposés d'abord (3 propositions au plus).
+- **Doublons retirés tout seuls** : « Vis 4×40 », « vis 4x40 » et « VIS 4 X 40 » ne font qu'un (le premier écrit est gardé).
+- La première ligne « Article » est un titre : elle n'est pas proposée. Tu peux la retirer.
+- Lignes vides et formules en erreur : ignorées. Une formule tapée ici n'est jamais exécutée dans les téléphones : c'est du texte.
+- La liste n'est donnée qu'aux **comptes connectés**. Un téléphone la reçoit à l'ouverture de « À commander » (avec du réseau), seulement si elle a changé, et la garde pour le hors réseau.
+- Tu peux trier, vider ou supprimer l'onglet : rien ne casse.
+
+## Le point du vendredi (lot 10b) : ce qu'il lit, sans rien écrire
+
+Le mail du vendredi ne crée et ne modifie aucun onglet. Il **lit** :
+
+|Onglet|Ce qui est lu|Si l'onglet manque|
+|-|-|-|
+|*Signalements*|« Reçu le », Chantier, Auteur, Type, Urgence, Statut. **La ligne de titres doit rester celle de l'appli**|la partie dit « indisponible »|
+|*Mails en attente*|les lignes au statut « en attente » et leur date|« rien à signaler »|
+|*Stockage*|les cellules « Place utilisée » et « Mesurée le » (lignes 2 et 3)|« pas encore mesurée »|
+|*Envois*|les fiches au statut « erreur » ou « en attente de photos », reçues depuis 30 jours|« rien à signaler »|
+
+- Sa mémoire est dans les Propriétés du script (pas dans le Sheet) : `VENDREDI_POINT` (en service ou non, dernier vendredi réglé, date du dernier mail parti).
+- Un mail abandonné (pas parti avant 18 h) laisse une ligne dans l'onglet *Journal* : fiche « point du vendredi », statut « abandonné ».
+
 ## Onglet « Installation » (outillage)
 
 Bilan des fonctions d'installation (`installerLot7…`, `controlerInstallationLot2`) : date, lot, environnement, mode, ligne du bilan. Les 50 dernières lignes sont gardées. Peut être supprimé sans risque.
@@ -368,6 +425,37 @@ Onglet *Absences* (d'avant) : avec le lot 14 allumé, les colonnes Imputation, M
 
 Propriété du script facultative : `ADRESSE_APPLI` (adresse des pages pour les liens du mail ; sans elle, l'appli de production, ou la copie d'essai sur la copie TEST).
 
+## Onglet « Séries (journal) » (lot 16 : le journal des numéros de série)
+
+Créé par `installerLot16Test` / `installerLot16Production`. **Écrit par l'appli seule : ne rien y modifier à la main.** Une ligne par fiche de fabrication ou par « Nouvelle série ».
+
+|Col.|Titre|Contenu|
+|---|---|---|
+|A|Référence|le numéro de la fiche dans le téléphone (une fiche renvoyée retrouve sa ligne) ; pour une « Nouvelle série », le numéro de la demande faite par la page|
+|B à D|N°, Préfixe, Rang|« B0012 », « B », 12, donnés dès l'arrivée de la fiche (vides seulement sur une ancienne ligne « à valider », d'avant la v11.8). Une seule lettre pour toutes les séries (case A6 de RÉGLAGES ATELIER, « B » si elle est vide), puis 4 chiffres, sans tiret ; au-delà de 9999 : « B10000 »|
+|E à G|Chantier, Type, Semaine souhaitée|ce qui est écrit dans le registre (« 2026-S51 »)|
+|H|État|« validée » (= numérotée), « annulée » ; « à valider » : état d'avant la v11.8, plus jamais écrit (une ligne qui le porte encore s'annule dans l'appli)|
+|I à L|Demandée par / le, Validée par / le|identifiants de comptes et dates. « (skill) » dans « Demandée par » : une série demandée par un skill du PC (`docs/contrat-series.md`, chapitre 6). « Validée par » : le conducteur ou l'admin qui a envoyé la fiche (vide pour la fiche d'un autre compte), puis celui qui a annulé la série ; « Validée le » : la date du numéro, puis celle de l'annulation|
+|M|PDF (identifiant Drive)|le PDF définitif, servi par l'appli au compte connecté (jamais de lien public)|
+|N|Registre|« écrit » ou « à écrire » (planning injoignable : rattrapé au passage suivant)|
+|O|Origine|« fiche », « bureau » (« fiche à valider » : avant la v11.8)|
+|P, Q|Note du conducteur, Motif d'annulation|la note n'est plus écrite depuis la v11.8 (la colonne reste)|
+|R|Mails|« à envoyer » → « envoi en cours … » (le PDF se fabrique : rien n'est parti, l'envoi peut être refait) → « envoi des mails … » (rangement et mails : coupé là, rien n'est refait) → « partis » ; « à vérifier » (jamais renvoyé tout seul) ; « sans objet ». **Seule cellule que Franck peut corriger à la main** : `à envoyer` pour relancer un envoi « à vérifier », `partis` s'il était bien parti|
+|S|Dossier (données de la fiche)|le dossier de `_FICHES DE FAB EN COURS` (à la racine du Drive de l'appli, créé à la première fiche) qui garde les données de la fiche tant qu'elle n'est pas partie ; avant la v11.8 : `_FICHES À VALIDER`|
+|T, U|Auteur, Résumé|ce que la page « Séries d'atelier » affiche|
+|V|Semaine de la fiche|la semaine demandée à l'origine (le délai imprimé ne change que si le conducteur la corrige)|
+|W|Essais d'envoi|nombre d'envois en échec ; à 3, plus rien n'est retenté (« à vérifier », alerte). À vider pour relancer|
+|X|Heures prévues (fiche de fab)|lot 17 : le « Temps prévu (heures) » de la fiche, un nombre (7,5) ; vide si la case n'est pas remplie|
+|Y|Quantités (fiche de fab)|lot 17 : les huisseries de la fiche par épaisseur de support, un texte : « 8x75 + 4x98 » (8 huisseries en 75 mm, 4 en 98 mm) ; « 3x? » = épaisseur illisible ; « ?x75 » = quantité illisible|
+
+Ces deux valeurs sont recopiées dans le registre du planning (onglet SÉRIES, colonnes 19 et 20) à la création de la ligne ; ensuite, seulement dans une case vide (ce que le bureau a écrit n'est jamais remplacé). L'appli n'écrit jamais les colonnes 21 à 24 du registre.
+
+**Onglet « Réglages », trois lignes** : « Séries d'atelier (numéro automatique, registre) » (case : le lot est en service), « Le chef d'atelier reçoit les fiches de fabrication » (case ; l'ancien libellé « … validées » est toujours compris), et, depuis la v11.9, « Chef d'atelier : identifiant du compte qui reçoit les fiches de fabrication » (texte : l'identifiant d'un compte de l'onglet Utilisateurs ; vide : la personne cochée « chef d'atelier » dans Contacts ; identifiant inconnu, compte désactivé ou sans adresse : l'administrateur reçoit à sa place, et `verifierConfig` le dit).
+
+**Précision d'une série (planning 1.7, serveur v11.9)** : onglet SÉRIES du planning, **26e colonne « Précision (bâtiment, étage, zone) »**, à droite de « Reste à placer » — écrite par l'appli à la création de la ligne (la « zone » de la fiche de fab, la « Précision » de « Nouvelle série », le repère d'un skill), ensuite seulement dans une case vide ; lue par le planning pour la colonne « Désignation » de PRÉVISION ATELIER. Journal des séries de l'appli : **27e colonne « Précision »** (la feuille est élargie d'une colonne par le serveur). Onglet RÉGLAGES ATELIER, ligne 11 (colonnes M et N) : « Fabrication à l'atelier le vendredi : oui ou non ». La ligne « Compte du chef d'atelier qui valide lui-même (son identifiant) » d'une installation d'avant la v11.8 ne sert plus.
+
+Propriétés du script écrites par l'appli : `SERIES_DERNIERS` (le dernier rang donné : jamais redonné), `SERIES_TYPES` (la lettre des séries — case A6 de RÉGLAGES ATELIER — et les types — colonne E —, relus une fois par jour dans le planning ; la colonne F n'est jamais lue ; la case C6 reçoit le dernier rang donné, pour affichage), `SERIES_JOUR`. Le registre lui-même est dans le Sheet « Planning Loué » (propriété `PLANNING_SHEET_ID`, déjà posée pour le lot 12) : onglets SÉRIES et RÉGLAGES ATELIER, décrits dans `docs/guide-planning.md`.
+
 ## Autres onglets
 
 (Recopie le même tableau pour chaque onglet.)
@@ -385,3 +473,40 @@ Mêmes colonnes que les autres réceptions support (aucune colonne ajoutée). Po
 |J — Observations|le compte entre crochets, puis les observations saisies|[20 huisserie(s) : 18 conforme(s) · 2 non conforme(s)] Paliers encombrés|
 
 Le détail (cotes de chaque huisserie) n'est pas dans le Sheet : il est dans le PDF, rangé dans `05 - CHANTIER/OPR - RESERVES - QUITUS`.
+
+## Ajouts du planning 1.10, du serveur v11.11 (11/12/2026)
+
+**Onglet SALARIÉS du planning, colonnes E à G** (posées par le menu « Vérifier l'atelier », seulement si les trois colonnes sont vides ; la colonne D « Compte de l'appli » n'est jamais écrite) :
+
+| Colonne | Titre | Contenu |
+|---|---|---|
+| E | Initiales à l'atelier | l'initiale du gars dans PRÉVISION ATELIER (1 à 4 lettres : « B », « Ba », « Be »). Écrite par le programme si la case est vide ; jamais réécrite ensuite |
+| F | Couleur à l'atelier (1 à 8) | le numéro de sa couleur. Écrit par le programme si la case est vide |
+| G | Renfort à l'atelier (écrit par le menu) | « 2027-S02 à 2027-S03 » ou « 2027-S02 à 2027-S03, puis pose ». Vide : pas de renfort (un gars de l'atelier y reste) |
+
+Les deux programmes (planning, publication) lisent ces colonnes ; seuls les menus du planning les écrivent (« Vérifier l'atelier », « Ajouter un gars », « Renfort à l'atelier »).
+
+**Onglet « Réglages » du Sheet de l'appli, ligne « À commander (petit matériel) »** (posée par `installerLot10Test` / `installerLot10Production`, **case décochée**) : cochée, la tuile « À commander » est montrée aux gars et le serveur enregistre les demandes ; décochée, la tuile est cachée, la liste des demandes est vide, et une demande reçue est refusée comme « serveur occupé » (rien n'est écrit ; le téléphone la garde et réessaie). Plusieurs lignes de ce nom : éteint, et `verifierConfig` le dit.
+
+**Page « Séries d'atelier » de l'appli** : la semaine montrée est le **délai du registre** (onglet SÉRIES du planning, colonne « Semaine souhaitée »), pas celle de la fiche ; si elles diffèrent, la semaine de la fiche est rappelée entre parenthèses ; délai effacé dans le planning : « sans délai ».
+
+## Ajouts du planning 1.11, du serveur v11.12 (11/12/2026)
+
+**Onglet SÉRIES du planning — « Faite le » en 9e colonne.** « Faite le » et l'ancienne colonne « Matériaux (ne sert plus) » **échangent leur place** : « Faite le » passe de la 15e à la **9e colonne** (I), juste avant « Portes commandées » ; « Matériaux » passe en 15e, toujours cachée. Aucune autre colonne ne change de numéro. L'échange est fait par le menu **Vérifier l'atelier**, par deux déplacements de colonne entière, seulement quand : le serveur de l'appli a signé une version ≥ 11.12 (ci-dessous), le programme de publication est à la même version que le planning, et l'essai du déplacement sur un onglet de brouillon a donné l'ordre attendu. L'onglet d'avant est gardé dans une copie cachée « SÉRIES copie AAAA-MM-JJ ». Le planning, la publication et le serveur **lisent le titre de la 9e colonne à chaque exécution** pour savoir où est « Faite le » : les deux dispositions sont comprises. Retour arrière : fonction `remettreFaiteLeEnColonne15` (éditeur du planning). **Un échange arrêté en route** (colonnes 10 à 15 décalées d'un cran) est reconnu par les trois programmes : ils ne lisent plus et n'écrivent plus SÉRIES, et « Vérifier l'atelier » finit le déplacement.
+
+**Onglet RÉGLAGES ATELIER.**
+
+| Où | Quoi |
+|---|---|
+| Ligne 4, colonnes A et B | « Serveur de l'appli (version…) » et la version (« v11.12 »), **écrites par le serveur** à son passage des 10 minutes (ou par le bouton « Numéroter… ») quand les séries sont allumées. Le planning la lit avant de déplacer « Faite le ». Ne pas modifier. |
+| Ligne 4, colonne C | Vide, sauf après un retour arrière (`remettreFaiteLeEnColonne15`) : « Laisser « Faite le » en 15e colonne… ». Tant que cette case est remplie, « Vérifier l'atelier » ne redéplace pas « Faite le ». |
+| Colonne F (liste des types) | « Ordre dans la prévision (1, 2, 3…) » : l'ordre des types dans PRÉVISION ATELIER. Vide : l'ordre de la liste. |
+| Colonne J (liste des types) | « Titre écrit dans la semaine » : le mot écrit au-dessus d'une série de ce type dans la case d'un gars. Vide : le type lui-même pour Huisseries, Gaines techniques et Vantaux GT, « Préparation » pour les autres. |
+
+**Une série tapée dans le planning (ligne « ➕ » de PRÉVISION ATELIER).** Le planning ajoute une ligne au bas de SÉRIES : « N° » = **« ⏳ » + 4 caractères** (une étiquette, pas un numéro), chantier, type, semaine souhaitée, **état vide**, « Demandée par » = « Planning (tapée le JJ/MM/AAAA) », **« Réf. » = « PLN- » + un identifiant unique**, les heures en 19e colonne (calcul « fiche »), la précision en 26e. Le **serveur** reconnaît ces lignes à leur référence « PLN- » et à leur étiquette « ⏳ », leur donne un numéro par le même chemin que les autres séries (sous verrou, une seule fois par référence), puis réécrit la ligne : numéro, état « à planifier ». Type inconnu ou chantier vide : pas de numéro, la raison est écrite dans « Remarque ». Plafonds : 20 lignes en attente (planning), 10 numéros par passage et 40 par jour (serveur). Annulée avant son numéro (son « ⏳ » effacé dans la colonne N° de la grille) : état « annulée », jamais supprimée. Le serveur relit la ligne juste avant de donner le numéro. **Planning 1.12** : l'étiquette est toujours tirée de la référence (« PLN-a3f9… » → « ⏳a3f9 ») ; une série en attente peut être placée : ses jours sont gardés dans PLACEMENTS À VENIR (colonne A = l'étiquette), jamais écrits dans un onglet de semaine avant le numéro ; ensuite le programme du planning les y écrit. La semaine souhaitée tapée à la main (« s51 », « 51 », une date) est réécrite au format « AAAA-SNN ».
+
+**Onglet PRÉVISION ATELIER — 12 colonnes à gauche** (planning 1.12 ; 13 en 1.11) : Cdt, Chantier, **Type**, Désignation ✎ (la précision seule), Délai ✎, Qté, N°, Gars, Heures ✎, Jours, Reste (j), **Faite ✎** ; les jours commencent en 13e colonne. Plus de colonne Alerte : l'alerte est la **note** de la case N°, qui est alors orange. Cdt, Qté, Heures, Jours, Reste et Faite en 8 points. La ligne « ➕ » a des listes de choix (chantiers de LISTES, types de RÉGLAGES ATELIER) qui acceptent aussi un texte libre. PLACEMENTS À VENIR, case I1 : la dernière panne du dessin de la grille par le programme de publication (vide si tout va bien). Lignes triées par type (ordre de la colonne F), puis par délai. Une série faite reste 15 jours, grisée. Sous les séries : les lignes en attente de numéro (« ⏳ »), puis la ligne de saisie « ➕ ». Rien n'y est gardé, sauf ce qui est tapé sur la ligne « ➕ » : tout se redessine depuis SÉRIES et les onglets de semaine.
+
+**Onglet COMMANDES** : les colonnes « N° devis », « Besoin », « Alerte » et « Bon » sont **cachées** (aucune ne change de numéro ; elles sont toujours lues et écrites par les programmes). « Reçu » est élargie, sur fond vert. Deux règles de mise en forme colorent en rouge une ligne en retard. *(Planning 1.13)* La case « État » garde comme **valeur** le mot fixe de l'état (« commandée ») ; l'alerte est **affichée** par son format de nombre (`@" — ⚠ ARC manquant"`), réécrit par chaque calcul des commandes : une formule ou un programme qui lit la valeur ne voit jamais l'alerte (`getDisplayValues` la voit).
+
+**Page « Séries d'atelier » de l'appli (10.12)** : action `seriesNumeroter` (un conducteur, séries allumées) — le bouton « Numéroter les séries tapées dans le planning ».

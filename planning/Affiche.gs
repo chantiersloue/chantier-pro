@@ -25,8 +25,15 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
       if (sorte === 'titre') { b = 'bold'; }
       else if (sorte === 'entete') { f = PL_COULEUR_ENTETE; b = 'bold'; }
       else if (sorte === 'section') { f = PL_COULEUR_SECTION; t = '#FFFFFF'; b = 'bold'; }
-      else if (sorte === 'pose') { f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold'; }   // le nom et les chantiers en gras
+      else if (sorte === 'pose') {
+        f = plCouleurVehicule_(a.lignes[i - 1][0], vehicules); b = c === 0 ? 'normal' : 'bold';   // le nom et les chantiers en gras
+        // planning 1.3 : le jour où il change de véhicule, la case a la couleur de CE véhicule (gris s'il n'est à personne)
+        const autre = c >= 2 ? ((a.duJour || [])[i - 1] || [])[c - 2] : '';
+        if (autre) f = plCouleurJour_(autre, a.deLaSemaine, vehicules);
+      }
       else if (sorte === 'atelier') b = 'bold';
+      // planning 1.4 : le jour où le gars n'est pas là (la case ne contient que des absences) : gris foncé, texte blanc
+      if ((sorte === 'pose' || sorte === 'atelier') && c >= 2 && ((a.absences || [])[i - 1] || [])[c - 2]) { f = PL_COULEUR_ABSENCE; t = PL_TEXTE_ABSENCE; }
       fond.push(f); texte.push(t); g.push(b);
     }
     fonds.push(fond); textes.push(texte); gras.push(g);
@@ -35,14 +42,22 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
   tout.setBackgrounds(fonds).setFontColors(textes).setFontWeights(gras)
     .setFontFamily('Arial').setFontSize(m.taille).setVerticalAlignment('middle').setWrap(true)
     .setBorder(true, true, true, true, true, true, '#666666', null);
+  // Chaque case d'un gars a SA taille de texte (planning 1.4 : la même pour toutes les cases normales ; plus petit seulement
+  // dans une case qui ne tient pas) et son texte est centré ; la hauteur des lignes ne dépend pas de ce qui est écrit
+  if (a.lignes.length) {
+    sh.getRange(2, 1, a.lignes.length, nbCol).setFontSizes(m.tailles);
+    sh.getRange(2, 3, a.lignes.length, 5).setHorizontalAlignment('center');
+  }
   // Le titre (la semaine et ses dates) : centré sur toute la largeur de l'affiche
   sh.getRange(1, 1, 1, nbCol).merge().setHorizontalAlignment('center').setFontSize(Math.min(26, m.taille + 4)).setBorder(false, false, true, false, false, false);
   // 3. Les chantiers en gras, leur numéro plus petit et maigre (en dernier : un réglage de taille posé après l'effacerait)
   if (index && a.lignes.length) {
-    const petit = Math.max(6, Math.round(m.taille * 0.7));
-    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map(t => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit) : []))));
+    const petit = (i, c) => Math.max(5, Math.round(m.tailles[i][c] * PL_AFFICHE.numero));   // le numéro : 70 % de la taille de SA case
+    // planning 1.4 : le véhicule du jour, sur la dernière ligne de la case, petit et maigre, à la même taille partout
+    const pied = (i, c) => (((a.pieds || [])[i] || [])[c] ? m.taillePied : 0);
+    plEcrireRiches_(sh, 2, 3, a.lignes.map(l => l.slice(2)), a.lignes.map((l, i) => l.slice(2).map((t, c) => (a.sortes[i] === 'pose' || a.sortes[i] === 'atelier' ? plRunsAffiche_(t, index, petit(i, c + 2), pied(i, c)) : []))));
   }
-  // 4. Les mesures : tout tient sur la feuille ; une ligne est d'autant plus haute que sa case la plus remplie a de lignes
+  // 4. Les mesures : tout tient sur la feuille ; toutes les lignes des gars ont la même hauteur (deux lignes de texte)
   m.largeurs.forEach((l, i) => sh.setColumnWidth(i + 1, l));
   m.hauteurs.forEach((h, i) => sh.setRowHeight(i + 1, h));
   sh.setFrozenRows(2);

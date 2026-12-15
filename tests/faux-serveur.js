@@ -11,13 +11,30 @@
 // Lot 4 — LOUE_RACINE_ESSAI=<dossier> : ce dossier (un faux « Drive de l'appli » rempli par outils/depot_carnet.py) est recopié dans le faux Drive ;
 //   GET /reglage?mode=acces&id=poseur1&valeur=0 retire au compte la case de CHANTIER TEST 1 (1 : la remet) ; /recharger-carnet relit le dossier.
 //   GET /reglage?mode=transition-finie (fin de la période sans compte) | transition-ouverte | deconnecter&id=poseur1 | jeton-ancien
+// Lot 10 — LOUE_FUSEAUX=1 : l'heure de Paris est calculée comme chez Google (quel que soit le réglage du PC) ;
+//   GET /reglage?mode=horloge&quand=2026-11-17T10:00:00%2B01:00 règle l'horloge du serveur (quand=reel : la vraie heure) ;
+//   mode=reveil : un passage du réveil des 10 minutes (traiterComptes, donc le récapitulatif « À commander ») ;
+//   mode=oublier-passage : efface la marque « passage du jour fait » (le faux serveur a pu la poser à son démarrage, à la vraie heure) ;
+//   mode=commande&quoi=<texte>&valeur=1 : coche (0 : décoche) la case « Commandé » des demandes dont « Quoi » est ce texte.
+// Lot 10a-2 — mode=articles&liste=<a|b|c> : remplit l'onglet « Articles » (sous son titre ; liste vide : onglet vidé) ;
+//   mode=articles&nombre=600 : 600 articles « Article long 001 »… ; mode=articles&absent=1 : l'onglet est retiré.
 'use strict';
 const http = require('http');
 const { creerGoogle, chargerScript } = require('./gas-harness');
 
 const port = Number(process.argv[2] || 8790);
+// Lot 16 : un faux « Planning Loué » réduit au registre des séries (onglets SÉRIES et RÉGLAGES ATELIER), ouvert seulement
+// après /reglage?mode=series (la propriété PLANNING_SHEET_ID n'existe pas avant : les autres essais ne le voient pas)
+const TITRES_SERIES = ['N°', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Prévu (écrit par le programme)', 'Opérateur', 'Temps', 'Matériaux (montant)',
+  'Commande portes', 'Commande vitrage', 'PDF', 'Demandée par', 'Validée par', 'Faite le', 'Remarque', 'Réf. (ne pas modifier)', 'Semaines prévues (ne pas modifier)'];
+// A6 = la lettre de toutes les séries (« B »), B6 = son libellé, C6 = le dernier numéro donné ; E = les types, G = l'abréviation (F reste vide)
+const REGLAGES_ATELIER = [['RÉGLAGES ATELIER'], ['Environnement', 'PRODUCTION'], ['Lien', ''], [], ['Préfixe', 'Libellé', 'Dernier numéro', '', 'Type', '', 'Abréviation'],
+  ['B', 'Séries d’atelier', 0, '', 'Huisseries', '', 'Huiss.'], ['', '', '', '', 'Mobilier', '', 'Mob.'], ['', '', '', '', 'Portes intérieures / blocs-portes', '', 'Portes'],
+  ['', '', '', '', 'Divers atelier', '', 'Divers']];
 const google = creerGoogle({
+  fuseaux: process.env.LOUE_FUSEAUX === '1',
   proprietes: { DRIVE_ROOT_ID: 'RACINE', DRIVE_PLANNING_ID: 'PLANNING' },
+  classeurs: { PLANSERIES: { 'SÉRIES': [TITRES_SERIES], 'RÉGLAGES ATELIER': REGLAGES_ATELIER } },
   feuilles: {
     'Contacts': [['Nom', 'Role', 'Email', 'ChefEquipe', 'Destinataire', 'ConducteurDefaut', 'ChefAtelier', 'absenceNotif'],
       ['Franck TEST', 'Conducteur de travaux', 'franck@loue.test', 'O', 'N', 'O', 'N', 'O'],
@@ -71,6 +88,11 @@ ctx.traiterComptes();
 ctx.installerLot3Production();   // lot 3 : onglets des notes de chantier
 console.log(ctx.installerLot7Production().split(String.fromCharCode(10)).filter(l => /installation terminée|❌|Refusé/.test(l)).join(' ') || 'Lot 7 : installation non confirmée');   // lot 7 : onglet Signalements
 if (typeof ctx.installerLot8Production === 'function') ctx.installerLot8Production();   // lot 8b : onglet « Comptes rendus » (absent d'un ancien serveur)
+if (typeof ctx.installerLot10Production === 'function') ctx.installerLot10Production();   // lot 10 : onglet « Demandes » (absent d'un ancien serveur)
+// v11.11 : « À commander » est livré ÉTEINT ; le faux serveur l'ALLUME (les essais des pages le supposent en service).
+// GET /reglage?mode=commander&valeur=0|1 l'éteint ou le rallume.
+const ligneCommander = () => (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => String(x[0]) === 'À commander (petit matériel)');
+if (ligneCommander()) ligneCommander()[1] = true;
 if (typeof ctx.installerLot8dProduction === 'function') ctx.installerLot8dProduction();   // lot 8d : colonne « Texte de la note » (absente d'un ancien serveur)
 U.lignes.slice(1).filter(l => l[0]).forEach(l => {
   if (l[0] === 'nouveau1') { console.log('Compte « nouveau1 » : mot de passe provisoire ' + l[5]); return; }
@@ -98,6 +120,41 @@ http.createServer((req, res) => {
       else if (l) l[1] = valeur; else if (valeur !== null) r.lignes.push([NOM, valeur, '']);
       res.writeHead(200, entetes); return res.end(JSON.stringify({ absences: m === 'absences-direction' ? 'direction' : 'avant' }));
     }
+    // Lot 16 — /reglage?mode=series&valeur=1|0 : installe le lot (une fois), branche le faux registre, coche ou décoche la case
+    if (m === 'series') {
+      google.proprietes.PLANNING_SHEET_ID = 'PLANSERIES';
+      const bilan = ctx.installerLot16Production();
+      const l = (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => /^Séries d’atelier/.test(String(x[0])));
+      if (l) l[1] = url.searchParams.get('valeur') !== '0';
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ series: !!l && l[1], installe: /installation terminée/.test(bilan) }));
+    }
+    // Lot 16 — /reglage?mode=serie-ancienne : pose dans le journal une fiche « à valider » comme il en reste sur une copie
+    // installée avant la v11.8 (sans numéro, sans ligne dans le registre), demandée par poseur2
+    if (m === 'serie-ancienne') {
+      const J = google.feuilles['Séries (journal)'], l = new Array(26).fill('');
+      [[0, 'fiche-9001-abcd'], [4, 'CHANTIER TEST 1'], [5, 'Mobilier'], [6, ctx.serCodeSemaine_(ctx.serAujourdhui_())], [7, 'à valider'], [8, 'poseur2'], [9, new Date(Date.now() - 86400000)],
+        [13, 'écrit'], [14, 'fiche à valider'], [17, 'partis'], [19, 'Kévin TEST'], [20, 'Délai : Semaine S51 — 1 bloc(s), 0 photo(s)']].forEach(x => { l[x[0]] = x[1]; });
+      if (J) J.lignes.push(l);
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ ancienne: !!J }));
+    }
+    // Lot 17 — /reglage?mode=atelier-essai : les colonnes de la prévision de charge et des séries d'essai dans le faux registre
+    // (tous les états, avec ce que la vue « Atelier » ne doit jamais montrer) ; /reglage?mode=planning-panne&valeur=1|0 : le planning ne répond plus
+    if (m === 'atelier-essai') {
+      const f = google.classeurs.PLANSERIES.feuilles['SÉRIES'], ici = ctx.serAujourdhui_();
+      ['Heures prévues (fiche de fab)', 'Quantités : « 8x75 + 4x98 »', 'Calcul des heures (vide : automatique)'].forEach((x, i) => { f.lignes[0][18 + i] = x; });
+      const semaine = decalage => ctx.serCodeSemaine_(ctx.serDecaler_(ici, decalage)), jour = n => new Date(Date.now() - n * 86400000);
+      const l = (numero, chantier, type, etat, faiteLe, semaines) => [numero, chantier, type, semaine(-7), etat, 'lun. (1 j)', 'OPERATEUR SECRET', '12 h 30', 4321.5, '', '', 'https://lien.secret/pdf',
+        'DEMANDEUR SECRET', 'VALIDEUR SECRET', faiteLe, 'REMARQUE SECRETE', 'ref-' + numero, semaines, 77.25, '66x75 + 33x98'];
+      [l('B0101', 'CHANTIER TEST 1', 'Huisseries', 'faite', jour(3), ''), l('B0102', 'chantier test 1', 'Huisseries', 'en cours', '', '|' + semaine(-7) + '|' + semaine(0) + '|'),
+        l('B0107', 'CHANTIER TEST 1', 'Mobilier', 'planifiée', '', '|' + semaine(7) + '|'), l('B0103', 'CHANTIER TEST 1', 'Huisseries', 'à planifier', '', ''),
+        l('B0104', 'CHANTIER TEST 1', 'Huisseries', 'annulée', '', ''), l('B0105', 'CHANTIER TEST 2', 'Huisseries', 'en cours', '', '|' + semaine(0) + '|'),
+        l('B0106', 'CHANTIER TEST 1', 'Huisseries', 'faite', jour(40), '')].forEach(x => f.lignes.push(x));
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ atelier: 'essai', semaine: semaine(0), suivante: semaine(7) }));
+    }
+    if (m === 'planning-panne') {
+      google.classeurs.PLANSERIES.enPanne = url.searchParams.get('valeur') !== '0';
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ planningEnPanne: google.classeurs.PLANSERIES.enPanne }));
+    }
     if (m === 'transition-ouverte') { delete google.proprietes.FIN_TRANSITION; res.writeHead(200, entetes); return res.end('{"transition":"ouverte"}'); }
     if (m === 'deconnecter') {
       const l = U.lignes.find(x => x[0] === url.searchParams.get('id'));
@@ -118,6 +175,11 @@ http.createServer((req, res) => {
       }
       res.writeHead(200, entetes); return res.end('{"lot12":true}');
     }
+    if (m === 'commander') {
+      const l = ligneCommander();
+      if (l) l[1] = url.searchParams.get('valeur') === '1';
+      res.writeHead(200, entetes); return res.end('{"reglage":' + !!l + '}');
+    }
     if (m === 'tous-chantiers') {
       const l = (google.feuilles['Réglages'] || { lignes: [] }).lignes.find(x => /Tous les comptes/.test(String(x[0])));
       if (l) l[1] = url.searchParams.get('valeur') === '1';
@@ -137,6 +199,32 @@ http.createServer((req, res) => {
       const lequel = url.searchParams.get('chantier') || 'CHANTIER TEST 1';   // lot 12 : &chantier=… pour une autre case
       if (col > 1) A.lignes.forEach(l => { if (l[0] === lequel) l[col] = url.searchParams.get('valeur') === '1'; });
       res.writeHead(200, entetes); return res.end('{"acces":' + (col > 1) + '}');
+    }
+    // Lot 10 : horloge du serveur, passage du réveil des 10 minutes, case « Commandé »
+    if (m === 'horloge') {
+      const quand = url.searchParams.get('quand') || 'reel', ms = quand === 'reel' ? 0 : Date.parse(quand);
+      if (quand !== 'reel' && !(ms > 0)) { res.writeHead(400, entetes); return res.end('{"erreur":"date illisible"}'); }
+      ctx.maintenant_ = quand === 'reel' ? () => Date.now() : () => ms;
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ horloge: quand === 'reel' ? 'reel' : ms }));
+    }
+    if (m === 'oublier-passage') { delete google.proprietes.DEMANDES_PASSAGE; delete google.proprietes.DEMANDES_REPORT; res.writeHead(200, entetes); return res.end('{"passage":"oublié"}'); }
+    if (m === 'reveil') { res.writeHead(200, entetes); return res.end(JSON.stringify({ reveil: ctx.traiterComptes() })); }
+    if (m === 'commande') {
+      const quoi = url.searchParams.get('quoi') || '', valeur = url.searchParams.get('valeur') === '1';
+      let n = 0;
+      ((google.feuilles['Demandes'] || { lignes: [] }).lignes).slice(1).forEach(l => { if (l[3] === quoi) { l[5] = valeur; n++; } });
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ commande: n }));
+    }
+    if (m === 'articles') {
+      if (url.searchParams.get('absent') === '1') delete google.feuilles['Articles'];
+      else {
+        if (!google.feuilles['Articles']) ctx.installerLot10Production();   // recrée l'onglet, vide
+        const nombre = Number(url.searchParams.get('nombre') || 0);
+        const liste = nombre > 0 ? Array.from({ length: nombre }, (_, i) => 'Article long ' + String(i + 1).padStart(3, '0'))
+          : (url.searchParams.get('liste') || '').split('|').filter(Boolean);
+        google.feuilles['Articles'].lignes = [['Article']].concat(liste.map(t => [t]));
+      }
+      res.writeHead(200, entetes); return res.end(JSON.stringify({ articles: google.feuilles['Articles'] ? google.feuilles['Articles'].lignes.length - 1 : 'absent' }));
     }
     if (m === 'recharger-carnet') { chargerCarnet(); viderCacheCarnet(); res.writeHead(200, entetes); return res.end('{"carnet":"relu"}'); }
     // Lot 4 : la liste carnet.json absente (en cours d'arrivée) puis revenue ; un second état du Drive (redépôt, nouvel indice) ; un compte désactivé
@@ -173,7 +261,16 @@ http.createServer((req, res) => {
       absences: (google.feuilles['Absences suivi'] || { lignes: [] }).lignes.slice(1).map(l => [l[0], l[2], l[3], l[4], l[7], l[8], l[9], l[11]]),
       liensAbsence: (google.mails.filter(m => /Demande d'absence/.test(m.sujet)).slice(-1)[0] || { texte: '' }).texte.match(/https:\/\/\S+absence-reponse\.html\?\S+/g) || [],
       notes: (google.feuilles['Notes'] || { lignes: [] }).lignes,                 // lot 3
+      // lot 16 : le journal des séries (numéro, chantier, type, semaine, état, registre, mails) et le registre du faux planning
+      series: (google.feuilles['Séries (journal)'] || { lignes: [] }).lignes.slice(1).map(l => [l[1], l[4], l[5], l[6], l[7], l[13], l[17]]),
+      registre: google.classeurs.PLANSERIES.feuilles['SÉRIES'].lignes.slice(1).map(l => [l[0], l[1], l[2], l[3], l[4], l[15] || '']),
+      // lot 17 : les deux colonnes de la prévision de charge écrites par l'appli (heures de la fiche, quantité)
+      registre17: google.classeurs.PLANSERIES.feuilles['SÉRIES'].lignes.slice(1).map(l => [l[0], l[4], l[18] === undefined ? '' : l[18], l[19] === undefined ? '' : l[19]]),
       comptesRendus: (google.feuilles['Comptes rendus'] || { lignes: [] }).lignes,   // lot 8b
+      // lot 10 : l'onglet « Demandes » et les récapitulatifs « À commander » partis (sujet et texte)
+      demandes: (google.feuilles['Demandes'] || { lignes: [] }).lignes,
+      recaps: google.mails.filter(m => /^À commander — /.test(m.sujet)).map(m => ({ to: m.to, sujet: m.sujet, texte: m.texte })),
+      urgents: google.mails.filter(m => /^Urgent — /.test(m.sujet)).map(m => ({ to: m.to, sujet: m.sujet })),   // v11.13 : demandes « urgent »
       // lot 8b : le texte des 5 derniers PDF envoyés (sans les images), pour vérifier ce qui est imprimé
       pdfs: google.mails.filter(m => m.opts && m.opts.attachments && m.opts.attachments[0]).slice(-5)
         .map(m => ({ sujet: m.sujet, texte: String(m.opts.attachments[0].contenu).replace(/base64,[A-Za-z0-9+\/=]+/g, 'base64,…').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 3000),

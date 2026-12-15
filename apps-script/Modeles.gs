@@ -194,15 +194,25 @@ function modele_bordereau(d, esc) {
   var commentaires = d.commentaires ? '<br><span style="color:#6A6460;word-break:break-word;white-space:pre-wrap">' + esc(d.commentaires) + '</span>' : '';
   // Matériaux remis (bordereau matériaux, lot 1 R2) : proposés d'après le Type (onglet « Matériaux bordereau »), modifiables
   var liste = !orga && d.listeMateriaux ? String(d.listeMateriaux).replace(/\s+$/, '') : '';
-  var listeHtml = liste ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // Numéros / repères des clés (organigramme, 10.13) : facultatif
+  var reperes = orga && d.reperesCles ? String(d.reperesCles).trim() : '';
+  var reperesHtml = reperes ? '<br>Numéros / repères : <span style="font-weight:700;word-break:break-word">' + esc(reperes) + '</span>' : '';
+  // 10.13 (essais de Franck du 15/12) : matériaux sans « Quoi » ni « Combien » : la liste est la ligne en gras (même aspect)
+  var listeSeule = !!(liste && !d.typeDoc);
+  var principal = listeSeule ? '<strong style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</strong>'
+    : '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>';
+  var listeHtml = liste && !listeSeule ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // Matériaux : « Remis à » et l'entreprise sont facultatifs ; sans eux, la phrase ne nomme personne
+  var aQui = orga || d.preneur ? 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
+    : d.entreprise ? 'déclare par la présente avoir remis à <strong>' + esc(d.entreprise) + '</strong> :<br>' : 'déclare par la présente avoir remis :<br>';
 
   // ── Photos (modeles/mise-en-page.js) : la 1re sous les signatures, dans toute la place restante de la page 1,
   // les autres en pleine page (deux par page si elles y gardent leur taille). Hauteur du contenu mesurée dans Chrome :
   // 72,4 mm ; mention de l'organigramme 22,5 ; chaque ligne de commentaire ou de matériau 5,5 ; ligne du preneur ou
   // du type trop longue : 5,5 par ligne en plus ; chantier long dans l'en-tête : 3 par ligne en plus.
-  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? 1 + mep_lignes(liste, 168, 11) : 0))
+  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? (listeSeule ? mep_lignes(liste, 168, 11) - 1 : 1 + mep_lignes(liste, 168, 11)) : 0) + (reperes ? mep_lignes('Numéros / repères : ' + reperes, 168, 11) : 0))
     + 5.53 * (mep_lignes('déclare par la présente avoir remis en main propre à ' + (d.preneur || '—') + ' (' + (d.fonction || '') + ') — ' + (d.entreprise || '') + ' :', 168, 11) - 1)
-    + 5.53 * (mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
+    + 5.53 * (listeSeule ? 0 : mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
     + 5.53 * (mep_lignes('Je soussigné(e) ' + (d.soussigne || '—') + ', Entreprise Loué Menuiserie,', 168, 11) - 1)
     + 3 * (mep_lignes('Chantier : ' + (d.chantier || '—'), 70, 10) - 1);
   var zone = mep_zone(d, 210, 297, 15);
@@ -220,8 +230,8 @@ function modele_bordereau(d, esc) {
     + '</tr></table>'
     + '<div style="padding:10px 12px;background:#FDF0D6;border:1.5px solid #C8860A;border-radius:5px;margin-bottom:10px;font-size:11px;line-height:1.9">'
     + 'Je soussigné(e) <strong>' + esc(d.soussigne || '—') + '</strong>, Entreprise Loué Menuiserie,<br>'
-    + 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
-    + '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>' + listeHtml + commentaires
+    + aQui
+    + principal + reperesHtml + listeHtml + commentaires
     + '</div>'
     + '<table style="width:100%;border-collapse:collapse;margin-top:14px;page-break-inside:avoid"><tr>'
     + signature('Signature Entreprise Loué', d.sigLoue) + signature('Signature Preneur', d.sigPreneur)
@@ -295,6 +305,41 @@ function modele_cotes(d, esc) {
 // Règles : tableaux et styles en ligne seulement, pas de backticks imbriqués, tout texte saisi passe par esc().
 // Seule exception : les commentaires mis en forme (gras, couleur, taille), filtrés par une liste blanche ci-dessous.
 // ═══════════════════════════════════════════════════════════════
+// LE Pd D'UNE HUISSERIE (sa profondeur, en mm) — règle de Loué donnée par Franck le 09/12/2026. Sert à la page (le Pd calculé
+// s'affiche en gris dans la case « Section »), au PDF, et au serveur (quantités par Pd pour la prévision de charge).
+//   - la case « Section » de la ligne, quand elle est remplie, fait foi ;
+//   - sinon, d'après le support et son épaisseur : cloison 72 → 90, 84 → 100, 100 → 115, 50 → 68 ; feuillure ou tunnel → 68 ;
+//     SAD 200 → 68, SAD 180 → 90 ; doublage N → N + 8 ;
+//   - rien de lisible : null (jamais un chiffre deviné).
+function fabricationPd(r) {
+  function nb(x) {
+    var t = String(x === null || x === undefined ? '' : x).trim().replace(/\s*mm$/i, '').replace(',', '.');
+    return /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
+  }
+  if (!r || typeof r !== 'object') return null;
+  var section = nb(r.section);
+  if (section !== null) return section;
+  // Une Section à deux nombres (« 90x57 », « 57x90 ») : le Pd est LE PLUS GRAND (Franck, 09/12/2026 : le Pd fait 68 ou plus,
+  // l'épaisseur 57-58). Deux nombres trop proches pour décider (ou tous les deux du même côté de 68) : rien, la ligne est signalée.
+  var ecrite = String(r.section === null || r.section === undefined ? '' : r.section).trim();
+  var deux = /^(\d{2,3}(?:[.,]\d{1,2})?)\s*[x×*\/]\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:mm)?$/i.exec(ecrite);
+  if (deux) {
+    var n1 = Number(deux[1].replace(',', '.')), n2 = Number(deux[2].replace(',', '.')), grand = Math.max(n1, n2), petit = Math.min(n1, n2);
+    return grand >= 68 && petit < 68 && grand - petit >= 5 ? grand : null;
+  }
+  // une Section écrite mais illisible (« 0 », du texte) : pas de calcul à sa place, la ligne est signalée
+  if (ecrite !== '') return null;
+  var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  // « SAD 180 », « cloison 72 » tapés dans la case du support : lus seulement s'il n'y a QU'UN nombre (« doublage 100+13 » ou
+  // « SAD 180/200 » ne sont pas devinés)
+  var ep = nb(r.epSupport), m = /^[a-z .]+ (\d{2,3})\s*(mm)?$/.exec(s), nombres = s.match(/\d+/g) || [];
+  if (ep === null && m && nombres.length === 1) ep = Number(m[1]);
+  if (/^(feuillure|tunnel)/.test(s)) return 68;
+  if (/^sad/.test(s)) return ep === 200 ? 68 : (ep === 180 ? 90 : null);
+  if (/^cloison/.test(s)) return ep === 72 ? 90 : (ep === 84 ? 100 : (ep === 100 ? 115 : (ep === 50 ? 68 : null)));
+  if (/^doublage/.test(s)) return ep !== null && ep >= 10 && ep <= 300 ? ep + 8 : null;
+  return null;
+}
 function modele_fabrication(d, esc) {
   // ── Commentaires : on ne garde que gras, italique, souligné, retours à la ligne, couleur et taille ──
   function nettoyerRiche(html) {
@@ -361,15 +406,20 @@ function modele_fabrication(d, esc) {
     + '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Menuiserie · Charpente · Agencement</div>'
     + '<div style="font-weight:800;font-size:13px;color:#1A2B4A">FICHE DE FABRICATION</div>'
     + '<div style="margin-top:6px;font-size:10px;color:#6A6460">Chef d’atelier : <b style="color:#141210">' + v(d.chefAtelier) + '</b>'
-    + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div></td>'
+    + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div>'
+    // Lot 16 : le type de série ; lot 17 : le temps prévu (lignes absentes si la fiche n'en a pas)
+    + (d.typeSerie ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Type : <b style="color:#141210">' + esc(d.typeSerie) + '</b></div>' : '')
+    + (d.tempsPrevu ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Temps prévu : <b style="color:#141210">' + esc(d.tempsPrevu) + ' h</b></div>' : '')
+    + '</td>'
     + '<td style="width:185px;vertical-align:top"><div style="font-size:8px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:3px">Opérateurs / Temps</div>'
     + '<table style="width:100%;border-collapse:collapse;border:1.5px solid #D8D4CE;font-size:9px"><tr>'
     + '<th style="' + thTemps + ';text-align:left">Opérateur</th><th style="' + thTemps + '">Objectif</th><th style="' + thTemps + '">Réalisé</th></tr>'
     + tempsRows + '</table></td>'
     + '</tr></table>';
 
+
   // ── Blocs « Divers » et « Bloc porte » (les blocs photo sont regroupés à la fin) ──
-  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule' };
+  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
   function tableauDivers(b) {
     var c = 'padding:4px 6px;border:1px solid #E1DCD6;font-size:10px';
     var trs = b.rows.map(function (r, i) {
@@ -392,6 +442,32 @@ function modele_fabrication(d, esc) {
       + th('#6B3FA0', 'Quincaillerie', 'rowspan="2"') + th('#1A2B4A', 'Observations', 'rowspan="2"')
       + '</tr><tr>' + th('#2A4A8A', 'Long.') + th('#2A4A8A', 'Larg.') + th('#2A4A8A', 'Ép.') + '</tr></thead><tbody>' + trs + '</tbody></table>';
   }
+  // La case « Section (Pd) » : ce qui est écrit sur la ligne ; sinon le Pd calculé d'après le support, marqué « calc. »
+  function pdTexte(r) {
+    if (r.section !== undefined && r.section !== null && String(r.section).trim() !== '') return v(r.section);
+    var pd = fabricationPd(r);
+    return pd === null ? v('') : esc(String(pd).replace('.', ',')) + ' <span style="font-size:7.5px;color:#888">calc.</span>';
+  }
+  // Un bloc « Châssis » : les cotes, le nombre de vitrages par châssis (il sert à la prévision de charge), le support
+  function tableauChassis(b) {
+    var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px', centre = c + ';text-align:center';
+    var s1 = 'padding:4px 5px;background:#2A4A8A;color:white;font-size:8.5px', s2 = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
+    var trs = b.rows.map(function (r, i) {
+      return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
+        + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
+        + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
+        + '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + centre + ';font-weight:700">' + v(r.vitrages) + '</td>'
+        + '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td>'
+        + '<td style="' + c + ';font-size:9px">' + esc(r.observations || '') + '</td></tr>';
+    }).join('');
+    return '<table style="width:100%;border-collapse:collapse"><thead><tr>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px;text-align:left">Rep.</th>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px">QT</th>'
+      + '<th style="' + s1 + '">Haut.</th><th style="' + s1 + '">Larg.</th><th style="' + s1 + '">Vitrages</th>'
+      + '<th style="' + s2 + '">Support</th><th style="' + s2 + '">Ép.</th><th style="' + s2 + '">Section (Pd)</th>'
+      + '<th style="padding:5px;background:#4A2A7A;color:white;font-size:9px">Observations</th>'
+      + '</tr></thead><tbody>' + trs + '</tbody></table>';
+  }
   function tableauPorte(b) {
     var isV = b.porteType === 'vantail' || b.porteType === 'complet';
     var isH = b.porteType === 'huisserie' || b.porteType === 'complet';
@@ -400,21 +476,21 @@ function modele_fabrication(d, esc) {
     var sh = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
     var sc = 'padding:4px 5px;background:#4A2A7A;color:white;font-size:8.5px';
     var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px';
-    var th1 = (isV ? '<th colspan="4" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
-      + (isH ? '<th colspan="' + (isHS ? 8 : 5) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
+    var th1 = (isV ? '<th colspan="5" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
+      + (isH ? '<th colspan="' + (isHS ? 9 : 6) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
       + '<th colspan="3" style="padding:5px;background:#4A2A7A;color:white;font-size:9px">FERRAGE / SERRURE</th>';
-    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th>' : '')
+    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages / oculus</th>' : '')
       + (isHS ? '<th style="' + sh + '">Haut. vantail</th><th style="' + sh + '">Larg. vantail</th><th style="' + sh + '">Talon</th>' : '')
-      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
+      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Section (Pd)</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
       + '<th style="' + sc + '">Ferrage</th><th style="' + sc + '">QT</th><th style="' + sc + '">Serrure</th>';
     var trs = b.rows.map(function (r, i) {
       var centre = c + ';text-align:center';
       return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
         + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
         + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
-        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td>' : '')
+        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td><td style="' + centre + '">' + v(r.vitrages) + '</td>' : '')
         + (isHS ? '<td style="' + centre + '">' + v(r.hautVantail) + '</td><td style="' + centre + '">' + v(r.largVantail) + '</td><td style="' + centre + '">' + v(r.talon) + '</td>' : '')
-        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
+        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
           + '</td><td style="' + c + '">' + v(r.feuillure) + '</td><td style="' + centre + '">' + v(r.rainure) + '</td>' : '')
         + '<td style="' + c + '">' + v(r.ferrageType) + '</td><td style="' + centre + '">' + v(r.ferrageQt) + '</td><td style="' + c + '">' + v(r.serrure) + '</td>'
         + '</tr>';
@@ -430,7 +506,7 @@ function modele_fabrication(d, esc) {
     var label = porte ? (LIBELLES_PORTE[b.porteType] || 'Bloc porte') : 'Divers';
     var clr = porte ? '#7A4200' : '#1A2B4A', clrBg = porte ? '#FDF0D6' : '#EBF1FA';
     var rows = b.rows || [];
-    var inner = rows.length ? (porte ? tableauPorte(b) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
+    var inner = rows.length ? (porte ? (b.porteType === 'chassis' ? tableauChassis(b) : tableauPorte(b)) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
     return '<div style="margin-bottom:12px;border:1.5px solid ' + clr + ';border-radius:5px;overflow:hidden;page-break-inside:avoid">'
       + '<div style="background:' + clrBg + ';padding:6px 10px;border-bottom:1px solid ' + clr + '">'
       + '<span style="font-weight:700;font-size:10px;color:' + clr + ';text-transform:uppercase;letter-spacing:.4px">' + label + ' — Bloc ' + esc(b.id) + '</span></div>'

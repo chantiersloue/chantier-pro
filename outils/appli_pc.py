@@ -15,6 +15,13 @@
 Ce qui part au carnet, tout seul, sans question : les PDF du dossier « À METTRE AU CARNET » de chaque dossier de chantier du PC,
 et les PDF des bordereaux (« 08 - … / BORDEREAU n ») dont le numéro de document est dans la liste du carnet.
 
+Lot 16 C3 — le suivi des commandes (outils/boite_commandes.py, contrat : docs/contrat-commandes.md) : à chaque passage complet,
+les fichiers « CHANTIERPRO - commande ….json » et « CHANTIERPRO - arc ….json » des dossiers « 04 - COMMANDE FOURNISSEUR » sont
+contrôlés puis recopiés dans le dossier « _BOITE COMMANDES » de la racine du Drive, et le résultat écrit par le planning est
+relu. ÉTEINT tant que ce dossier n'existe pas. Clés facultatives de _prive/depot.json : « environnement » (« TEST » ou
+« PRODUCTION », par défaut « PRODUCTION » : le planning dont on attend le retour), « boite_commandes » (un autre nom de dossier),
+« dossier_commandes » (un autre nom que « 04 - COMMANDE FOURNISSEUR »).
+
 Le programme lit ses réglages dans _prive/depot.json (jamais dans le dépôt public) :
     { "racine": "<racine du Drive de l'appli sur le PC>", "chantiers_pc": "<dossier qui contient les dossiers de chantier, sur le PC>",
       "chantiers": { "<n° du chantier>": { "chantier": "<nom dans l'appli>", "dossier_drive": "<nom du dossier dans le Drive>" } },
@@ -44,6 +51,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import depot_carnet as dc          # noqa: E402
 from depot_carnet import Refus     # noqa: E402
+import boite_commandes as bc       # noqa: E402
 
 # ── Réglages (faciles à modifier) ───────────────────────────────────────────
 # Les sous-dossiers par défaut des fiches de l'appli, dans le dossier de chaque chantier.
@@ -71,6 +79,7 @@ CLE_NOTES = "note"
 CLES_NON_RAPATRIEES = ("carnet", "plans")      # des copies de documents qui sont déjà dans le dossier du chantier sur le PC
 PROVENANCE = "CHANTIERPRO - fiches rapatriees.json"    # dans le dossier du chantier sur le PC : « ces fichiers viennent de l'appli »
 A_VOIR = "CHANTIERPRO - A VOIR.txt"            # dans le dossier qui contient les dossiers de chantier : ce que Franck doit regarder
+A_VOIR_COMMANDES = "Inscrit au suivi des commandes ces sept derniers jours :"     # titre d'une section de « A VOIR » (lot 16 C3)
 A_VOIR_MAX = 20                                # lignes par chantier et par sorte de signalement dans ce fichier
 INDEX = "releve-pc.json"                      # dans le Drive, à la racine du chantier : le relevé de présence (lot 5)
 A_CLASSER = "_À CLASSER"                       # à la racine du Drive : documents d'un chantier inconnu de l'appli
@@ -1567,7 +1576,8 @@ def lignes_a_voir(plan, maxi=A_VOIR_MAX):
     return lignes
 
 
-def texte_a_voir(lignes, maintenant=None, deposes=()):
+def texte_a_voir(lignes, maintenant=None, deposes=(), commandes=None):
+    """« commandes » : les lignes de la section « Inscrit au suivi des commandes » (lot 16 C3) ; None = pas de section."""
     quand = datetime.datetime.fromisoformat(heure_de_paris(maintenant)).strftime("%d/%m/%Y à %H:%M")
     texte = ["CHANTIERPRO — À VOIR", "Mis à jour le %s (recopie des fiches de l'appli, dépôt au carnet des poseurs)." % quand, ""]
     if lignes:
@@ -1579,6 +1589,11 @@ def texte_a_voir(lignes, maintenant=None, deposes=()):
     texte.extend("+ " + ligne for ligne in deposes)
     if not deposes:
         texte.append("  aucun document.")
+    if commandes is not None:
+        texte += ["", A_VOIR_COMMANDES]
+        texte.extend("> " + ligne for ligne in commandes)
+        if not commandes:
+            texte.append("  aucune commande, aucun ARC.")
     texte += ["", "Un document déposé par erreur ? appli-pc, choix 5 (« Retirer un document du carnet »).",
               "Ce fichier n'est réécrit que si quelque chose change, et au moins une fois par jour.",
               "Pour savoir quand le passage automatique a tourné pour la dernière fois : appli-pc, choix 3.",
@@ -1594,9 +1609,10 @@ def lire_a_voir(chantiers_pc):
         return None
 
 
-def points_a_voir(chantiers_pc, deposes=False):
+def points_a_voir(chantiers_pc, deposes=False, commandes=False):
     """Ce que dit le fichier « A VOIR » déjà écrit : (ses lignes, la date de sa mise à jour) ; (None, None) s'il n'existe pas.
-    « deposes » vrai : les lignes de la section « Déposé au carnet » à la place des points."""
+    « deposes » vrai : les lignes de la section « Déposé au carnet » à la place des points.
+    « commandes » vrai : celles de la section « Inscrit au suivi des commandes » (None si le fichier n'a pas cette section)."""
     texte = lire_a_voir(chantiers_pc)
     if texte is None:
         return None, None
@@ -1605,26 +1621,32 @@ def points_a_voir(chantiers_pc, deposes=False):
         quand = datetime.datetime.strptime("%s %s" % trouve.groups(), "%d/%m/%Y %H:%M") if trouve else None
     except ValueError:
         quand = None
+    if commandes:
+        return ([ligne[2:] for ligne in texte.splitlines() if ligne.startswith("> ")] if A_VOIR_COMMANDES in texte else None), quand
     return [ligne[2:] for ligne in texte.splitlines() if ligne.startswith("+ " if deposes else "- ")], quand
 
 
-def ecrire_a_voir(chantiers_pc, lignes, maintenant=None, deposes=None):
+def ecrire_a_voir(chantiers_pc, lignes, maintenant=None, deposes=None, commandes=None):
     """Réécrit « CHANTIERPRO - A VOIR.txt » SEULEMENT si ses lignes changent, ou s'il a plus d'un jour (pour ne pas faire
     travailler la sauvegarde toutes les heures). Temporaire puis remplacement. Rend True s'il a été réécrit.
-    « deposes » : les lignes de la section « Déposé au carnet » ; None = garder celles qui y sont déjà."""
+    « deposes » : les lignes de la section « Déposé au carnet » ; None = garder celles qui y sont déjà.
+    « commandes » : les lignes de la section « Inscrit au suivi des commandes » ; None = garder la section telle qu'elle est
+    (ou son absence) ; False = pas de section (la boîte des commandes n'existe pas)."""
     anciennes, quand = points_a_voir(chantiers_pc)
     anciens_depots = points_a_voir(chantiers_pc, deposes=True)[0] or []
+    anciennes_commandes = points_a_voir(chantiers_pc, commandes=True)[0]
     if deposes is None:
         deposes = anciens_depots
+    commandes = anciennes_commandes if commandes is None else (None if commandes is False else list(commandes))
     present = datetime.datetime.fromisoformat(heure_de_paris(maintenant)).replace(tzinfo=None)
-    if anciennes == list(lignes) and anciens_depots == list(deposes) and quand is not None \
+    if anciennes == list(lignes) and anciens_depots == list(deposes) and anciennes_commandes == commandes and quand is not None \
             and 0 <= (present - quand).total_seconds() < A_VOIR_FRAIS:
         return False
     chemin = os.path.join(chantiers_pc, A_VOIR)
     temporaire = chemin + ".tmp"
     try:
         with open(temporaire, "w", encoding="utf-8-sig", newline="") as f:      # « -sig » : le Bloc-notes affiche bien les accents
-            f.write(texte_a_voir(lignes, maintenant, deposes))
+            f.write(texte_a_voir(lignes, maintenant, deposes, commandes))
         for essai in range(6):
             try:
                 os.replace(temporaire, chemin)
@@ -1728,18 +1750,33 @@ def etat_auto(prive, horloge=time.time):
     return "Dernier passage automatique réussi : le %s." % quand, False
 
 
+def commandes_du_passage(reglages, prive, suivis, dire=print, maintenant=None, horloge=time.time):
+    """Lot 16 C3 — la boîte des commandes (outils/boite_commandes.py) : les fichiers des skills sont contrôlés et recopiés dans
+    la boîte du Drive, le « retour » du planning est relu. Éteint tant que le dossier de la boîte n'existe pas.
+    Une panne ici n'empêche ni la recopie des fiches ni le carnet : elle devient un point de « A VOIR »."""
+    try:
+        return bc.passage(dossier_des_chantiers(reglages), reglages["racine"], os.path.join(prive, bc.MEMOIRE), suivis,
+                          heure_de_paris(maintenant)[:10], environnement=reglages.get("environnement") or "PRODUCTION",
+                          boite=reglages.get("boite_commandes"), sous_dossier=reglages.get("dossier_commandes"),
+                          ignorer=lambda nom: dossier_ignore(reglages, nom), dire=dire, horloge=horloge, repos=REPOS)
+    except Exception as e:                     # jamais une panne de la boîte ne doit arrêter le passage
+        return {"actif": True, "copies": [], "attente": 0, "erreurs": 1, "inscrits": None,
+                "a_voir": ["%s — le passage n'a pas pu se faire (%s : %s). Le prochain passage réessaiera." % (bc.SUIVI, type(e).__name__, e)]}
+
+
 def passage(reglages, prive, dire=print, maintenant=None, econome=False, resume=True, seul=None, fiches=True, carnet=True,
-            horloge=time.time, attente=time.sleep):
+            horloge=time.time, attente=time.sleep, commandes=True):
     """UN passage complet, le même pour la tâche planifiée et pour le double-clic : la recopie des fiches, PUIS le dépôt au carnet,
-    pour tous les chantiers reconnus (ou le seul chantier « seul »), sans aucune question ; puis « A VOIR ».
+    pour tous les chantiers reconnus (ou le seul chantier « seul »), sans aucune question ; puis la boîte des commandes (lot 16 C3,
+    jamais avec « seul ») ; puis « A VOIR ».
     Rend {"chantiers", "copies", "deja", "signales", "rates" (copies, chantiers, écritures, dépôts en erreur), "deposes", "reste",
-    "a_voir", "recents", "candidats"}."""
+    "a_voir", "recents", "candidats", "commandes" (fichiers envoyés au suivi des commandes)}."""
     debut = horloge()
     racine, chantiers_pc = reglages["racine"], dossier_des_chantiers(reglages)
     sous = sous_dossiers(racine)
     suivis, a_voir = un_seul(*chantiers_suivis(reglages, sous), seul)
     bilan = {"chantiers": len(suivis), "copies": 0, "deja": 0, "signales": 0, "rates": 0, "deposes": [], "reste": 0, "candidats": 0,
-             "a_voir": a_voir, "recents": None}
+             "a_voir": a_voir, "recents": None, "commandes": 0}
     if fiches:
         fait = rapatrier_tout(reglages, dire=dire, maintenant=maintenant, econome=econome, resume=resume, seul=seul, ecrire=False)
         bilan.update(copies=fait["copies"], deja=fait["deja"], signales=fait["signales"], a_voir=fait["a_voir"],
@@ -1756,8 +1793,20 @@ def passage(reglages, prive, dire=print, maintenant=None, econome=False, resume=
         bilan["a_voir"] = bilan["a_voir"] + depots["a_voir"]
         if resume and not depots["candidats"]:
             dire("Aucun document à déposer au carnet.")
+    inscrits = None                            # la section « Inscrit au suivi des commandes » de « A VOIR » : pas touchée
+    if commandes and seul is None:
+        boite = commandes_du_passage(reglages, prive, suivis, dire=dire, maintenant=maintenant, horloge=horloge)
+        inscrits = boite["inscrits"] if boite["actif"] else False       # False : la boîte n'existe pas → pas de section
+        if boite["actif"]:
+            bilan["commandes"] = len(boite["copies"])
+            bilan["rates"] += boite["erreurs"]
+            bilan["a_voir"] = bilan["a_voir"] + boite["a_voir"]
+            if resume:
+                dire("")
+                dire("— COMMANDES : %d fichier(s) envoyé(s) au suivi des commandes%s —" % (
+                    len(boite["copies"]), " ; %d trop récent(s), au prochain passage" % boite["attente"] if boite["attente"] else ""))
     if seul is None:
-        ecrire_a_voir(chantiers_pc, bilan["a_voir"], maintenant, bilan["recents"])      # avec --chantier (un essai) : pas touché
+        ecrire_a_voir(chantiers_pc, bilan["a_voir"], maintenant, bilan["recents"], inscrits)      # avec --chantier (un essai) : pas touché
     return bilan
 
 

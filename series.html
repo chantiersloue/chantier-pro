@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Loué App — Séries d’atelier</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Loué App">
+<meta name="theme-color" content="#1A2B4A">
+<link rel="stylesheet" href="commun/style.css?v=2c10970724">
+<link rel="stylesheet" href="commun/fiche.css?v=2c10970724">
+<style>
+[hidden]{display:none!important;}
+#info{margin:0 0 12px;font-size:15px;line-height:1.45;}
+.vide{text-align:center;color:var(--muted);padding:28px 10px;font-size:17px;line-height:1.5;}
+.vide a{display:inline-block;margin-top:14px;font-size:17px;font-weight:700;}
+.carte{border-bottom:1px solid var(--border);padding:14px 16px;}
+.carte:last-child{border-bottom:none;}
+.carte-titre{font-size:17px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;}
+.carte-info{font-size:15px;color:var(--muted);margin-top:4px;line-height:1.45;overflow-wrap:anywhere;}
+.carte-numero{display:inline-block;font-size:17px;font-weight:800;color:#1A2B4A;background:#E6ECF5;border-radius:6px;padding:2px 8px;margin-right:8px;}
+.etat{display:inline-block;font-size:14px;font-weight:800;border-radius:6px;padding:2px 8px;margin-right:8px;}
+.etat.attente{background:#FFF1CC;color:#7A4200;}
+.etat.annulee{background:var(--red-l);color:var(--red);}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
+.actions .btn{flex:1 1 150px;min-height:52px;}
+.btn-rouge{background:#fff;color:var(--red);border:1.5px solid var(--red);}
+.btn-bleu{background:#1A2B4A;color:#fff;}
+.editeur{margin-top:14px;padding:14px;background:#FAFAF8;border:1px solid var(--border);border-radius:var(--r);display:flex;flex-direction:column;gap:12px;}
+.editeur .meta-label{font-size:15px;}
+.msg{font-size:15px;line-height:1.45;font-weight:600;}
+.msg.erreur{color:var(--red);}
+.msg.ok{color:var(--green);}
+.numero-donne{margin-top:14px;padding:16px;border:2px solid var(--green);border-radius:var(--rl);background:var(--green-l);text-align:center;}
+.numero-donne .gros{font-size:44px;font-weight:800;letter-spacing:1px;color:#1A2B4A;line-height:1.15;}
+.numero-donne .detail{font-size:15px;margin-top:6px;line-height:1.45;overflow-wrap:anywhere;}
+a.btn{text-decoration:none;}
+</style>
+</head>
+<body>
+
+<div class="topbar no-print">
+  <a class="btn btn-secondary btn-petit" href="index.html" aria-label="Retour à l'accueil">‹ Retour</a>
+  <span class="tb-name">Séries d’atelier</span>
+  <span id="loue-envoi-place"></span>
+  <button class="btn btn-secondary btn-petit" type="button" id="btn-actualiser" onclick="charger()">↻ Actualiser</button>
+</div>
+
+<div class="main">
+  <div id="info" role="status"></div>
+  <div id="zone-vide"></div>
+
+  <!-- Le PDF d'une série, demandé par un lien du registre (series.html?pdf=B0012) -->
+  <div class="section" id="bloc-pdf" hidden>
+    <div class="section-head" id="pdf-titre">PDF de la série</div>
+    <div class="section-body">
+      <div class="msg" id="pdf-msg" role="status"></div>
+      <div class="actions" id="pdf-actions"></div>
+    </div>
+  </div>
+
+  <!-- Nouvelle série depuis le bureau (conducteurs) -->
+  <div class="section" id="bloc-nouvelle" hidden>
+    <div class="section-head">Nouvelle série (fiche faite hors de l’appli)</div>
+    <div class="section-body">
+      <div class="aide">Pour une fiche faite hors de l’appli (fiche Excel du bureau, placards, mobilier…) : le numéro est donné ici, puis recopié sur la fiche. La série entre toute seule dans le registre du planning.</div>
+      <div class="meta-grid">
+        <div class="meta-field meta-full">
+          <label class="meta-label" for="n-chantier">Chantier <span class="oblig">*</span></label>
+          <input class="meta-input" id="n-chantier" list="n-chantiers" placeholder="Choisir ou taper le chantier" autocomplete="off" maxlength="120">
+          <datalist id="n-chantiers"></datalist>
+        </div>
+        <div class="meta-field">
+          <label class="meta-label" for="n-type">Type de série <span class="oblig">*</span></label>
+          <select class="meta-input" id="n-type"></select>
+        </div>
+        <div class="meta-field">
+          <label class="meta-label" for="n-semaine">Semaine souhaitée <span class="oblig">*</span></label>
+          <select class="meta-input" id="n-semaine"></select>
+        </div>
+        <div class="meta-field meta-full">
+          <label class="meta-label" for="n-precision">Précision : bâtiment, étage, zone (facultatif)</label>
+          <input class="meta-input" id="n-precision" placeholder="Ex : Bât. B, 2e étage" autocomplete="off" maxlength="80">
+        </div>
+      </div>
+      <div class="msg" id="n-msg" role="status" style="margin-top:12px"></div>
+      <div class="actions">
+        <button class="btn btn-green" type="button" id="n-bouton" onclick="nouvelleSerie()">Donner un numéro</button>
+      </div>
+      <div class="numero-donne" id="n-resultat" hidden>
+        <div class="gros" id="n-numero"></div>
+        <div class="detail" id="n-detail"></div>
+        <div class="actions"><button class="btn btn-secondary" type="button" id="n-copier" onclick="copierNumero()">Copier le numéro</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Séries tapées dans le planning (conducteurs) : elles reçoivent leur numéro toutes les 10 minutes, ou tout de suite ici -->
+  <div class="section" id="bloc-planning" hidden>
+    <div class="section-head">Séries tapées dans le planning</div>
+    <p class="aide">Une série ajoutée dans l’onglet PRÉVISION ATELIER du planning reçoit son numéro toute seule, en 10 minutes au plus. Pour l’avoir tout de suite :</p>
+    <button class="btn btn-secondary" type="button" id="btn-numeroter" onclick="numeroter()">Numéroter les séries tapées dans le planning</button>
+    <div class="msg" id="msg-numeroter" role="status"></div>
+  </div>
+
+  <!-- Dernières séries (conducteurs) : une série s'annule ici, avec un motif -->
+  <div class="section" id="bloc-recentes" hidden>
+    <div class="section-head">Dernières séries</div>
+    <div id="liste-recentes"></div>
+  </div>
+
+  <!-- Restes d'avant le changement de règle : fiches reçues « à valider », sans numéro (conducteurs ; caché s'il n'y en a pas) -->
+  <div class="section" id="bloc-anciennes" hidden>
+    <div class="section-head">Anciennes fiches « à valider »</div>
+    <div class="section-body">
+      <div class="aide">Ces fiches ont été reçues avant le changement de règle : elles n’ont pas de numéro de série et n’en auront pas. Annulez-les ; si la fabrication est toujours à faire, la personne renvoie sa fiche (elle a son numéro tout de suite).</div>
+    </div>
+    <div id="liste-anciennes"></div>
+  </div>
+
+  <!-- Mes fiches de fabrication (tout compte qui n'est ni conducteur ni admin) -->
+  <div class="section" id="bloc-miennes" hidden>
+    <div class="section-head">Mes fiches de fabrication</div>
+    <div id="liste-miennes"></div>
+  </div>
+</div>
+
+<script src="commun/config.js?v=2c10970724"></script>
+<script src="commun/api.js?v=2c10970724"></script>
+<script src="commun/ui.js?v=2c10970724"></script>
+<script src="commun/hors-ligne.js?v=2c10970724"></script>
+<script>
+'use strict';
+// ═══════════════════════════════════════════════════════════════
+// Lot 16 — « Séries d'atelier ».
+//   Depuis l'appli 10.9, il n'y a plus de validation : une fiche de fabrication reçoit son numéro dès son envoi.
+//   Conducteurs (et admin) : donner un numéro à une fiche faite hors de l'appli, revoir les dernières séries, en ANNULER une
+//   (avec un motif). S'il reste d'anciennes fiches « à valider » (reçues avant le changement de règle), ils les annulent ici.
+//   Tout autre compte : ses propres fiches (son numéro ; le motif si un conducteur a annulé la série).
+//   Un lien du registre (series.html?pdf=B0012, ou « b12 ») ouvre le PDF d'une série : il est servi au compte connecté.
+// Cette page a besoin du réseau pour agir ; sans réseau, elle montre la dernière liste gardée dans le téléphone.
+// Aucun texte n'est inséré comme du HTML : tout passe par textContent.
+// ═══════════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const PARAMS = new URLSearchParams(location.search);
+// Un numéro de série tapé : « b12 », « B12 », « B0012 » → « B0012 » ; autre chose : ''
+function numeroLu(texte) {
+  const m = /^([A-Za-z])\s*-?\s*(\d{1,6})$/.exec(String(texte || '').trim());
+  return m && Number(m[2]) > 0 ? m[1].toUpperCase() + String(Number(m[2])).padStart(4, '0') : '';
+}
+const PDF_DEMANDE = numeroLu(PARAMS.get('pdf'));
+const CLE_LISTE = 'loue_series_liste_' + (LOUE.env || 'prod');
+let DONNEES = null, DATE_LISTE = 0, DU_TELEPHONE = false;
+let enCours = 0;
+let OUVERT = null;            // la référence de la série dont l'éditeur d'annulation est ouvert (un seul à la fois), gardée pendant une actualisation
+const SAISIES = {};           // ref → le motif en train d'être tapé (pas perdu si la liste est redessinée)
+let ID_NOUVELLE = '';         // numéro de la demande « Nouvelle série » en cours : deux appuis = un seul numéro de série
+// … gardé aussi dans l'onglet du navigateur tant que la réponse n'est pas arrivée : une page rechargée redemande le MÊME numéro
+const CLE_NOUVELLE = 'loue_series_nouvelle_' + (LOUE.env || 'prod');
+function idNouvelleGardee(cle) {
+  try { const g = JSON.parse(sessionStorage.getItem(CLE_NOUVELLE) || 'null'); return g && g.cle === cle && g.id ? String(g.id) : ''; } catch (e) { return ''; }
+}
+function garderIdNouvelle(cle, id) { try { if (id) sessionStorage.setItem(CLE_NOUVELLE, JSON.stringify({ cle: cle, id: id })); else sessionStorage.removeItem(CLE_NOUVELLE); } catch (e) {} }
+// Un chantier tapé qui n'est pas dans la liste (faute de frappe ?) : on demande avant de continuer. Liste pas chargée : pas de question.
+function chantierConfirme(nom) {
+  const connus = Array.from($('n-chantiers').options).map(o => o.value);
+  if (!connus.length || connus.indexOf(nom) > -1) return true;
+  return window.confirm('« ' + nom + ' » n’est pas dans la liste des chantiers (faute de frappe ?).\n\nContinuer quand même avec ce nom ?');
+}
+
+function el(balise, classe, texte) {
+  const e = document.createElement(balise);
+  if (classe) e.className = classe;
+  if (texte !== undefined && texte !== null) e.textContent = String(texte);
+  return e;
+}
+const quand = ms => new Date(ms).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// 10.11 : la semaine montrée est le délai du planning ; si elle diffère de la fiche, la semaine demandée est rappelée
+const delaiTexte = s => (s.semaine ? texteSemaine(s.semaine) : (s.semaineFiche ? 'sans délai' : texteSemaine(s.semaine))) + (s.semaineFiche ? ' (demandée : ' + texteSemaine(s.semaineFiche) + ')' : '');
+const texteSemaine = code => { const m = /^(\d{4})-S(\d{2})$/.exec(String(code || '')); return m ? 'semaine ' + Number(m[2]) + ' (' + m[1] + ')' : String(code || '—'); };
+function clair(err) { return String(LOUE.messageClair(err)).replace(/,? nouvel essai automatique/, '').replace(/[.\s]+$/, ''); }
+
+function garder(data) {
+  const c = LOUE.compte();
+  try { if (c) localStorage.setItem(CLE_LISTE, JSON.stringify({ id: c.profil.id, date: Date.now(), data: data })); } catch (e) {}
+}
+function gardee() {
+  const c = LOUE.compte();
+  try { const g = JSON.parse(localStorage.getItem(CLE_LISTE) || 'null'); return g && c && g.id === c.profil.id && g.data ? g : null; } catch (e) { return null; }
+}
+
+function vide(texte, avecAccueil) {
+  ['bloc-nouvelle', 'bloc-recentes', 'bloc-anciennes', 'bloc-miennes'].forEach(id => { $(id).hidden = true; });
+  const z = $('zone-vide');
+  z.textContent = '';
+  if (!texte) return;
+  const v = el('div', 'vide', texte);
+  if (avecAccueil) { v.appendChild(document.createElement('br')); const a = el('a', '', 'Aller à l’accueil'); a.href = 'index.html'; v.appendChild(a); }
+  z.appendChild(v);
+}
+function remplirSelect(select, options, valeur) {
+  const garde = valeur !== undefined ? valeur : select.value;
+  select.textContent = '';
+  options.forEach(o => { const op = el('option', '', o.texte); op.value = o.valeur; select.appendChild(op); });
+  if (garde && options.some(o => o.valeur === garde)) select.value = garde;
+}
+const optionsTypes = () => ((DONNEES && DONNEES.types) || []).map(t => ({ valeur: t, texte: t }));
+const optionsSemaines = () => ((DONNEES && DONNEES.semaines) || []).map(s => ({ valeur: s.code, texte: s.texte }));
+
+// ── Affichage ──
+function afficher() {
+  const d = DONNEES;
+  if (!d) return;
+  if (!d.allume) { $('info').textContent = ''; vide('Les séries d’atelier ne sont pas encore en service. Les fiches de fabrication partent comme d’habitude.', true); return; }
+  $('zone-vide').textContent = '';
+  $('info').textContent = DU_TELEPHONE ? 'Liste du ' + quand(DATE_LISTE) + ' gardée dans le téléphone (pas de réseau). Pour donner un numéro ou annuler une série, il faut du réseau.' : '';
+  // Nouvelle série
+  $('bloc-nouvelle').hidden = !d.conducteur;
+  if (d.conducteur) {
+    remplirSelect($('n-type'), [{ valeur: '', texte: '— Choisir —' }].concat(optionsTypes()));
+    remplirSelect($('n-semaine'), optionsSemaines(), $('n-semaine').value || d.semaine);
+  }
+  // Dernières séries, et les restes « à valider » d'avant le changement de règle
+  $('bloc-planning').hidden = !d.conducteur;
+  $('bloc-recentes').hidden = !(d.conducteur && (d.recentes || []).length);
+  dessiner('liste-recentes', d.conducteur ? d.recentes : []);
+  $('bloc-anciennes').hidden = !(d.conducteur && (d.anciennes || []).length);
+  dessiner('liste-anciennes', d.conducteur ? d.anciennes : []);
+  // Mes fiches de fabrication
+  $('bloc-miennes').hidden = !!d.conducteur;
+  const zm = $('liste-miennes'); zm.textContent = '';
+  if (!d.conducteur && !(d.miennes || []).length) zm.appendChild(el('div', 'vide', 'Aucune fiche pour l’instant. Une fiche de fabrication envoyée depuis l’appli apparaît ici, avec son numéro de série.'));
+  (d.miennes || []).forEach(s => zm.appendChild(carteSerie(s, false)));
+}
+// Une liste de séries qu'un conducteur peut annuler. La carte dont l'éditeur est ouvert n'est PAS redessinée (on n'efface pas
+// ce qui est en train d'être tapé).
+function dessiner(idZone, series) {
+  const zone = $(idZone);
+  const gardee = OUVERT ? Array.from(zone.children).filter(c => c.dataset && c.dataset.ref === OUVERT && c.dataset.ouvert === '1')[0] : null;
+  zone.textContent = '';
+  (series || []).forEach(s => zone.appendChild(gardee && gardee.dataset.ref === s.ref ? gardee : carteSerie(s, true)));
+}
+function boutonPdf(s) {
+  const b = el('button', 'btn btn-secondary', 'Voir le PDF');
+  b.type = 'button';
+  b.addEventListener('click', () => telechargerPdf(b, { numero: s.numero }));
+  return b;
+}
+// Une série : numéro, état s'il n'est pas « en règle », chantier, PDF ; pour un conducteur : « Annuler… » (un motif)
+function carteSerie(s, annulable) {
+  const c = el('div', 'carte');
+  const ouvert = annulable && OUVERT === s.ref;
+  c.dataset.ref = s.ref;
+  c.dataset.ouvert = ouvert ? '1' : '';
+  const titre = el('div', 'carte-titre');
+  if (s.numero) titre.appendChild(el('span', 'carte-numero', s.numero));
+  if (s.etat === 'annulée') titre.appendChild(el('span', 'etat annulee', 'Annulée'));
+  else if (s.etat === 'à valider') titre.appendChild(el('span', 'etat attente', 'Sans numéro'));
+  titre.appendChild(document.createTextNode(s.chantier || '—'));
+  c.appendChild(titre);
+  c.appendChild(el('div', 'carte-info', (s.type || '—') + (s.precision ? ' — ' + s.precision : '') + ' — ' + delaiTexte(s) + (s.le ? ' — le ' + s.le : '') + (annulable && s.auteur ? ' — ' + s.auteur : '')));
+  if (s.etat === 'à valider' && s.resume) c.appendChild(el('div', 'carte-info', s.resume));
+  if (s.etat === 'annulée' && s.motif) c.appendChild(el('div', 'carte-info', 'Motif : ' + s.motif));
+  if (!annulable && s.etat === 'à valider') c.appendChild(el('div', 'carte-info', 'Fiche reçue avant le changement de règle : elle n’a pas de numéro de série. Voyez avec votre conducteur.'));
+  const actions = el('div', 'actions');
+  if (s.pdf && s.numero && s.etat === 'validée') actions.appendChild(boutonPdf(s));
+  if (annulable && s.etat !== 'annulée') {
+    const ba = el('button', 'btn btn-rouge', ouvert ? 'Fermer' : (s.numero ? 'Annuler la série…' : 'Annuler la fiche…')); ba.type = 'button';
+    ba.addEventListener('click', () => { memoriser(); OUVERT = ouvert ? null : s.ref; afficher(); });
+    actions.appendChild(ba);
+  }
+  if (actions.children.length) c.appendChild(actions);
+  if (ouvert) c.appendChild(editeurAnnuler(s));
+  return c;
+}
+function champ(libelle, controle) {
+  const f = el('div', 'meta-field');
+  const l = el('label', 'meta-label', libelle);
+  l.htmlFor = controle.id;
+  f.appendChild(l); f.appendChild(controle);
+  return f;
+}
+function editeurAnnuler(s) {
+  const e = el('div', 'editeur');
+  const sais = SAISIES[s.ref] || {};
+  const motif = el('input', 'meta-input'); motif.id = 'a-motif'; motif.maxLength = 200; motif.placeholder = 'Ex : doublon, erreur de chantier, déjà commandé…'; motif.autocomplete = 'off';
+  motif.value = sais.motif || '';
+  e.appendChild(el('div', 'aide', s.numero
+    ? 'La série ' + s.numero + ' ne sera pas fabriquée, et son numéro ne sera jamais redonné. Le motif est noté dans le registre du planning et montré à la personne qui a envoyé la fiche. Prévenez-la, et prévenez l’atelier s’il a déjà la fiche : l’appli n’envoie pas de message.'
+    : 'Aucun numéro ne sera donné à cette fiche. Le motif est montré à la personne qui l’avait envoyée ; prévenez-la : si la fabrication est toujours à faire, elle renvoie sa fiche.'));
+  e.appendChild(champ('Motif de l’annulation (obligatoire)', motif));
+  const msg = el('div', 'msg'); msg.id = 'a-msg'; msg.setAttribute('role', 'status');
+  e.appendChild(msg);
+  const a = el('div', 'actions');
+  const b = el('button', 'btn btn-rouge', s.numero ? 'Annuler cette série' : 'Annuler cette fiche'); b.type = 'button'; b.id = 'a-bouton';
+  b.addEventListener('click', () => annuler(s, b, msg));
+  a.appendChild(b);
+  e.appendChild(a);
+  return e;
+}
+// Le motif tapé dans l'éditeur ouvert est gardé avant tout nouveau dessin de la liste
+function memoriser() {
+  if (!OUVERT || !$('a-motif')) return;
+  (SAISIES[OUVERT] = SAISIES[OUVERT] || {}).motif = $('a-motif').value;
+}
+
+// Les séries tapées dans le planning : le serveur leur donne leur numéro tout de suite (sinon : à son passage des 10 minutes)
+function numeroter() {
+  const bouton = $('btn-numeroter'), msg = $('msg-numeroter');
+  bouton.disabled = true;
+  msg.className = 'msg'; msg.textContent = '⏳ Numérotation en cours…';
+  LOUE.appeler({ action: 'seriesNumeroter' }, 90000).then(rep => {
+    if (!rep || !rep.ok) throw new Error(rep && rep.code === 'ACTION_INCONNUE' ? 'le serveur n’est pas encore à jour' : ((rep && rep.message) || 'Numérotation refusée'));
+    msg.className = 'msg ok'; msg.textContent = '✓ ' + rep.message;
+    if (rep.data && (rep.data.numerotees || []).length) charger();
+  }).catch(err => {
+    msg.className = 'msg erreur'; msg.textContent = 'Numérotation impossible : ' + clair(err) + '. Les numéros seront donnés au prochain passage (10 minutes).';
+  }).finally(() => { bouton.disabled = false; });
+}
+
+// ── Lecture ──
+function charger() {
+  const moi = ++enCours;
+  if (!LOUE.compte()) { DONNEES = null; $('info').textContent = ''; vide('Connectez-vous depuis l’accueil pour voir les séries d’atelier.', true); return; }
+  $('btn-actualiser').disabled = true;
+  if (!DONNEES) {
+    const g = gardee();
+    if (g) { DONNEES = g.data; DATE_LISTE = g.date; DU_TELEPHONE = true; afficher(); $('info').textContent = 'Mise à jour…'; }
+    else $('info').textContent = 'Chargement…';
+  }
+  LOUE.appeler({ action: 'series' }, 30000).then(rep => {
+    if (moi !== enCours) return;
+    if (LOUE.estRefusDeConnexion(rep)) { DONNEES = null; $('info').textContent = ''; vide('Session terminée : reconnectez-vous depuis l’accueil.', true); return; }
+    if (!rep || !rep.ok || !rep.data) throw new Error(rep && rep.code === 'ACTION_INCONNUE' ? 'le serveur n’est pas encore à jour' : ((rep && rep.message) || 'Liste indisponible'));
+    memoriser();
+    DONNEES = rep.data; DATE_LISTE = Date.now(); DU_TELEPHONE = false;
+    garder(rep.data);
+    if (OUVERT && !(DONNEES.recentes || []).concat(DONNEES.anciennes || []).some(s => s.ref === OUVERT && s.etat !== 'annulée')) OUVERT = null;   // annulée par quelqu'un d'autre entre-temps
+    afficher();
+  }).catch(err => {
+    if (moi !== enCours) return;
+    if (DONNEES) { memoriser(); DU_TELEPHONE = true; afficher(); }
+    else { vide('Rien n’est gardé dans le téléphone. Réessayez avec du réseau.'); $('info').textContent = 'Liste indisponible : ' + clair(err) + '.'; }
+  }).finally(() => { if (moi === enCours) $('btn-actualiser').disabled = false; });
+  chargerChantiers();
+}
+// Les chantiers proposés sous le champ « Chantier » (liste déjà gardée dans le téléphone par les fiches)
+let chantiersCharges = false;
+function chargerChantiers() {
+  if (chantiersCharges) return;
+  chantiersCharges = true;
+  LOUE.chargerListes().then(r => {
+    const liste = $('n-chantiers');
+    liste.textContent = '';
+    ((r.donnees || {}).chantiers || []).forEach(c => { const o = el('option', '', c.reference || ''); o.value = c.nom; liste.appendChild(o); });
+  }).catch(() => { chantiersCharges = false; });
+}
+
+// ── Annuler une série ──
+function annuler(s, bouton, msg) {
+  memoriser();
+  const motif = String((SAISIES[s.ref] || {}).motif || '').trim();
+  if (!motif) { msg.className = 'msg erreur'; msg.textContent = 'Écrivez le motif de l’annulation.'; return; }
+  bouton.disabled = true;
+  msg.className = 'msg'; msg.textContent = '⏳ Annulation en cours…';
+  LOUE.appeler({ action: 'serieAnnuler', ref: s.ref, motif: motif }, 60000).then(rep => {
+    if (!rep || !rep.ok) throw Object.assign(new Error((rep && rep.message) || 'Annulation refusée'), { refus: true });
+    delete SAISIES[s.ref]; OUVERT = null;
+    LOUE.message('✓ ' + rep.message, 10000);
+    charger();
+  }).catch(err => {
+    bouton.disabled = false;
+    msg.className = 'msg erreur';
+    msg.textContent = err && err.refus ? '⚠ ' + err.message : '⚠ Pas de réponse (' + clair(err) + '). Réessayez quand il y aura du réseau : une série n’est jamais annulée deux fois.';
+  });
+}
+
+// ── Nouvelle série (bureau) ──
+function nouvelleSerie() {
+  const chantier = $('n-chantier').value.trim(), type = $('n-type').value, semaine = $('n-semaine').value;
+  const precision = $('n-precision').value.replace(/\s+/g, ' ').trim();   // ce qui distingue deux séries du même chantier
+  const msg = $('n-msg'), bouton = $('n-bouton');
+  $('n-chantier').classList.toggle('error', !chantier); $('n-type').classList.toggle('error', !type);
+  if (!chantier || !type || !semaine) { msg.className = 'msg erreur'; msg.textContent = 'Choisissez le chantier, le type et la semaine.'; return; }
+  // Le même numéro de demande tant que rien ne change : un second appui (réponse perdue) rend le même numéro de série
+  const cle = chantier + '|' + type + '|' + semaine + '|' + precision;
+  if (!ID_NOUVELLE || nouvelleSerie.cle !== cle) {
+    const dejaDemande = idNouvelleGardee(cle);
+    if (!dejaDemande && !chantierConfirme(chantier)) return;
+    ID_NOUVELLE = dejaDemande || LOUE.nouvelId('serie'); nouvelleSerie.cle = cle;
+    garderIdNouvelle(cle, ID_NOUVELLE);
+  }
+  bouton.disabled = true;
+  msg.className = 'msg'; msg.textContent = '⏳ Demande du numéro…';
+  $('n-resultat').hidden = true;
+  LOUE.appeler({ action: 'serieNouvelle', id: ID_NOUVELLE, chantier: chantier, type: type, semaine: semaine, precision: precision }, 60000).then(rep => {
+    if (!rep || !rep.ok || !rep.data) throw Object.assign(new Error((rep && rep.message) || 'Numéro refusé'), { refus: true });
+    const d = rep.data;
+    $('n-numero').textContent = d.numero;
+    $('n-detail').textContent = d.chantier + ' — ' + d.type + (d.precision ? ' — ' + d.precision : '') + ' — ' + texteSemaine(d.semaine) + '. '
+      + (d.registre ? 'La série est dans le registre du planning.' : 'Le planning ne répond pas pour l’instant : la série sera inscrite au registre dans les 10 minutes.')
+      + ' Recopiez ce numéro sur la fiche.';
+    $('n-resultat').hidden = false;
+    msg.className = 'msg ok'; msg.textContent = d.deja ? 'Numéro déjà donné pour cette demande : le même.' : '';
+    ID_NOUVELLE = ''; garderIdNouvelle('', ''); $('n-chantier').value = ''; $('n-type').value = ''; $('n-precision').value = '';
+    $('n-resultat').scrollIntoView({ block: 'nearest' });
+    charger();
+  }).catch(err => {
+    msg.className = 'msg erreur';
+    msg.textContent = err && err.refus ? '⚠ ' + err.message
+      : '⚠ Pas de réponse (' + clair(err) + '). Touchez de nouveau « Donner un numéro » sans rien changer : il ne sera pas donné deux fois.';
+  }).finally(() => { bouton.disabled = false; });
+}
+function copierNumero() {
+  const n = $('n-numero').textContent;
+  const fait = () => LOUE.message('✓ ' + n + ' copié', 3000);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(n).then(fait, () => LOUE.message('Copie impossible : recopiez ' + n + ' à la main.', 6000));
+  else LOUE.message('Copie impossible sur ce téléphone : recopiez ' + n + ' à la main.', 6000);
+}
+
+// ── Le PDF d'une série : téléchargé avec le compte, puis ouvert par un vrai lien (un téléphone refuse d'ouvrir un
+// document qui n'arrive pas tout de suite après le toucher) ──
+function telechargerPdf(bouton, corps) {
+  if (bouton.dataset.charge === '1') return;
+  bouton.dataset.charge = '1';
+  const libelle = bouton.textContent;
+  bouton.textContent = '⏳ Téléchargement…';
+  LOUE.appeler(Object.assign({ action: 'seriePdf' }, corps), 300000).then(rep => {
+    if (!rep || !rep.ok || !rep.data || typeof rep.data.b64 !== 'string') throw new Error((rep && rep.message) || 'PDF indisponible');
+    const bin = atob(rep.data.b64), octets = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+    const nom = String(rep.data.nom || 'fiche-fabrication.pdf');
+    const contenu = new Blob([octets], { type: 'application/pdf' });
+    let fichier = null;
+    try { fichier = new File([contenu], nom, { type: 'application/pdf' }); } catch (e) {}
+    // iPhone, appli installée : un document ouvert dans une nouvelle fenêtre y arrive vide ; on passe par « Partager »
+    const parPartage = LOUE.estIPhone && LOUE.estIPhone() && LOUE.estInstalle && LOUE.estInstalle() && fichier && navigator.canShare && navigator.canShare({ files: [fichier] });
+    if (parPartage) {
+      bouton.dataset.charge = '';
+      bouton.textContent = '✓ Prêt : touchez pour ouvrir';
+      const neuf = bouton.cloneNode(true);   // l'ancien toucher (télécharger) est retiré
+      neuf.addEventListener('click', () => { navigator.share({ files: [fichier], title: nom }).catch(() => {}); });
+      bouton.replaceWith(neuf);
+      return;
+    }
+    const lien = el('a', bouton.className, '✓ Prêt : touchez pour ouvrir le PDF');
+    lien.href = URL.createObjectURL(contenu);
+    lien.target = '_blank'; lien.rel = 'noopener';
+    bouton.replaceWith(lien);
+  }).catch(err => {
+    bouton.dataset.charge = '';
+    bouton.textContent = libelle;
+    LOUE.message('⚠ PDF indisponible : ' + clair(err) + '.', 8000);
+    if ($('pdf-msg') && bouton.id === 'pdf-bouton') { $('pdf-msg').className = 'msg erreur'; $('pdf-msg').textContent = '⚠ ' + clair(err) + '.'; }
+  });
+}
+function preparerPdfDemande() {
+  if (!PDF_DEMANDE) return;
+  $('bloc-pdf').hidden = false;
+  $('pdf-titre').textContent = 'PDF de la série ' + PDF_DEMANDE;
+  const actions = $('pdf-actions');
+  actions.textContent = '';
+  if (!LOUE.compte()) { $('pdf-msg').className = 'msg erreur'; $('pdf-msg').textContent = 'Connectez-vous depuis l’accueil, puis rouvrez ce lien.'; return; }
+  $('pdf-msg').className = 'msg'; $('pdf-msg').textContent = 'La fiche de fabrication de cette série.';
+  const b = el('button', 'btn btn-bleu', 'Télécharger le PDF'); b.type = 'button'; b.id = 'pdf-bouton';
+  b.addEventListener('click', () => telechargerPdf(b, { numero: PDF_DEMANDE }));
+  actions.appendChild(b);
+}
+
+// ── Démarrage ──
+preparerPdfDemande();
+charger();
+if (PARAMS.get('nouvelle') === '1') setTimeout(() => { if (!$('bloc-nouvelle').hidden) { $('bloc-nouvelle').scrollIntoView({ block: 'start' }); $('n-chantier').focus(); } }, 1500);
+if (LOUE.surEvenement) LOUE.surEvenement(ev => { if (ev.type === 'compte') { DONNEES = null; OUVERT = null; preparerPdfDemande(); charger(); } });
+window.addEventListener('online', charger);
+</script>
+</body>
+</html>

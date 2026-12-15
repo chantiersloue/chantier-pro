@@ -136,7 +136,11 @@ function changerCle() {
   }
   props.setProperty('CLE_JETON', aleatoire_(96));
   props.deleteProperty('CONFIRMER_CHANGER_CLE');
-  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.';
+  // La clé d'un skill (SeriesSkill.gs) était signée avec l'ancienne clé : elle ne serait plus reconnue. On l'éteint, et on le dit.
+  const skill = !!props.getProperty('SERIES_CLE_SKILL');
+  if (skill) props.deleteProperty('SERIES_CLE_SKILL');
+  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.'
+    + (skill ? ' La demande de numéro de série par un skill est ÉTEINTE : pour la rallumer, lancer genererCleSkill et recopier la nouvelle clé sur le PC.' : '');
   Logger.log(m); return m;
 }
 function cleJeton_() {
@@ -411,6 +415,8 @@ function moi_(compte) {
   return avecJeton_({ ok: true, code: 'OK', message: 'Bonjour ' + compte.nom, data: {
     profil: { id: compte.id, nom: compte.nom, role: compte.role, tous: compte.tous, conducteur: compte.conducteur },
     chantiers: chantiersVisibles_(compte),
+    series: serPourAccueil_(compte),   // lot 16 : { allume, atelier, conducteur } (la tuile « Séries d'atelier » de l'accueil)
+    commander: demPourAccueil_(),      // v11.11 : { allume } (la tuile « À commander », cachée tant que l'interrupteur est éteint)
     transitionJusquau: finTransition_() } }, compte);
 }
 function listes_(compte) {
@@ -419,6 +425,8 @@ function listes_(compte) {
   // lui demande de confirmer, comme pour tout chantier hors de sa liste
   d.chantiers = chantiersVisibles_(compte).filter(c => compte.tous || String(c.statut || '').trim() !== 'Terminé');
   d.partiel = !compte.tous;   // la page demande confirmation pour un chantier hors de la liste
+  // Lot 16 : les types de série proposés sur la fiche de fabrication (liste vide = réglage éteint : la page ne montre rien)
+  try { d.typesSerie = seriesAllume_() ? serTypes_().types.map(t => t.type) : []; } catch (e) { d.typesSerie = []; }
   return avecJeton_({ ok: true, code: 'OK', message: 'Listes', data: d }, compte);
 }
 function dossiersCompte_(compte, nom) {
@@ -603,6 +611,13 @@ function traiterComptes() {
     return 'erreur : ' + err.message;
   } finally {
     UTILISATEURS_ = null;
+    // Lot 10 : le récapitulatif « À commander » (Demandes.gs), après les comptes, SOUS LE MÊME VERROU (il n'est ni repris ni
+    // rendu là-bas) et dans son propre try/catch : s'il plante, les comptes ont déjà été traités et le verrou est rendu ;
+    // si le traitement des comptes a planté plus haut, le récapitulatif est lancé quand même.
+    try { demRecapituler_(); } catch (err) { console.error('récapitulatif « À commander » :', err && err.message ? err.message : err); }
+    // Lot 10b : le point du vendredi (PointVendredi.gs), même règle : sous le même verrou, dans son propre try/catch, après le
+    // récapitulatif (l'un qui plante n'empêche ni l'autre, ni les comptes). Hors du vendredi après 14 h, il ne lit rien.
+    try { venPasser_(); } catch (err) { console.error('point du vendredi :', err && err.message ? err.message : err); }
     verrou.releaseLock();
     // Lot 8d : les récapitulatifs des notes à refaire, APRÈS avoir rendu le verrou (une note peut partir pendant ce temps)
     recapPassage_();
@@ -611,6 +626,8 @@ function traiterComptes() {
     planifPassage_();
     // Lot 14 : un mail « absence acceptée » au conducteur qui n'a pas pu partir (ne fait rien s'il n'y en a pas)
     absPassage_();
+    // Lot 16 : les séries d'atelier (registre à rattraper, envoi en panne, rappel des envois à vérifier) ; ne fait rien si le réglage est éteint
+    seriesPassage_();
   }
 }
 

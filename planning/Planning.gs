@@ -18,30 +18,59 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Planning Loué')
     .addItem('Vérifier la semaine', 'menuVerifier')
     .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
+    .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
+    .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
+    .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
+    .addItem('Point atelier : aperçu', 'menuPointAtelier')
+    .addItem('Placer une série…', 'menuPlacerSerie')
+    .addItem('Comparer prévu / réalisé…', 'menuComparer')
     .addSeparator()
     .addItem('Créer la semaine suivante', 'menuSemaineSuivante')
     .addItem('Ajouter un gars…', 'menuAjouterGars')
     .addItem('Retirer un gars…', 'menuRetirerGars')
+    .addItem('Renfort à l’atelier…', 'menuRenfortAtelier')
+    .addSeparator()
+    .addItem('Ranger les onglets', 'menuRangerOnglets')
+    .addItem('Afficher les onglets cachés', 'menuAfficherOngletsCaches')
     .addSeparator()
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
+    .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
+    .addItem('Installer les commandes d’atelier (une seule fois)', 'menuInstallerCommandes')
     .addItem('À propos', 'menuAPropos')
     .addToUi();
+  // Lot 16 C : à l'ouverture, le calcul des commandes, une fois par jour (« en retard », « ARC manquant » changent avec les jours)
+  try { cdgOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, commandes :', err && err.message); }
+  // Planning 1.6 : si PRÉVISION ATELIER est resté sur une semaine passée (le passage de nuit n'a pas eu lieu), il est redessiné
+  try { if (typeof pagOuverture_ === 'function') pagOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, prévision atelier :', err && err.message); }
 }
 
 // ── À chaque saisie dans une semaine : compléter, colorer. Ne lève jamais d'erreur, ne refuse jamais rien. ──
 function onEdit(e) {
   try {
     if (!e || !e.range) return;
-    const sh = e.range.getSheet();
+    const sh = e.range.getSheet(), ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
+    // Lot 16 : un état changé à la main dans SÉRIES (« faite ») → le calcul des états (la date « Faite le » se met seule)
+    if (sh.getName() === SR_ONGLETS.series) { plgSurEditionSeries_(ss, e.range, e.value); return; }
+    // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
+    if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
+    // Planning 1.9 : une case cochée dans À COMMANDER (« Commandée », « Rien à commander »), ou le type à commander
+    if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_()); return; }
+    // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
+    if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
+    // Planning 1.9 : une case « Appliquer » cochée dans le résultat de « Comparer prévu / réalisé » → la valeur est écrite dans les réglages
+    if (typeof pcgSurEdition_ === 'function' && sh.getName() === SR_ONGLETS.comparer) { pcgSurEdition_(ss, sh, e.range); return; }
+    // Planning 1.3 : une case cochée dans l'ACCUEIL affiche et ouvre un onglet technique caché
+    if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
+    // Planning 1.6 : une initiale tapée (ou effacée) dans PRÉVISION ATELIER → la série est placée (ou retirée) chez ce gars, ce jour-là
+    if (typeof PA_ONGLETS !== 'undefined' && sh.getName() === PA_ONGLETS.prevision) { pagSurEdition_(ss, sh, e.range, e.value, e.oldValue); return; }
     if (!plLundiDeNom_(sh.getName())) return;
-    const ss = e.source || SpreadsheetApp.getActiveSpreadsheet();
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
       const cochee = e.range.getValue();
       if (cochee === true || String(cochee).toUpperCase() === 'TRUE') plgSurCaseVerifier_(ss, sh);
       return;
     }
-    plgSurEdition_(ss, sh, e.range);
+    plgSurEdition_(ss, sh, e.range, e.oldValue);
   } catch (err) { console.error('onEdit :', err && err.message); }
 }
 // La case « Vérifier la semaine » vient d'être cochée. Lancée par une saisie, cette fonction ne peut pas ouvrir de fenêtre
@@ -54,30 +83,114 @@ function plgSurCaseVerifier_(ss, sh) {
   catch (err) { dire('⚠ Pas vérifiée : ' + (err && err.message ? err.message : err)); return 'erreur'; }
   finally { verrou.releaseLock(); }
 }
-function plgSurEdition_(ss, sh, plage) {
+// avant : ce que la case contenait (donné par Google quand UNE seule case est tapée ; sinon rien)
+function plgSurEdition_(ss, sh, plage, avant) {
   const l1 = plage.getRow(), c1 = plage.getColumn(), l2 = l1 + plage.getNumRows() - 1, c2 = c1 + plage.getNumColumns() - 1;
   if (l2 < PL_S.lig1 || c1 > PL_S.colJour1 + 4) return 'hors du tableau';
   const listes = plgListes_(ss);
   const nb = sh.getLastRow();
   if (nb < PL_S.lig1) return 'vide';
   const valeurs = sh.getRange(1, 1, nb, PL_S.nbCol).getValues();
+  // Une case d'ATELIER est-elle touchée ? Le registre des séries est alors lu UNE fois : à la frappe, « b12 » n'est lu comme une
+  // série que si elle est OUVERTE dans SÉRIES (relecture du 09/12/2026 : « B2 » d'un bâtiment, « b99 » qui n'existe pas).
+  let atelier = false, reg = null;
+  for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb) && !atelier; l++) atelier = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) === PL_M.atelier && c2 >= PL_S.colJour1;
+  if (atelier) { try { reg = srgRegistre_(ss); if (reg) listes.index.series = srOuvertes_(reg.lignes); } catch (err) { console.error('séries :', err && err.message); } }
   // 1. Les cases modifiées de la pose et de l'atelier sont complétées, puis réécrites avec le numéro du chantier en petit
   //    (un gros collage n'est pas traité ici : « Vérifier la semaine » le rattrape)
   const la = Math.max(l1, PL_S.lig1), lb = Math.min(l2, nb), ca = Math.max(c1, PL_S.colJour1), cb = Math.min(c2, PL_S.colJour1 + 4);
   if (lb >= la && cb >= ca && (l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
     let largeurs = null;
+    const seule = l1 === l2 && c1 === c2, etat = plgBinomeEtat_(sh), etatAvant = JSON.stringify(etat), suiveurs = {};
     for (let l = la; l <= lb; l++) {
       const marque = plTexte_(valeurs[l - 1][PL_S.colMarque - 1]);
       if (marque !== PL_M.pose && marque !== PL_M.atelier) continue;
-      for (let c = ca; c <= cb; c++) valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(valeurs[l - 1][c - 1], listes.index) : plCompleterAtelier_(valeurs[l - 1][c - 1], listes.index);
+      for (let c = ca; c <= cb; c++) {
+        let v = valeurs[l - 1][c - 1];
+        // planning 1.3 : « +384 » ajoute un chantier à ce que la case contenait, « -384 » le retire (une case à la fois)
+        if (seule) {
+          const signe = plgSigne_(plage, v);
+          let r = signe ? plAjouterRetirer_(signe, avant, listes.index) : null;
+          // un numéro hors liste (« +999 ») : la case garde ce qu'elle contenait, et on le dit ; à l'atelier, « +hui 903 » s'ajoute dessous
+          if (signe && r === null) {
+            const x = plSigneInconnu_(signe, avant, marque === PL_M.atelier, listes.index);
+            if (x) { r = x.valeur; if (x.message) { try { ss.toast(x.message, 'Planning', 10); } catch (err) { /* pas de message possible ici */ } } }
+          }
+          if (r !== null) v = r;
+        }
+        valeurs[l - 1][c - 1] = marque === PL_M.pose ? plCompleter_(v, listes.index) : plCompleterAtelier_(v, listes.index);
+      }
       plgEcrireRiches_(sh, valeurs, listes.index, l, l, ca, cb);
       largeurs = largeurs || plgLargeursJours_(sh);
       sh.setRowHeight(l, plHauteur_(marque, valeurs[l - 1], largeurs));
+      // planning 1.3 : le binôme — les chantiers tapés se recopient chez les équipiers (même véhicule) dont la case est vide
+      if (marque === PL_M.pose) {
+        // (relecture du 09/12/2026) Une case tapée ou collée dans le même geste n'est jamais écrite ; et la case de l'équipier est
+        // RELUE juste avant d'être écrite : si quelqu'un vient d'y taper (« Congés »), elle n'est pas touchée et ne suit plus.
+        const gardees = (x, y) => x >= la && x <= lb && y >= ca && y <= cb;
+        for (let c = ca; c <= cb; c++) plBinome_(valeurs, l, c, listes.index, etat, gardees).forEach(x => {
+          const frais = sh.getRange(x.ligne, x.colonne).getValue();
+          if (plMorceaux_(frais).join('\n') !== x.avant) { valeurs[x.ligne - 1][x.colonne - 1] = frais; delete etat[x.cle]; return; }
+          suiveurs[x.ligne] = true; plgEcrireRiches_(sh, valeurs, listes.index, x.ligne, x.ligne, x.colonne, x.colonne);
+        });
+      }
     }
+    Object.keys(suiveurs).forEach(l => sh.setRowHeight(Number(l), plHauteur_(PL_M.pose, valeurs[Number(l) - 1], largeurs)));
+    if (JSON.stringify(etat) !== etatAvant) plgBinomeGarder_(sh, etat);
   }
-  // 2. Les couleurs de tout le tableau (le véhicule de chacun, les changements de véhicule en gris, les mots à éviter en rouge)
+  // 2. Lot 16 : les cases d'ATELIER modifiées. « b12 » (un numéro du registre, seul sur sa ligne) devient son texte court ;
+  //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
+  //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
+  if (atelier) {
+    try {
+      if (reg) {
+        if ((l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
+          const types = srgReglages_(ss).types;
+          for (let l = Math.max(l1, PL_S.lig1); l <= Math.min(l2, nb); l++) {
+            if (plTexte_(valeurs[l - 1][PL_S.colMarque - 1]) !== PL_M.atelier) continue;
+            for (let c = Math.max(c1, PL_S.colJour1); c <= Math.min(c2, PL_S.colJour1 + 4); c++) {
+              const avant = valeurs[l - 1][c - 1], texte = String(avant === null || avant === undefined ? '' : avant);
+              if (!srLireNumero_(plMorceaux_(texte)[0] || '') && texte.indexOf('\n') < 0) continue;   // rien qui ressemble à un numéro : la case n'est pas touchée
+              const propre = srCompleterAtelier_(texte, reg.parNumero, types, listes.index);
+              if (propre !== plMorceaux_(texte).join('\n')) {
+                valeurs[l - 1][c - 1] = propre;
+                plgEcrireRiches_(sh, valeurs, listes.index, l, l, c, c);          // planning 1.1 : la case garde ses numéros en petit
+                sh.setRowHeight(l, plHauteur_(PL_M.atelier, valeurs[l - 1], plgLargeursJours_(sh)));
+              }
+            }
+          }
+        }
+        plgCalculerSeries_(ss, plgAujourdhui_());
+        cdgCalculer_(ss, plgAujourdhui_());   // lot 16 C : une série placée avant sa livraison → « ⚠ »
+      }
+    } catch (err) { console.error('séries :', err && err.message); }
+  }
+  // 3. Les couleurs de tout le tableau (le véhicule de chacun, les changements de véhicule en gris, les mots à éviter en rouge)
   plgColorer_(sh, valeurs, listes);
   return 'fait';
+}
+// Planning 1.3 — ce qui a été tapé, si cela commence par « + » ou « - » (sinon ''). Selon le format de la case, Google peut
+// avoir lu « +384 » comme une formule (« =+384 ») : c'est alors la formule qui est relue. Si Google n'a gardé que le nombre
+// (384, le « + » perdu), rien ne le distingue d'un « 384 » tapé : la case est remplacée (à vérifier sur le vrai Sheet).
+function plgSigne_(plage, valeur) {
+  let t = plTexte_(valeur);
+  try { const f = plTexte_(plage.getFormula()); if (/^=\s*[+-]/.test(f)) t = plTexte_(f.slice(1)); } catch (err) {}
+  return /^[+-]/.test(t) ? t : '';
+}
+// Planning 1.3 — la mémoire du binôme d'une semaine (quelle case a été recopiée de qui) : la NOTE de la case H1 de la feuille
+// (colonne H, cachée). Le programme du planning ne sort pas du Sheet : ni propriété du script, ni autre service. Sans cette
+// note (effacée, illisible), le binôme ne fait que remplir les cases vides : rien n'est perdu.
+const PL_BINOME_NOTE = 'Mémoire du binôme (écrite par le programme, ne pas modifier)\n';
+function plgBinomeEtat_(sh) {
+  try {
+    const note = String(sh.getRange(PL_S.ligTitre, PL_S.colMarque).getNote() || ''), i = note.indexOf('{');
+    const e = i < 0 ? {} : JSON.parse(note.slice(i));
+    return e && typeof e === 'object' ? e : {};
+  } catch (err) { return {}; }
+}
+function plgBinomeGarder_(sh, etat) {
+  try { const texte = JSON.stringify(etat); sh.getRange(PL_S.ligTitre, PL_S.colMarque).setNote(texte === '{}' ? '' : PL_BINOME_NOTE + texte); }
+  catch (err) { console.error('binôme :', err && err.message); }
 }
 // Écrit les cases des jours des lignes l1 à l2 (colonnes c1 à c2, les cinq jours par défaut) : le numéro du chantier en petit
 // et, à l'atelier, la tâche en gras. Les lignes qui ne sont ni de la pose ni de l'atelier sont réécrites telles quelles.
@@ -95,6 +208,68 @@ function plgEcrireRiches_(sh, valeurs, index, l1, l2, c1, c2) {
   if (!textes.length) return;
   sh.getRange(l1, ca, textes.length, cb - ca + 1).setNumberFormat('@');
   plEcrireRiches_(sh, l1, ca, textes, runs);
+}
+// Planning 1.6 : le calcul des états verse les placements gardés et redessine PRÉVISION ATELIER ; lancé par une frappe (dans une
+// semaine, dans SÉRIES, dans les réglages) ou à l'ouverture, il se fait donc SOUS LE VERROU du document. Verrou pas obtenu en
+// 15 secondes (une saisie est en cours dans PRÉVISION ATELIER) : les états sont calculés quand même, sans rien verser ni dessiner.
+function plgCalculerSeries_(ss, aujourdhui, options) {
+  let verrou = null;
+  try { verrou = LockService.getDocumentLock(); if (!verrou.tryLock(15000)) verrou = null; } catch (err) { verrou = null; }
+  try { return srgCalculer_(ss, aujourdhui, verrou ? options : Object.assign({}, options || {}, { sansAtelier: true })); }
+  finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } }
+}
+// Lot 16 : une frappe dans l'onglet SÉRIES. Seule la colonne « État » relance le calcul (le reste est à Franck).
+function plgSurEditionSeries_(ss, plage, valeur) {
+  srgDisposition_(ss);      // (planning 1.11) « Faite le » en 9e ou en 15e colonne
+  if (SR_DISPO.bloque) return;      // colonnes dans un ordre inconnu : rien n'est écrit (« Vérifier l'atelier » répare)
+  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1, l1 = plage.getRow(), l2 = l1 + plage.getNumRows() - 1;
+  // l'état (lot 16) ; le type, la semaine souhaitée, les heures de la fiche, les quantités, le mode de calcul (lot 17 : la prévision)
+  // … la précision (planning 1.7 : elle est montrée dans « Désignation » de PRÉVISION ATELIER) … et « Faite le » (planning 1.9)
+  const suivi = (c1 <= SR_C.etat && c2 >= SR_C.type) || (c1 <= SR_P.calcul && c2 >= SR_P.heuresFiche) || (c1 <= SR_P.precision && c2 >= SR_P.precision)
+    || (c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe);
+  // Planning 1.9 : UNE case de commande cochée ou décochée → la ligne de COMMANDES est créée (ou retirée si rien n'y est tapé)
+  // … ou PLUSIEURS d'un coup (sélection cochée à la barre d'espace, collage) : chacune est prise. valeur = ce que Google dit avoir été tapé (une case seule).
+  if (l2 >= 2 && c1 >= SR_C.cdePortes && c2 <= SR_C.cdeVitrage) return cdgSurCaseSeries_(ss, plage, plgAujourdhui_(), valeur);
+  // … « sans » tapé ou effacé, un collage sur ces deux colonnes, le type à commander : les commandes sont recalculées (À COMMANDER suit)
+  if (l2 >= 2 && !suivi && ((c1 <= SR_C.cdeVitrage && c2 >= SR_C.cdePortes) || (c1 <= SR_X.nb && c2 >= SR_X.typePortes))) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+    return 'commandes';
+  }
+  if (l2 < 2 || !suivi) return 'hors des colonnes suivies';
+  // Planning 1.9 : « Faite le » rempli → la série passe « faite » (c'est le calcul qui le fait). Le geste inverse : « Faite le »
+  // EFFACÉ (cette colonne seule) sur une série « faite » → elle est ROUVERTE (« à planifier » ; le calcul retrouve ensuite son état).
+  if (c1 === SR_C.faiteLe && c2 === SR_C.faiteLe && l2 - l1 < 50) {
+    try {
+      const sh = plage.getSheet(), d = Math.max(l1, 2), v = sh.getRange(d, SR_C.etat, l2 - d + 1, SR_C.faiteLe - SR_C.etat + 1).getValues();
+      v.forEach((r, i) => { const le = r[SR_C.faiteLe - SR_C.etat]; if (plNorm_(r[0]) === plNorm_(SR_ETATS.faite) && !(le instanceof Date) && plTexte_(le) === '') sh.getRange(d + i, SR_C.etat).setValue(SR_ETATS.aPlanifier); });
+    } catch (err) { console.error('séries, « Faite le » effacé :', err && err.message); }
+  }
+  // … et l'ÉTAT d'une série remis à la main sur un état ouvert alors que « Faite le » est rempli (cette colonne seule) : la date
+  // est effacée, sinon le calcul refermerait la série aussitôt.
+  if (c1 === SR_C.etat && c2 === SR_C.etat && l2 - l1 < 50) {
+    try {
+      const sh = plage.getSheet(), d = Math.max(l1, 2), v = sh.getRange(d, SR_C.etat, l2 - d + 1, SR_C.faiteLe - SR_C.etat + 1).getValues();
+      const ouverts = [SR_ETATS.aPlanifier, SR_ETATS.planifiee, SR_ETATS.enCours].map(plNorm_);
+      v.forEach((r, i) => { if (ouverts.indexOf(plNorm_(r[0])) > -1 && srIso_(r[SR_C.faiteLe - SR_C.etat])) sh.getRange(d + i, SR_C.faiteLe).clearContent(); });
+    } catch (err) { console.error('séries, état rouvert :', err && err.message); }
+  }
+  plgCalculerSeries_(ss, plgAujourdhui_());
+  try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+  return 'fait';
+}
+// Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
+function plgSurEditionReglages_(ss, plage) {
+  const c1 = plage.getColumn(), c2 = c1 + plage.getNumColumns() - 1;
+  // Planning 1.9 : une case « ce type demande une commande » cochée ou décochée → les cases de SÉRIES et À COMMANDER suivent
+  if (plage.getRow() + plage.getNumRows() - 1 >= SR_R.lig1 && c1 <= CD_R.colVitrage && c2 >= CD_R.colPortes) {
+    try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('réglages, commandes :', err && err.message); }
+    return 'commandes';
+  }
+  // Planning 1.11 : la liste des types (le type, son ordre dans la prévision, son abréviation) → la grille est redessinée
+  if (plage.getRow() + plage.getNumRows() - 1 >= SR_R.lig1 && c1 <= SR_R.colAbrev && c2 >= SR_R.colType) { plgCalculerSeries_(ss, plgAujourdhui_()); return 'types'; }
+  if (typeof PV_R === 'undefined' || plage.getRow() + plage.getNumRows() - 1 < SR_R.lig1 || c1 > PV_R.colFin || c2 < PV_R.colReglage) return 'hors des réglages de la prévision';
+  plgCalculerSeries_(ss, plgAujourdhui_());
+  return 'fait';
 }
 function plgColorer_(sh, valeurs, listes) {
   const st = plStyles_(valeurs, listes.vehicules, listes.index);
@@ -173,7 +348,7 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
     sh.setRowHeight(l, plHauteur_(marque, grille[l - 1], largeursJours));
     if (marque === PL_M.pose) {
       sh.getRange(l, PL_S.colJour1, 1, 5).setDataValidation(regleChoix).setFontSize(PL_TAILLES.pose).setFontWeight('bold').setHorizontalAlignment('center');
-      sh.getRange(l, PL_S.colVehicule).setDataValidation(regleVehicule);
+      sh.getRange(l, PL_S.colVehicule).setDataValidation(regleVehicule).setFontSize(PL_TAILLES.vehicule);   // planning 1.5 : le véhicule en petit
       sh.getRange(l, PL_S.colNom).setFontWeight('bold');
     } else if (marque === PL_M.vehicule) {
       sh.getRange(l, 1, 1, 7).setFontSize(8).setFontStyle('italic');
@@ -190,6 +365,7 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   plgColorer_(sh, grille, listes);
   // En dernier (un réglage de taille posé après l'effacerait) : le numéro du chantier en petit, la tâche de l'atelier en gras
   if (nb >= PL_S.lig1) plgEcrireRiches_(sh, grille, listes.index, PL_S.lig1, nb);
+  // (planning 1.6 : plus rien n'est posé à droite du planning ; les séries et la charge sont dans l'onglet PRÉVISION ATELIER)
 }
 // Les largeurs des 7 colonnes d'un onglet de semaine (celles que Franck a réglées), pour les redonner à la semaine suivante
 function plgLargeurs_(sh) {
@@ -258,26 +434,83 @@ function plgCommande_(nom, fonction) {
   catch (err) { ui.alert(nom, 'Pas fait : ' + (err && err.message ? err.message : err), ui.ButtonSet.OK); return null; }
   finally { verrou.releaseLock(); }
 }
+// (planning 1.11) À LANCER DANS L'ÉDITEUR, seulement pour un retour arrière : « Faite le » revient en 15e colonne de SÉRIES (avant de
+// remettre un serveur d'avant la v11.12). Une copie de l'onglet est gardée. Le résultat est écrit dans le journal d'exécution.
+function remettreFaiteLeEnColonne15() {
+  const verrou = LockService.getDocumentLock();
+  if (!verrou.tryLock(20000)) { Logger.log('Le planning est occupé : relance dans une minute.'); return 'occupé'; }
+  try {
+    const r = srgEchanger_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_(), 'retour');
+    const texte = r.texte || (r.deja ? '« Faite le » est déjà en 15e colonne : rien à faire.' : 'Rien de fait.');
+    Logger.log(texte);
+    return texte;
+  } finally { verrou.releaseLock(); }
+}
 function plgAujourdhui_() { return Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd'); }
+
+// ── Lot 19 : placer une série depuis la charge (planning/Placer.gs) ──
+function menuPlacerSerie() { return plgCommande_('Placer une série', (ss, ui) => psgPlacer_(ss, ui)); }
+// ── Planning 1.9 : comparer prévu / réalisé (planning/Comparer.gs) — à la demande seulement ──
+function menuComparer() { return plgCommande_(PC_TITRE, (ss, ui) => pcgComparer_(ss, ui)); }
+// ── Planning 1.6 : le même recalcul partout où une semaine change sans frappe (semaine créée, gars ajouté ou retiré) ──
+// États des séries (et versement des placements gardés), prévision, dessin de PRÉVISION ATELIER, puis commandes. Jamais bloquant.
+function plgRecalculerAtelier_(ss) {
+  let r = null;
+  try { r = srgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('recalcul de l’atelier, séries :', err && err.message); }
+  try { if (r && typeof cdgCalculer_ === 'function') cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('recalcul de l’atelier, commandes :', err && err.message); }
+  return r;
+}
+// ── Lot 17 : l'aperçu du point atelier (le même texte que le mail du lundi ; rien n'est envoyé, rien n'est écrit) ──
+function menuPointAtelier() {
+  return plgCommande_('Point atelier : aperçu', (ss, ui) => {
+    const p = typeof ptgPoint_ === 'function' ? ptgPoint_(ss, plgAujourdhui_()) : null;
+    if (!p) { ui.alert('Point atelier : aperçu', 'Les séries d’atelier ne sont pas installées dans ce Sheet.', ui.ButtonSet.OK); return null; }
+    const allume = typeof pvgReglages_ === 'function' && pvgReglages_(ss).point;
+    const pied = allume ? 'Le mail du lundi à 7 h est ALLUMÉ (onglet RÉGLAGES ATELIER).' : 'Le mail du lundi à 7 h est ÉTEINT (onglet RÉGLAGES ATELIER, « Point atelier du lundi » → oui pour l’allumer).';
+    const m = ptTexte_(p, { max: 8, notes: p.notes.concat([pied]) });
+    ui.alert(m.objet, m.corps, ui.ButtonSet.OK);
+    return m;
+  });
+}
 
 // ── Créer la semaine suivante ──
 function menuSemaineSuivante() {
   return plgCommande_('Créer la semaine suivante', (ss, ui) => {
     const r = plgCreerSuivante_(ss);
+    // Planning 1.3 : la nouvelle semaine prend sa place dans les onglets (jamais bloquant)
+    if (r && r.ok && typeof oggRanger_ === 'function') { try { oggRanger_(ss, plgAujourdhui_(), { actif: r.nom }); } catch (err) { console.error('menuSemaineSuivante, onglets :', err && err.message); } }
     ui.alert('Créer la semaine suivante', r.message, ui.ButtonSet.OK);
     return r;
   });
 }
 function plgCreerSuivante_(ss) {
   const depuis = plgSemaineActive_(ss), s = plgLireSemaine_(depuis), listes = plgListes_(ss);
-  const suivante = plSemaineSuivante_(s, listes.index), nom = plNomOnglet_(suivante.lundi);
+  // Lot 16 : une tâche d'atelier qui porte un numéro de série n'est PAS recopiée (elle se replace à la main)
+  const reg = srgRegistre_(ss);
+  // (relecture du 11/12/2026) les titres réglés type par type (RÉGLAGES ATELIER, colonne J) partent aussi avec leur série
+  let indexTitres = listes.index;
+  try { if (reg) indexTitres = Object.assign({}, listes.index, { taches: ((listes.index && listes.index.taches) || []).concat(srTitres_(srgReglages_(ss).types)) }); }
+  catch (err) { console.error('titres des types :', err && err.message); }
+  // (planning 1.13) une ligne « ⏳… » (série qui attend son numéro) n'est jamais recopiée non plus, même si sa ligne de SÉRIES a disparu
+  const suivante = plSemaineSuivante_(s, indexTitres, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) || plEstLigneAttente_(ligne) : null), nom = plNomOnglet_(suivante.lundi);
+  // planning 1.10 : les renforts à l'atelier (SALARIÉS, colonne G) — celui dont le renfort commence y entre, celui dont il est fini en sort
+  let renfort = { faits: [], remarques: [] };
+  try { if (typeof pagSalaries_ === 'function') renfort = plAppliquerRenforts_(suivante, pagRenforts_(pagSalaries_(ss)), true); } catch (err) { console.error('créer la semaine suivante, renforts :', err && err.message); }
   const deja = ss.getSheetByName(nom);
-  if (deja) { ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
+  if (deja) { try { if (deja.isSheetHidden()) deja.showSheet(); } catch (err) {} ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
   ss.setActiveSheet(sh);
-  return { ok: true, nom: nom, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars, les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
-    + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.' };
+  // Planning 1.6 : les placements gardés pour cette semaine (PRÉVISION ATELIER) y sont écrits tout de suite, puis tout est recompté
+  const calcul = reg ? plgRecalculerAtelier_(ss) : null, verses = calcul && calcul.verses ? calcul.verses : 0;
+  const nonVerses = calcul ? (calcul.ecarts || []).filter(x => x.indexOf('pas encore versé') > -1) : [];
+  return { ok: true, nom: nom, verses: verses, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars' + (renfort.faits.length ? ' (sauf le renfort à l’atelier : ' + renfort.faits.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + ')' : '')
+    + ', les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
+    + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
+    + (reg ? ' Les séries d’atelier de la semaine d’avant (B0012…) non plus.' : '')
+    + (renfort.remarques.length ? '\n\n⚠ Renfort à l’atelier : ' + renfort.remarques.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + '.' : '')
+    + (verses ? '\n\n' + verses + ' placement(s) prévu(s) dans l’onglet PRÉVISION ATELIER ont été écrits dans les cases de l’atelier.' : '')
+    + (nonVerses.length ? '\n\n⚠ Pas écrit(s) : ' + nonVerses.slice(0, 8).join(' ; ') + '.' : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──
@@ -303,6 +536,9 @@ function plgAjouter_(ss, nom, equipe) {
   });
   if (!faites) return { ok: false, message: premier ? premier.message : 'Rien à faire.' };
   plgNoterSalarie_(ss, nom, equipe, vehicule);
+  // planning 1.10 : ajouté à l'atelier par ce menu, il y est pour de bon (une ancienne marque de renfort est effacée) ; son initiale et sa couleur sont fixées
+  if (equipe === 'atelier') { try { plgMarquerRenfort_(ss, nom, null); plgFixerAtelier_(ss); } catch (err) { console.error('ajouter un gars, initiales :', err && err.message); } }
+  if (equipe === 'atelier') plgRecalculerAtelier_(ss);      // planning 1.6 : PRÉVISION ATELIER suit
   return { ok: true, semaines: faites, message: premier.ok ? premier.message + (faites > 1 ? ' Fait aussi dans les ' + (faites - 1) + ' semaine(s) suivante(s).' : '')
     : 'Il y était déjà dans cette semaine ; ajouté dans ' + faites + ' semaine(s) suivante(s).' };
 }
@@ -332,7 +568,159 @@ function plgRetirer_(ss, nom, aBlanc) {
     if (!aBlanc) plgEcrireSemaine_(ss, x.sh, r.semaine, listes);
   });
   if (!faites) return { ok: false, message: '« ' + plTexte_(nom) + ' » n’est ni dans cette semaine ni dans les suivantes. Vérifie l’orthographe.' };
-  return { ok: true, semaines: faites, avaitDesSaisies: saisies, message: '« ' + plTexte_(nom) + ' » est retiré de ' + faites + ' semaine(s).' };
+  if (!aBlanc) plgRecalculerAtelier_(ss);      // planning 1.6 : PRÉVISION ATELIER suit (ses placements gardés pour plus tard sont signalés)
+  // (relecture du 11/12) retiré à la main alors que son renfort court encore : la marque le ramènerait à « Créer la semaine suivante » — c'est dit
+  let note = '';
+  try {
+    const f = typeof pagSalaries_ === 'function' ? pagSalaries_(ss).parNom[plNorm_(nom)] : null;
+    if (f && f.renfort && f.renfort.a >= plNomOnglet_(plLundi_(plgAujourdhui_()))) note = '\n\n⚠ Son renfort à l’atelier est toujours noté (' + plRenfortEcrire_(f.renfort) + ') : pour le terminer, menu « Renfort à l’atelier… », son nom, puis « 0 ».';
+  } catch (err) { console.error('retirer un gars, renfort :', err && err.message); }
+  return { ok: true, semaines: faites, avaitDesSaisies: saisies, message: '« ' + plTexte_(nom) + ' » est retiré de ' + faites + ' semaine(s).' + note };
+}
+// ── Planning 1.10 : SALARIÉS, colonnes E à G (l'initiale et la couleur fixes de l'atelier, le renfort) ──
+// Les titres sont posés seulement si les trois colonnes sont VIDES ; si elles portent autre chose, rien n'est écrit, et c'est dit.
+// La colonne D (« Compte de l'appli », verrouillée) n'est jamais touchée.
+function plgSalariesAtelier_(ss) {
+  const sh = ss.getSheetByName(PL_ONGLETS.salaries);
+  if (!sh) return { ok: false, message: '⚠ Onglet ' + PL_ONGLETS.salaries + ' introuvable : les initiales et les couleurs de l’atelier ne peuvent pas y être fixées.' };
+  const A = PL_SAL_A, nb = A.titres.length;
+  if (sh.getMaxColumns() < A.colRenfort) sh.insertColumnsAfter(sh.getMaxColumns(), A.colRenfort - sh.getMaxColumns());
+  const n = Math.max(1, sh.getLastRow()), v = sh.getRange(1, A.colCode, n, nb).getValues();
+  if (A.reperes.every((r, k) => plNorm_(v[0][k]).indexOf(r) === 0)) return { ok: true, sh: sh, cree: false };
+  const occupe = v.map(r => r.map(plTexte_).filter(Boolean)[0]).filter(Boolean)[0];
+  if (occupe) return { ok: false, message: '⚠ Onglet ' + PL_ONGLETS.salaries + ' : les colonnes E à G portent déjà autre chose (« ' + occupe.slice(0, 30) + ' »). Les initiales et les couleurs fixes de l’atelier, et le renfort, '
+    + 'ne sont pas installés : libère ces trois colonnes, puis relance « Vérifier l’atelier ».' };
+  sh.getRange(1, A.colCode, 1, nb).setValues([A.titres]).setFontWeight('bold');
+  const lignes = Math.max(1, Math.min(sh.getMaxRows() - 1, Math.max(200, n)));
+  sh.getRange(2, A.colCode, lignes, 1).setNumberFormat('@');
+  sh.getRange(2, A.colRenfort, lignes, 1).setNumberFormat('@');
+  return { ok: true, sh: sh, cree: true };
+}
+// L'initiale et la couleur des gars affichés dans PRÉVISION ATELIER sont écrites dans SALARIÉS quand leur case est VIDE (une case
+// remplie n'est jamais réécrite). Appelée par les menus seulement (« Vérifier l'atelier », « Ajouter un gars », « Renfort à
+// l'atelier ») : jamais pendant une frappe, jamais la nuit. Rend les lignes à dire.
+function plgFixerAtelier_(ss) {
+  const dits = [];
+  if (typeof pagLire_ !== 'function' || !ss.getSheetByName(PA_ONGLETS.prevision)) return dits;
+  const inst = plgSalariesAtelier_(ss);
+  if (!inst.ok) return [inst.message];
+  if (inst.cree) dits.push('✅ Onglet ' + PL_ONGLETS.salaries + ' : colonnes « Initiales à l’atelier », « Couleur à l’atelier (1 à 8) » et « Renfort à l’atelier » ajoutées (E à G).');
+  const lu = pagLire_(ss, plgAujourdhui_());
+  if (!lu) return dits;
+  const sh = inst.sh, A = PL_SAL_A, fiche = lu.aVenir.fiche || {}, gars = paGarsFixes_(lu.gars.map(g => g.nom), fiche), fixes = [];
+  gars.forEach(g => {
+    if (g.fixe.code && g.fixe.numero) return;
+    const f = fiche[plNorm_(g.nom)];
+    let ligne = f ? f.ligne : 0;
+    if (!ligne) { ligne = Math.max(2, sh.getLastRow() + 1); sh.getRange(ligne, 1, 1, 3).setNumberFormat('@').setValues([[g.nom, 'Atelier', '']]); }
+    const codeEcrit = f ? plTexte_(f.code) : '', numeroEcrit = f ? plTexte_(f.numero) : '';
+    if (!g.fixe.code && !codeEcrit) sh.getRange(ligne, A.colCode).setNumberFormat('@').setValue(g.code);
+    if (!g.fixe.numero && !numeroEcrit) sh.getRange(ligne, A.colCouleur).setValue(g.numero);
+    if ((!g.fixe.code && !codeEcrit) || (!g.fixe.numero && !numeroEcrit)) fixes.push(g.nom + ' (' + g.code + ', couleur ' + g.numero + ')');
+    if (!g.fixe.code && codeEcrit) dits.push('⚠ ' + PL_ONGLETS.salaries + ' : l’initiale « ' + codeEcrit + ' » de ' + g.nom + ' est déjà celle d’un autre gars de l’atelier (ou n’est pas lisible) : il est affiché « ' + g.code + ' ». Corrige sa case, colonne E.');
+    if (!g.fixe.numero && numeroEcrit) dits.push('⚠ ' + PL_ONGLETS.salaries + ' : la couleur « ' + numeroEcrit + ' » de ' + g.nom + ' est déjà celle d’un autre gars de l’atelier (ou n’est pas un numéro de 1 à ' + PA_COULEURS.length + ') : il a la couleur ' + g.numero + '. Corrige sa case, colonne F.');
+  });
+  if (fixes.length) dits.push('✅ ' + PL_ONGLETS.salaries + ' : initiale et couleur fixées pour ' + fixes.join(', ') + '. Tu peux les changer (colonnes E et F), puis relancer « Vérifier l’atelier ».');
+  return dits;
+}
+// La marque de renfort d'un gars (colonne G) : écrite, ou effacée (renfort = null). Le gars est noté dans SALARIÉS s'il n'y est pas.
+function plgMarquerRenfort_(ss, nom, renfort) {
+  const inst = plgSalariesAtelier_(ss);
+  if (!inst.ok) return inst;
+  const sh = inst.sh, n = sh.getLastRow(), noms = n >= 2 ? sh.getRange(2, 1, n - 1, 1).getValues() : [];
+  let ligne = noms.findIndex(r => plNorm_(r[0]) === plNorm_(nom)) + 2;
+  if (ligne < 2) {
+    if (!renfort) return { ok: true };
+    ligne = Math.max(2, n + 1);
+    sh.getRange(ligne, 1, 1, 3).setNumberFormat('@').setValues([[plTexte_(nom), 'Atelier', '']]);
+  }
+  const texte = plRenfortEcrire_(renfort);
+  if (!texte && !plTexte_(sh.getRange(ligne, PL_SAL_A.colRenfort).getValue())) return { ok: true };
+  sh.getRange(ligne, PL_SAL_A.colRenfort).setNumberFormat('@').setValue(texte);
+  return { ok: true };
+}
+// ── Planning 1.10 : RENFORT À L'ATELIER — un gars (un poseur, un intérimaire) à l'atelier pour quelques semaines ──
+function menuRenfortAtelier() {
+  return plgCommande_('Renfort à l’atelier', (ss, ui) => {
+    const titre = 'Renfort à l’atelier';
+    const rep = ui.prompt(titre, 'Qui vient en renfort à l’atelier ?\n\nSon nom comme dans le planning (un poseur), ou le nom d’un intérimaire (exemple : Kévin L.) :', ui.ButtonSet.OK_CANCEL);
+    if (rep.getSelectedButton() !== ui.Button.OK) return null;
+    const qui = plgRenfortQui_(ss, rep.getResponseText());
+    if (qui.erreur) { ui.alert(titre, qui.erreur, ui.ButtonSet.OK); return qui; }
+    if (!qui.connu && ui.alert(titre, '« ' + qui.nom + ' » n’est pas dans le planning.\n\nC’est un NOUVEAU gars (un intérimaire) ?\n\nOui = je le crée. Non = j’arrête (vérifie l’orthographe du nom).', ui.ButtonSet.YES_NO) !== ui.Button.YES) return null;
+    const actuel = qui.renfort ? 'Renfort actuel de ' + qui.nom + ' : ' + plRenfortEcrire_(qui.renfort) + '.\n\n' : '';
+    const sem = ui.prompt(titre, actuel + qui.nom + ' : de quelle semaine à quelle semaine ?\n\nExemples : « 3 » (la semaine 3 seule) ; « 3 à 5 ». Pour terminer son renfort : « 0 ».', ui.ButtonSet.OK_CANCEL);
+    if (sem.getSelectedButton() !== ui.Button.OK) return null;
+    const r = plgRenfort_(ss, qui, sem.getResponseText());
+    ui.alert(titre, r.message, ui.ButtonSet.OK);
+    return r;
+  });
+}
+// Qui est désigné : un gars du planning (semaine en cours et suivantes) ou de SALARIÉS, par son nom ou par le début de son nom ;
+// sinon un nouveau gars. Rend { nom, connu, pose (il a une ligne de pose : il y reviendra), renfort (sa marque actuelle), vehicule }, ou { erreur }.
+function plgRenfortQui_(ss, saisie) {
+  const t = plTexte_(saisie);
+  if (!t) return { erreur: 'Écris d’abord le nom du gars.' };
+  const lundi0 = plLundi_(plgAujourdhui_()), semaines = plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi0).map(x => plgLireSemaine_(x.sh));
+  const sal = pagSalaries_(ss), noms = [], ajouter = n => { const x = plTexte_(n); if (x && !noms.some(y => plNorm_(y) === plNorm_(x))) noms.push(x); };
+  semaines.forEach(s => s.pose.concat(s.atelier).forEach(g => ajouter(g.nom)));
+  Object.keys(sal.parNom).forEach(k => ajouter(sal.parNom[k].nom));
+  const exact = noms.filter(n => plNorm_(n) === plNorm_(t)), debut = noms.filter(n => plNorm_(n).indexOf(plNorm_(t)) === 0);
+  if (!exact.length && debut.length > 1) return { erreur: '« ' + t.slice(0, 30) + ' » désigne plusieurs gars (' + debut.join(', ') + ') : écris un nom plus long.' };
+  const nom = exact[0] || debut[0] || t, fiche = sal.parNom[plNorm_(nom)] || null;
+  const aLaPose = semaines.some(s => s.pose.some(g => plNorm_(g.nom) === plNorm_(nom))), aLAtelier = semaines.some(s => s.atelier.some(g => plNorm_(g.nom) === plNorm_(nom)));
+  const renfort = fiche ? fiche.renfort : null;
+  // (relecture du 11/12) un gars qui a une ligne à l'atelier SANS marque de renfort est un gars de l'atelier : le menu ne le prend jamais
+  // pour un renfort (une faute de nom l'aurait retiré de l'atelier à la fin du « renfort »)
+  if (!renfort && aLAtelier) return { erreur: nom + ' est déjà à l’atelier dans le planning, sans renfort noté : c’est un gars de l’atelier, rien n’est changé.\n\n'
+    + 'Le renfort sert à y amener un poseur ou un intérimaire pour quelques semaines. Pour retirer ' + nom + ' de l’atelier : menu « Retirer un gars… ».' };
+  // … et un gars qui a une ligne de pose y revient toujours, même si une vieille marque (un ancien intérimaire) ne le disait pas
+  return { nom: nom, connu: !!(exact.length || debut.length), pose: aLaPose || !!(renfort && renfort.pose), renfort: renfort, vehicule: fiche ? fiche.vehicule : '' };
+}
+// Le renfort est noté (SALARIÉS, colonne G) et les semaines déjà créées, à partir de la semaine en cours, sont mises d'accord.
+// Les semaines passées ne changent jamais ; les semaines pas encore créées suivront à « Créer la semaine suivante ».
+function plgRenfort_(ss, qui, saisie) {
+  if (!qui || qui.erreur) return { ok: false, message: 'Pas fait : ' + (qui ? qui.erreur : 'aucun gars n’est désigné') };
+  const aujourdhui = plgAujourdhui_(), lundi0 = plLundi_(aujourdhui), courante = plNomOnglet_(lundi0);
+  const lu = plRenfortSaisie_(saisie, x => { const s = cdSemaine_(plTexte_(x), aujourdhui); return s && !s.erreur && s.code && !s.estimee ? s.code : ''; });
+  if (lu.erreur) return { ok: false, message: 'Pas fait : ' + lu.erreur + '.' };
+  let marque = null, encore = '';
+  if (lu.fin) {
+    if (!qui.renfort) return { ok: false, message: 'Pas fait : ' + qui.nom + ' n’a pas de renfort en cours, il n’y a rien à terminer.' };
+    // TERMINER : le renfort s'arrête à la fin de la semaine dernière — ou, si sa ligne d'atelier porte encore quelque chose dans une
+    // semaine déjà créée, à la fin de la DERNIÈRE de ces semaines-là (rien n'est jamais effacé, et aucune ligne ne reste sans marque)
+    let fin = plNomOnglet_(plDecaler_(lundi0, -7));
+    plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi0).forEach(x => {
+      const g = plgLireSemaine_(x.sh).atelier.filter(y => plNorm_(y.nom) === plNorm_(qui.nom))[0], code = plNomOnglet_(x.lundi);
+      if (g && g.jours.some(v => plTexte_(v)) && code > fin && code <= qui.renfort.a) { fin = code; encore = code; }
+    });
+    marque = { de: qui.renfort.de, a: fin, pose: !!qui.pose };
+  } else {
+    if (lu.a < courante) return { ok: false, message: 'Pas fait : la semaine ' + lu.a + ' est déjà passée (nous sommes en ' + courante + ').' };
+    marque = { de: lu.de, a: lu.a, pose: !!qui.pose };
+  }
+  const inst = plgSalariesAtelier_(ss);
+  if (!inst.ok) return { ok: false, message: inst.message };
+  const listes = plgListes_(ss), faits = [], remarques = [], onglets = plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi0);
+  let vehicule = plTexte_(qui.vehicule);
+  onglets.forEach(x => { if (vehicule) return; const g = plgLireSemaine_(x.sh).pose.filter(y => plNorm_(y.nom) === plNorm_(qui.nom))[0]; if (g) vehicule = plTexte_(g.vehicule); });
+  onglets.forEach(x => {
+    const r = plAppliquerRenforts_(plgLireSemaine_(x.sh), [{ nom: qui.nom, de: marque.de, a: marque.a, pose: marque.pose, vehicule: vehicule,
+      ancien: qui.renfort ? { de: qui.renfort.de, a: qui.renfort.a } : null }], false);     // un renfort raccourci ou déplacé : les semaines qui n'y sont plus sont défaites
+    if (r.faits.length) plgEcrireSemaine_(ss, x.sh, r.semaine, listes);
+    r.faits.forEach(f => faits.push(f)); r.remarques.forEach(f => remarques.push(f));
+  });
+  plgNoterSalarie_(ss, qui.nom, marque.pose ? 'pose' : 'atelier', vehicule);
+  plgMarquerRenfort_(ss, qui.nom, marque.de <= marque.a ? marque : null);
+  try { plgFixerAtelier_(ss).forEach(x => { if (x.indexOf('⚠') === 0) remarques.push(x.replace(/^⚠\s*/, '')); }); } catch (err) { console.error('renfort à l’atelier, initiales :', err && err.message); }
+  plgRecalculerAtelier_(ss);
+  const tete = lu.fin ? (encore ? 'Le renfort de ' + qui.nom + ' s’arrête à la fin de la semaine ' + encore + ' : sa ligne d’atelier porte encore quelque chose jusque-là (retire-le et relance « 0 » pour l’arrêter plus tôt).'
+    : 'Le renfort de ' + qui.nom + ' est terminé.') : qui.nom + ' est en renfort à l’atelier ' + (marque.de === marque.a ? 'la semaine ' + marque.de : 'de ' + marque.de + ' à ' + marque.a) + (marque.pose ? ', puis il revient à la pose' : '') + '.';
+  return { ok: true, marque: marque, faits: faits, remarques: remarques, message: tete
+    + (faits.length ? '\n\nDans les semaines déjà créées :\n• ' + faits.join('\n• ') : '\n\nAucune semaine déjà créée n’a changé.')
+    + (remarques.length ? '\n\n⚠ À regarder :\n• ' + remarques.join('\n• ') : '')
+    + (lu.fin ? '' : '\n\nLes semaines pas encore créées suivront toutes seules, à « Créer la semaine suivante ». Il ne compte dans la charge de l’atelier que ces semaines-là.'
+      + (marque.pose ? ' Pendant son renfort, il n’a plus de ligne de pose : il ne reçoit pas de chantier dans l’appli ces semaines-là.' : '')) };
 }
 // Le véhicule habituel d'un gars, lu dans SALARIÉS ('' s'il n'y est pas)
 function plgVehiculeHabituel_(ss, nom) {
@@ -359,6 +747,13 @@ function menuVerifier() {
       ? r.remarques.slice(0, 25).join('\n') + (r.remarques.length > 25 ? '\n… et ' + (r.remarques.length - 25) + ' autre(s).' : '')
       : 'Rien à signaler.';
     ui.alert('Vérifier la semaine ' + r.nom, 'La semaine a été remise d’aplomb (saisies complétées, couleurs, ordre alphabétique).\n\n' + texte, ui.ButtonSet.OK);
+    // planning 1.3 : les tâches de l'atelier qui ne sont pas dans la liste — proposer de les y ajouter
+    if (r.horsListe.length) {
+      const liste = r.horsListe.slice(0, 15).map(x => '• ' + x).join('\n');
+      const oui = ui.alert('Tâches de l’atelier hors liste', 'Ces tâches sont écrites dans la semaine, mais ne sont pas dans la liste des tâches (onglet ' + PL_ONGLETS.listes + ', colonne K) :\n' + liste
+        + '\n\nLes ajouter à la liste ? Elles seront alors reconnues par leur début (3 lettres) ou par leurs initiales.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) { r.ajoutees = plgAjouterTaches_(ss, r.horsListe); ui.alert('Tâches de l’atelier', r.ajoutees + ' tâche(s) ajoutée(s) à la liste.', ui.ButtonSet.OK); }
+    }
     return r;
   });
 }
@@ -378,7 +773,21 @@ function plgVerifier_(ss, onglet) {
   const resultat = sh.getRange(PL_S.ligPublier, PL_S.colVerifEtat);
   resultat.setValue(plResumeVerif_(r.remarques, plgQuand_()));
   if (r.remarques.length) resultat.setNote(r.remarques.slice(0, 40).join('\n'));
-  return { nom: sh.getName(), remarques: r.remarques };
+  return { nom: sh.getName(), remarques: r.remarques, horsListe: r.horsListe || [] };
+}
+// Planning 1.3 — ajoute des tâches à la liste des tâches de l'atelier (LISTES, colonne K), sous la dernière ; jamais de doublon.
+// Rend le nombre de tâches ajoutées.
+function plgAjouterTaches_(ss, taches) {
+  const li = ss.getSheetByName(PL_ONGLETS.listes);
+  if (!li) return 0;
+  const n = Math.max(1, Math.min(PL_L.max, li.getLastRow() - PL_L.lig1 + 1));
+  const v = li.getRange(PL_L.lig1, PL_L.colTache, n, 1).getValues().map(x => plTexte_(x[0])), deja = {}, nouvelles = [];
+  let dernier = 0;
+  v.forEach((x, i) => { if (x) { deja[plNorm_(x)] = true; dernier = i + 1; } });
+  (taches || []).forEach(x => { const tache = plTexte_(x); if (tache && !deja[plNorm_(tache)]) { deja[plNorm_(tache)] = true; nouvelles.push([tache]); } });
+  if (!nouvelles.length) return 0;
+  li.getRange(PL_L.lig1 + dernier, PL_L.colTache, nouvelles.length, 1).setNumberFormat('@').setValues(nouvelles);
+  return nouvelles.length;
 }
 
 // ── Affiche A3, en un geste (menu, ou raccourci clavier d'une macro) : la semaine est vérifiée, l'affiche refaite dans un onglet
@@ -475,8 +884,181 @@ function plgInstaller_(ss) {
   } else faits.push('• Il y a déjà des semaines : aucune n’a été créée.');
   return faits;
 }
+// Le nom de l'onglet ouvert (à lire AVANT de créer un onglet : Google ouvre tout onglet qu'il crée)
+function plgActif_(ss) { try { const a = ss.getActiveSheet(); return a ? a.getName() : ''; } catch (err) { return ''; } }
+// Planning 1.8 : une commande qui vient de CRÉER un onglet (PRÉVISION ATELIER, PLACEMENTS À VENIR…) range tout de suite les
+// onglets : le nouvel onglet va à sa place, l'onglet technique est caché, sans attendre la nuit ni « Ranger les onglets ».
+// bilan = les lignes de la commande ; actif = l'onglet ouvert avant elle (il le reste). Rend les lignes à ajouter au bilan.
+function plgRangerApresCreation_(ss, actif, bilan) {
+  if (typeof oggRanger_ !== 'function' || !bilan.some(x => /^✅ Onglet .* créé/.test(x))) return [];
+  try {
+    const r = oggRanger_(ss, plgAujourdhui_(), { actif: actif || '' });
+    if (!r.ok) return [];                                  // aucune semaine dans le classeur : rien à ranger
+    return ['✅ Onglets rangés : ' + ogTexte_({ accueil: r.accueil, deplaces: r.deplaces, masques: r.masques, colores: r.colores }) + '.']
+      .concat(r.remarques.map(x => '⚠ Rangement des onglets : ' + x + '.'));
+  } catch (err) { return ['⚠ Les onglets n’ont pas pu être rangés (' + String(err && err.message).slice(0, 100) + ') : menu « Ranger les onglets ».']; }
+}
+// ── Lot 16 : les séries d'atelier ──
+function menuInstallerSeries() {
+  return plgCommande_('Installer les séries d’atelier', (ss, ui) => {
+    const actif = plgActif_(ss), r = srgInstaller_(ss);
+    plgRangerApresCreation_(ss, actif, r).forEach(x => r.push(x));
+    ui.alert('Installer les séries d’atelier', r.join('\n'), ui.ButtonSet.OK);
+    return r;
+  });
+}
+// ── Lot 16 C : les commandes d'atelier ──
+function menuInstallerCommandes() {
+  return plgCommande_('Installer les commandes d’atelier', (ss, ui) => {
+    const r = cdgInstaller_(ss, plgAujourdhui_()), faits = r.faits.slice();
+    // La reprise du premier jour : sans cela, toutes les séries déjà en cours sortiraient dans « À COMMANDER »
+    // (posée une fois, à la première installation allée au bout : une installation coupée en route la repose à la relance)
+    const n = r.premiere && r.aCommander ? r.aCommander[CD_FAM.portes].concat(r.aCommander[CD_FAM.vitrage]).filter((x, k, t) => t.indexOf(x) === k).length : 0;
+    if (n) {
+      const oui = ui.alert('Installer les commandes d’atelier', n + ' série(s) en cours n’ont pas de ligne de commande (' + cdResume_(r.aCommander) + ').\n\n'
+        + 'Les marquer « ' + CD_SANS + ' » (rien à commander) ? Tu effaceras ensuite « ' + CD_SANS + ' » sur les quelques séries réellement à commander '
+        + '(onglet ' + SR_ONGLETS.series + ', colonnes « Portes commandées » et « Vitrage commandé »).\n\nNon : elles restent toutes dans l’onglet ' + CD_ONGLETS.aCommander + '.', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      faits.push(oui ? '✅ ' + cdgMarquerSans_(ss, plgAujourdhui_()) + ' case(s) marquée(s) « ' + CD_SANS + ' » dans ' + SR_ONGLETS.series + '.' : '• Les séries en cours sont laissées dans ' + CD_ONGLETS.aCommander + '.');
+    }
+    ui.alert('Installer les commandes d’atelier', faits.join('\n'), ui.ButtonSet.OK);
+    return faits;
+  });
+}
+function menuAfficherCommandes() {
+  return plgCommande_('Afficher toutes les commandes', (ss, ui) => {
+    const fait = cdgAfficherTout_(ss);
+    ui.alert('Afficher toutes les commandes', fait ? 'Toutes les lignes de l’onglet ' + CD_ONGLETS.commandes + ' sont visibles. Les commandes reçues depuis plus de ' + CD_MASQUER_RECUES_JOURS + ' jours et les annulées depuis plus de ' + CD_MASQUER_JOURS
+      + ' jours seront masquées de nouveau au prochain passage de nuit (ou à « Vérifier l’atelier »).' : 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.', ui.ButtonSet.OK);
+    return fait;
+  });
+}
+// Planning 1.9 : ranger COMMANDES (les reçues dont le N° BL est rempli descendent sous les commandes en cours), puis le calcul
+function menuRangerCommandes() {
+  return plgCommande_('Ranger les commandes', (ss, ui) => {
+    const r = cdgSousVerrou_(() => { const x = cdgRanger_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
+    ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
+      : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
+      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues (N° BL rempli), la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
+      : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
+    return r;
+  });
+}
+// Vérifier l'atelier : refait le calcul des états, masque les séries faites depuis 7 jours, et dit ce qui est à regarder. Ne bloque
+// jamais rien. Lot 16 C : fait de même pour les commandes. Planning 1.6 : crée l'onglet PRÉVISION ATELIER s'il manque, retire les
+// anciennes zones à droite des semaines, redessine la prévision EN ENTIER et liste les écarts entre les deux vues.
+function menuVerifierAtelier() {
+  return plgCommande_('Vérifier l’atelier', (ss, ui) => {
+    const r = plgVerifierAtelier_(ss);
+    ui.alert('Vérifier l’atelier', r.message, ui.ButtonSet.OK);
+    // (planning 1.11) les titres de tâche restés seuls dans les semaines à venir : retirés seulement sur accord (rien ne distingue
+    // un reste d'un mot tapé seul à la main)
+    if (r.titresSeuls && r.titresSeuls.length && typeof pagTitresSemaines_ === 'function') {
+      const oui = ui.alert('Titres de tâche seuls', r.titresSeuls.length + ' titre(s) de tâche sans rien dessous, à partir d’aujourd’hui :\n' + pagTexteTitresSeuls_(r.titresSeuls)
+        + '.\n\nLes retirer des semaines ? (Oui : ils sont effacés, le reste des cases ne bouge pas. Non : rien n’est touché.)', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) {
+        const x = pagTitresSemaines_(ss, plgAujourdhui_(), true);
+        r.titresRetires = x.retires;
+        ui.alert('Titres de tâche seuls', x.retires + ' titre(s) retiré(s).', ui.ButtonSet.OK);
+      }
+    }
+    // (planning 1.12) une série faite (ou annulée) encore écrite dans des cases à venir : retirée de ces cases seulement sur accord
+    if (r.fermees && r.fermees.length && typeof pagFermees_ === 'function') {
+      const oui = ui.alert('Séries faites ou annulées encore placées', 'Ces séries sont fermées, mais encore écrites dans des cases à venir :\n' + pagTexteFermees_(r.fermees)
+        + '\n\nLes retirer de ces cases ? (Oui : la série est retirée de ces cases-là, le reste de chaque case ne bouge pas, les jours passés non plus. Non : rien n’est touché.)', ui.ButtonSet.YES_NO) === ui.Button.YES;
+      if (oui) {
+        const x = pagFermees_(ss, plgAujourdhui_(), true);
+        r.fermeesRetirees = x.retirees;
+        try { srgCalculer_(ss, plgAujourdhui_(), { force: true }); } catch (err) { console.error('vérifier l’atelier, après le retrait :', err && err.message); }
+        ui.alert('Séries faites ou annulées encore placées', x.retirees + ' case(s) corrigée(s).' + (x.refus.length ? '\nPas fait : ' + x.refus.slice(0, 5).join(' ; ') + '.' : ''), ui.ButtonSet.OK);
+      }
+    }
+    return r;
+  });
+}
+function plgVerifierAtelier_(ss) {
+  if (!ss.getSheetByName(SR_ONGLETS.series)) return { ok: false, remarques: [], message: 'Les séries d’atelier ne sont pas installées : menu Planning Loué → Installer les séries d’atelier.' };
+  let posees = 0;
+  const installe = [], actif = plgActif_(ss);
+  // planning 1.11 : « Faite le » passe juste avant les cases de commande (échange des colonnes 9 et 15 de SÉRIES), quand le serveur
+  // de l'appli et le programme de publication savent la lire aux deux places
+  try { const e = srgEchanger_(ss, plgAujourdhui_(), 'aller'); if (e && e.texte) installe.push(e.texte); }
+  catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : « Faite le » n’a pas pu être déplacée (' + String(err && err.message).slice(0, 120) + ').'); }
+  // (relecture du 11/12/2026) un déplacement arrêté en route : on s'arrête là, rien d'autre n'est lu ni écrit dans SÉRIES
+  srgDisposition_(ss);
+  if (SR_DISPO.bloque) return { ok: false, remarques: installe, message: (installe.length ? installe.join('\n') + '\n\n' : '') + 'Onglet ' + SR_ONGLETS.series + ' : ses colonnes ne sont pas dans un ordre connu. '
+    + 'Rien d’autre n’a été vérifié. Relance « Vérifier l’atelier » ; si ce message revient, ne touche à rien dans ' + SR_ONGLETS.series + ' et dis-le à Claude.' };
+  // … et les séries tapées dans PRÉVISION ATELIER qui attendent leur numéro
+  try {
+    const reg0 = srgRegistre_(ss), attente = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [];
+    if (attente.length) {
+      const hier = plDecaler_(plgAujourdhui_(), -1), vieilles = attente.filter(x => x.depuis && x.depuis < hier).length;
+      installe.push((vieilles ? '⚠ ' : '• ') + attente.length + ' série(s) tapée(s) dans ' + PA_ONGLETS.prevision + ' attendent leur numéro'
+        + (vieilles ? ', dont ' + vieilles + ' depuis plus d’un jour : le serveur de l’appli passe-t-il (toutes les 10 minutes) ? Les séries sont-elles allumées dans Réglages ? Essaie le bouton « Numéroter… » de la page « Séries » de l’appli.'
+          : ' (le serveur de l’appli le donne en 10 minutes ; la grille le montre au passage suivant).'));
+    }
+  } catch (err) { console.error('vérifier l’atelier, séries en attente :', err && err.message); }
+  if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
+  if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
+  plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));
+  // planning 1.9 : les titres de tâche restés seuls dans les semaines après une recopie (« Huisseries » sans sa série) sont retirés
+  if (typeof pagNettoyerTitres_ === 'function') {
+    try { pagNettoyerTitres_(ss, plgAujourdhui_()).forEach(x => installe.push(x)); }
+    catch (err) { installe.push('⚠ Les titres de tâche restés seuls dans les semaines n’ont pas pu être retirés (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  // planning 1.11 : RÉGLAGES ATELIER, l'ordre et le titre de chaque type ; les titres des semaines regroupés, les titres seuls listés
+  let titresSeuls = [];
+  try { srgTypesReglages_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ ' + SR_ONGLETS.reglages + ' : les colonnes « Ordre » et « Titre » des types n’ont pas pu être posées (' + String(err && err.message).slice(0, 100) + ').'); }
+  if (typeof pagTitresSemaines_ === 'function') {
+    try {
+      const x = pagTitresSemaines_(ss, plgAujourdhui_(), false);
+      titresSeuls = x.seuls;
+      if (x.regroupees) installe.push('✅ ' + x.regroupees + ' case(s) des semaines à venir : le même titre de tâche était écrit deux fois, ses séries sont regroupées sous un seul.');
+    } catch (err) { installe.push('⚠ Les titres de tâche des semaines n’ont pas pu être contrôlés (' + String(err && err.message).slice(0, 100) + ').'); }
+  }
+  // planning 1.9 : l'onglet SÉRIES en onglet de suivi (titres, colonnes grisées ; ne refait que ce qui manque)
+  try { srgSuivi_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').'); }
+  // planning 1.10 : l'initiale et la couleur fixes de chaque gars de l'atelier (SALARIÉS, colonnes E et F) — écrites ici, jamais pendant une frappe
+  try { plgFixerAtelier_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Les initiales et les couleurs de l’atelier n’ont pas pu être fixées dans ' + PL_ONGLETS.salaries + ' (' + String(err && err.message).slice(0, 100) + ').'); }
+  const reglages = srgReglages_(ss);
+  const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
+  const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);
+  // (planning 1.12) LA GRILLE DIT-ELLE TOUTES LES SÉRIES DE SÉRIES ? Contrôlé après le dessin, et dit EN TÊTE du message (les
+  // remarques au-delà de la 25e ne sont pas affichées) ; puis la dernière panne du programme de publication, s'il y en a une.
+  let fermees = [];
+  try {
+    const a = typeof pagAJour_ === 'function' ? pagAJour_(ss) : null;
+    if (a && !a.ok) remarques.unshift('⚠ ' + PA_ONGLETS.prevision + ' ne dit pas la même chose que ' + SR_ONGLETS.series + (a.manquantes.length ? ' : ' + a.manquantes.length + ' série(s) n’y sont pas (' + a.manquantes.slice(0, 8).join(', ') + ')' : '')
+      + '. Relance « Vérifier l’atelier » ; si ce message revient, copie-le à Claude.');
+    if (r.pasDessine) remarques.unshift('⚠ ' + PA_ONGLETS.prevision + ' n’a pas été redessiné : ' + r.pasDessine + '. Copie ce message à Claude.');
+    const panne = typeof pagPannePublication_ === 'function' ? pagPannePublication_(ss) : '';
+    if (panne) remarques.unshift('⚠ Le programme de publication n’a pas pu mettre la grille à jour tout seul (' + panne + '). Elle vient d’être refaite ici ; si ce message revient, copie-le à Claude.');
+    if (typeof pagFermees_ === 'function') fermees = pagFermees_(ss, plgAujourdhui_(), false).liste;
+  } catch (err) { console.error('vérifier l’atelier, contrôle de la grille :', err && err.message); }
+  // le programme de publication doit être à la même version (sinon son calcul de nuit ignore les placements des semaines à venir)
+  if (typeof pagVersionPublication_ === 'function') { const v = pagVersionPublication_(ss); if (v) remarques.push(v); }
+  if (['TEST', 'PRODUCTION'].indexOf(reglages.env) < 0) remarques.unshift('RÉGLAGES ATELIER : la case « Environnement » doit contenir TEST ou PRODUCTION (sinon l’appli n’écrit plus dans le registre).');
+  // L'onglet des séries faites : sa formule est remise si elle a été effacée ou cassée (« #REF! » après une colonne supprimée dans SÉRIES)
+  const fa = ss.getSheetByName(SR_ONGLETS.faites);
+  if (!fa) remarques.push('Onglet ' + SR_ONGLETS.faites + ' introuvable : menu Planning Loué → Installer les séries d’atelier (le recrée, sans rien toucher d’autre).');
+  else {
+    const voulue = srFormules_('').faites, normal = t => String(t).replace(/[;,]/g, ';');
+    if (normal(fa.getRange(2, 1).getFormula()) !== normal(voulue)) {
+      srgFormule_(fa.getRange(2, 1), voulue);
+      remarques.push('Onglet ' + SR_ONGLETS.faites + ' : sa formule avait été effacée ou cassée ; elle est remise (case A2 : ne rien écrire dans cet onglet).');
+    }
+  }
+  // Lot 16 C : les commandes (après les séries : leur rappel « ⚠ » lit les semaines que le calcul des séries vient d'écrire)
+  let commandes = null;
+  try { commandes = cdgVerifier_(ss, plgAujourdhui_()); }
+  catch (err) { remarques.push('Commandes d’atelier : le contrôle n’a pas pu se faire (' + String(err && err.message).slice(0, 120) + ').'); }
+  if (commandes) commandes.remarques.forEach(x => remarques.push(x));
+  return { ok: true, remarques: remarques, ecrites: r.ecrites, posees: posees, commandes: commandes, titresSeuls: titresSeuls, fermees: fermees,
+    message: 'États recalculés (' + r.ecrites + ' cellule(s) mise(s) à jour), ' + r.masquees + ' série(s) faite(s) depuis plus de ' + SR_MASQUER_JOURS + ' jours masquée(s)'
+      + (posees ? ', anciennes zones retirées de ' + posees + ' semaine(s)' : '') + '.\n' + (commandes && commandes.resume ? commandes.resume + '\n' : '') + '\n'
+      + (remarques.length ? remarques.slice(0, 25).join('\n') + (remarques.length > 25 ? '\n… et ' + (remarques.length - 25) + ' autre(s).' : '') : 'Rien à signaler.') };
+}
 function menuAPropos() {
   const ui = SpreadsheetApp.getUi();
-  ui.alert('Planning Loué', PL_VERSION + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
+  ui.alert('Planning Loué', PL_VERSION + ' — ' + SR_VERSION + ' — ' + CD_VERSION + ' — ' + FR_VERSION + (typeof PV_VERSION === 'undefined' ? '' : ' — ' + PV_VERSION) + (typeof PA_VERSION === 'undefined' ? '' : ' — ' + PA_VERSION) + '\n\nCe programme ne touche que ce Sheet. Le PDF des gars et la liste des chantiers sont faits par le programme de publication, '
     + 'dans le compte de Loué.\n\nMode d’emploi : docs/guide-planning.md.', ui.ButtonSet.OK);
 }

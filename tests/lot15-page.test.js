@@ -100,9 +100,15 @@ function scenario() {
   await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
   await page.keyboard.type('B101');   // le curseur est déjà dans « Localisation / repère »
   r.neuve = await vue();   // carte neuve : les boutons seulement, aucune case de cote
-  await page.click('#huisseries-liste .carte [data-largeur="cotes"]'); await page.waitForTimeout(300);   // « 3 cotes » : tout noter, l'appli calcule
+  // Le bouton « Saisir les 3 cotes » est retiré (08/12). L'appli calcule encore l'avis quand des cotes sont tapées sans jugement :
+  // « Non conforme », une cote, puis un second appui sur « Non conforme » retire le choix et garde les cotes
+  r.sansTroisCotes = await page.evaluate(() => ({ boutons: Array.from(document.querySelectorAll('#huisseries-liste .carte [data-largeur]')).map(e => e.dataset.largeur), texte: document.body.innerText.indexOf('3 cotes') }));
+  await page.click('#huisseries-liste .carte [data-largeur="nok"]'); await page.waitForTimeout(300);
+  await taper('haut', '93');
+  await page.click('#huisseries-liste .carte [data-largeur="nok"]'); await page.waitForTimeout(300);   // second appui : le choix est retiré, la cote reste
   r.troisCotes = await vue();
-  await page.keyboard.type('934'); r.pendant = await vue();   // le curseur est déjà dans « Haut »
+  await page.click('#huisseries-liste .carte [data-champ="haut"]'); await page.keyboard.press('End');
+  await page.keyboard.type('4'); r.pendant = await vue();   // 93 → 934, le curseur reste dans « Haut »
   await taper('milieu', '0,935'); await page.keyboard.press('Tab');   // tapé en mètres, comme sur l'écran du télémètre
   await page.keyboard.type('936');
   r.h1 = await vue();
@@ -111,8 +117,10 @@ function scenario() {
 
   // ── 5. Deuxième huisserie : la première se replie ; cote hors plage → non conforme, case rouge, bilan avec réserves ──
   await page.click('#btn-ajout-h'); await page.waitForTimeout(400);
-  r.suivante = await vue();   // le repère « B102 » est proposé (pas de clavier), la façon de saisir « 3 cotes » est reprise
+  r.suivante = await vue();   // le repère « B102 » est proposé (pas de clavier), la carte est en saisie rapide (aucune case)
+  await page.click('#huisseries-liste .carte [data-largeur="nok"]'); await page.waitForTimeout(300);
   await taper('haut', '934'); await taper('milieu', '940'); await taper('pied', '936');
+  await page.click('#huisseries-liste .carte [data-largeur="nok"]'); await page.waitForTimeout(300);   // choix retiré : c'est l'appli qui calcule
   r.h2 = await vue();
   // Aplomb « pas bon » : la case des millimètres s'ouvre, le curseur y va
   const PAS_BON = '#huisseries-liste .carte .state-btn.nok[onclick*="choisirAplomb"]';
@@ -313,11 +321,14 @@ setTimeout(() => {
       && r.passage.chantier === 'CHANTIER TEST 1' && r.passage.env === 'local' && r.passage.largeur && /Aucune huisserie/.test(r.passage.bilan), j([r.connexion, r.bouton, r.passage]));
     verifier('envoi refusé tant qu’il manque le signataire et une huisserie', /signataire manquant/.test(r.refus) && /relevez au moins une huisserie/.test(r.refus), r.refus);
     verifier('type de porte : cote théorique 933 → plage proposée 933 à 937', j(r.plage) === j(['933', '937']), j(r.plage));
-    verifier('carte neuve : les boutons seulement, aucune case de cote ; « 3 cotes » ouvre les trois cases et la hauteur, le curseur va dans « Haut »',
-      r.neuve.cases === 0 && r.neuve.corriger === 0 && /largeur non contrôlée/.test(r.neuve.avis) && r.troisCotes.cases === 4 && r.troisCotes.actif === 'haut'
-      && j(r.troisCotes.choix) === j(['l:cotes']) && r.troisCotes.corriger === 3 && r.troisCotes.largeur, j([r.neuve, r.troisCotes]));
-    verifier('huisserie suivante : le repère d’après est proposé (B101 → B102) sans ouvrir le clavier, « 3 cotes » est repris',
-      r.suivante.repere === 'B102' && r.suivante.actif !== 'repere' && r.suivante.cases === 4 && j(r.suivante.choix) === j(['l:cotes']), j(r.suivante));
+    verifier('carte neuve : « Conforme » et « Non conforme » seulement (plus de bouton « 3 cotes »), aucune case de cote',
+      r.neuve.cases === 0 && r.neuve.corriger === 0 && /largeur non contrôlée/.test(r.neuve.avis) && j(r.sansTroisCotes.boutons) === j(['ok', 'nok']) && r.sansTroisCotes.texte === -1,
+      j([r.neuve, r.sansTroisCotes]));
+    verifier('« Non conforme » retiré après une cote : la cote reste dans ses trois cases, l’appli calcule (« Corriger l’avis » proposé)',
+      r.troisCotes.cases === 3 && j(r.troisCotes.valeurs) === j(['93', '', '']) && j(r.troisCotes.choix) === j([]) && r.troisCotes.corriger === 3
+      && /pas assez de jeu en haut \(93\)/.test(r.troisCotes.avis) && r.troisCotes.largeur, j(r.troisCotes));
+    verifier('huisserie suivante : le repère d’après est proposé (B101 → B102) sans ouvrir le clavier, en saisie rapide (aucune case)',
+      r.suivante.repere === 'B102' && r.suivante.actif !== 'repere' && r.suivante.cases === 0 && j(r.suivante.choix) === j([]), j(r.suivante));
     verifier('pendant la frappe : pas d’avis « conforme » trop tôt, et le curseur reste dans la case',
       /Non évaluée \(cotes de largeur incomplètes\)/.test(r.pendant.avis) && r.pendant.actif === 'haut', j(r.pendant));
     verifier('trois cotes dans la plage : « Conforme » ; « 0,935 » tapé en mètres devient 935', r.h1.avis === 'Conforme' && / ok$/.test(r.h1.classe) && j(r.h1.valeurs) === j(['934', '935', '936'])
@@ -367,7 +378,7 @@ setTimeout(() => {
       r.rapideCote.avis === 'Non conforme : trop de jeu au milieu (940)' && j(r.rapideCote.valeurs) === j(['', '940', '']) && j(r.rapideCote.rouges) === j(['milieu']), j(r.rapideCote));
     verifier('hauteur « non conforme » : la case s’ouvre, le curseur y va, la cote est dans l’avis ; gros boutons (48 px au moins)',
       r.hauteurActif === 'hauteur' && /hauteur non conforme \(1052\)/.test(r.rapideHauteur.avis) && j(r.rapideHauteur.choix) === j(['l:nok', 'h:nok']) && r.rapideHauteur.largeur
-      && r.rapideBoutons.length === 5 && r.rapideBoutons.every(b => b[0] >= 60 && b[1] >= 48), j([r.hauteurActif, r.rapideHauteur, r.rapideBoutons]));
+      && r.rapideBoutons.length === 4 && r.rapideBoutons.every(b => b[0] >= 60 && b[1] >= 48), j([r.hauteurActif, r.rapideHauteur, r.rapideBoutons]));
     verifier('« Conforme » après une cote tapée : la page demande avant d’effacer ; un second appui retire le choix (carte de nouveau vide)',
       r.effacer.largeur === 'ok' && r.effacer.haut === '' && /efface les cotes/.test(r.effacer.question || '') && r.effacer.apres === '' && r.effacer.vide, j(r.effacer));
     verifier('brouillon : les choix de la saisie rapide reviennent après rechargement',

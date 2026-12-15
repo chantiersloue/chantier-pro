@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur e6d3d85120 (pages fb6bc8d887)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 864852955f (pages 2c10970724)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = 'e6d3d85120';
+const EMPREINTE_SERVEUR = '864852955f';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@ const EMPREINTE_SERVEUR = 'e6d3d85120';
 // Loué Menuiserie
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION_API = 'v11.4';   // 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
+const VERSION_API = 'v11.13';   // 11.13 : « À commander » réorganisé — Quincaillerie et Outils (quantité facultative), case « urgent » (mail tout de suite au bureau, 10 par jour au plus), signalement sans repère ni commentaire ni photo accepté ; 11.12 : les séries tapées dans le planning reçoivent leur numéro ; « Faite le » lue en 9e ou en 15e colonne ; version signée dans le planning ; 11.11 : la page Séries montre le délai du registre (celui du planning) ; interrupteur « À commander (petit matériel) » dans Réglages, éteint à l'installation ; 11.10 : la semaine souhaitée d'une série n'est écrite au registre qu'à la création de sa ligne (un délai tapé dans le planning n'est plus remplacé) ; 11.9 : la précision de la fiche (bâtiment, étage, zone) va au registre des séries ; le chef d'atelier qui reçoit les fiches est un compte réglable ; le rôle Atelier donne le temps prévu ; 11.8 : plus d'étape « à valider » (toute fiche de fabrication d'un compte actif reçoit son numéro tout de suite, copie au conducteur du chantier, un conducteur annule une série avec un motif), temps prévu réservé aux conducteurs et aux admins, verifierConfig contrôle la propriété PLANNING_SHEET_ID ; 11.7 : lots 16 et 17, par-dessus le mail unique — séries d'atelier (numéro automatique « B0001 », registre dans le planning, heures et quantités par épaisseur pour la prévision de charge) et vue « Atelier » d'un chantier ; ÉTEINT tant que la case « Séries d’atelier » de l'onglet Réglages n'est pas cochée ; 11.6 : mail unique (lot 5b : un seul mail par fiche pour les adresses connues, ÉTEINT par défaut : propriété MAIL_UNIQUE), par-dessus le groupe B ; 11.5 : groupe B, par-dessus le groupe A — lots 10a-1 (« À commander » : onglet « Demandes », un mail par jour), 10a-2 (onglet « Articles », propositions pendant la frappe) et 10b (le point du vendredi : un mail par semaine à Franck) ; 11.4 : lot 14 (demande d'absence : réponse de la direction par lien signé, état pour le poseur ; ÉTEINT tant que la ligne « Adresses de la direction » de l'onglet Réglages est vide) ; 11.3 : lot 13 (« Mes notes » : les notes écrites par le compte, tous chantiers) ; 11.2 : lot 12 (réglage « tous les comptes ouvrent tous les chantiers », chantiers du planning en favoris) ; 11.1 : lot 8d (récapitulatif des notes de réunion par chantier ; ce numéro avait servi aux essais du lot 8c, les points, retirés le 19/11/2026 avant toute mise en production) ; 11.0 : lot 8b (onglet « Comptes rendus », une ligne par note de réunion) ; 10.1 : lot 5c (planning lisible par les seuls comptes, plus aucun lien de partage) ; 10.0 : lot 5 (suivi du stockage, purge sur case cochée) ; 9.1 : retrait de la lecture du dossier Plans (lot 4b) ; 9.0 : lot 4a (carnet de chantier) ; 8.0 : lot 3 (notes de chantier) ; 7.0 : lot 7 (signalements) ; 6.0 : lot 2 (comptes)
 
 // ── CONFIGURATION ──
 const SHEET_CONTACTS      = 'Contacts';
@@ -38,6 +38,21 @@ const RESERVE_ADMIN         = 20;  // destinataires gardés pour Franck : en des
 const MAX_LIBRES_PAR_FICHE  = 2;   // adresses tapées à la main acceptées par fiche
 const MAX_LIBRES_PAR_JOUR   = 10;  // adresses tapées à la main acceptées par jour, toute l'appli
 const MAX_ESSAIS_ATTENTE    = 12;  // un mail reporté est retenté toutes les 2 h, 12 fois au plus
+const MAX_GROUPE_MAIL = 40;        // lot 5b : adresses connues au plus dans un mail groupé (Google refuse plus de 50 destinataires par mail)
+
+// ── LOT 10 — « À COMMANDER » (petit matériel des poseurs) : les réglages. Les heures sont à l'heure de Paris, été comme hiver ──
+const DEMANDES_HEURE_LIMITE  = '15:45';  // du lundi au vendredi : le récapitulatif part au premier passage du réveil des 10 minutes après cette heure
+const DEMANDES_FIN_ESSAIS    = '17:30';  // si le mail n'a pas pu partir : nouvel essai toutes les 10 minutes jusqu'à cette heure, puis report au récapitulatif suivant
+const DEMANDES_MAX_PAR_JOUR  = 30;       // demandes acceptées par compte et par jour
+const DEMANDES_JOURS_LISTE   = 90;       // « Mes demandes » : les 90 derniers jours
+const DEMANDES_URGENT_MAX_JOUR = 10;     // v11.13 : demandes « urgent » envoyées tout de suite au plus par jour (tous comptes) ; les suivantes attendent le récapitulatif
+const DEMANDES_URGENT_RESERVE  = 15;     // v11.13 : pas de mail urgent s'il reste moins de ces envois dans la journée (place gardée aux signalements et au récapitulatif)
+
+// ── LOT 10b — LE POINT DU VENDREDI (un mail par semaine à Franck). Heures de Paris, été comme hiver ──
+// Mis en service par demarrerPointDuVendredi(), arrêté par arreterPointDuVendredi() (éditeur Apps Script).
+const VENDREDI_HEURE      = '14:00';  // le vendredi : le mail part au premier passage du réveil des 10 minutes après cette heure
+const VENDREDI_FIN_ESSAIS = '18:00';  // si le mail n'a pas pu partir : nouvel essai toutes les 10 minutes jusqu'à cette heure, puis abandon pour la semaine
+const VENDREDI_RAPPEL_JOURS = 7;      // rappel des signalements « Bloquant » restés « À traiter » depuis ce nombre de jours ou plus
 
 // Sous-dossiers que listerPartages() (lot 0) marque « garder » : leurs partages par lien ne sont pas retirés par retirerPartages().
 // Tout le reste est en « accès limité » depuis le lot 0.
@@ -51,6 +66,9 @@ const SOUS_DOSSIERS_PARTAGES = ['Plans'];
 //   DRIVE_ROOT_ID     : dossier racine "Loué Menuiserie - Chantiers"
 //   DRIVE_PLANNING_ID : dossier Planning
 //   EMAIL_ADMIN       : (facultatif) adresse de Franck ; sinon celle du compte qui a déployé
+//   MAIL_UNIQUE       : (facultatif, lot 5b) non | cache | conducteur — un seul mail par fiche pour les adresses connues
+//                       du Sheet. Absente ou inconnue = non (un mail par adresse). Lue à chaque fiche : le changement est
+//                       immédiat, sans nouveau déploiement. Voir modeMailUnique_() et envoyerGroupe_() dans Securite.gs.
 //   ADRESSE_APPLI     : (facultatif, lot 14) adresse des pages de l'appli pour les liens du mail d'absence ; sans elle :
 //                       l'appli de production, ou la copie d'essai sur la copie TEST. Les adresses de la direction, elles,
 //                       sont dans l'onglet « Réglages » du Sheet (voir Absences.gs).
@@ -99,6 +117,8 @@ const SOUS_DOSSIERS = {
 //    (ou Franck) en copie cachée ; chaque envoi est noté dans l'onglet Journal ;
 //  - sous RESERVE_ADMIN mails restants dans la journée, seuls les mails vers Franck partent :
 //    les autres sont reportés dans l'onglet « Mails en attente » et renvoyés toutes les 2 h.
+//  - lot 5b : selon la propriété du script MAIL_UNIQUE (non par défaut | cache | conducteur), les adresses CONNUES d'une
+//    fiche reçoivent un seul mail, en copie cachée (envoyerGroupe_). Les adresses tapées à la main ne sont pas concernées.
 
 const LIBELLES_FICHES = {
   'note'               : 'Note de réunion',
@@ -287,7 +307,10 @@ function distribuer_(o) {
   const libelle    = LIBELLES_FICHES[o.fiche] || 'Document';
   const chantierOk = ligneChantier_(o.chantier) ? String(o.chantier).trim() : '';  // jamais de texte libre dans le mail
 
-  servies.forEach(email => envoyer_(o, email, { sujet: o.sujet, texte: o.texte, html: o.html || '', bcc: '' }, 'connue'));
+  // Lot 5b : selon la propriété MAIL_UNIQUE, les adresses connues reçoivent UN mail groupé (copie cachée). Quand il n'est pas
+  // parti (réglage « non », une seule adresse, plus de MAX_GROUPE_MAIL, quota trop bas, erreur), la ligne d'avant sert telle quelle.
+  if (!envoyerGroupe_(o, servies, { sujet: o.sujet, texte: o.texte, html: o.html || '' }))
+    servies.forEach(email => envoyer_(o, email, { sujet: o.sujet, texte: o.texte, html: o.html || '', bcc: '' }, 'connue'));
   libres.forEach((email, i) => {
     if (i >= MAX_LIBRES_PAR_FICHE) {
       journal_(o, email, 'refusé', 'plus de ' + MAX_LIBRES_PAR_FICHE + ' adresses libres sur la même fiche');
@@ -312,6 +335,64 @@ function distribuer_(o) {
       nomPJ: 'Loue Menuiserie - ' + libelle + ' - ' + jour_() + '.pdf',
     }, 'libre');
   });
+}
+
+// ══════════════════════════════════════════════════════════
+// UN SEUL MAIL PAR FICHE (lot 5b) — adresses CONNUES du Sheet seulement
+// ══════════════════════════════════════════════════════════
+// Les adresses tapées à la main ne passent JAMAIS ici (règle de Franck du 16/11/2026) : elles gardent leur mail séparé.
+// envoyer_ et differer_ ne sont pas modifiées : dès que le mail groupé n'est pas possible, distribuer_ reprend le chemin
+// d'avant (un mail par adresse). Il n'y a donc jamais de mail groupé dans l'onglet « Mails en attente ».
+
+// Le réglage, lu à chaque fiche dans les Propriétés du script : 'non' (défaut), 'cache' ou 'conducteur'.
+// Absent, vide ou inconnu = 'non'. Majuscules, espaces et accent (« Caché ») sont acceptés.
+function modeMailUnique_() {
+  const v = String(propriete_('MAIL_UNIQUE')).trim().toLowerCase().replace(/é/g, 'e');
+  return v === 'cache' || v === 'conducteur' ? v : 'non';
+}
+
+// Envoie UN mail à toutes les adresses connues d'une fiche, en copie cachée. Rend true si le mail est parti.
+// Rend false sans rien envoyer — l'appelant fait alors comme avant, un mail par adresse — quand :
+//  - le réglage est « non » ;
+//  - la fiche est une demande d'absence (jamais groupée : fiche de données personnelles, et son envoi est refait au lot 14) ;
+//  - il n'y a qu'une adresse (rien à grouper), ou plus de MAX_GROUPE_MAIL ;
+//  - le quota du jour ne suffit pas pour tout le groupe, ou l'envoi entamerait la réserve de Franck (RESERVE_ADMIN) :
+//    par le chemin d'avant, les premiers partent, les autres sont reportés, et le mail à Franck part toujours ;
+//  - la préparation ou l'envoi lève une erreur (une ligne « repli » dans le Journal).
+// « À » : vide en mode « cache » ; en mode « conducteur », le conducteur du chantier S'IL EST DÉJÀ destinataire de la
+// fiche (personne n'est jamais ajouté), sinon vide.
+// m = { sujet, texte, html } : ceux du mail d'avant.
+function envoyerGroupe_(o, adresses, m) {
+  const n = adresses.length;
+  // Le réglage est lu HORS du bloc ci-dessous : si sa lecture échoue, rien n'était allumé — on fait comme avant, sans
+  // écrire au Journal une ligne « repli » qui ferait croire à un mail groupé manqué
+  let mode = 'non';
+  try { mode = modeMailUnique_(); } catch (err) { console.error('Réglage MAIL_UNIQUE illisible :', err.message); }
+  if (mode === 'non' || o.fiche === 'absence' || n < 2 || n > MAX_GROUPE_MAIL) return false;
+  try {
+    let reste = 0;
+    try { reste = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    if (reste < n || reste - n < RESERVE_ADMIN) return false;
+    let a = '', cachees = adresses;
+    if (mode === 'conducteur') {
+      const conducteurs = decouperAdresses_(emailConducteurChantier_(o.chantier)).map(x => x.toLowerCase());
+      const i = adresses.findIndex(x => conducteurs.indexOf(x.toLowerCase()) > -1);
+      if (i > -1) { a = adresses[i]; cachees = adresses.filter((x, j) => j !== i); }
+    }
+    // Le PDF n'est fabriqué qu'une fois pour tous les mails de la fiche (comme dans envoyer_)
+    if (!o._blob) o._blob = o.faireBlob();
+    const blob = o._blob.copyBlob().setName(o._blob.getName());
+    const opts = { attachments: [blob], name: NOM_ENTREPRISE, bcc: cachees.join(', ') };
+    if (m.html) opts.htmlBody = m.html;
+    GmailApp.sendEmail(a, m.sujet, m.texte, opts);   // dernière instruction du bloc : une erreur ici = rien n'est parti
+  } catch (err) {
+    console.error('Envoi groupé échoué :', err.message);
+    journal_(o, n + ' adresses connues', 'repli', 'mail groupé impossible (' + err.message + ') : un mail par adresse');
+    return false;
+  }
+  // Comme après un envoi réussi à une adresse connue : compté dans la réponse au téléphone, rien au Journal
+  adresses.forEach(email => noter_('envoyé', email));
+  return true;
 }
 
 // Envoie un mail, ou le reporte si le quota du jour est trop bas
@@ -407,6 +488,7 @@ function alerte_(texte, sorte) {
       erreur : "[Loué App] Fiche non traitée — voir l'onglet Envois",
       notes  : '[Loué App] Listes « Notes » bloquées — titres d’un onglet changés',
       comptesrendus: '[Loué App] Notes de réunion non notées — titres de l’onglet « Comptes rendus » changés',
+      demandes: '[Loué App] « À commander » bloqué — titres de l’onglet « Demandes » changés',
       photos : "[Loué App] Trop de photos aujourd'hui",
       dossiers : '[Loué App] dossiers.json illisible',
       rangement: '[Loué App] Document non rangé dans Drive',
@@ -421,11 +503,34 @@ function alerte_(texte, sorte) {
       absence   : '[Loué App] Demande d’absence partie comme avant — adresses de la direction absentes (onglet Réglages)',
       absenceenvoi: '[Loué App] Demande d’absence pas encore partie vers la direction',
       absencecorbeille: '[Loué App] Mail d’absence à supprimer à la main dans « Messages envoyés »',
+      series: '[Loué App] Fiche de fabrication : envoi à vérifier',
+      seriesregistre: '[Loué App] Registre des séries (planning) : à vérifier',
+      seriesrappel: '[Loué App] Fiches de fabrication : envoi à vérifier (rappel)',
+      seriessanscompte: '[Loué App] Fiche de fabrication partie SANS numéro de série (pas de compte actif)',
+      serieskill: '[Loué App] Numéro de série demandé par un skill : clé refusée',
+      serieschef: '[Loué App] Fiches de fabrication : le compte du chef d’atelier est mal réglé (l’atelier ne les reçoit pas)',
     }[sorte] || "[Loué App] Envoi refusé — voir l'onglet Journal";
     GmailApp.sendEmail(emailAdmin_(), sujet,
       texte + "\n\nLes cas suivants de la journée sont notés dans l'onglet « Journal » du Sheet, sans autre mail.\n\nLoué App",
       { name: NOM_ENTREPRISE });
   } catch (err) { console.error('alerte_ :', err.message); }
+}
+
+// Lot 10 — un mail au bureau (Franck), SANS pièce jointe : le récapitulatif « À commander ».
+// Même chemin que les alertes : il part tant qu'il reste UN mail dans le quota du jour (il est pris sur la réserve du bureau,
+// RESERVE_ADMIN), sans passer par l'onglet « Mails en attente » (c'est l'appelant qui décide de réessayer).
+// Rend '' si le mail est parti, sinon la raison (texte court).
+function mailBureau_(sujet, texte, html) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return 'quota de mails du jour épuisé';
+    const opts = { name: NOM_ENTREPRISE };
+    if (html) opts.htmlBody = html;
+    GmailApp.sendEmail(emailAdmin_(), sujet, texte, opts);
+    return '';
+  } catch (err) {
+    console.error('mailBureau_ :', err.message);
+    return 'erreur : ' + String(err && err.message ? err.message : err).slice(0, 200);
+  }
 }
 
 // Réserve une place dans le plafond quotidien des adresses libres
@@ -583,7 +688,11 @@ function changerCle() {
   }
   props.setProperty('CLE_JETON', aleatoire_(96));
   props.deleteProperty('CONFIRMER_CHANGER_CLE');
-  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.';
+  // La clé d'un skill (SeriesSkill.gs) était signée avec l'ancienne clé : elle ne serait plus reconnue. On l'éteint, et on le dit.
+  const skill = !!props.getProperty('SERIES_CLE_SKILL');
+  if (skill) props.deleteProperty('SERIES_CLE_SKILL');
+  const m = '✅ Nouvelle clé : tous les téléphones devront se reconnecter.'
+    + (skill ? ' La demande de numéro de série par un skill est ÉTEINTE : pour la rallumer, lancer genererCleSkill et recopier la nouvelle clé sur le PC.' : '');
   Logger.log(m); return m;
 }
 function cleJeton_() {
@@ -858,6 +967,8 @@ function moi_(compte) {
   return avecJeton_({ ok: true, code: 'OK', message: 'Bonjour ' + compte.nom, data: {
     profil: { id: compte.id, nom: compte.nom, role: compte.role, tous: compte.tous, conducteur: compte.conducteur },
     chantiers: chantiersVisibles_(compte),
+    series: serPourAccueil_(compte),   // lot 16 : { allume, atelier, conducteur } (la tuile « Séries d'atelier » de l'accueil)
+    commander: demPourAccueil_(),      // v11.11 : { allume } (la tuile « À commander », cachée tant que l'interrupteur est éteint)
     transitionJusquau: finTransition_() } }, compte);
 }
 function listes_(compte) {
@@ -866,6 +977,8 @@ function listes_(compte) {
   // lui demande de confirmer, comme pour tout chantier hors de sa liste
   d.chantiers = chantiersVisibles_(compte).filter(c => compte.tous || String(c.statut || '').trim() !== 'Terminé');
   d.partiel = !compte.tous;   // la page demande confirmation pour un chantier hors de la liste
+  // Lot 16 : les types de série proposés sur la fiche de fabrication (liste vide = réglage éteint : la page ne montre rien)
+  try { d.typesSerie = seriesAllume_() ? serTypes_().types.map(t => t.type) : []; } catch (e) { d.typesSerie = []; }
   return avecJeton_({ ok: true, code: 'OK', message: 'Listes', data: d }, compte);
 }
 function dossiersCompte_(compte, nom) {
@@ -1050,6 +1163,13 @@ function traiterComptes() {
     return 'erreur : ' + err.message;
   } finally {
     UTILISATEURS_ = null;
+    // Lot 10 : le récapitulatif « À commander » (Demandes.gs), après les comptes, SOUS LE MÊME VERROU (il n'est ni repris ni
+    // rendu là-bas) et dans son propre try/catch : s'il plante, les comptes ont déjà été traités et le verrou est rendu ;
+    // si le traitement des comptes a planté plus haut, le récapitulatif est lancé quand même.
+    try { demRecapituler_(); } catch (err) { console.error('récapitulatif « À commander » :', err && err.message ? err.message : err); }
+    // Lot 10b : le point du vendredi (PointVendredi.gs), même règle : sous le même verrou, dans son propre try/catch, après le
+    // récapitulatif (l'un qui plante n'empêche ni l'autre, ni les comptes). Hors du vendredi après 14 h, il ne lit rien.
+    try { venPasser_(); } catch (err) { console.error('point du vendredi :', err && err.message ? err.message : err); }
     verrou.releaseLock();
     // Lot 8d : les récapitulatifs des notes à refaire, APRÈS avoir rendu le verrou (une note peut partir pendant ce temps)
     recapPassage_();
@@ -1058,6 +1178,8 @@ function traiterComptes() {
     planifPassage_();
     // Lot 14 : un mail « absence acceptée » au conducteur qui n'a pas pu partir (ne fait rien s'il n'y en a pas)
     absPassage_();
+    // Lot 16 : les séries d'atelier (registre à rattraper, envoi en panne, rappel des envois à vérifier) ; ne fait rien si le réglage est éteint
+    seriesPassage_();
   }
 }
 
@@ -1449,7 +1571,11 @@ const TRAITEMENTS = {
   'signalement'        : 'traiterSignalement',   // lot 7 (Signalements.gs)
   'note-chantier'      : 'traiterNoteChantier',  // lot 3 (Notes.gs) : un nouvel élément de la liste du chantier
   'note-action'        : 'traiterNoteAction',    // lot 3 : un geste sur un élément (modifier, cocher, décocher)
+  'demande'            : 'traiterDemande',       // lot 10 (Demandes.gs) : « À commander » ou « Outil en panne », sans chantier
 };
+// Fiches qui suivent le chemin des notes de chantier : compte obligatoire (elles attendent dans le téléphone sinon), ni PDF,
+// ni mail à l'envoi, ni photo. Lot 3 : « note-chantier », « note-action » ; lot 10 : « demande ».
+function ficheSansMail_(type) { return /^note-/.test(String(type || '')) || type === 'demande'; }
 
 function doPost(e) {
   let corps;
@@ -1481,7 +1607,8 @@ function repondre_(objet) {
 function traiterFiche_(brut, contexte) {
   const nom = brut && Object.prototype.hasOwnProperty.call(TRAITEMENTS, brut.type) ? TRAITEMENTS[brut.type] : '';
   if (!nom) throw new Error('Type de fiche inconnu');
-  globalThis[nom](preparerDonnees_(brut), brut, contexte);
+  // Lot 10 : ce que rend le traitement (pour une demande : le récapitulatif où elle part) repart dans la réponse
+  return globalThis[nom](preparerDonnees_(brut), brut, contexte);
 }
 
 // Lot 2 : chaque action (sauf ping, connexion, motDePasse) passe par identifier_ : jeton valable, ou transition ouverte
@@ -1489,6 +1616,8 @@ function routerV5_(corps) {
   try {
     UTILISATEURS_ = null;   // l'onglet Utilisateurs est relu à chaque requête (un changement agit tout de suite)
     REGLAGE_TOUS_LU_ = null; PLANIFIES_LUS_ = null;   // lot 12 : le réglage « tous les chantiers » et l'onglet Planifiés aussi
+    SERIES_LU_ = null;                                // lot 16 : les réglages des séries d'atelier aussi
+    DEM_ALLUME_LU_ = null;                            // v11.11 : l'interrupteur « À commander » aussi
     if (corps.action === 'ping') {
       let fin = null;
       try { fin = finTransition_(); } catch (e) {}
@@ -1505,13 +1634,18 @@ function routerV5_(corps) {
     // Lot 14 : la réponse de la direction à une demande d'absence. Sans compte : c'est le lien signé du mail qui fait foi.
     if (corps.action === 'absenceVoir')    return absVoir_(corps);
     if (corps.action === 'absenceDecider') return absDecider_(corps);
+    // Un numéro de série demandé par un skill du PC (SeriesSkill.gs). Sans compte : c'est une clé qui fait foi. ÉTEINT tant que
+    // la propriété SERIES_CLE_SKILL n'existe pas (la réponse est alors la même quoi qu'on envoie).
+    if (corps.action === 'serieSkill') return serSkill_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'recapNotes', 'absencesMiennes'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'demandeCommande', 'recapNotes', 'absencesMiennes',
+      'series', 'serieNouvelle', 'serieAnnuler', 'seriesNumeroter', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
     // Lot 3 : une note de chantier (ou un geste sur une note) demande TOUJOURS un compte en règle : ni « compte désactivé »,
     // ni « sans compte ». Elle attend dans le téléphone (jamais de note sans auteur, rien dans l'onglet « Sans compte »).
-    const estNote = corps.action === 'fiche' && /^note-/.test(String((corps.donnees || {}).type || ''));
+    // Lot 10 : une demande « À commander » aussi (le nom du poseur vient du compte, jamais d'une saisie).
+    const estNote = corps.action === 'fiche' && ficheSansMail_((corps.donnees || {}).type);
     // Fiche ou photo d'un compte désactivé : acceptée, notée « (compte désactivé) »
     if (qui.refus && qui.desactive && envoi && !estNote) qui = { compte: { id: qui.desactive, etiquette: qui.desactive + ' (compte désactivé)' } };
     // Comptes illisibles (panne) pendant la transition : la fiche passe « sans compte »
@@ -1548,6 +1682,17 @@ function routerV5_(corps) {
     // Lot 14 : l'état des demandes d'absence du compte (aucun motif)
     if (corps.action === 'absencesMiennes') return absMiennes_(qui.compte);
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
+    // Lot 10 : « Mes demandes » (seulement celles du compte ; Demandes.gs) ; lot 10a-2 : avec la liste « Articles »
+    if (corps.action === 'demandes')     return listerDemandes_(qui.compte, corps);
+    if (corps.action === 'demandeCommande') return cocherDemande_(qui.compte, corps);   // v11.13 : la case « Commandé » (conducteur)
+    // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
+    if (corps.action === 'series')        return serLister_(qui.compte);
+    if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
+    if (corps.action === 'serieAnnuler')  return serAnnuler_(qui.compte, corps);
+    if (corps.action === 'seriesNumeroter') return serNumeroter_(qui.compte);      // v11.12 : les séries tapées dans le planning
+    if (corps.action === 'seriePdf')      return serPdf_(qui.compte, corps);
+    // Lot 17 : la vue « Atelier » d'un chantier, en lecture seule (droits vérifiés dans Series.gs, comme le carnet)
+    if (corps.action === 'atelier')       return serAtelier_(qui.compte, corps);
   } catch (err) {
     console.error('routerV5_:', err.message);
     return { ok: false, code: 'ERREUR', message: 'Erreur du serveur : ' + err.message };
@@ -1707,20 +1852,27 @@ function recevoirFiche_(corps, compte) {
   // Auteur : le compte qui envoie (et celui qui était connecté quand la fiche a été rangée, s'il est différent)
   const saisiPar = normaliserId_(corps.saisiPar);
   // Lot 3 : notes de chantier. Tout est contrôlé ICI, avant de réserver un numéro : aucun nouvel essai inutile, aucune alerte.
-  const estNote = /^note-/.test(String(donnees.type));
+  // Lot 10 : une demande « À commander » suit le même chemin (contrôlée par refusDemande_, Demandes.gs)
+  const estNote = ficheSansMail_(donnees.type), estDemande = donnees.type === 'demande';
   if (estNote) {
     // Renvoi après une réponse perdue : déjà enregistrée → on le dit, sans recontrôler des droits qui ont pu changer
     // (ni qui tient le téléphone : la note est arrivée, elle doit quitter la file)
     const shEnvois = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ENVOIS);
     const deja = shEnvois ? chercherEnvoi_(shEnvois, corps.id) : 0;
-    if (deja && String(shEnvois.getRange(deja, 5).getValue()).indexOf('traité') === 0) return { ok: true, code: 'DEJA_RECU', message: 'Déjà enregistré', data: { id: corps.id } };
+    if (deja && String(shEnvois.getRange(deja, 5).getValue()).indexOf('traité') === 0) {
+      const dejaRecu = { ok: true, code: 'DEJA_RECU', message: 'Déjà enregistré', data: { id: corps.id } };
+      // lot 10 : le téléphone redit dans quel récapitulatif la demande part (ou est partie)
+      const recapDeja = estDemande ? demEtatFiche_(corps.id) : null;
+      if (recapDeja) dejaRecu.data.recap = recapDeja;
+      return dejaRecu;
+    }
     // Téléphone partagé : ce qu'a écrit X ne part jamais sous le nom de Y (cela attend que X se reconnecte)
     if (compte && saisiPar && saisiPar !== compte.id) return { ok: false, code: 'COMPTE_REFUSE',
       message: 'En attente : écrit par « ' + saisiPar + ' ». Cela partira quand cette personne se reconnectera sur ce téléphone.' };
     let refusNote;
     // onglet des notes aux titres changés : même réponse pour un ajout et pour un geste (le téléphone garde et réessaie)
-    try { refusNote = refusNote_(donnees, compte); }
-    catch (err) { if (err && err.occupe) return { ok: false, code: 'SERVEUR_OCCUPE', message: err.message }; throw err; }
+    try { refusNote = estDemande ? refusDemande_(donnees, compte, corps.id) : refusNote_(donnees, compte); }
+    catch (err) { if (err && err.occupe) return Object.assign({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, err.attend ? { attend: true } : {}); throw err; }
     if (refusNote) return { ok: false, code: refusNote.code, message: refusNote.message };
   }
   // « rangée par » est déclaré par le téléphone (information, pas une preuve) ; le compte qui envoie est vérifié par le jeton
@@ -1800,12 +1952,15 @@ function recevoirFiche_(corps, compte) {
   // d'étape dans la colonne « Détail » (et la fait écrire tout de suite : une exécution coupée ne rend pas la main) ;
   // un traitement qui met photosGardees à true garde le dossier des photos (elles ne sont pas dans le PDF) ;
   // note : phrase ajoutée au « Détail » final de l'onglet Envois (là où sont les photos gardées à part).
+  // Lot 16 : message (s'il est rempli par le traitement) remplace « Fiche enregistrée. Envoyé à N destinataire(s). » sur le téléphone.
   const contexte = { id: corps.id, auteurId: compte && compte.id ? compte.id : '',
     auteurNom: compte ? (compte.nom || compte.etiquette || compte.id) : 'sans compte', compte: compte || null,
     essaiAvant: avant, dossierPhotos: dossierPhotos, photosGardees: false, debut: debut, note: '',
+    message: '', serie: '',   // lot 16 : message et numéro de série rendus au téléphone
     marquer: texte => { try { sh.getRange(ligne, 6).setValue(texte); SpreadsheetApp.flush(); } catch (e) {} } };
+  let resultat = null;
   try {
-    traiterFiche_(brut, contexte);
+    resultat = traiterFiche_(brut, contexte);
   } catch (err) {
     // Lot 3 (notes) : « occupé » → le téléphone réessaie ; « refus » → définitif. Ni l'un ni l'autre ne prévient Franck
     // par mail (une seule alerte « fiche non traitée » part par jour : elle doit rester pour les vraies fiches).
@@ -1833,17 +1988,23 @@ function recevoirFiche_(corps, compte) {
   const rapport = RAPPORT_;
   RAPPORT_ = null;
   const n = k => (rapport[k] || []).length;
-  const detail = n('envoyé') + ' mail(s) envoyé(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
+  // Lot 5b : on compte des DESTINATAIRES (vrai avec un mail par adresse comme avec un seul mail en copie cachée)
+  const detail = 'envoyé à ' + n('envoyé') + ' destinataire(s)' + (n('reporté') ? ', ' + n('reporté') + ' reporté(s)' : '')
     + (n('refusé') ? ', ' + n('refusé') + ' adresse(s) refusée(s)' : '');
-  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
+  sh.getRange(ligne, 5, 1, 2).setValues([['traité', estDemande ? 'demande « À commander » (récapitulatif de 15 h 45, ou mail tout de suite si elle est urgente)' : estNote ? 'note de chantier (aucun mail)' : detail + (contexte.note ? ' — ' + contexte.note : '')]]);
   // aucun mail pour une note : pas de « 0 mail envoyé » alarmant sur le téléphone
-  if (estNote) return { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
+  if (estNote) {
+    const enregistre = { ok: true, code: 'ENREGISTRE', message: 'Enregistré', data: { id: corps.id } };
+    // lot 10 : dans quel récapitulatif part la demande (« aujourd'hui », ou le jour nommé)
+    if (estDemande && resultat && resultat.recap) enregistre.data.recap = resultat.recap;
+    return enregistre;
+  }
   if (dossierPhotos && !contexte.photosGardees) { try { dossierPhotos.setTrashed(true); } catch (e) {} }   // les photos sont dans le PDF
 
   return {
     ok: true, code: 'ENREGISTRE',
-    message: 'Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.',
-    data: { id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] },
+    message: contexte.message || ('Fiche enregistrée. ' + detail.charAt(0).toUpperCase() + detail.slice(1) + '.'),
+    data: Object.assign({ id: corps.id, envoyes: n('envoyé'), reportes: n('reporté'), refuses: rapport['refusé'] || [] }, contexte.serie ? { serie: contexte.serie } : {}),
   };
 }
 
@@ -1965,9 +2126,10 @@ function traiterNoteReunion(data, brut, contexte) {
 
   // Destinataires choisis dans la page + copie au conducteur du chantier calculée par le serveur (sinon Franck) :
   // toujours au moins un destinataire, même chantier tapé à la main (comme le quitus, D1-13) — contrôlés par distribuer_
-  // Lot 8 : le moteur des mails n'est PAS changé (un mail par adresse connue, toutes servies : lot 0). Le plafond de
-  // 10 adresses connues par note est tenu par la page (« + Ajouter » refusé) : une note déjà en attente dans un téléphone
-  // garde donc tous ses destinataires.
+  // Lot 8 : toutes les adresses connues sont servies (lot 0). Le plafond de 10 adresses connues par note est tenu par la
+  // page (« + Ajouter » refusé) : une note déjà en attente dans un téléphone garde donc tous ses destinataires.
+  // Lot 5b : selon la propriété MAIL_UNIQUE, distribuer_ leur envoie un mail chacune (« non », le défaut) ou un seul mail
+  // en copie cachée (« cache », « conducteur ») ; les adresses tapées à la main gardent toujours leur mail séparé.
   const adresses = (Array.isArray(brut.destinataires) ? brut.destinataires : []).concat([emailConducteurChantier_(brut.chantier) || emailAdmin_()]);
   distribuer_({
     fiche: 'note', chantier: brut.chantier, adresses: adresses,
@@ -2073,7 +2235,19 @@ function envoyerEmailCotes(data, horodatage, brut) {
 // ═══════════════════════════════════════════════════════════════
 // FICHE FABRICATION
 // ═══════════════════════════════════════════════════════════════
-function traiterFicheFabrication(data, brut) {
+// Lot 16 : contexte = ce que le serveur sait de la fiche (numéro, compte). Réglage « Séries d'atelier » ÉTEINT (ou absent) :
+// tout se passe exactement comme avant ce lot. Allumé : numéro automatique pour tout compte actif (Series.gs).
+function traiterFicheFabrication(data, brut, contexte) {
+  if (seriesAllume_()) return serTraiterFiche_(data, brut, contexte);
+  delete brut.typeSerie; delete data.typeSerie;   // éteint : la fiche part EXACTEMENT comme avant (pas de ligne « Type »)
+  delete brut.tempsPrevu; delete data.tempsPrevu; // … ni de « Temps prévu » (lot 17)
+  fabEnregistrerEtEnvoyer_(data, brut);
+}
+// La ligne de l'onglet Fabrication, puis le PDF, son rangement et les mails. Rend le fichier rangé dans Drive (ou null).
+// options (lot 16, facultatif) : { adresses } = les destinataires décidés par le lot des séries ;
+//   { mention } = une phrase ajoutée au mail (la copie du conducteur du chantier, à vérifier) ;
+//   { avantRangement } = fonction appelée quand le PDF est prêt, juste avant son rangement dans Drive et les mails.
+function fabEnregistrerEtEnvoyer_(data, brut, options) {
   const now = new Date();
 
   // Enregistrement Sheet — protégé contre les erreurs (données brutes, formules neutralisées)
@@ -2096,21 +2270,23 @@ function traiterFicheFabrication(data, brut) {
   } catch(err) { console.error('Sheet fabrication:', err.message); }
 
   // Photos uniquement dans le PDF — pas de stockage Drive séparé
-  envoyerEmailFabrication(data, now, brut);
+  return envoyerEmailFabrication(data, now, brut, options);
 }
 
-function envoyerEmailFabrication(data, horodatage, brut) {
+function envoyerEmailFabrication(data, horodatage, brut, options) {
   // Destinataires calculés par le serveur : chef d'atelier (colonne G = O) + conducteur choisi
   const contacts = getContactsRaw();
   const chefRow  = contacts.find(r=>String(r[6]).toUpperCase()==='O');
   const emailChef = chefRow ? chefRow[2] : null;
   const emailCond = emailContact_(brut.conducteur);
-  const destinataires = [...new Set([emailChef,emailCond].filter(Boolean))];
+  let destinataires = [...new Set([emailChef,emailCond].filter(Boolean))];
   if (!destinataires.length) destinataires.push(emailAdmin_());
+  if (options && Array.isArray(options.adresses) && options.adresses.length) destinataires = options.adresses;   // lot 16
 
   // Lot 1 : PDF fabriqué par le modèle unique (modeles/fabrication.js, copié dans Modeles.gs), le même que l'aperçu de la page
   const nomPDF = nomFichier_(`Fab_${brut.chantier||'—'}${brut.serie?'_S'+brut.serie:''}_${brut.date||''}.pdf`);
   const blobPdf = pdfDuModele_(modele_fabrication, validerImages_(brut), nomPDF);
+  if (options && typeof options.avantRangement === 'function') options.avantRangement();   // lot 16 : à partir d'ici, rien ne sera refait
 
   // Classement automatique (lot 1.5 : dossier « fabrication » de dossiers.json, 07 - ATELIER par défaut)
   let fichier = null;
@@ -2121,12 +2297,18 @@ function envoyerEmailFabrication(data, horodatage, brut) {
   const chantier = data.chantier||'—';
   const ligne = (titre, valeur) => `<tr><td style="color:#6A6460;padding:3px 14px 3px 0">${titre}</td><td>${valeur}</td></tr>`;
   const delaiHtml = `<strong style="color:#9A5600">${data.delai||'—'}</strong>` + (data.delaiPrecision ? ` — ${data.delaiPrecision}` : '');
+  // Lot 16 (v11.8) : la phrase du lot des séries, quand la fiche vient d'un compte qui n'est ni conducteur ni admin
+  const mention = options && options.mention ? String(options.mention) : '';
+  const mentionHtml = mention ? '<p style="padding:8px 10px;background:#FFF6E0;border-left:4px solid #9A5600">' + esc_(mention) + '</p>' : '';
   const corps = `<div style="font-family:Arial,sans-serif;font-size:13px">
     <p>Bonjour,</p>
     <p>Veuillez trouver <strong>en pièce jointe</strong> la fiche de fabrication PDF.</p>
+    ${mentionHtml}
     <table style="font-size:12px;border-collapse:collapse;margin:12px 0">
       ${ligne('Chantier', '<strong>' + chantier + '</strong>')}
       ${data.serie ? ligne('N° Série', '<strong>' + data.serie + '</strong>') : ''}
+      ${data.typeSerie ? ligne('Type', data.typeSerie) : ''}
+      ${data.tempsPrevu ? ligne('Temps prévu', data.tempsPrevu + ' h') : ''}
       ${ligne('Rédigé par', data.auteur||'—')}
       ${ligne('Date', data.date||'—')}
       ${ligne('Délai', delaiHtml)}
@@ -2139,9 +2321,10 @@ function envoyerEmailFabrication(data, horodatage, brut) {
     fiche: 'fabrication', chantier: brut.chantier, adresses: destinataires,
     sujet: `[Loué App] Fiche fabrication — ${brut.serie?'Série '+brut.serie+' — ':''}${brut.chantier||'—'}`,
     html: corps, fichier: fichier, nomPDF: nomPDF,
-    texte: `Bonjour,\n\nFiche de fabrication en pièce jointe — ${brut.chantier||'—'}${brut.serie?' — Série '+brut.serie:''}.\n\nLoué App`,
+    texte: `Bonjour,\n\nFiche de fabrication en pièce jointe — ${brut.chantier||'—'}${brut.serie?' — Série '+brut.serie:''}.\n\n${mention ? mention + '\n\n' : ''}Loué App`,
     faireBlob: () => blobPdf,
   });
+  return fichier;
 }
 
 
@@ -2906,7 +3089,7 @@ function validerSignalement_(d, photosJointes) {
     // À la réception : seulement une référence à une photo déposée par l'action « photo » (jamais une image glissée dans la fiche)
     if (!photosJointes && (!idValide_(p.photoRef) || Object.keys(p).some(k => k !== 'photoRef' && k !== 'label'))) return 'Photo invalide';
   }
-  if (!texte(d.repere) && !texte(d.commentaire) && !photos.length) return 'Signalement vide : il faut un repère, un commentaire ou une photo';
+  // v11.13 : « Où et quoi exactement » et les photos sont facultatifs (demande de Franck du 14/12/2026) : chantier, type et urgence suffisent
   if (d.atelier != null && d.atelier !== true && d.atelier !== false) return 'Case « atelier » invalide';
   return '';
 }
@@ -3514,6 +3697,918 @@ function etapesLot3_() {
 function installerLot3_(attendu) { return installer_('Lot 3', attendu, etapesLot3_()).texte; }
 function installerLot3Test() { return installerLot3_('TEST'); }
 function installerLot3Production() { return installerLot3_('PRODUCTION'); }
+
+// ████ Demandes.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 10a-1 — « À COMMANDER » : le petit matériel des poseurs (quincaillerie, visserie, consommables, outillage)
+//
+// Une demande = UN article, rattaché à AUCUN chantier : « À commander » ou « Outil en panne », quoi, quantité.
+// Elle arrive comme une fiche (action « fiche », type « demande ») et suit le chemin des notes de chantier (Api.gs) :
+// compte obligatoire, attente dans le téléphone tant qu'on n'est pas connecté, contrôle du téléphone partagé, pas de PDF,
+// pas de mail à l'envoi, pas de recherche de photos, renvoi sans doublon (onglet « Envois »).
+//
+// Onglet « Demandes » : Date · Poseur · Type · Quoi · Quantité · Commandé (case) · Récapitulatif du · Compte · N° de fiche.
+//   - « Récapitulatif du » VIDE = la demande n'est pas encore partie dans un mail ;
+//   - une ligne se retrouve par son N° de fiche, jamais par sa position (Franck peut trier l'onglet) ;
+//   - titres changés : rien n'est lu ni écrit, les téléphones gardent tout et réessaient, Franck reçoit un mail (un par jour).
+//
+// LE RÉCAPITULATIF (demRecapituler_), lancé par le réveil des 10 minutes à la fin de traiterComptes (Comptes.gs), sous le
+// verrou que traiterComptes tient déjà (il n'est ni repris ni rendu ici) et dans son propre try/catch :
+//   - du lundi au vendredi, au premier passage après DEMANDES_HEURE_LIMITE (heure de Paris, calculée ici, jamais avec le
+//     fuseau du projet) : toutes les lignes au « Récapitulatif du » vide partent dans UN mail à Franck, puis la date est
+//     écrite sur ces lignes, puis la marque « passage du jour fait » est posée (propriété DEMANDES_PASSAGE) ;
+//   - aucune demande : aucun mail, mais la marque est posée ;
+//   - mail en échec (quota épuisé, panne) : la marque n'est PAS posée, nouvel essai au passage suivant, jusqu'à
+//     DEMANDES_FIN_ESSAIS ; après, on abandonne pour ce jour (marque posée, lignes laissées vides, propriété
+//     DEMANDES_REPORT) : elles partent en tête du récapitulatif suivant, sous « Demandes non envoyées hier ».
+// La réponse donnée au téléphone se lit sur cette MARQUE (pas sur l'horloge) : avant le passage du jour, la demande part
+// aujourd'hui ; après, dans le récapitulatif suivant, dont le jour est nommé.
+//
+// LOT 10a-2 — L'ONGLET « ARTICLES » (facultatif) : une colonne, un article par ligne, tenu par Franck. Le serveur donne
+// cette liste avec « Mes demandes » (action « demandes »), donc aux comptes connectés seulement ; le téléphone la garde et
+// s'en sert pour ses propositions pendant la frappe. Onglet vide, absent, très long ou illisible : tout marche.
+//
+// Plan : docs/lot10-plan.md. Décisions : D10-… (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const SHEET_DEMANDES = 'Demandes';
+const DEM_ENTETES = ['Date', 'Poseur', 'Type', 'Quoi', 'Quantité', 'Commandé', 'Récapitulatif du', 'Compte', 'N° de fiche'];
+const COL_DEM = { date: 1, poseur: 2, type: 3, quoi: 4, quantite: 5, commande: 6, recap: 7, compte: 8, fiche: 9 };
+// Tout ce qui est du texte reste du texte (« 12/11 » ne devient pas une date, « 0403 » ne perd pas son zéro)
+const DEM_COLONNES_TEXTE = [COL_DEM.poseur, COL_DEM.type, COL_DEM.quoi, COL_DEM.quantite, COL_DEM.recap, COL_DEM.compte, COL_DEM.fiche];
+const DEM_SORTES = { commander: 'À commander', panne: 'Outil en panne' };   // ce que le téléphone envoie → ce qui est écrit
+const DEM_MAX_QUOI = 80, DEM_MAX_QUANTITE = 30;
+const DEM_MAX_LISTE = 300;           // « Mes demandes » : lignes rendues au plus
+const DEM_NOMS_JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const DEM_PROP_PASSAGE = 'DEMANDES_PASSAGE';   // « aaaa-mm-jj » du dernier jour dont le passage est fait
+const DEM_PROP_ENVOI = 'DEMANDES_ENVOI';       // { jour, ms } : le mail de ce jour-là est parti à cet instant (même si les dates n'ont pas pu être écrites)
+const DEM_PROP_URGENTS = 'DEMANDES_URGENTS'; // v11.13 : { jour, n } : demandes urgentes envoyées tout de suite ce jour-là
+const DEM_NOMS = { commander: 'Quincaillerie', panne: 'Outils' };   // v11.13 : les noms montrés (l'onglet garde DEM_SORTES)
+const DEM_PROP_REPORT = 'DEMANDES_REPORT';    // { jour, ms } : récapitulatif abandonné ce jour-là, à cet instant
+// Lot 10a-2 : la liste d'articles que Franck propose à tous (facultative)
+// v11.11 — L'INTERRUPTEUR (demande de Franck du 11/12/2026) : une ligne de l'onglet « Réglages », case DÉCOCHÉE à l'installation.
+// Éteint : la tuile « À commander » est cachée aux gars, et une demande qui arriverait quand même attend dans le téléphone.
+const DEM_REGLAGE = 'À commander (petit matériel)';
+const DEM_ETEINT = 'Quincaillerie et Outils ne sont pas encore en service : la demande est gardée dans le téléphone';
+let DEM_ALLUME_LU_ = null;   // lu une fois par exécution
+const SHEET_ARTICLES = 'Articles';
+const ART_TITRE = 'Article';         // titre de la colonne A (posé par l'installation ; la liste marche aussi sans lui)
+const ART_MAX = 500;                 // articles donnés au téléphone, au plus (les 500 premiers)
+const ART_MAX_LIGNES = 2000;         // lignes lues dans l'onglet, au plus (un onglet très long ne ralentit pas la réponse)
+
+// ── L'heure de Paris, calculée par le code (été comme hiver) ──
+// { jour: « aaaa-mm-jj », minutes: depuis minuit, semaine: 1 (lundi) … 7 (dimanche) } de l'instant « ms »
+function demHeure_(ms) {
+  const m = Utilities.formatDate(new Date(ms), 'Europe/Paris', 'yyyy-MM-dd HH:mm').match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) throw new Error('heure de Paris illisible');
+  return { jour: m[1], minutes: Number(m[2]) * 60 + Number(m[3]), semaine: demSemaine_(m[1]) };
+}
+// Calculs sur un jour « aaaa-mm-jj » (un simple calendrier : aucun fuseau horaire n'entre ici)
+function demDateDuJour_(jour, plus) { const p = String(jour).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + (plus || 0))); }
+function demSemaine_(jour) { const n = demDateDuJour_(jour).getUTCDay(); return n === 0 ? 7 : n; }
+function demJourPlus_(jour, n) { return demDateDuJour_(jour, n).toISOString().slice(0, 10); }
+function demCourt_(jour) { return String(jour).slice(8, 10) + '/' + String(jour).slice(5, 7); }                    // « 23/11 »
+function demLong_(jour) { return demCourt_(jour) + '/' + String(jour).slice(0, 4); }                              // « 23/11/2026 »
+function demNomJour_(jour) { return DEM_NOMS_JOURS[demDateDuJour_(jour).getUTCDay()] + ' ' + demCourt_(jour); }   // « lundi 23/11 »
+function demMinutes_(hhmm) { const p = String(hhmm).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+function demHeureTexte_(hhmm) { const p = String(hhmm).split(':'); return Number(p[0]) + ' h ' + p[1]; }           // « 15 h 45 »
+function demEstDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function demMs_(v) { return demEstDate_(v) ? v.getTime() : 0; }
+
+// ── Lecture des cellules ──
+// Case « Commandé » : une vraie case cochée, ou (colonne refaite à la main, sans case) un « oui », un « x »…
+function demCommande_(v) { return v === true || /^(true|vrai|oui|o|x|ok|✓|✔)$/i.test(String(v === undefined || v === null ? '' : v).trim()); }
+// « Récapitulatif du » : « jj/mm/aaaa » ('' : pas encore parti). Une date (cellule remise au format date) est relue de même.
+function demRecapTexte_(v) {
+  if (demEstDate_(v)) return Utilities.formatDate(v, 'Europe/Paris', 'dd/MM/yyyy');
+  return String(v === undefined || v === null ? '' : v).trim();
+}
+function demSorte_(type) { return String(type) === DEM_SORTES.panne ? 'panne' : 'commander'; }
+// v11.13 : « urgent jj/mm/aaaa » dans « Récapitulatif du » = partie tout de suite au bureau ce jour-là → « jj/mm/aaaa », sinon ''
+function demUrgentDu_(v) { const m = /^urgent (\d{2}\/\d{2}\/\d{4})$/.exec(demRecapTexte_(v)); return m ? m[1] : ''; }
+
+// ── Onglet ──
+function demFormats_(sh) {
+  noteFormats_(sh, DEM_COLONNES_TEXTE);
+  try { sh.getRange(2, COL_DEM.date, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('dd/MM/yyyy HH:mm'); } catch (e) {}
+}
+// Titres changés (colonne déplacée, titre renommé) : le serveur ne devine rien. Rien n'est lu ni écrit, les téléphones
+// gardent leurs demandes et réessaient, et Franck est prévenu par mail (une fois par jour au plus).
+function demOngletVerifie_(sh) {
+  if (noteTitresBons_(sh, DEM_ENTETES)) return sh;
+  let fonction = 'installerLot10Production';
+  try { if (environnementReel_().env === 'TEST') fonction = 'installerLot10Test'; } catch (e) {}
+  alerte_('Les demandes « À commander » des poseurs sont bloquées : la ligne de titres de l’onglet « ' + SHEET_DEMANDES + ' » n’est plus celle attendue ('
+    + DEM_ENTETES.join(' | ') + '). Remets ces titres, dans cet ordre ; ou renomme l’onglet, puis lance ' + fonction + ' (un onglet neuf sera créé). '
+    + 'Rien n’est perdu : les demandes attendent dans les téléphones et repartent une fois les titres remis (si un téléphone affiche « à vérifier », le poseur touche « Réessayer »). Tant que ce n’est pas réparé, le récapitulatif de '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' ne part pas.', 'demandes');
+  throw Object.assign(new Error('L’onglet des demandes n’est pas à jour sur le serveur (titres changés, ou installation du lot 10 à faire) : le bureau est prévenu.'), { occupe: true });
+}
+// Pour ÉCRIRE : l'onglet est créé s'il manque, vérifié dans tous les cas
+function demFeuille_() {
+  const existait = !!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  const sh = feuille_(SHEET_DEMANDES, DEM_ENTETES);
+  if (!existait) demFormats_(sh);
+  return demOngletVerifie_(sh);
+}
+// Pour LIRE : jamais créé (null s'il n'existe pas encore), vérifié s'il existe
+function demFeuilleLue_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  return sh ? demOngletVerifie_(sh) : null;
+}
+// Les lignes de l'onglet (sans les titres) qui portent un N° de fiche : [{ r: valeurs, ligne: numéro dans l'onglet }]
+function demLignes_(sh) {
+  const derniere = sh ? sh.getLastRow() : 0;
+  const valeurs = derniere > 1 ? sh.getRange(2, 1, derniere - 1, DEM_ENTETES.length).getValues() : [];
+  return valeurs.map((r, i) => ({ r: r, ligne: i + 2 })).filter(x => String(x.r[COL_DEM.fiche - 1] || '') !== '');
+}
+// Ligne d'une demande d'après son N° de fiche, ou 0
+function demChercher_(sh, idFiche) {
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return 0;
+  const ids = sh.getRange(2, COL_DEM.fiche, derniere - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(idFiche)) return i + 2;
+  return 0;
+}
+// Demandes de ce compte arrivées AUJOURD'HUI (jour de Paris), sans compter la fiche « sauf » (un renvoi de la même)
+function demNombreDuJour_(sh, idCompte, sauf) {
+  const maintenant = maintenant_(), aujourdhui = demHeure_(maintenant).jour;
+  return demLignes_(sh).filter(x => {
+    const r = x.r, t = demMs_(r[COL_DEM.date - 1]);
+    if (String(r[COL_DEM.compte - 1]) !== idCompte || String(r[COL_DEM.fiche - 1]) === String(sauf || '')) return false;
+    return t > maintenant - 36 * 3600 * 1000 && demHeure_(t).jour === aujourdhui;
+  }).length;
+}
+
+// ── Quand part le prochain récapitulatif ? (lu sur la MARQUE du jour, pas sur l'horloge) ──
+// { aujourdhui: vrai/faux, jour: « lundi 23/11 », texte: la phrase affichée par le téléphone }
+function demProchain_() {
+  const t = demHeure_(maintenant_());
+  const fait = propriete_(DEM_PROP_PASSAGE) === t.jour;
+  // Jour ouvré, passage du jour pas encore fait, et encore temps de l'envoyer : elle part aujourd'hui
+  if (t.semaine <= 5 && !fait && t.minutes < demMinutes_(DEMANDES_FIN_ESSAIS)) {
+    return { aujourdhui: true, jour: demNomJour_(t.jour),
+      texte: '✓ Elle part dans le récapitulatif d’aujourd’hui (vers ' + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ').' };
+  }
+  let suivant = demJourPlus_(t.jour, 1);
+  while (demSemaine_(suivant) > 5) suivant = demJourPlus_(suivant, 1);   // samedi, dimanche : lundi
+  const nom = demNomJour_(suivant);
+  return { aujourdhui: false, jour: nom,
+    texte: fait ? '✓ Le récapitulatif d’aujourd’hui est déjà parti : elle sera dans celui de ' + nom + '.'
+                : '✓ Elle sera dans le récapitulatif de ' + nom + '.' };
+}
+// Où en est une demande déjà écrite (renvoi par le téléphone après une réponse perdue)
+function demEtatLigne_(r) {
+  const recap = demRecapTexte_(r[COL_DEM.recap - 1]);
+  if (!recap) return demProchain_();
+  const urgent = demUrgentDu_(recap);
+  if (urgent) return { aujourdhui: false, jour: '', texte: '✓ Demande déjà reçue : partie tout de suite au bureau (urgent) le ' + urgent.slice(0, 5) + '.' };
+  return { aujourdhui: false, jour: '', texte: '✓ Demande déjà reçue : elle est dans le récapitulatif du ' + recap.slice(0, 5) + '.' };
+}
+// Appelée par Api.gs pour une fiche « demande » déjà traitée (réponse « déjà reçue ») : jamais d'erreur
+function demEtatFiche_(idFiche) {
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+    if (!sh || !noteTitresBons_(sh, DEM_ENTETES)) return null;
+    const ligne = demChercher_(sh, idFiche);
+    return ligne ? demEtatLigne_(sh.getRange(ligne, 1, 1, DEM_ENTETES.length).getValues()[0]) : null;
+  } catch (e) { return null; }
+}
+
+// Les lignes de l'onglet « Réglages » qui portent le libellé de l'interrupteur : [{ ligne, coche }]
+function demReglageLignes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES), l = [];
+  if (!sh || sh.getLastRow() < 2) return l;
+  const net = x => String(x === null || x === undefined ? '' : x).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues().forEach((r, i) => { if (net(r[0]) === net(DEM_REGLAGE)) l.push({ ligne: i + 2, coche: r[1] === true }); });
+  return l;
+}
+// Vrai seulement si la case de la ligne « À commander (petit matériel) » est cochée. Ligne absente, en double, ou case qui
+// contient autre chose : ÉTEINT. Une panne de lecture du Sheet remonte (le téléphone réessaie).
+function demAllume_() {
+  if (DEM_ALLUME_LU_ !== null) return DEM_ALLUME_LU_;
+  const l = demReglageLignes_();
+  DEM_ALLUME_LU_ = l.length === 1 && l[0].coche === true;
+  return DEM_ALLUME_LU_;
+}
+// Pour l'accueil (action « moi ») : { allume } ; illisible : null (inconnu : le téléphone garde ce qu'il savait — v11.13).
+function demPourAccueil_() {
+  try { return { allume: demAllume_() }; } catch (err) { console.error('demPourAccueil_ :', err.message); return { allume: null }; }
+}
+
+// ── Contrôle AVANT tout traitement : null si tout va bien, sinon { code, message } ──
+// DONNEES_INVALIDES = refus définitif (la demande reste dans le téléphone, marquée « à vérifier ») ;
+// CONNEXION_REQUISE = elle attend dans le téléphone que la personne se connecte (jamais de demande sans nom).
+// Peut lever une erreur « occupé » (onglet aux titres changés) : le téléphone garde la demande et réessaie.
+function refusDemande_(d, compte, idFiche) {
+  // v11.11 : interrupteur éteint → rien n'est noté ; le téléphone GARDE la demande et réessaie (elle partira quand ce sera allumé)
+  // « attend » (relecture du 11/12) : ce n'est pas une panne — le téléphone ne compte pas cet essai, la demande attend sans limite
+  if (!demAllume_()) throw Object.assign(new Error(DEM_ETEINT), { occupe: true, attend: true });
+  d = d || {};
+  const refus = m => ({ code: 'DONNEES_INVALIDES', message: m });
+  const CONTROLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+  if (!compte || !compte.id) return { code: 'CONNEXION_REQUISE', message: 'Connectez-vous depuis l’accueil : c’est gardé dans le téléphone et partira ensuite.' };
+  if (!Object.prototype.hasOwnProperty.call(DEM_SORTES, d.sorte)) return refus('Choix manquant : « Quincaillerie » ou « Outils »');
+  if (d.urgent !== undefined && d.urgent !== null && d.urgent !== true && d.urgent !== false) return refus('Case « urgent » invalide');
+  if (typeof d.quoi !== 'string') return refus('« Quoi ? » manquant');
+  if (d.quantite !== undefined && d.quantite !== null && typeof d.quantite !== 'string') return refus('Quantité invalide');
+  const quoi = noteLigne_(d.quoi), quantite = noteLigne_(d.quantite || '');
+  if (!quoi) return refus('« Quoi ? » est vide : écris ce qu’il faut');
+  if (quoi.length > DEM_MAX_QUOI) return refus('« Quoi ? » trop long (' + DEM_MAX_QUOI + ' caractères au plus)');
+  if (quantite.length > DEM_MAX_QUANTITE) return refus('Quantité trop longue (' + DEM_MAX_QUANTITE + ' caractères au plus)');
+  if (CONTROLE.test(quoi) || CONTROLE.test(quantite)) return refus('Texte invalide');
+  const sh = demFeuilleLue_();
+  if (sh && demNombreDuJour_(sh, compte.id, idFiche) >= DEMANDES_MAX_PAR_JOUR) {
+    return refus(DEMANDES_MAX_PAR_JOUR + ' demandes par jour au plus : pour le reste, appelle le bureau (ou touche « Réessayer » demain)');
+  }
+  return null;
+}
+
+// ── Réception d'une demande (appelée par traiterFiche_) ──
+// contexte : { id (numéro de la fiche), compte (profil vérifié par le jeton) }. Rend { recap } : quand elle partira.
+function traiterDemande(data, brut, contexte) {
+  if (!contexte || !contexte.id) throw new Error('Demande refusée : numéro de fiche absent (page trop ancienne)');
+  const compte = contexte.compte;
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) throw noteOccupe_();
+  try {
+    const sh = demFeuille_();
+    const deja = demChercher_(sh, contexte.id);   // déjà écrite (nouvel essai après une coupure) : rien à refaire, la case n'est pas touchée
+    if (deja) return { recap: demEtatLigne_(sh.getRange(deja, 1, 1, DEM_ENTETES.length).getValues()[0]) };
+    const refus = refusDemande_(brut, compte, contexte.id);   // recontrôlé sous verrou (deux demandes au même instant)
+    if (refus) throw noteRefus_(refus.message);
+    const ligne = [];
+    for (let c = 1; c <= DEM_ENTETES.length; c++) ligne.push('');
+    ligne[COL_DEM.date - 1] = new Date(maintenant_());
+    ligne[COL_DEM.poseur - 1] = compte.nom || compte.id;
+    ligne[COL_DEM.type - 1] = DEM_SORTES[brut.sorte];
+    ligne[COL_DEM.quoi - 1] = noteLigne_(brut.quoi);
+    ligne[COL_DEM.quantite - 1] = noteLigne_(brut.quantite || '');
+    ligne[COL_DEM.compte - 1] = compte.id;
+    ligne[COL_DEM.fiche - 1] = contexte.id;
+    const numero = noteAjouterLigne_(sh, ligne, DEM_COLONNES_TEXTE);   // textes passés par cellule_ (jamais une formule)
+    // La case « Commandé », posée sur CETTE ligne seulement. Si elle ne peut pas l'être, la demande est notée quand même
+    // (la lecture accepte une cellule sans case).
+    try { sh.getRange(numero, COL_DEM.commande).insertCheckboxes(); } catch (e) { console.error('case Commandé :', e.message); }
+    // L'écriture est POUSSÉE dans le Sheet avant de rendre le verrou : sans cela, la demande suivante (un autre téléphone,
+    // au même instant) pourrait lire « dernière ligne » avant que celle-ci y soit, et s'écrire par-dessus.
+    SpreadsheetApp.flush();
+    // La demande est notée : si le calcul du prochain récapitulatif échoue, elle n'est pas refusée pour autant
+    let recap = null;
+    try { recap = demProchain_(); } catch (e) { console.error('prochain récapitulatif :', e.message); }
+    // v11.13 : « urgent » → le mail part ICI, sous le verrou (le récapitulatif, qui prend le même verrou, ne peut pas la prendre en même temps)
+    if (brut.urgent === true) {
+      try { recap = demEnvoyerUrgent_(sh, numero, ligne, recap); }
+      catch (e) { console.error('demande urgente :', e && e.message ? e.message : e); }
+    }
+    return { recap: recap };
+  } finally { verrou.releaseLock(); }
+}
+
+// v11.13 — une demande « urgent » part TOUT DE SUITE au bureau, un mail pour elle seule. À APPELER SOUS LE VERROU de
+// traiterDemande. Ordre : le mail, puis le compte du jour, puis la marque « urgent jj/mm/aaaa » dans « Récapitulatif du » (le
+// récapitulatif ne la répète pas, sauf « pour mémoire »). Coupé entre le mail et la marque : elle repart à 15 h 45 (un double,
+// accepté). Pas de mail (plafond du jour, réserve de quota, panne) : elle attend le récapitulatif, et le téléphone le dit.
+// Rend la réponse { aujourdhui, jour, texte } montrée au téléphone. Un renvoi du même téléphone (même n° de fiche) ne passe
+// jamais ici : traiterDemande le reconnaît avant.
+function demEnvoyerUrgent_(sh, numero, ligne, recap) {
+  const props = PropertiesService.getScriptProperties(), t = demHeure_(maintenant_());
+  let du = null;
+  try { du = JSON.parse(props.getProperty(DEM_PROP_URGENTS) || 'null'); } catch (e) {}
+  const deja = du && du.jour === t.jour ? (Number(du.n) || 0) : 0;
+  const attendre = pourquoi => {
+    let base = recap;
+    if (!base) { try { base = demProchain_(); } catch (e) { base = null; } }
+    const brut = base ? base.texte.replace(/^✓ /, '') : 'Elle partira dans le prochain récapitulatif.';
+    const suite = brut.charAt(0).toLowerCase() + brut.slice(1);
+    return { aujourdhui: base ? base.aujourdhui : false, jour: base ? base.jour : '',
+      texte: '⚠ Pas envoyée tout de suite (' + pourquoi + ') : ' + suite + ' Si c’est bloquant, appelle le bureau.' };
+  };
+  if (deja >= DEMANDES_URGENT_MAX_JOUR) return attendre('déjà ' + DEMANDES_URGENT_MAX_JOUR + ' demandes urgentes aujourd’hui');
+  let reste = 0;
+  try { reste = MailApp.getRemainingDailyQuota(); } catch (e) { reste = 0; }
+  if (reste < DEMANDES_URGENT_RESERVE) return attendre('les mails du jour sont presque épuisés');
+  const nom = DEM_NOMS[demSorte_(ligne[COL_DEM.type - 1])];
+  const poseur = String(ligne[COL_DEM.poseur - 1] || ''), quoi = String(ligne[COL_DEM.quoi - 1] || ''), quantite = String(ligne[COL_DEM.quantite - 1] || '');
+  const sujet = 'Urgent — ' + nom + ' : ' + quoi + (quantite ? ' (' + quantite + ')' : '') + ' — ' + poseur;
+  const pied = 'Elle est notée dans l’onglet « ' + SHEET_DEMANDES + ' » et ne sera pas répétée dans le récapitulatif de '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' (sauf « pour mémoire »). Quand c’est commandé : coche la case « Commandé ».';
+  const texte = nom.toUpperCase() + ' — URGENT\n  ' + [poseur, quoi, quantite].filter(Boolean).join(' — ') + '\n\n' + pied + '\n\nLoué App';
+  const echec = mailBureau_(sujet, texte, '');
+  if (echec) {
+    journal_({ fiche: 'demande urgente' }, emailAdmin_(), 'reporté', echec + ' : elle partira dans le récapitulatif');
+    return attendre('le mail n’a pas pu partir');
+  }
+  props.setProperty(DEM_PROP_URGENTS, JSON.stringify({ jour: t.jour, n: deja + 1 }));
+  try { sh.getRange(numero, COL_DEM.recap).setNumberFormat('@').setValue('urgent ' + demLong_(t.jour)); SpreadsheetApp.flush(); }
+  catch (e) { console.error('marque « urgent » :', e && e.message ? e.message : e); }
+  journal_({ fiche: 'demande urgente' }, emailAdmin_(), 'envoyé', nom + ' : ' + quoi);
+  return { aujourdhui: true, jour: demNomJour_(t.jour), texte: '✓ Partie tout de suite au bureau (urgent).' };
+}
+
+// ── « Mes demandes » : celles du compte, 90 jours, les plus récentes d'abord ──
+// v11.13 : avecPoseur → le nom du poseur en plus (« Suivi des demandes » des conducteurs)
+// v11.13 (essais de Franck du 15/12) : la case « Commandé » cochée ou décochée depuis « Suivi des demandes ».
+// Conducteur ou admin seulement. La ligne est retrouvée par son N° de fiche, sous verrou (l'onglet peut avoir été trié).
+// C'est la même case que celle de l'onglet « Demandes » : rien d'autre n'est écrit.
+function cocherDemande_(compte, corps) {
+  const REFUS = { ok: false, code: 'INTERDIT', message: 'Demande introuvable, ou tu ne peux pas la cocher.' };
+  if (!compte.conducteur) return avecJeton_(REFUS, compte);
+  if (typeof corps.commande !== 'boolean') return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'Case « Commandé » illisible' }, compte);
+  if (typeof corps.id !== 'string' || !idValide_(corps.id)) return avecJeton_(REFUS, compte);
+  let sh;
+  try { sh = demFeuilleLue_(); }
+  catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
+  if (!sh) return avecJeton_(REFUS, compte);
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé : réessaie dans un instant.' }, compte);
+  try {
+    const ligne = demChercher_(sh, corps.id);
+    if (!ligne) return avecJeton_(REFUS, compte);
+    const cellule = sh.getRange(ligne, COL_DEM.commande);
+    // Une ligne tapée à la main n'a pas toujours sa case : elle est posée d'abord (sinon « FAUX » s'écrirait en texte).
+    // Une autre règle posée à la main sur la cellule (liste OUI / NON…) : rien n'est écrit, Franck coche dans le Sheet.
+    let regle = null;
+    try { regle = cellule.getDataValidation(); } catch (e) { regle = null; }
+    if (!regle) { try { cellule.insertCheckboxes(); } catch (e) { console.error('case Commandé :', e.message); } }
+    else {
+      let caseACocher = true;
+      try { caseACocher = regle.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX; } catch (e) { caseACocher = true; }
+      if (!caseACocher) return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'La cellule « Commandé » de cette ligne n’est pas une case à cocher : coche-la dans l’onglet « Demandes ».' }, compte);
+    }
+    cellule.setValue(corps.commande);
+    SpreadsheetApp.flush();
+    const r = sh.getRange(ligne, 1, 1, DEM_ENTETES.length).getValues()[0];
+    // L'onglet trié à la main pendant ces quelques instants : la ligne écrite n'est plus celle de la demande
+    if (String(r[COL_DEM.fiche - 1]) !== corps.id) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'L’onglet « Demandes » a bougé pendant l’écriture : vérifie la case « Commandé » dans le Sheet.' }, compte);
+    return avecJeton_({ ok: true, code: 'OK', message: corps.commande ? 'Noté « Commandé »' : 'Remis « à commander »', data: demObjet_(r, true) }, compte);
+  } finally { verrou.releaseLock(); }
+}
+function demObjet_(r, avecPoseur) {
+  const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]), urgent = demUrgentDu_(recap);
+  return { id: String(r[COL_DEM.fiche - 1]), date: demMs_(r[COL_DEM.date - 1]), sorte: demSorte_(r[COL_DEM.type - 1]), type: String(r[COL_DEM.type - 1] || ''),
+    quoi: String(r[COL_DEM.quoi - 1] || ''), quantite: String(r[COL_DEM.quantite - 1] || ''),
+    etat: commande ? 'commande' : (recap ? 'recap' : 'attente'),
+    etatTexte: commande ? '✓ Commandé' : (urgent ? 'partie en urgence le ' + urgent.slice(0, 5) : recap ? 'récapitulatif du ' + recap.slice(0, 5) : 'partira dans le prochain récapitulatif'),
+    poseur: avecPoseur ? String(r[COL_DEM.poseur - 1] || '') : undefined };
+}
+function listerDemandes_(compte, corps) {
+  // v11.11 : interrupteur éteint → une liste vide, et « allume: false » (la page le dit)
+  if (!demAllume_()) return avecJeton_({ ok: true, code: 'OK', message: DEM_ETEINT, data: { allume: false, demandes: [], plein: false, heure: maintenant_() } }, compte);
+  let sh;
+  try { sh = demFeuilleLue_(); }
+  catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
+  const maintenant = maintenant_(), limite = maintenant - DEMANDES_JOURS_LISTE * 24 * 3600 * 1000;
+  // v11.13 : « tous » (page « Suivi des demandes ») : les demandes de TOUS les comptes, pour un conducteur ou un admin seulement
+  const tous = !!(corps && corps.tous === true && compte.conducteur);
+  const miennes = demLignes_(sh).map(x => x.r)
+    .filter(r => (tous || String(r[COL_DEM.compte - 1]) === compte.id) && demMs_(r[COL_DEM.date - 1]) >= limite)
+    .map((r, i) => ({ r: r, i: i })).sort((a, b) => (demMs_(b.r[COL_DEM.date - 1]) - demMs_(a.r[COL_DEM.date - 1])) || (b.i - a.i)).map(x => x.r);
+  const prochain = demProchain_();
+  const data = { allume: true, demandes: miennes.slice(0, DEM_MAX_LISTE).map(r => demObjet_(r, tous)), plein: miennes.length > DEM_MAX_LISTE, tous: tous,
+    prochain: { aujourdhui: prochain.aujourdhui, jour: prochain.jour }, heure: maintenant };
+  // Lot 10a-2 : la liste « Articles ». Le téléphone dit quelle liste il garde déjà (corps.articles : son empreinte, '' s'il
+  // n'en a pas) ; elle n'est renvoyée que si elle a changé. Une page d'avant le lot 10a-2 ne dit rien : rien de plus pour elle.
+  if (!tous && corps && typeof corps.articles === 'string') {
+    const articles = demArticles_();
+    if (articles) {
+      data.articlesEmpreinte = articles.empreinte;
+      if (articles.empreinte !== corps.articles) data.articles = articles.liste;
+    }
+  }
+  return avecJeton_({ ok: true, code: 'OK', message: miennes.length + ' demande(s)', data: data }, compte);
+}
+
+// ── Lot 10a-2 : la liste « Articles » ──
+// Deux textes sont « le même article » s'ils ne diffèrent que par les majuscules, les accents, « x » ou « × », les espaces.
+// (La même règle que dans le téléphone : commun/commander.js, D.cle.)
+function demCleArticle_(t) {
+  return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/×/g, 'x').replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+    .replace(/(\d)\s*x\s*(?=\d)/g, '$1x').replace(/\s+/g, ' ').trim();
+}
+// Empreinte courte de la liste : le téléphone ne la retélécharge que si elle a changé
+function demEmpreinte_(liste) {
+  const t = liste.join('\n');
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return liste.length + '-' + h.toString(36);
+}
+// { liste: [textes], empreinte, trop: vrai si l'onglet a plus d'articles que ce qui est donné } ; onglet absent ou vide :
+// liste vide ; onglet illisible : null (le téléphone garde alors la liste qu'il a déjà).
+// Un article par ligne, colonne A, lu tel qu'il est AFFICHÉ dans le Sheet (« 4×40 » reste « 4×40 ») ; une seule ligne de
+// texte, DEM_MAX_QUOI caractères au plus (le reste est coupé) ; doublons retirés ; une première ligne « Article » est un titre.
+function demArticles_() {
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ARTICLES);
+    const derniere = sh ? sh.getLastRow() : 0, lues = Math.min(derniere, ART_MAX_LIGNES);
+    const valeurs = lues > 0 ? sh.getRange(1, 1, lues, 1).getDisplayValues() : [];
+    const vus = {}, liste = [];
+    let trop = derniere > lues;
+    for (let i = 0; i < valeurs.length; i++) {
+      const texte = noteLigne_(String(valeurs[i][0] === undefined || valeurs[i][0] === null ? '' : valeurs[i][0]))
+        .replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, DEM_MAX_QUOI).trim();
+      const cle = demCleArticle_(texte);
+      if (!cle || vus[cle]) continue;
+      if (i === 0 && /^articles?$/.test(cle)) continue;                                        // la ligne de titre
+      if (/^#(REF!|N\/A|NAME\?|VALUE!|DIV\/0!|ERROR!|NUM!|NULL!)$/.test(texte)) continue;   // une formule en erreur n'est pas un article
+      if (liste.length >= ART_MAX) { trop = true; break; }
+      vus[cle] = true;
+      liste.push(texte);
+    }
+    return { liste: liste, empreinte: demEmpreinte_(liste), trop: trop };
+  } catch (err) {
+    console.error('onglet « ' + SHEET_ARTICLES + ' » :', err && err.message ? err.message : err);
+    return null;
+  }
+}
+
+// ── Le récapitulatif ──
+// Le mail : { sujet, texte, html }. lignes : [{ r }] au « Récapitulatif du » vide ; report : { jour, ms } ou null.
+// v11.13 : urgentes = les demandes déjà parties en urgence ce jour-là, rappelées « pour mémoire » à la fin (non comptées).
+function demMail_(lignes, jour, report, urgentes) {
+  const anciennes = report ? lignes.filter(x => demMs_(x.r[COL_DEM.date - 1]) <= report.ms) : [];
+  const duJour = lignes.filter(x => anciennes.indexOf(x) < 0);
+  const parPoseur = l => l.slice().sort((a, b) => String(a.r[COL_DEM.poseur - 1]).localeCompare(String(b.r[COL_DEM.poseur - 1]))
+    || (demMs_(a.r[COL_DEM.date - 1]) - demMs_(b.r[COL_DEM.date - 1])) || (a.ligne - b.ligne));
+  const champs = x => [String(x.r[COL_DEM.poseur - 1] || ''), String(x.r[COL_DEM.quoi - 1] || ''),
+    String(x.r[COL_DEM.quantite - 1] || '') + (demCommande_(x.r[COL_DEM.commande - 1]) ? (x.r[COL_DEM.quantite - 1] ? ' ' : '') + '(déjà commandé)' : '')];
+  const texte = [], html = [];
+  const cellule = 'style="padding:3px 14px 3px 0;vertical-align:top"';
+  const partie = (titre, l, retrait) => {
+    if (!l.length) return;
+    texte.push(retrait + titre);
+    html.push('<tr><td colspan="3" style="padding:10px 0 3px"><b>' + esc_(titre) + '</b></td></tr>');
+    parPoseur(l).forEach(x => {
+      const c = champs(x);
+      texte.push(retrait + '  ' + c.filter(Boolean).join(' — '));
+      html.push('<tr><td ' + cellule + '>' + esc_(c[0]) + '</td><td ' + cellule + '>' + esc_(c[1]) + '</td><td ' + cellule + '>' + esc_(c[2]) + '</td></tr>');
+    });
+  };
+  const deuxParties = (l, retrait) => {
+    partie('QUINCAILLERIE', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'commander'), retrait);
+    partie('OUTILS', l.filter(x => demSorte_(x.r[COL_DEM.type - 1]) === 'panne'), retrait);
+  };
+  if (anciennes.length) {
+    const titre = 'DEMANDES NON ENVOYÉES ' + (report.jour === demJourPlus_(jour, -1) ? 'HIER' : 'DU ' + demCourt_(report.jour));
+    texte.push(titre);
+    html.push('<tr><td colspan="3" style="padding:10px 0 0;color:#B32E2E"><b>' + esc_(titre) + '</b></td></tr>');
+    deuxParties(anciennes, '  ');
+    if (duJour.length) { texte.push(''); texte.push('DEMANDES DU JOUR'); html.push('<tr><td colspan="3" style="padding:14px 0 0;color:#1A2B4A"><b>DEMANDES DU JOUR</b></td></tr>'); }
+    deuxParties(duJour, duJour.length ? '  ' : '');
+  } else deuxParties(duJour, '');
+  if (urgentes && urgentes.length) {
+    const titre = 'DÉJÀ ENVOYÉES EN URGENCE AUJOURD’HUI (pour mémoire)';
+    texte.push(''); texte.push(titre);
+    html.push('<tr><td colspan="3" style="padding:14px 0 0;color:#555"><b>' + esc_(titre) + '</b></td></tr>');
+    deuxParties(urgentes, '  ');
+  }
+  const n = lignes.length;
+  const pied = 'Quand c’est commandé : coche la case « Commandé » de l’onglet « ' + SHEET_DEMANDES + ' » du Sheet. Le poseur voit alors « ✓ Commandé » dans son téléphone.';
+  return { sujet: 'À commander — ' + demNomJour_(jour) + ' (' + n + (n > 1 ? ' demandes' : ' demande') + ')',
+    texte: texte.join('\n') + '\n\n' + pied + '\n\nLoué App',
+    html: '<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">' + html.join('') + '</table>'
+      + '<p style="font-family:Arial,sans-serif;font-size:13px;color:#555">' + esc_(pied) + '<br><br>Loué App</p>' };
+}
+// Écrit la date du récapitulatif sur les demandes parties. Les lignes sont RETROUVÉES par leur N° de fiche juste avant
+// l'écriture (l'onglet a pu être trié pendant l'envoi du mail), et seules les cellules encore vides sont écrites.
+function demMarquer_(sh, fiches, date) {
+  const voulues = {};
+  fiches.forEach(f => { voulues[f] = true; });
+  demLignes_(sh).forEach(x => {
+    if (!voulues[String(x.r[COL_DEM.fiche - 1])] || demRecapTexte_(x.r[COL_DEM.recap - 1])) return;
+    sh.getRange(x.ligne, COL_DEM.recap).setNumberFormat('@').setValue(date);
+  });
+}
+// À APPELER SOUS LE VERROU DU SCRIPT (traiterComptes le tient déjà). Rend un mot qui dit ce qui s'est passé.
+function demRecapituler_() {
+  const maintenant = maintenant_(), t = demHeure_(maintenant);
+  if (t.semaine > 5) return 'week-end';
+  if (t.minutes < demMinutes_(DEMANDES_HEURE_LIMITE)) return 'avant l’heure';
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(DEM_PROP_PASSAGE) === t.jour) return 'déjà fait';
+  const tropTard = t.minutes >= demMinutes_(DEMANDES_FIN_ESSAIS);
+  let sh = null, lignes = [], urgentes = [], illisible = '';
+  try {
+    sh = demFeuilleLue_();
+    const toutes = demLignes_(sh);
+    lignes = toutes.filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1]));
+    urgentes = toutes.filter(x => demUrgentDu_(x.r[COL_DEM.recap - 1]) === demLong_(t.jour) && !demCommande_(x.r[COL_DEM.commande - 1]));
+  }
+  catch (err) { illisible = String(err && err.message ? err.message : err); }
+  // Trop tard pour commander aujourd'hui : on abandonne pour ce jour. Les lignes restent vides : elles partiront en tête
+  // du récapitulatif suivant (« Demandes non envoyées hier »).
+  const abandonner = pourquoi => {
+    props.setProperty(DEM_PROP_REPORT, JSON.stringify({ jour: t.jour, ms: maintenant }));
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    journal_({ fiche: 'récapitulatif « À commander »' }, emailAdmin_(), 'reporté', 'pas parti avant ' + demHeureTexte_(DEMANDES_FIN_ESSAIS)
+      + ' (' + pourquoi + ') : ses demandes seront en tête du récapitulatif suivant');
+    return 'abandonné';
+  };
+  if (illisible) return tropTard ? abandonner('onglet « ' + SHEET_DEMANDES + ' » illisible') : 'onglet illisible';
+  // Le mail d'aujourd'hui est DÉJÀ parti, mais la date n'a pas pu être écrite sur ses lignes (panne entre les deux) :
+  // on refait seulement l'écriture, sans renvoyer de mail. Seules les demandes arrivées avant l'envoi sont datées ;
+  // celles arrivées depuis partiront dans le récapitulatif suivant.
+  let envoi = null;
+  try { envoi = JSON.parse(props.getProperty(DEM_PROP_ENVOI) || 'null'); } catch (e) {}
+  if (envoi && envoi.jour === t.jour && Number(envoi.ms) > 0) {
+    const parties = lignes.filter(x => demMs_(x.r[COL_DEM.date - 1]) <= Number(envoi.ms));
+    demMarquer_(sh, parties.map(x => String(x.r[COL_DEM.fiche - 1])), demLong_(t.jour));
+    SpreadsheetApp.flush();
+    props.deleteProperty(DEM_PROP_REPORT);
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    return 'dates écrites (' + parties.length + '), mail déjà parti';
+  }
+  if (!lignes.length) {   // aucune demande : aucun mail, mais le passage du jour est fait
+    props.deleteProperty(DEM_PROP_REPORT);
+    props.setProperty(DEM_PROP_PASSAGE, t.jour);
+    return 'rien';
+  }
+  if (tropTard) return abandonner(lignes.length + ' demande(s) en attente');
+  let report = null;
+  try { report = JSON.parse(props.getProperty(DEM_PROP_REPORT) || 'null'); } catch (e) {}
+  if (!report || typeof report.jour !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(report.jour) || !(Number(report.ms) > 0)) report = null;
+  const mail = demMail_(lignes, t.jour, report, urgentes);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  if (echec) return 'mail non parti (' + echec + ')';   // la marque n'est PAS posée : nouvel essai au passage suivant
+  // Le mail est parti. On le note tout de suite (une panne pendant l'écriture des dates ne le fera pas repartir : le passage
+  // suivant ne refera que l'écriture), puis la date sur les lignes, POUSSÉE dans le Sheet, et enfin la marque du jour.
+  props.setProperty(DEM_PROP_ENVOI, JSON.stringify({ jour: t.jour, ms: maintenant }));
+  demMarquer_(sh, lignes.map(x => String(x.r[COL_DEM.fiche - 1])), demLong_(t.jour));
+  SpreadsheetApp.flush();
+  props.deleteProperty(DEM_PROP_REPORT);
+  props.setProperty(DEM_PROP_PASSAGE, t.jour);
+  return 'envoyé (' + lignes.length + ')';
+}
+
+// ── Contrôles du lot 10, ajoutés à verifierConfig() ──
+function verifierDemandes_() {
+  const lignes = [];
+  const regl = demReglageLignes_();
+  lignes.push(regl.length === 1 ? (regl[0].coche ? '✅ « À commander » : ALLUMÉ (Quincaillerie et Outils marchent pour tous les comptes)' : '➖ « À commander » : éteint (case décochée dans l’onglet « ' + SHEET_REGLAGES + ' » : la tuile est cachée aux gars)')
+    : (regl.length ? '❌ « À commander » : l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une (éteint en attendant)'
+      : '➖ « À commander » : éteint (la ligne « ' + DEM_REGLAGE + ' » manque dans l’onglet « ' + SHEET_REGLAGES + ' » : lancer installerLot10Test ou installerLot10Production)'));
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEMANDES);
+  const bon = !!sh && noteTitresBons_(sh, DEM_ENTETES);
+  lignes.push((bon ? '✅ ' : '❌ ') + 'Onglet « ' + SHEET_DEMANDES + ' » (sinon lancer installerLot10Test ou installerLot10Production)');
+  let attente = '';
+  try { if (bon) attente = ' ; demandes en attente du prochain : ' + demLignes_(sh).filter(x => !demRecapTexte_(x.r[COL_DEM.recap - 1])).length; } catch (e) {}
+  const passage = propriete_(DEM_PROP_PASSAGE);
+  lignes.push('Récapitulatif « À commander » : du lundi au vendredi, au premier passage du réveil des 10 minutes (traiterComptes) après '
+    + demHeureTexte_(DEMANDES_HEURE_LIMITE) + ' ; dernier passage fait : ' + (/^\d{4}-\d{2}-\d{2}$/.test(passage) ? demLong_(passage) : 'jamais') + attente);
+  let report = null;
+  try { report = JSON.parse(propriete_(DEM_PROP_REPORT) || 'null'); } catch (e) {}
+  if (report && /^\d{4}-\d{2}-\d{2}$/.test(String(report.jour))) lignes.push('⚠ Le récapitulatif du ' + demLong_(report.jour) + ' n’a pas pu partir : ses demandes seront en tête du suivant');
+  // Lot 10a-2 : la liste « Articles » (facultative : son absence n'est pas une erreur)
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ARTICLES)) {
+    lignes.push('➖ Onglet « ' + SHEET_ARTICLES + ' » : absent (facultatif ; installerLot10Test ou installerLot10Production le crée, vide)');
+  } else {
+    const articles = demArticles_();
+    lignes.push(!articles ? '❌ Onglet « ' + SHEET_ARTICLES + ' » : illisible (les téléphones gardent la liste qu’ils ont déjà)'
+      : '✅ Onglet « ' + SHEET_ARTICLES + ' » : ' + articles.liste.length + ' article(s) proposé(s) aux poseurs pendant la frappe'
+        + (articles.trop ? ' — ⚠ liste trop longue : seuls les ' + ART_MAX + ' premiers articles (lus dans les ' + ART_MAX_LIGNES + ' premières lignes) sont proposés' : ''));
+  }
+  return lignes.join('\n');
+}
+
+// ── Installation du lot 10 (une fonction par environnement ; relançable sans danger) ──
+function etapesLot10_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return [{
+    nom: 'Onglet « ' + SHEET_DEMANDES + ' »',
+    fait: () => { const sh = ss.getSheetByName(SHEET_DEMANDES); return !!sh && noteTitresBons_(sh, DEM_ENTETES); },
+    action: () => {
+      const sh = ss.getSheetByName(SHEET_DEMANDES);
+      if (!sh) { demFormats_(feuille_(SHEET_DEMANDES, DEM_ENTETES)); return 'onglet créé'; }
+      // Onglet déjà là : jamais rien réécrire par-dessus des données
+      const titres = sh.getRange(1, 1, 1, Math.max(DEM_ENTETES.length, sh.getLastColumn())).getValues()[0];
+      if (sh.getLastRow() > 1 || titres.some(t => String(t === undefined || t === null ? '' : t).trim() !== '')) throw new Error('un onglet « ' + SHEET_DEMANDES + ' » existe déjà avec d’autres titres : le renommer, puis relancer');
+      sh.getRange(1, 1, 1, DEM_ENTETES.length).setValues([DEM_ENTETES]);
+      demFormats_(sh);
+      return 'onglet prêt';
+    } },
+  // Lot 10a-2 : la liste d'articles proposés à tous. Créé VIDE (un titre, rien d'autre) ; s'il existe déjà, il n'est jamais touché.
+  { nom: 'Onglet « ' + SHEET_ARTICLES + ' » (facultatif : ta liste d’articles proposés pendant la frappe)',
+    fait: () => !!ss.getSheetByName(SHEET_ARTICLES),
+    action: () => {
+      const sh = feuille_(SHEET_ARTICLES, [ART_TITRE]);
+      // colonne au format texte (« 12/11 » ne devient pas une date), assez large pour lire un article
+      try { sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('@'); sh.setColumnWidth(1, 360); } catch (e) {}
+      return 'onglet créé, vide : un article par ligne, dans la colonne A';
+    } },
+  // v11.11 : l'interrupteur, case DÉCOCHÉE (jamais touchée ensuite)
+  { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + DEM_REGLAGE + ' » (case décochée)',
+    fait: () => demReglageLignes_().length === 1,
+    action: () => {
+      if (demReglageLignes_().length) throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + DEM_REGLAGE + ' » : n’en garder qu’une');
+      const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES), ligne = sh.getLastRow() + 1;
+      sh.getRange(ligne, 1).setValue(DEM_REGLAGE);
+      sh.getRange(ligne, 2).insertCheckboxes();
+      sh.getRange(ligne, 3).setValue('Décochée : Quincaillerie et Outils sont « pas encore en service » (Matériaux du chantier marche toujours). Cochée : ils marchent pour tous les comptes');
+      DEM_ALLUME_LU_ = null;
+      return 'ligne ajoutée (case décochée)';
+    } },
+  // Le récapitulatif est lancé par le réveil des 10 minutes. Sur TEST, les réveils ne sont posés que pendant les essais
+  // (les 90 minutes par jour sont partagées avec la production).
+  { nom: 'Réveil des 10 minutes (traiterComptes), qui lance le récapitulatif', seulement: 'PRODUCTION',
+    fait: () => ScriptApp.getProjectTriggers().some(d => d.getHandlerFunction() === 'traiterComptes'),
+    action: () => installerDeclencheurs() }];
+}
+function installerLot10_(attendu) {
+  const r = installer_('Lot 10', attendu, etapesLot10_());
+  let infos = '';
+  if (r.ok) {
+    infos = '\n« À commander » arrive ÉTEINT : pour le montrer aux gars, coche la case de la ligne « ' + DEM_REGLAGE + ' » dans l’onglet « ' + SHEET_REGLAGES + ' ».'
+      + '\nRécapitulatif « À commander » : du lundi au vendredi, au premier passage après ' + demHeureTexte_(DEMANDES_HEURE_LIMITE)
+      + ' (heure de Paris), un mail à l’adresse du bureau. Aucun mail s’il n’y a aucune demande.'
+      + '\nOnglet « ' + SHEET_ARTICLES + ' » : facultatif. Un article par ligne dans la colonne A (' + ART_MAX + ' au plus, ' + DEM_MAX_QUOI
+      + ' caractères au plus) : ils sont proposés aux poseurs pendant la frappe. Vide, tout marche quand même.'
+      + (attendu === 'TEST' ? '\nCopie TEST : pour recevoir ce mail, pose les réveils le temps de l’essai (installerDeclencheurs), puis retire-les (retirerDeclencheurs).' : '');
+    Logger.log(infos);
+  }
+  return r.texte + infos;
+}
+function installerLot10Test() { return installerLot10_('TEST'); }
+function installerLot10Production() { return installerLot10_('PRODUCTION'); }
+
+// ████ PointVendredi.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 10b — LE POINT DU VENDREDI : un mail par semaine à Franck (et à lui seul), sans pièce jointe
+//
+//   1. les signalements de la semaine (créés depuis le mail précédent ; depuis 7 jours la première fois) et leur état ;
+//   2. le rappel des signalements « Bloquant » restés « À traiter » depuis VENDREDI_RAPPEL_JOURS jours ou plus ;
+//   3. le point de santé, avec ce que le serveur sait déjà : mails reportés encore en attente (onglet « Mails en attente »),
+//      place du compte (dernier chiffre de l'onglet « Stockage »), fiches arrivées au bureau mais en erreur ou en attente
+//      de leurs photos (onglet « Envois »).
+// Le mail part TOUJOURS, même s'il n'y a rien à signaler : s'il n'arrive pas un vendredi, quelque chose ne tourne plus.
+// Ce fichier ne fait que LIRE les onglets : il n'écrit dans aucun (sauf une ligne au Journal en cas d'abandon).
+//
+// MÊME MÉCANIQUE QUE LE RÉCAPITULATIF « À COMMANDER » (Demandes.gs) : venPasser_ est lancée par le réveil des 10 minutes,
+// à la fin de traiterComptes (Comptes.gs), sous le verrou que traiterComptes tient déjà (ni repris ni rendu ici), dans son
+// propre try/catch : les comptes, le récapitulatif des demandes et ce mail ne se gênent pas.
+//   - le vendredi (jour et heure de Paris, calculés par demHeure_, jamais avec le fuseau du projet), au premier passage
+//     après VENDREDI_HEURE ;
+//   - mail en échec (quota épuisé, panne) : nouvel essai à chaque passage jusqu'à VENDREDI_FIN_ESSAIS, puis abandon pour
+//     cette semaine, avec une ligne au Journal (pas de mail le samedi) ;
+//   - une seule propriété du script, VENDREDI_POINT : { actif, fait: « aaaa-mm-jj » du vendredi réglé (mail parti ou
+//     abandonné), envoi: instant du dernier mail PARTI, echec: raison du dernier essai raté }.
+// Coût quand il n'y a rien à faire : du samedi au jeudi et le vendredi avant l'heure, RIEN (pas même une lecture de
+// mémoire) ; le vendredi après l'heure, une lecture de mémoire par passage ; le Sheet n'est lu que pour fabriquer le mail.
+//
+// MISE EN SERVICE : le mail ne part pas tant que demarrerPointDuVendredi() n'a pas été lancée (arreterPointDuVendredi()
+// l'arrête). essaiPointDuVendredi() fabrique le mail à la demande, sans toucher à la marque de la semaine.
+//
+// Plan : docs/lot10-plan.md, chapitre 6. Décisions : D10-43 et suivantes (DECISIONS.md).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const VEN_PROP = 'VENDREDI_POINT';
+const VEN_MAX_LIGNES = 60;          // lignes de signalements écrites dans le mail, au plus (le reste est compté)
+const VEN_MAX_ENVOIS = 3000;        // dernières lignes de l'onglet « Envois » lues, au plus
+const VEN_JOURS_ENVOIS = 30;        // une fiche « en erreur » ou « en attente de photos » est citée pendant 30 jours
+const VEN_MAX_FICHES = 8;           // fiches citées une par une dans le point de santé, au plus
+const VEN_JOUR_MS = 24 * 3600 * 1000;
+
+// ── La marque de la semaine (une seule propriété) ──
+function venEtat_() {
+  let e = null;
+  try { e = JSON.parse(PropertiesService.getScriptProperties().getProperty(VEN_PROP) || 'null'); } catch (err) {}
+  return e && typeof e === 'object' && !Array.isArray(e) ? e : {};
+}
+function venEcrire_(e) { PropertiesService.getScriptProperties().setProperty(VEN_PROP, JSON.stringify(e)); }
+
+// ── Petits outils d'écriture ──
+function venEstDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function venMs_(v) { return venEstDate_(v) ? v.getTime() : 0; }
+// « 18/11 à 9 h 12 » (heure de Paris)
+function venQuand_(ms) {
+  const m = Utilities.formatDate(new Date(ms), 'Europe/Paris', 'dd/MM HH:mm').match(/^(\d{2}\/\d{2}) (\d{2}):(\d{2})$/);
+  return m ? m[1] + ' à ' + Number(m[2]) + ' h ' + m[3] : '';
+}
+function venJourCourt_(ms) { return Utilities.formatDate(new Date(ms), 'Europe/Paris', 'dd/MM'); }
+function venPluriel_(n, un, plusieurs) { return n + ' ' + (n > 1 ? plusieurs : un); }
+function venTexte_(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+// ── 1 et 2. Les signalements (lecture seule de l'onglet « Signalements ») ──
+// → { semaine: [{ chantier, type, urgence, auteur, statut, recu }], rappels: [{ …, jours }] }
+// Lève une erreur (texte court) si l'onglet est absent, si ses titres ont changé, ou s'il est illisible.
+function venSignalements_(depuis, maintenant) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SIGNALEMENTS);
+  if (!sh) throw new Error('onglet « ' + SHEET_SIGNALEMENTS + ' » absent');
+  // Titres changés ou colonnes déplacées : on ne devine rien (un état lu dans la mauvaise colonne serait un mail faux)
+  if (!noteTitresBons_(sh, SIG_ENTETES)) throw new Error('les titres de l’onglet « ' + SHEET_SIGNALEMENTS + ' » ont changé');
+  const derniere = sh.getLastRow();
+  const lignes = derniere > 1 ? sh.getRange(2, 1, derniere - 1, SIG_ENTETES.length).getValues() : [];
+  const limiteRappel = maintenant - VENDREDI_RAPPEL_JOURS * VEN_JOUR_MS;
+  const semaine = [], rappels = [];
+  lignes.forEach(r => {
+    if (String(r[COL_S.id - 1] || '') === '') return;
+    const recu = venMs_(r[COL_S.recu - 1]);
+    if (!recu) return;   // sans date de réception lisible, impossible de dire de quelle semaine il est
+    const s = { chantier: venTexte_(r[COL_S.chantier - 1]), type: venTexte_(r[COL_S.type - 1]), urgence: venTexte_(r[COL_S.urgence - 1]),
+      auteur: venTexte_(r[COL_S.auteur - 1]), statut: statutLu_(r[COL_S.statut - 1]), recu: recu };
+    if (recu > depuis && recu <= maintenant) semaine.push(s);
+    if (s.urgence === SIG_URGENCES[0] && s.statut === SIG_STATUTS[0] && recu <= limiteRappel) {
+      rappels.push(Object.assign({ jours: Math.floor((maintenant - recu) / VEN_JOUR_MS) }, s));
+    }
+  });
+  semaine.sort((a, b) => a.chantier.localeCompare(b.chantier) || (a.recu - b.recu));
+  rappels.sort((a, b) => a.recu - b.recu);   // le plus ancien d'abord
+  return { semaine: semaine, rappels: rappels };
+}
+
+// ── 3. Le point de santé : trois lectures indépendantes. Chacune rend { texte, alerte: vrai s'il y a quelque chose à regarder } ──
+// Mails reportés encore en attente. Onglet absent : aucun mail n'a jamais été reporté.
+function venMailsEnAttente_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ATTENTE);
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return { texte: 'rien à signaler', alerte: false };
+  const lignes = sh.getRange(2, 1, derniere - 1, 11).getValues().filter(r => String(r[10]) === 'en attente');
+  if (!lignes.length) return { texte: 'rien à signaler', alerte: false };
+  const dates = lignes.map(r => venMs_(r[0])).filter(Boolean);
+  return { texte: venPluriel_(lignes.length, 'mail', 'mails') + (dates.length ? ' (le plus ancien : ' + venQuand_(Math.min.apply(null, dates)) + ')' : '')
+    + ' — voir l’onglet « ' + SHEET_ATTENTE + ' »', alerte: true };
+}
+// Place du compte : le dernier chiffre écrit par la mesure de la nuit dans l'onglet « Stockage » (rien n'est remesuré ici)
+function venPlace_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_STOCKAGE);
+  if (!sh) return { texte: 'pas encore mesurée (onglet « ' + SHEET_STOCKAGE + ' » absent)', alerte: false };
+  const v = sh.getRange(STK_R.place, 1, 2, 2).getValues();   // lignes « Place utilisée » et « Mesurée le », colonnes A et B
+  if (String(v[0][0]) !== STK_RESUME[STK_R.place - 1] || String(v[1][0]) !== STK_RESUME[STK_R.date - 1]) throw new Error('les titres de l’onglet « ' + SHEET_STOCKAGE + ' » ont changé');
+  const place = venTexte_(v[0][1]);
+  if (!place) return { texte: 'pas encore mesurée', alerte: false };
+  const date = venEstDate_(v[1][1]) ? Utilities.formatDate(v[1][1], 'Europe/Paris', 'dd/MM/yyyy') : venTexte_(v[1][1]);
+  const pourcent = place.match(/\((\d+)\s*%\)/);
+  return { texte: place + (date ? ', mesurée le ' + date : ''), alerte: !!pourcent && Number(pourcent[1]) >= STK_SEUIL_ALERTE };
+}
+// Fiches arrivées au bureau mais pas traitées : statut « erreur » ou « en attente de photos » dans l'onglet « Envois »
+// (les deux statuts écrits par recevoirFiche_, Api.gs), reçues depuis VEN_JOURS_ENVOIS jours au plus.
+function venFiches_(maintenant) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ENVOIS);
+  const derniere = sh ? sh.getLastRow() : 0;
+  if (derniere < 2) return { texte: 'rien à signaler', alerte: false, lignes: [] };
+  const n = Math.min(derniere - 1, VEN_MAX_ENVOIS);
+  const limite = maintenant - VEN_JOURS_ENVOIS * VEN_JOUR_MS;
+  const fiches = sh.getRange(derniere - n + 1, 1, n, 5).getValues()
+    .map(r => ({ recu: venMs_(r[1]), type: venTexte_(r[2]), chantier: venTexte_(r[3]), statut: String(r[4]) }))
+    .filter(f => (f.statut === 'erreur' || f.statut === 'en attente de photos') && f.recu >= limite)
+    .sort((a, b) => a.recu - b.recu);
+  if (!fiches.length) return { texte: 'rien à signaler', alerte: false, lignes: [] };
+  const erreurs = fiches.filter(f => f.statut === 'erreur').length, photos = fiches.length - erreurs;
+  const morceaux = [];
+  if (erreurs) morceaux.push(erreurs + ' en erreur');
+  if (photos) morceaux.push(photos + ' en attente de ' + (photos > 1 ? 'leurs' : 'ses') + ' photos');
+  return { texte: morceaux.join(', ') + ' (la plus ancienne : ' + venQuand_(fiches[0].recu) + ') — voir l’onglet « ' + SHEET_ENVOIS + ' »', alerte: true,
+    lignes: fiches.slice(0, VEN_MAX_FICHES).map(f => [LIBELLES_FICHES[f.type] || f.type || 'fiche', f.chantier, f.statut === 'erreur' ? 'en erreur' : 'en attente de ses photos', 'reçue le ' + venQuand_(f.recu)]),
+    autres: Math.max(0, fiches.length - VEN_MAX_FICHES) };
+}
+
+// ── Le mail : { sujet, texte, html } ──
+// Chaque partie est lue à part : un onglet illisible ou absent ne fait jamais échouer le mail, sa partie dit
+// « indisponible » et les autres sont remplies. Tous les textes venus du Sheet sont échappés dans le HTML (esc_).
+function venMail_(maintenant, depuis, essai) {
+  const jour = demHeure_(maintenant).jour;
+  const partie = lecture => { try { return lecture(); } catch (err) { return { indisponible: String(err && err.message ? err.message : err).slice(0, 150) }; } };
+  const sig = partie(() => venSignalements_(depuis, maintenant));
+  const mails = partie(venMailsEnAttente_), place = partie(venPlace_), fiches = partie(() => venFiches_(maintenant));
+  const indispo = p => 'indisponible (' + p.indisponible + ')';
+
+  const texte = [], html = [];
+  const cel = 'style="padding:3px 14px 3px 0;vertical-align:top"';
+  const titre = t => { texte.push(''); texte.push(t); html.push('<h3 style="font-family:Arial,sans-serif;font-size:15px;color:#1A2B4A;margin:18px 0 6px">' + esc_(t) + '</h3>'); };
+  const phrase = t => { texte.push('  ' + t); html.push('<p style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 4px">' + esc_(t) + '</p>'); };
+  const tableau = (entetes, lignes) => {
+    lignes.forEach(l => texte.push('  ' + l.filter(Boolean).join(' — ')));
+    html.push('<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px"><tr>'
+      + entetes.map(e => '<th ' + cel + ' align="left">' + esc_(e) + '</th>').join('') + '</tr>'
+      + lignes.map(l => '<tr>' + l.map(c => '<td ' + cel + '>' + esc_(c) + '</td>').join('') + '</tr>').join('') + '</table>');
+  };
+
+  // 1. Signalements de la semaine
+  const nSemaine = sig.indisponible ? 0 : sig.semaine.length;
+  titre('SIGNALEMENTS DE LA SEMAINE (depuis le ' + venQuand_(depuis) + ')' + (sig.indisponible ? '' : ' : ' + nSemaine));
+  if (sig.indisponible) phrase(indispo(sig));
+  else if (!nSemaine) phrase('rien à signaler');
+  else {
+    tableau(['Chantier', 'Type', 'Urgence', 'Signalé par', 'État'], sig.semaine.slice(0, VEN_MAX_LIGNES).map(s => [s.chantier, s.type, s.urgence, s.auteur, s.statut]));
+    if (nSemaine > VEN_MAX_LIGNES) phrase('… et ' + (nSemaine - VEN_MAX_LIGNES) + ' autre(s) : voir l’onglet « ' + SHEET_SIGNALEMENTS + ' »');
+  }
+  // 2. Rappel : « Bloquant » restés « À traiter »
+  const nRappels = sig.indisponible ? 0 : sig.rappels.length;
+  titre('RAPPEL — « ' + SIG_URGENCES[0].toUpperCase() + ' » RESTÉS « ' + SIG_STATUTS[0].toUpperCase() + ' » DEPUIS ' + VENDREDI_RAPPEL_JOURS + ' JOURS OU PLUS' + (sig.indisponible ? '' : ' : ' + nRappels));
+  if (sig.indisponible) phrase(indispo(sig));
+  else if (!nRappels) phrase('rien à signaler');
+  else {
+    tableau(['Chantier', 'Type', 'Signalé par', 'Signalé le', 'Depuis'], sig.rappels.slice(0, VEN_MAX_LIGNES).map(s => [s.chantier, s.type, s.auteur, 'le ' + venJourCourt_(s.recu), s.jours + ' jours']));
+    if (nRappels > VEN_MAX_LIGNES) phrase('… et ' + (nRappels - VEN_MAX_LIGNES) + ' autre(s) : voir l’onglet « ' + SHEET_SIGNALEMENTS + ' »');
+  }
+  // 3. Point de santé
+  titre('POINT DE SANTÉ');
+  const sante = [['Mails reportés encore en attente', mails], ['Place du compte Google', place], ['Fiches arrivées au bureau mais pas traitées', fiches]];
+  texte.push.apply(texte, sante.map(l => '  ' + l[0] + ' : ' + (l[1].indisponible ? indispo(l[1]) : l[1].texte)));
+  html.push('<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">'
+    + sante.map(l => '<tr><td ' + cel + '>' + esc_(l[0]) + '</td><td ' + cel + '>' + (l[1].alerte || l[1].indisponible ? '<b>' : '')
+      + esc_(l[1].indisponible ? indispo(l[1]) : l[1].texte) + (l[1].alerte || l[1].indisponible ? '</b>' : '') + '</td></tr>').join('') + '</table>');
+  if (!fiches.indisponible && fiches.lignes && fiches.lignes.length) {
+    tableau(['Fiche', 'Chantier', 'État', 'Reçue'], fiches.lignes);
+    if (fiches.autres) phrase('… et ' + fiches.autres + ' autre(s)');
+  }
+
+  // L'objet dit l'essentiel : « Point du vendredi 20/11 — 4 signalements, rien d'autre à signaler »
+  const aRegarder = sante.some(l => l[1].alerte || l[1].indisponible) || !!sig.indisponible;
+  const morceaux = [];
+  if (nSemaine) morceaux.push(venPluriel_(nSemaine, 'signalement', 'signalements'));
+  if (nRappels) morceaux.push(venPluriel_(nRappels, 'bloquant', 'bloquants') + ' en retard');
+  if (aRegarder) morceaux.push('santé à regarder');
+  else morceaux.push(morceaux.length ? 'rien d’autre à signaler' : 'rien à signaler');
+  const entete = 'Point du vendredi ' + demLong_(jour);
+  const pied = 'Ce mail part tous les vendredis vers ' + demHeureTexte_(VENDREDI_HEURE) + ', même quand il n’y a rien à signaler : s’il n’arrive pas, quelque chose ne tourne plus.';
+  return { sujet: (essai ? '[ESSAI] ' : '') + 'Point du vendredi ' + demCourt_(jour) + ' — ' + morceaux.join(', '),
+    texte: entete + '\n' + texte.join('\n') + '\n\n' + pied + '\n\nLoué App',
+    html: '<p style="font-family:Arial,sans-serif;font-size:16px;margin:0"><b>' + esc_(entete) + '</b></p>' + html.join('')
+      + '<p style="font-family:Arial,sans-serif;font-size:13px;color:#555;margin-top:18px">' + esc_(pied) + '<br><br>Loué App</p>' };
+}
+
+// ── Le passage du réveil des 10 minutes. À APPELER SOUS LE VERROU DU SCRIPT (traiterComptes le tient déjà). ──
+// Rend un mot qui dit ce qui s'est passé.
+function venPasser_() {
+  const maintenant = maintenant_(), t = demHeure_(maintenant);
+  if (t.semaine !== 5) return 'pas vendredi';
+  if (t.minutes < demMinutes_(VENDREDI_HEURE)) return 'avant l’heure';
+  const e = venEtat_();   // la seule lecture de mémoire ; le Sheet n'est pas encore lu
+  if (!e.actif) return 'pas en service';
+  if (e.fait === t.jour) return 'déjà fait';
+  // Trop tard (mail en échec tout l'après-midi, ou réveil en panne) : abandon pour cette semaine, pas de mail le samedi
+  if (t.minutes >= demMinutes_(VENDREDI_FIN_ESSAIS)) {
+    const raison = e.echec ? ' (' + e.echec + ')' : '';
+    e.fait = t.jour; delete e.echec;
+    venEcrire_(e);
+    journal_({ fiche: 'point du vendredi' }, emailAdmin_(), 'abandonné', 'pas parti avant ' + demHeureTexte_(VENDREDI_FIN_ESSAIS) + raison + ' : pas de point cette semaine');
+    return 'abandonné';
+  }
+  // Signalements « de la semaine » : depuis le dernier mail PARTI (une semaine abandonnée n'en fait perdre aucun) ;
+  // la première fois, ou si cette date est illisible ou dans le futur : depuis 7 jours
+  const depuis = Number(e.envoi) > 0 && Number(e.envoi) < maintenant ? Number(e.envoi) : maintenant - 7 * VEN_JOUR_MS;
+  const mail = venMail_(maintenant, depuis, false);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  if (echec) {   // la marque n'est PAS posée : nouvel essai au passage suivant
+    if (e.echec !== echec) { e.echec = echec; venEcrire_(e); }
+    return 'mail non parti (' + echec + ')';
+  }
+  e.fait = t.jour; e.envoi = maintenant; delete e.echec;
+  venEcrire_(e);
+  return 'envoyé';
+}
+
+// ── Mise en service et arrêt (à lancer dans l'éditeur : choisir la fonction, puis ▶ Exécuter) ──
+function demarrerPointDuVendredi() {
+  const e = venEtat_();
+  const deja = !!e.actif;
+  e.actif = true;
+  venEcrire_(e);
+  const reveil = ScriptApp.getProjectTriggers().some(d => d.getHandlerFunction() === 'traiterComptes');
+  const m = (deja ? 'Le point du vendredi était déjà en service' : '✅ Point du vendredi mis en service') + ' : un mail à ' + emailAdmin_() + ', le vendredi, au premier passage du réveil des 10 minutes après '
+    + demHeureTexte_(VENDREDI_HEURE) + ' (heure de Paris), même s’il n’y a rien à signaler. Pour l’arrêter : arreterPointDuVendredi.'
+    + (reveil ? '' : '\n⚠ Le réveil des 10 minutes (traiterComptes) n’est pas posé ici : sans lui, le mail ne partira pas (installerDeclencheurs ; sur la copie TEST, seulement le temps d’un essai).');
+  Logger.log(m); return m;
+}
+function arreterPointDuVendredi() {
+  const e = venEtat_();
+  e.actif = false;
+  venEcrire_(e);
+  const m = '✅ Point du vendredi arrêté : plus aucun mail le vendredi. Pour le remettre : demarrerPointDuVendredi.';
+  Logger.log(m); return m;
+}
+
+// ── Essai à la demande (éditeur : choisir essaiPointDuVendredi, puis ▶) ──
+// Fabrique le mail tel qu'il partirait MAINTENANT et l'envoie à Franck seul (l'adresse du bureau), avec « [ESSAI] » dans
+// l'objet. Ne touche pas à la marque de la semaine : le vrai mail du vendredi part quand même, avec les mêmes signalements.
+// Marche sur la copie TEST comme en production (aucune donnée n'est modifiée) ; refusé si l'environnement est incohérent.
+function essaiPointDuVendredi() {
+  const ou = environnementReel_();
+  if (ou.env === 'INCOHERENT') {
+    const refus = '❌ Refusé : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose. Rien n’a été envoyé.';
+    Logger.log(refus); return refus;
+  }
+  const maintenant = maintenant_(), e = venEtat_();
+  const depuis = Number(e.envoi) > 0 && Number(e.envoi) < maintenant ? Number(e.envoi) : maintenant - 7 * VEN_JOUR_MS;
+  const mail = venMail_(maintenant, depuis, true);
+  const echec = mailBureau_(mail.sujet, mail.texte, mail.html);
+  const m = (echec ? '❌ Essai du point du vendredi : le mail n’est pas parti (' + echec + ').'
+    : '✅ Essai du point du vendredi (' + ou.env + ') : mail envoyé à ' + emailAdmin_() + ' seulement, objet « ' + mail.sujet + ' ». Le vrai mail du vendredi n’est pas touché.')
+    + '\n\n' + mail.texte;
+  Logger.log(m);
+  journal_({ fiche: 'point du vendredi' }, emailAdmin_(), echec ? 'essai raté' : 'essai', echec || 'mail d’essai envoyé à la demande (essaiPointDuVendredi)');
+  return m;
+}
+
+// ── Contrôles du lot 10b, ajoutés à verifierConfig() ──
+function verifierVendredi_() {
+  const e = venEtat_(), lignes = [];
+  lignes.push((e.actif ? '✅ ' : '⚠ ') + 'Point du vendredi : ' + (e.actif ? 'en service' : 'PAS en service (lancer demarrerPointDuVendredi)') + ' — le vendredi, au premier passage du réveil des 10 minutes (traiterComptes) après '
+    + demHeureTexte_(VENDREDI_HEURE) + ' ; dernier mail parti : ' + (Number(e.envoi) > 0 ? venQuand_(Number(e.envoi)) : 'jamais'));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(e.fait || '')) && !(Number(e.envoi) > 0 && demHeure_(Number(e.envoi)).jour === e.fait)) {
+    lignes.push('⚠ Le point du vendredi ' + demLong_(e.fait) + ' n’a pas pu partir (abandonné à ' + demHeureTexte_(VENDREDI_FIN_ESSAIS) + ' : voir l’onglet Journal)');
+  }
+  if (e.echec) lignes.push('⚠ Dernier essai raté du point du vendredi : ' + e.echec);
+  return lignes.join('\n');
+}
 
 // ████ ComptesRendus.gs ████
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -4849,6 +5944,1445 @@ function planifMarquer_(compte, chantiers) {
 }
 
 // ── Installation (lot 12) : l'onglet Planifiés est créé par le premier passage ; rien à installer tant que le planning n'existe pas ──
+
+// ████ Series.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 16 — LES SÉRIES D'ATELIER : numéro automatique à l'envoi de la fiche de fabrication, registre dans le planning
+//
+// Demande de Franck (08/12/2026) : les conducteurs tiennent l'atelier ; plus de numéro donné à la main, plus de ressaisie.
+// Décision de Franck du 09/12/2026 (serveur v11.8) : PLUS D'ÉTAPE « À VALIDER ». Toute fiche envoyée par un compte actif
+// reçoit son numéro tout de suite ; le conducteur du chantier en reçoit une copie pour vérifier, et peut annuler la série.
+//   - UN RÉGLAGE, livré ÉTEINT : la ligne « Séries d'atelier » de l'onglet « Réglages ». Éteint (ou sans la ligne) : la fiche de
+//     fabrication part EXACTEMENT comme avant ce lot. C'est aussi le retour arrière.
+//   - SEUL CE SERVEUR DONNE UN NUMÉRO, sous verrou, et il le garde dans SON journal (onglet « Séries (journal) » de ce Sheet :
+//     référence de la fiche → numéro). Une fiche renvoyée retrouve le MÊME numéro. Un numéro tapé par un téléphone est ignoré.
+//   - TOUT COMPTE ACTIF (poseur, atelier, conducteur, admin) : numéro tout de suite, par le même chemin. La fiche part au
+//     conducteur du chantier (sa copie, pour vérifier), au conducteur ou à l'admin qui l'envoie, et au chef d'atelier si son
+//     réglage est allumé. Un compte qui n'est ni conducteur ni admin : SER_MAX_PAR_JOUR numéros par jour au plus, et son
+//     « temps prévu » est ignoré (le champ lui est caché ; on ne fait jamais confiance au téléphone).
+//   - SANS COMPTE ACTIF (compte désactivé, téléphone pas connecté) : jamais de numéro. La fiche part comme avant les séries,
+//     sans numéro, et le bureau est prévenu.
+//   - UN CONDUCTEUR (ou un admin) ANNULE une série, avec un motif : le numéro n'est jamais redonné.
+//   - Les données d'une fiche sont gardées dans Drive (dossier SER_DOSSIER) le temps de son envoi : si Google coupe le
+//     traitement, le passage de 10 minutes finit le travail.
+//   - LE REGISTRE est l'onglet SÉRIES du Sheet « Planning Loué ». C'est le SEUL onglet du planning où l'appli écrit (avec la
+//     case « dernier numéro » de RÉGLAGES ATELIER), par UNE SEULE fonction (serRegistreOuvrir_), jamais dans une semaine ;
+//     aucune ligne n'est déplacée ni supprimée ; le serveur de TEST refuse un planning marqué PRODUCTION, et l'inverse.
+//     Planning en panne : la fiche part quand même, la ligne est écrite au passage suivant (toutes les 10 minutes).
+//   - Restes d'avant la v11.8 (copie TEST seulement) : une ligne « à valider » du journal reste lisible et s'annule ; plus
+//     aucune n'est créée. Les colonnes du journal et du registre n'ont pas bougé (« Validée par », « Note du conducteur »…
+//     restent, même vides). L'ancien dossier Drive « _FICHES À VALIDER » n'est plus utilisé (l'appli ne le supprime pas).
+// Plan : docs/lot16-plan.md. Décisions : D16-… (DECISIONS.md). Aucun nom réel ni identifiant ici : le dépôt est public.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+const SHEET_SERIES_JOURNAL = 'Séries (journal)';
+const SER_J_ENTETES = ['Référence', 'N°', 'Préfixe', 'Rang', 'Chantier', 'Type', 'Semaine souhaitée', 'État', 'Demandée par (compte)', 'Demandée le',
+  'Validée par (compte)', 'Validée le', 'PDF (identifiant Drive)', 'Registre', 'Origine', 'Note du conducteur', 'Motif d’annulation', 'Mails',
+  'Dossier (données de la fiche)', 'Auteur', 'Résumé', 'Semaine de la fiche', 'Essais d’envoi',
+  'Heures prévues (fiche de fab)', 'Quantités (fiche de fab)',   // lot 17
+  'Prévision écrite au registre (heures|quantités)',   // 09/12/2026 : ce que l'appli a écrit dans le registre (voir serRegistreEcrire_)
+  'Précision (bâtiment, étage, zone)'];   // v11.9 : ce qui distingue deux séries du même chantier (la « zone » de la fiche)
+const COL_SJ = { ref: 1, numero: 2, prefixe: 3, rang: 4, chantier: 5, type: 6, semaine: 7, etat: 8, demandeePar: 9, demandeeLe: 10, valideePar: 11,
+  valideeLe: 12, pdf: 13, registre: 14, origine: 15, note: 16, motif: 17, mails: 18, dossier: 19, auteur: 20, resume: 21, semaineFiche: 22, essais: 23,
+  heuresFiche: 24, quantites: 25, prevision: 26, precision: 27, nb: 27 };
+const SER_PRECISION_MAX = 80;
+// « validée » = numérotée (le mot est gardé : rien à migrer). « à valider » : état d'avant la v11.8, PLUS JAMAIS ÉCRIT ; une
+// ligne qui le porte encore (essais sur la copie TEST) reste lisible et s'annule.
+const SER_ETAT = { aValider: 'à valider', validee: 'validée', annulee: 'annulée' };
+const SER_REG = { ecrit: 'écrit', aEcrire: 'à écrire' };
+// La colonne « Mails » du journal : « à envoyer » → « envoi en cours <heure> » (le PDF se fabrique : RIEN n'est encore parti, tout peut
+// être refait) → « envoi des mails <heure> » (le PDF est fait : rangement dans Drive et mails ; coupé ici, rien n'est refait) → « partis ».
+const SER_MAILS = { aEnvoyer: 'à envoyer', partis: 'partis', sans: 'sans objet', enCours: 'envoi en cours ', enMails: 'envoi des mails ', aVerifier: 'à vérifier' };
+const SER_ORIGINE = { fiche: 'fiche', bureau: 'bureau' };   // avant la v11.8, il existait aussi « fiche à valider »
+// Le registre, dans le Sheet « Planning Loué » (mêmes colonnes que planning/Series.gs : un test les compare)
+const SER_ONGLET_SERIES = 'SÉRIES';
+const SER_ONGLET_REGLAGES = 'RÉGLAGES ATELIER';
+const SER_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11, pdf: 12, demandee: 13, validee: 14, faiteLe: 15, remarque: 16, ref: 17, semaines: 18, nb: 18 };
+const SER_R = { ligEnv: 2, ligServeur: 4, colValeur: 2, lig1: 6, max: 60, colPrefixe: 1, colDernier: 3, colType: 5 };   // A6 = la lettre, C6 = le dernier numéro donné ; E = les types (F n'est jamais lue)
+const SER_ETAT_REGISTRE = { aValider: 'à valider', aPlanifier: 'à planifier', faite: 'faite', annulee: 'annulée' };
+// Lot 17 — les deux colonnes de la prévision de charge que l'appli écrit dans SÉRIES, à droite des 18 du lot 16 (les mêmes
+// numéros que SR_P du planning) : 19 = un NOMBRE d'heures (7,5), 20 = un TEXTE (« 8x75 + 4x98 »). Écrites à la création de la
+// ligne ; ensuite seulement dans une case vide (jamais par-dessus ce que le bureau a écrit) ; et seulement si l'onglet a bien
+// ces deux colonnes avec leurs titres (SER_P_TITRES : le début attendu, sans accent ni majuscule). Les colonnes 21 à 25 : jamais.
+// v11.9 — 26 = « Précision » (bâtiment, étage, zone) : un TEXTE, écrit à la création de la ligne, ensuite seulement dans une case vide.
+const SER_P = { heuresFiche: 19, quantites: 20, precision: 26 };
+// Les titres repères de SÉRIES : [colonne, début attendu (sans accent ni majuscule), comme on le lit]
+const SER_C_REPERES = [[2, 'chantier', 'Chantier'], [5, 'etat', 'État'], [15, 'faite', 'Faite le'], [17, 'ref', 'Réf.'], [18, 'semaines', 'Semaines prévues']];
+const SER_P_TITRES = { heuresFiche: 'heures prevues', quantites: 'quantites', precision: 'precision' };
+// v11.12 : les séries tapées dans le planning (référence « PLN-… », étiquette « ⏳… » à la place du numéro) ; 10 par passage, 40 par jour
+const SER_PLN_REF = /^PLN-[0-9A-Za-z-]{8,60}$/, SER_PLN_ATTENTE = '⏳', SER_PLN_AUTEUR = 'Planning', SER_PLN_MAX_PASSAGE = 10, SER_PLN_MAX_JOUR = 40;
+const SER_PLN_REFUS = 'Numéro refusé : ';
+const SER_R_SERVEUR = 'Serveur de l’appli (version, écrite par l’appli)';      // case A4 de RÉGLAGES ATELIER ; B4 = la version
+const SER_HEURES_MAX = 9999;                 // un temps prévu au-delà n'est pas pris (faute de frappe)
+// Les trois lignes de l'onglet « Réglages »
+const SER_REGLAGE_LOT = 'Séries d’atelier (numéro automatique, registre)';
+const SER_REGLAGE_CHEF_RECOIT = 'Le chef d’atelier reçoit les fiches de fabrication';
+// v11.9 : QUI est le chef d'atelier pour les fiches de fabrication : l'identifiant d'un compte (onglet Utilisateurs). Case vide :
+// la personne cochée « chef d'atelier » dans l'onglet Contacts, comme avant.
+const SER_REGLAGE_CHEF_COMPTE = 'Chef d’atelier : identifiant du compte qui reçoit les fiches de fabrication';
+// Les libellés posés par une installation d'avant la v11.8 : le premier est toujours reconnu (il est corrigé par
+// installerLot16…) ; le second ne sert plus (sa ligne est marquée « ne sert plus » par installerLot16…)
+const SER_REGLAGE_CHEF_RECOIT_AVANT = 'Le chef d’atelier reçoit les fiches de fabrication validées';
+const SER_REGLAGE_CHEF_VALIDE_AVANT = 'Compte du chef d’atelier qui valide lui-même (son identifiant)';
+const SER_DOSSIER = '_FICHES DE FAB EN COURS';   // les données d'une fiche, le temps de son envoi (créé au besoin, à la racine du Drive de l'appli)
+const SER_FICHIER_DONNEES = 'fiche.json';
+const SER_MAX_PAR_JOUR = 20;                 // numéros par compte et par jour, pour un compte qui n'est ni conducteur ni admin
+const SER_PDF_MAX_OCTETS = 10 * 1024 * 1024;
+const SER_COUPE_MS = 15 * 60 * 1000;         // un envoi « en cours » depuis plus de 15 minutes a été coupé par Google
+const SER_ESSAIS_MAX = 3;                    // un envoi qui échoue 3 fois n'est plus retenté : « à vérifier », Franck est prévenu
+const SER_PROP_TYPES = 'SERIES_TYPES';       // { jour, prefixe: 'B', types: ['Huisseries'…] } : la copie de RÉGLAGES ATELIER
+const SER_PROP_DERNIERS = 'SERIES_DERNIERS'; // { B: 12 } : le plus grand rang donné (le journal fait foi ; ceci le double)
+const SER_PROP_JOUR = 'SERIES_JOUR';         // le jour du dernier passage quotidien (types, rappel)
+// LA NUMÉROTATION (décision du 09/12/2026) : UNE seule lettre pour toutes les séries, « B », puis 4 chiffres, SANS tiret :
+// B0001, B0002… (au-delà de 9999 : B10000). Le type de la série (Huisseries, Mobilier…) est une information à part : il ne
+// change pas le numéro. La lettre est lue dans la case A6 de RÉGLAGES ATELIER (« B » si elle est vide).
+const SER_PREFIXE_DEFAUT = 'B';
+const SER_TYPES_DEFAUT = ['Huisseries', 'Mobilier', 'Portes intérieures / blocs-portes', 'Portes vitrées', 'Châssis vitrés', 'Gaines techniques', 'Ébrasements',
+  'Plinthes', 'Étagères', 'Aménagement de placard', 'Socles', 'Habillages / tablettes', 'Trappes', 'Menuiseries extérieures', 'Divers atelier'];
+const SER_TYPE_SECOURS = 'Divers atelier';
+
+let SERIES_LU_ = null;   // le réglage, lu une fois par requête (remis à zéro par routerV5_ et par le passage de 10 minutes)
+
+// ── Les réglages (onglet « Réglages ») ──
+function serNet_(t) { return String(t === null || t === undefined ? '' : t).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase(); }
+// Lot 17 — un nombre positif (« 12 », « 7,5 », 7.5) arrondi au centième, ou '' : jamais un texte, jamais zéro
+function serNombre_(v, max) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  const x = String(v).trim().replace(',', '.');
+  if (!/^\d{1,6}(\.\d{1,6})?$/.test(x)) return '';
+  const n = Math.round(Number(x) * 100) / 100;
+  return n > 0 && n <= (max || 99999) ? n : '';
+}
+// Lot 17 — un texte comparable d'un endroit à l'autre : sans accent, sans majuscule, la ponctuation et les espaces réduits à un espace
+function serCle_(x) {
+  return String(x === null || x === undefined ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+// Les deux lignes : { lot: { ligne, valeur }, chefRecoit, sh } ; une ligne absente ou écrite deux fois : { ligne: 0, valeur: '' }.
+// « Le chef d'atelier reçoit… » est reconnue sous son libellé d'avant la v11.8 (« … validées ») comme sous le nouveau.
+function serReglages_() {
+  if (SERIES_LU_) return SERIES_LU_;
+  const r = { sh: null, lot: { ligne: 0, valeur: '' }, chefRecoit: { ligne: 0, valeur: '' }, chefCompte: { ligne: 0, valeur: '' }, planning: false };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_REGLAGES);
+  if (sh && sh.getLastRow() >= 2) {
+    r.sh = sh;
+    const lignes = sh.getRange(2, 1, Math.min(50, sh.getLastRow() - 1), 2).getValues();
+    [['lot', [SER_REGLAGE_LOT]], ['chefRecoit', [SER_REGLAGE_CHEF_RECOIT, SER_REGLAGE_CHEF_RECOIT_AVANT]], ['chefCompte', [SER_REGLAGE_CHEF_COMPTE]]].forEach(x => {
+      const noms = x[1].map(serNet_), trouvees = [];
+      lignes.forEach((l, i) => { if (noms.indexOf(serNet_(l[0])) > -1) trouvees.push(i); });
+      if (trouvees.length === 1) r[x[0]] = { ligne: trouvees[0] + 2, valeur: lignes[trouvees[0]][1] };
+      else if (trouvees.length > 1) r[x[0]] = { ligne: 0, valeur: '', doublon: true };
+    });
+  }
+  if (r.lot.valeur === true) r.planning = !!String(propriete_(PLANIF_PROP_ID) || '').trim();
+  SERIES_LU_ = r;
+  return r;
+}
+// Vrai seulement si la case de la ligne « Séries d'atelier » est cochée ET si le planning est réglé (sans registre, pas de
+// numéro automatique). Une panne de lecture du Sheet remonte (le téléphone réessaie).
+function seriesAllume_() { const r = serReglages_(); return r.lot.valeur === true && r.planning; }
+// Un compte actif, vérifié par son jeton, quel que soit son rôle (ni « compte désactivé », ni « sans compte »)
+function serCompteActif_(compte) { return !!compte && !!compte.id && !compte.etiquette; }
+// Un conducteur ou un admin : il crée une série au bureau, annule une série, et son « temps prévu » est pris
+function serConducteur_(compte) { return serCompteActif_(compte) && compte.conducteur === true; }
+// Les adresses qui reçoivent une fiche numérotée : le conducteur du chantier (onglet Chantiers, colonne D ; à défaut celui
+// choisi sur la fiche) — c'est sa COPIE, pour vérifier, quand la fiche vient d'un autre que lui —, la personne qui l'envoie si
+// elle est conducteur ou admin (elle imprime), et le chef d'atelier si son réglage est allumé. Une adresse n'y est jamais deux
+// fois. Fiche d'un compte qui n'est ni conducteur ni admin, sans aucun conducteur joignable : l'administrateur la reçoit à
+// sa place. Personne du tout : l'administrateur.
+// Rend { adresses, duBureau (envoyée par un conducteur ou un admin), sansConducteur (la copie est partie à l'administrateur),
+// atelier (le chef d'atelier est dans les destinataires) }.
+function serDestinataires_(brut, idCompte) {
+  let u = null;
+  try { u = utilisateurs_().parId[normaliserId_(idCompte)] || null; } catch (e) { u = null; }
+  const duBureau = !!u && ROLES_TOUS_CHANTIERS.indexOf(u.role) > -1;
+  const conducteur = emailConducteurChantier_(brut.chantier) || emailContact_(brut.conducteur);
+  const sansConducteur = !duBureau && !decouperAdresses_(conducteur).length;
+  const a = [conducteur, duBureau ? emailContact_(u.nom) : '', sansConducteur ? emailAdmin_() : ''];
+  let atelier = false;   // le chef d'atelier est-il dans les destinataires ?
+  if (serReglages_().chefRecoit.valeur === true) {
+    const chef = serChefAtelier_();
+    a.push(chef.adresses); atelier = chef.source !== 'admin' && decouperAdresses_(chef.adresses).length > 0;
+    if (chef.source === 'admin') alerte_('Fiches de fabrication : le compte du chef d’atelier réglé dans l’onglet « ' + SHEET_REGLAGES + ' » (ligne « ' + SER_REGLAGE_CHEF_COMPTE
+      + ' ») ne peut pas recevoir les fiches : ' + chef.probleme + '. En attendant, c’est l’administrateur qui les reçoit, et l’ATELIER NE LES REÇOIT PAS. '
+      + 'À faire : corriger l’identifiant dans la case B de cette ligne (ou la vider : la personne cochée « chef d’atelier » dans Contacts les recevra).', 'serieschef');
+  }
+  const liste = a.reduce((t, x) => t.concat(decouperAdresses_(x)), []).filter((x, i, t) => t.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
+  return { adresses: liste.length ? liste : [emailAdmin_()], duBureau: duBureau, sansConducteur: sansConducteur, atelier: atelier };
+}
+
+// Le chef d'atelier des fiches de fabrication (v11.9) : le compte dont l'identifiant est écrit dans l'onglet « Réglages »
+// (ligne SER_REGLAGE_CHEF_COMPTE) ; case vide (ou ligne absente) : la personne cochée « chef d'atelier » dans Contacts, comme
+// avant. Un identifiant inconnu, un compte désactivé ou sans adresse dans Contacts : l'ADMINISTRATEUR reçoit à sa place (la
+// fiche arrive toujours à quelqu'un), et verifierConfig le dit. Rend { adresses, source ('compte', 'contacts', 'admin'), probleme }.
+function serChefAtelier_() {
+  const regle = serReglages_().chefCompte, id = String(regle.valeur === null || regle.valeur === undefined ? '' : regle.valeur).trim();
+  if (regle.doublon) return { adresses: emailAdmin_(), source: 'admin', probleme: 'la ligne du compte est écrite plusieurs fois dans l’onglet Réglages (n’en garder qu’une)' };
+  if (!id) {
+    const chef = getContactsRaw().find(r => String(r[6]).toUpperCase() === 'O');
+    return { adresses: chef ? String(chef[2] || '') : '', source: 'contacts', probleme: '' };
+  }
+  let u = null, double = false;
+  try { const tous = utilisateurs_(); u = tous.parId[normaliserId_(id)] || null; double = !!tous.doublons[normaliserId_(id)]; } catch (e) { u = null; }
+  const adresses = u && u.actif && !double ? emailContact_(u.nom) : '';
+  if (decouperAdresses_(adresses).length) return { adresses: adresses, source: 'compte', probleme: '' };
+  return { adresses: emailAdmin_(), source: 'admin', probleme: !u ? 'identifiant « ' + id.slice(0, 40) + ' » inconnu dans l’onglet Utilisateurs' : double ? 'identifiant écrit deux fois dans l’onglet Utilisateurs'
+    : !u.actif ? 'compte désactivé' : 'pas d’adresse dans l’onglet Contacts pour « ' + u.nom + ' »' };
+}
+
+// ── Les types et le préfixe (copie de RÉGLAGES ATELIER, refaite une fois par jour : les téléphones ne dépendent pas du planning) ──
+// Rend { prefixe: 'B', types: [{ type }] }. Une copie gardée sous l'ancienne forme ([type, préfixe]) est relue sans son préfixe.
+function serTypes_() {
+  let lu = null;
+  try { lu = JSON.parse(propriete_(SER_PROP_TYPES) || 'null'); } catch (e) { lu = null; }
+  const types = (lu && Array.isArray(lu.types) ? lu.types : []).map(x => String(Array.isArray(x) ? x[0] : x).trim()).filter(Boolean);
+  return { prefixe: SER_PREFIXE_DEFAUT, types: (types.length ? types : SER_TYPES_DEFAUT).map(x => ({ type: x })) };
+}
+// Le type tel qu'il est écrit dans la liste, ou '' s'il n'y est pas
+function serTypeConnu_(texte) {
+  const t = serTypes_().types.filter(x => serNet_(x.type) === serNet_(texte))[0];
+  return t ? t.type : '';
+}
+// La lettre de toutes les séries
+function serPrefixe_() { return serTypes_().prefixe; }
+// Un numéro tapé : « b12 », « B12 », « B0012 » (ou « B-12 », par habitude) → « B0012 » ; autre chose : ''
+function serNumeroLu_(texte) {
+  const m = /^([A-Za-z])\s*-?\s*(\d{1,6})$/.exec(String(texte === null || texte === undefined ? '' : texte).trim());
+  return m && Number(m[2]) > 0 ? serNumero_(m[1].toUpperCase(), Number(m[2])) : '';
+}
+// Une ancienne page n'envoie pas de type : déduit du contenu (que des huisseries → « Huisseries » ; des blocs-portes → « Portes… »)
+function serDeduireType_(brut) {
+  const blocs = (Array.isArray(brut && brut.blocs) ? brut.blocs : []).filter(b => b && b.type === 'porte');
+  let type = '';
+  if (blocs.length && blocs.every(b => b.porteType === 'huisserie')) type = serTypeConnu_('Huisseries');
+  else if (blocs.length) type = serTypeConnu_('Portes intérieures / blocs-portes');
+  return type || serTypeConnu_(SER_TYPE_SECOURS) || SER_TYPE_SECOURS;
+}
+// Lot 17 — les quantités écrites dans le registre (colonne « Quantités »), pour la prévision de charge : un texte de la forme
+// « 8x75 + 4x98 » = pour chaque épaisseur de support (en mm), la somme des quantités des lignes d'huisserie de cette épaisseur
+// (quel que soit le sens, GP ou DP), par épaisseur croissante. Les lignes comptées : celles des blocs « Huisserie seule » et
+// « Bloc porte complet » (les seules à porter une épaisseur de support). Une ligne sans épaisseur lisible : « 3x? » ; une ligne
+// sans quantité lisible : « ?x75 » (le planning le signale : rien n'est deviné). Aucune ligne d'huisserie : rien.
+// Les châssis ne sont PAS comptés : rien, dans une fiche, ne dit sans ambiguïté qu'une ligne est un châssis.
+// Aucun temps ici : les heures par huisserie sont un réglage du planning.
+const SER_Q_GENRES = ['huisserie', 'complet'];
+// Règles de Franck du 09/12/2026 :
+//   - une huisserie est comptée par son Pd (sa profondeur), pas par l'épaisseur du support : la case « Section » de la ligne,
+//     sinon le Pd calculé d'après le support (fabricationPd, dans le modèle de la fiche) — « 8x68 + 4x90 » ; Pd illisible : « 3x? » ;
+//   - les vitrages : « 6v » = la somme des quantité × vitrages des lignes de châssis (bloc « Châssis ») et des portes vitrées
+//     (nature « Vitrée », ou un nombre de vitrages écrit) ; une de ces lignes sans son nombre de vitrages, ou sans quantité : « ?v »
+//     (le planning la compte « sans heures » et le dit : jamais de chiffre inventé).
+function serQuantitesFiche_(brut) {
+  const texte = v => String(v === null || v === undefined ? '' : v).trim();
+  const nombre = k => Number(k.replace(',', '.'));
+  const par = {}, ordre = [];   // par['90'] = { n: la somme, inconnue: une quantité illisible } ; ordre : les Pd, croissants
+  let vitrages = 0, vitragesInconnus = false, aVitrages = false, oculus = 0, oculusInconnus = false, aOculus = false;
+  (Array.isArray(brut && brut.blocs) ? brut.blocs : []).forEach(b => {
+    if (!b || b.type !== 'porte') return;
+    const huisserie = SER_Q_GENRES.indexOf(b.porteType) > -1, chassis = b.porteType === 'chassis', vantail = b.porteType === 'complet' || b.porteType === 'vantail';
+    if (!huisserie && !chassis && !vantail) return;
+    (Array.isArray(b.rows) ? b.rows : []).forEach(r => {
+      // une ligne laissée vide (la page y pose d'office la hauteur du vantail et le talon) n'est pas une ligne
+      if (!r || typeof r !== 'object' || !Object.keys(r).some(k => k !== 'id' && k !== 'hautVantail' && k !== 'talon' && texte(r[k]) !== '')) return;
+      const q = texte(r.qt) || texte(r.qte), quantite = /^\d{1,4}$/.test(q) && Number(q) > 0 ? Number(q) : null;
+      if (huisserie) {
+        const pd = fabricationPd(r), cle = pd === null ? '?' : String(pd).replace('.', ',');
+        if (!par[cle]) {
+          par[cle] = { n: 0, inconnue: false };
+          if (cle !== '?') { let i = 0; while (i < ordre.length && nombre(ordre[i]) < nombre(cle)) i++; ordre.splice(i, 0, cle); }
+        }
+        if (quantite !== null) par[cle].n += quantite; else par[cle].inconnue = true;
+      }
+      const nv = texte(r.vitrages), nbVitrages = /^\d{1,2}$/.test(nv) ? Number(nv) : null;
+      // Une porte à oculus (nature « … oculus ») : la case porte le nombre d'oculus par porte. Vide : signalée (« ?o »), rien n'est
+      // compté d'office (Franck, 09/12/2026). Les oculus ont leur propre temps (ligne « oculus » de RÉGLAGES ATELIER).
+      if (vantail && /oculus/i.test(texte(r.nature))) {
+        aOculus = true;
+        if (quantite !== null && nbVitrages !== null && nbVitrages > 0) oculus += quantite * nbVitrages; else oculusInconnus = true;
+        return;
+      }
+      const vitree = chassis || (vantail && /vitr/i.test(texte(r.nature))) || (nv !== '' && nbVitrages !== 0);
+      if (!vitree) return;
+      aVitrages = true;
+      if (quantite !== null && nbVitrages !== null && nbVitrages > 0) vitrages += quantite * nbVitrages; else vitragesInconnus = true;
+    });
+  });
+  const morceaux = ordre.concat(par['?'] ? ['?'] : []).map(k => (par[k].inconnue ? '?' : par[k].n) + 'x' + k);
+  if (aVitrages) morceaux.push((vitragesInconnus ? '?' : vitrages) + 'v');
+  if (aOculus) morceaux.push((oculusInconnus ? '?' : oculus) + 'o');
+  return morceaux.join(' + ').slice(0, 200);
+}
+// Le texte des quantités tel qu'il peut être écrit dans le registre (chiffres, « x », « ? », « + », virgule, « ch », « v »), ou ''
+function serQuantitesTexte_(v) {
+  const x = String(v === null || v === undefined ? '' : v).trim();
+  return /^[0-9x?+, chvo]{1,200}$/.test(x) ? x : '';
+}
+// Ce que l'appli a écrit en dernier dans les deux cases de prévision du registre : « 7.5|8x90 » → ['7.5', '8x90'] ; jamais écrit : null
+function serPrevisionEcrite_(v) {
+  const t = String(v === null || v === undefined ? '' : v), i = t.indexOf('|');
+  return i < 0 ? null : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
+}
+// La précision d'une série : une ligne de texte, 80 caractères au plus
+function serPrecision_(v) { return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, SER_PRECISION_MAX); }
+function serPrevisionTexte_(s) { return (s.heuresFiche === '' || s.heuresFiche === undefined ? '' : String(s.heuresFiche)) + '|' + String(s.quantites === undefined ? '' : s.quantites); }
+// Relit RÉGLAGES ATELIER dans le planning et garde la liste. Le préfixe est TOUJOURS « B » (une seule lettre pour toutes les
+// séries, demande de Franck du 09/12/2026) : la case A6 n'est pas lue — le planning, lui, ne reconnaît que les numéros en B.
+// Les types : la colonne E. La colonne F (l'ancien « préfixe par type ») n'est JAMAIS lue.
+function serRafraichirTypes_() {
+  const regl = serRegistreOuvrir_().regl;
+  const prefixe = SER_PREFIXE_DEFAUT;
+  const types = [], vus = {};
+  regl.getRange(SER_R.lig1, SER_R.colType, SER_R.max, 1).getValues().forEach(r => {
+    const type = String(r[0] || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!type || vus[serNet_(type)]) return;
+    vus[serNet_(type)] = true;
+    types.push(type);
+  });
+  if (!types.length) throw new Error('aucun type lisible dans ' + SER_ONGLET_REGLAGES);
+  PropertiesService.getScriptProperties().setProperty(SER_PROP_TYPES, JSON.stringify({ jour: serAujourdhui_(), prefixe: prefixe, types: types }));
+  return types.length + ' type(s), préfixe ' + prefixe;
+}
+
+// ── Les semaines (norme ISO, comme le planning) : un jour s'écrit « AAAA-MM-JJ », une semaine « 2026-S48 » ──
+function serAujourdhui_() { return Utilities.formatDate(new Date(maintenant_()), 'Europe/Paris', 'yyyy-MM-dd'); }
+function serDate_(iso) { const p = String(iso).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
+function serIso_(d) { const z = n => (n < 10 ? '0' : '') + n; return d.getUTCFullYear() + '-' + z(d.getUTCMonth() + 1) + '-' + z(d.getUTCDate()); }
+function serDecaler_(iso, jours) { const d = serDate_(iso); d.setUTCDate(d.getUTCDate() + jours); return serIso_(d); }
+function serLundi_(iso) { return serDecaler_(iso, -((serDate_(iso).getUTCDay() + 6) % 7)); }
+function serCodeSemaine_(iso) {
+  const lundi = serLundi_(iso), annee = Number(serDecaler_(lundi, 3).slice(0, 4)), premier = serLundi_(annee + '-01-04');
+  const n = 1 + Math.round((serDate_(lundi) - serDate_(premier)) / (7 * 86400000));
+  return annee + '-S' + (n < 10 ? '0' : '') + n;
+}
+// Le lundi d'un code « 2026-S48 », ou '' si cette semaine n'existe pas
+function serLundiDeCode_(code) {
+  const m = /^(\d{4})-S(\d{2})$/.exec(String(code || '').trim());
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 53) return '';
+  const lundi = serDecaler_(serLundi_(m[1] + '-01-04'), (Number(m[2]) - 1) * 7);
+  return serCodeSemaine_(lundi) === m[1] + '-S' + m[2] ? lundi : '';
+}
+// La semaine souhaitée, d'après le délai déjà saisi sur la fiche (pas de nouvelle case) :
+//   « Semaine S19 » → la prochaine semaine 19 (celle de cette année, sauf si elle est passée depuis plus de 6 mois) ;
+//   « Pour le 30/11 » → la semaine de ce jour ; si c'est un lundi ou un mardi, la semaine d'AVANT (il faut que ce soit prêt) ;
+//   rien de lisible → la semaine en cours. Le conducteur peut la changer à la validation.
+function serSemaineDuDelai_(delai, aujourdhui) {
+  const courante = serCodeSemaine_(aujourdhui), t = String(delai || '');
+  const s = /S\s*(\d{1,2})\b/.exec(t);
+  if (s) {
+    const annee = Number(courante.slice(0, 4)), code = a => a + '-S' + (Number(s[1]) < 10 ? '0' : '') + Number(s[1]);
+    const lundi = serLundiDeCode_(code(annee));
+    if (!lundi) return serLundiDeCode_(code(annee + 1)) ? code(annee + 1) : courante;
+    return lundi < serDecaler_(aujourdhui, -182) && serLundiDeCode_(code(annee + 1)) ? code(annee + 1) : code(annee);
+  }
+  const d = /(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/.exec(t);
+  if (d) {
+    const z = n => (Number(n) < 10 ? '0' : '') + Number(n);
+    let iso = (d[3] || aujourdhui.slice(0, 4)) + '-' + z(d[2]) + '-' + z(d[1]);
+    if (serIso_(serDate_(iso)) !== iso) return courante;                               // 31/02 : pas une date
+    if (!d[3] && iso < serDecaler_(aujourdhui, -182)) iso = (Number(iso.slice(0, 4)) + 1) + iso.slice(4);
+    const rang = (serDate_(iso).getUTCDay() + 6) % 7;
+    return serCodeSemaine_(rang <= 1 ? serDecaler_(iso, -7) : iso);
+  }
+  return courante;
+}
+// Les semaines proposées dans l'appli : de la semaine en cours à 15 semaines devant. [{ code, texte }]
+function serSemainesProposees_(aujourdhui) {
+  const jm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7), liste = [];
+  for (let i = 0, lundi = serLundi_(aujourdhui); i < 16; i++, lundi = serDecaler_(lundi, 7)) {
+    const code = serCodeSemaine_(lundi);
+    liste.push({ code: code, texte: 'S' + code.slice(6) + ' — du ' + jm(lundi) + ' au ' + jm(serDecaler_(lundi, 4)) });
+  }
+  return liste;
+}
+
+// ── Le journal des numéros (onglet de CE Sheet : personne d'autre que l'appli n'y écrit) ──
+// v11.9 : le journal a 27 colonnes, une feuille Google s'arrête à 26 (Z) tant qu'on n'en ajoute pas : la colonne est ajoutée ici,
+// une fois (sans elle, la lecture des lignes sortirait de la feuille).
+function serJournal_() { return serJournalLarge_(feuille_(SHEET_SERIES_JOURNAL, SER_J_ENTETES)); }
+function serJournalLarge_(sh) {
+  const large = sh.getMaxColumns();
+  if (large < COL_SJ.nb) sh.insertColumnsAfter(large, COL_SJ.nb - large);
+  return sh;
+}
+// Les lignes du journal, toujours sur COL_SJ.nb cases : un journal d'avant la v11.9 (26 colonnes, pas encore élargi : la page
+// « Séries d'atelier », le lien d'un PDF et le passage des 10 minutes le lisent sans passer par serJournal_) est complété par des vides.
+function serLignes_(sh) {
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const large = Math.min(COL_SJ.nb, sh.getMaxColumns());
+  const lignes = sh.getRange(2, 1, n, large).getValues();
+  return large < COL_SJ.nb ? lignes.map(r => { const l = r.slice(); while (l.length < COL_SJ.nb) l.push(''); return l; }) : lignes;
+}
+function serObjet_(r, ligne) {
+  const o = { ligne: ligne };
+  Object.keys(COL_SJ).forEach(k => { if (k !== 'nb') o[k] = r[COL_SJ[k] - 1]; });
+  ['ref', 'numero', 'prefixe', 'chantier', 'type', 'semaine', 'etat', 'demandeePar', 'valideePar', 'pdf', 'registre', 'origine', 'note', 'motif', 'mails', 'dossier', 'auteur', 'resume', 'semaineFiche', 'prevision', 'precision']
+    .forEach(k => { o[k] = String(o[k] === null || o[k] === undefined ? '' : o[k]); });
+  o.essais = Number(o.essais) || 0;
+  o.heuresFiche = serNombre_(o.heuresFiche, SER_HEURES_MAX); o.quantites = serQuantitesTexte_(o.quantites);   // lot 17
+  return o;
+}
+// La série d'une référence (ou d'un numéro), ou null
+function serTrouver_(sh, ref, parNumero) {
+  const lignes = serLignes_(sh), col = (parNumero ? COL_SJ.numero : COL_SJ.ref) - 1;
+  for (let i = 0; i < lignes.length; i++) if (String(lignes[i][col]) === String(ref)) return serObjet_(lignes[i], i + 2);
+  return null;
+}
+function serEcrire_(sh, ligne, valeurs) {
+  Object.keys(valeurs).forEach(k => { sh.getRange(ligne, COL_SJ[k]).setValue(cellule_(valeurs[k])); });
+}
+function serMs_(v) { return v instanceof Date || (v && typeof v.getTime === 'function') ? v.getTime() : 0; }
+// Le prochain rang (un seul compteur : celui de la lettre) : après le plus grand du journal ET après le plus grand jamais donné (gardé à part : une
+// ligne du journal effacée par erreur ne fait jamais redonner un numéro)
+function serProchainRang_(lignes, prefixe) {
+  let max = 0;
+  lignes.forEach(r => { if (String(r[COL_SJ.prefixe - 1]) === prefixe) max = Math.max(max, Number(r[COL_SJ.rang - 1]) || 0); });
+  let gardes = {};
+  try { gardes = JSON.parse(propriete_(SER_PROP_DERNIERS) || '{}') || {}; } catch (e) { gardes = {}; }
+  const rang = Math.max(max, Number(gardes[prefixe]) || 0) + 1;
+  gardes[prefixe] = rang;
+  PropertiesService.getScriptProperties().setProperty(SER_PROP_DERNIERS, JSON.stringify(gardes));
+  return rang;
+}
+function serNumero_(prefixe, rang) { const n = String(rang); return prefixe + (n.length < 4 ? '0000'.slice(n.length) + n : n); }
+function serVerrou_() {
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) { const e = new Error('Serveur occupé, nouvel essai automatique'); e.occupe = true; throw e; }
+  return verrou;
+}
+// Lot 17 : un journal créé avant ce lot reçoit les titres de ses deux nouvelles colonnes (rien d'autre n'est touché)
+function serJournalCompleter_(sh) {
+  try {
+    const n = COL_SJ.nb - COL_SJ.heuresFiche + 1, lus = sh.getRange(1, COL_SJ.heuresFiche, 1, n).getValues()[0];
+    lus.forEach((x, i) => { if (!String(x).trim()) sh.getRange(1, COL_SJ.heuresFiche + i).setValue(SER_J_ENTETES[COL_SJ.heuresFiche - 1 + i]); });
+  } catch (err) { console.error('journal des séries (titres du lot 17) :', err.message); }
+}
+// Inscrire une série dans le journal, SOUS VERROU : le numéro tombe ici. Une référence déjà connue rend sa ligne telle quelle
+// (jamais un second numéro).
+//   mode : 'fiche' (fiche de fabrication envoyée par un compte actif), 'bureau' (« Nouvelle série »)
+//   infos.plafond : vrai pour un compte qui n'est ni conducteur ni admin (SER_MAX_PAR_JOUR numéros par jour au plus)
+// Rend { serie, nouveau }.
+function serInscrire_(ref, infos, mode) {
+  const verrou = serVerrou_();
+  try {
+    const sh = serJournal_(), deja = serTrouver_(sh, ref);
+    if (deja) return { serie: deja, nouveau: false };
+    serJournalCompleter_(sh);
+    const lignes = serLignes_(sh), maintenant = new Date(maintenant_());
+    if (mode === 'fiche' && infos.plafond) {
+      const jour = serAujourdhui_(), n = lignes.filter(r => String(r[COL_SJ.demandeePar - 1]) === infos.demandeePar && String(r[COL_SJ.origine - 1]) !== SER_ORIGINE.bureau
+        && serMs_(r[COL_SJ.demandeeLe - 1]) && Utilities.formatDate(r[COL_SJ.demandeeLe - 1], 'Europe/Paris', 'yyyy-MM-dd') === jour).length;
+      if (n >= SER_MAX_PAR_JOUR) { const e = new Error('Trop de fiches de fabrication aujourd’hui pour ce compte (' + SER_MAX_PAR_JOUR + ') : celle-ci reste dans le téléphone. Touchez « Réessayer » demain.'); e.occupe = true; throw e; }
+    }
+    // Un plafond par jour demandé par l'appelant (le skill du PC : SeriesSkill.gs), compté ici, sous le verrou
+    if (infos.maxParJour) {
+      const jour = serAujourdhui_(), n = lignes.filter(r => String(r[COL_SJ.demandeePar - 1]) === infos.demandeePar && serMs_(r[COL_SJ.demandeeLe - 1])
+        && Utilities.formatDate(r[COL_SJ.demandeeLe - 1], 'Europe/Paris', 'yyyy-MM-dd') === jour).length;
+      if (n >= infos.maxParJour) { const e = new Error('plafond du jour atteint'); e.plafond = true; throw e; }
+    }
+    const l = new Array(COL_SJ.nb).fill('');
+    const poser = (k, v) => { l[COL_SJ[k] - 1] = v; };
+    poser('ref', ref); poser('chantier', infos.chantier); poser('type', infos.type); poser('semaine', infos.semaine); poser('semaineFiche', infos.semaine);
+    poser('demandeePar', infos.demandeePar); poser('demandeeLe', maintenant); poser('auteur', infos.auteur); poser('resume', infos.resume || '');
+    poser('registre', SER_REG.aEcrire);
+    // lot 17 : ce que la fiche dit pour la prévision de charge (facultatif) ; recopié dans le registre à la création de sa ligne
+    poser('heuresFiche', serNombre_(infos.heuresFiche, SER_HEURES_MAX)); poser('quantites', serQuantitesTexte_(infos.quantites));
+    poser('precision', serPrecision_(infos.precision));      // v11.9
+    const prefixe = serPrefixe_(), rang = serProchainRang_(lignes, prefixe);
+    poser('prefixe', prefixe); poser('rang', rang); poser('numero', serNumero_(prefixe, rang));
+    poser('etat', SER_ETAT.validee); poser('valideeLe', maintenant);
+    // « Validée par » : le conducteur ou l'admin qui a envoyé la fiche (ou créé la série) ; vide pour la fiche d'un autre compte
+    // (personne ne l'a validée : elle est numérotée d'office)
+    poser('valideePar', infos.plafond ? '' : infos.demandeePar);
+    poser('origine', mode === 'bureau' ? SER_ORIGINE.bureau : SER_ORIGINE.fiche);
+    poser('mails', mode === 'bureau' ? SER_MAILS.sans : SER_MAILS.aEnvoyer);
+    sh.appendRow(l.map(cellule_));
+    SpreadsheetApp.flush();
+    const serie = serTrouver_(sh, ref);
+    if (!serie) throw new Error('la série n’a pas pu être inscrite dans le journal');
+    return { serie: serie, nouveau: true };
+  } finally { verrou.releaseLock(); }
+}
+// Depuis combien de temps un envoi est « en cours » (ms), ou -1 si la case ne dit pas cela
+function serAge_(mails, marque) { return String(mails).indexOf(marque) === 0 ? maintenant_() - (Number(String(mails).slice(marque.length)) || 0) : -1; }
+// Prendre l'envoi d'une série (PDF et mails), SOUS VERROU : un seul traitement à la fois. Rend false si un autre l'a déjà pris,
+// ou si la série n'est pas (ou plus) numérotée — annulée entre-temps : rien ne part.
+// Un envoi « en cours » depuis plus de 15 minutes a été coupé AVANT le rangement et les mails : il se reprend.
+function serPrendreEnvoi_(ref) {
+  const verrou = serVerrou_();
+  try {
+    const sh = serJournal_(), s = serTrouver_(sh, ref);
+    if (!s || s.etat !== SER_ETAT.validee || !(s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS)) return false;
+    serEcrire_(sh, s.ligne, { mails: SER_MAILS.enCours + maintenant_() });
+    SpreadsheetApp.flush();
+    return true;
+  } finally { verrou.releaseLock(); }
+}
+function serNoter_(ref, valeurs) {
+  const sh = serJournal_(), s = serTrouver_(sh, ref);
+  if (s) serEcrire_(sh, s.ligne, valeurs);
+}
+// Un envoi a échoué AVANT tout mail : il sera retenté (par le téléphone, ou par le passage de 10 minutes), SER_ESSAIS_MAX fois
+// au plus. Ensuite « à vérifier » : plus rien n'est retenté, Franck est prévenu, les données restent dans Drive.
+function serEchec_(ref, err) {
+  try {
+    const sh = serJournal_(), s = serTrouver_(sh, ref);
+    if (!s || s.etat !== SER_ETAT.validee) return;
+    const essais = s.essais + 1;
+    if (essais < SER_ESSAIS_MAX) { serEcrire_(sh, s.ligne, { essais: essais, mails: SER_MAILS.aEnvoyer }); return; }
+    serEcrire_(sh, s.ligne, { essais: essais, mails: SER_MAILS.aVerifier });
+    alerte_('La fiche de fabrication de la série ' + s.numero + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») n’a pas pu être envoyée après '
+      + essais + ' essais (' + String(err && err.message).slice(0, 200) + '). Plus rien n’est retenté. Ses données sont gardées dans Drive (dossier « ' + SER_DOSSIER + ' »). '
+      + 'Pour relancer l’envoi : dans l’onglet « ' + SHEET_SERIES_JOURNAL + ' », sur la ligne de cette fiche, écrivez « ' + SER_MAILS.aEnvoyer + ' » dans la colonne « Mails » '
+      + 'et videz la colonne « Essais d’envoi ».', 'series');
+  } catch (e) { console.error('serEchec_ :', e.message); }
+}
+// Garder les données d'une fiche dans Drive (dossier SER_DOSSIER/<référence>), le temps de son envoi ; le dossier n'est noté
+// dans le journal qu'UNE FOIS le fichier écrit : « dossier noté » veut dire « données à l'abri ». Rend le dossier.
+function serGarder_(ref, brut) {
+  const dossier = trouverOuCreerSousDossier(trouverOuCreerSousDossier(DriveApp.getFolderById(driveRootId_()), SER_DOSSIER), ref);
+  const it = dossier.getFilesByName(SER_FICHIER_DONNEES);
+  while (it.hasNext()) it.next().setTrashed(true);
+  dossier.createFile(Utilities.newBlob(JSON.stringify(brut), 'application/json', SER_FICHIER_DONNEES));
+  serNoter_(ref, { dossier: dossier.getId() });
+  SpreadsheetApp.flush();
+  return dossier;
+}
+function serJeter_(idDossier) { if (idDossier) { try { DriveApp.getFolderById(idDossier).setTrashed(true); } catch (e) {} } }   // corbeille : récupérable 30 jours
+
+// ── LA FICHE DE FABRICATION, réglage allumé (appelée par traiterFicheFabrication) ──
+// Tout compte actif : le numéro tout de suite, par le MÊME chemin pour un poseur et pour un conducteur.
+function serTraiterFiche_(data, brut, contexte) {
+  contexte = contexte || {};
+  // Une ancienne page (sans numéro de fiche) : une référence est créée ici
+  const ref = contexte.id ? String(contexte.id) : 'anc-' + Utilities.getUuid();
+  const compte = contexte.compte || null, bureau = serConducteur_(compte);
+  // Une fiche déjà dans le journal (nouvel essai du téléphone) suit SA ligne, même si le compte a changé depuis
+  const connue = contexte.id ? serTrouver_(serJournal_(), ref) : null;
+  if (!connue && !serCompteActif_(compte)) return serSansCompte_(data, brut, contexte);
+  const type = serTypeConnu_(brut.typeSerie) || serDeduireType_(brut);
+  const nbBlocs = (Array.isArray(brut.blocs) ? brut.blocs : []).length, nbPhotos = (Array.isArray(brut.photosBase64) ? brut.photosBase64 : []).length;
+  const infos = { chantier: String(brut.chantier || '').slice(0, 120), type: type, semaine: serSemaineDuDelai_(brut.delai, serAujourdhui_()),
+    demandeePar: contexte.auteurId || 'sans compte', auteur: String(contexte.auteurNom && contexte.auteurId ? contexte.auteurNom : (brut.auteur || 'sans compte')).slice(0, 80),
+    resume: ('Délai : ' + String(brut.delai || '—') + (brut.delaiPrecision ? ' (' + String(brut.delaiPrecision) + ')' : '') + ' — ' + nbBlocs + ' bloc(s), ' + nbPhotos + ' photo(s)'
+      + (brut.zone ? ' — Zone : ' + String(brut.zone) : '')).slice(0, 300),
+    precision: brut.zone, plafond: !bureau };
+  brut.typeSerie = type; data.typeSerie = esc_(type);
+  // Lot 17 : le temps prévu (facultatif), un nombre d'heures ou rien. Il n'est pris QUE d'un conducteur, d'un admin ou (v11.9,
+  // réponse de Franck du 10/12/2026) d'un compte au rôle Atelier : le champ est caché aux autres comptes, et on ne fait jamais
+  // confiance au téléphone. Une fiche renvoyée garde celui de son journal.
+  const donneLeTemps = bureau || (!!compte && compte.role === 'Atelier');
+  const heures = connue ? connue.heuresFiche : (donneLeTemps ? serNombre_(brut.tempsPrevu, SER_HEURES_MAX) : '');
+  if (heures === '') { delete brut.tempsPrevu; delete data.tempsPrevu; }
+  else { brut.tempsPrevu = String(heures).replace('.', ','); data.tempsPrevu = brut.tempsPrevu; }
+  // … et les quantités d'huisseries par épaisseur (« 8x75 + 4x98 »), lues dans les blocs : pour tout le monde
+  infos.heuresFiche = heures; infos.quantites = serQuantitesFiche_(brut);
+  let s = serInscrire_(ref, infos, 'fiche').serie;
+  if (s.etat === SER_ETAT.annulee) { const e = new Error('Cette fiche a été annulée' + (s.motif ? ' (' + s.motif + ')' : '') + '.'); e.refusDefinitif = true; throw e; }
+  // Un reste d'avant la v11.8 (copie TEST) : la fiche avait été reçue « à valider ». Elle n'a pas de numéro ; on le dit, sans rien refaire.
+  if (s.etat !== SER_ETAT.validee) { contexte.message = 'Cette fiche avait été reçue « à valider », avant le changement de règle : elle n’a pas de numéro de série. Voyez avec votre conducteur.'; return; }
+  // Le numéro du serveur, jamais celui du téléphone
+  brut.serie = s.numero; data.serie = esc_(s.numero);
+  contexte.serie = s.numero;
+  // Un nouvel essai du téléphone (réponse perdue, traitement coupé) : on dit ce qui est VRAI, sans rien doubler
+  const occupe = () => { const e = new Error('Série ' + s.numero + ' : envoi en cours, nouvel essai automatique'); e.occupe = true; return e; };
+  if (s.mails === SER_MAILS.partis) { contexte.message = 'Série ' + s.numero + ' : fiche enregistrée.'; return; }
+  if (serAge_(s.mails, SER_MAILS.enMails) > SER_COUPE_MS) { serCoupe_(s); s.mails = SER_MAILS.aVerifier; }
+  if (s.mails === SER_MAILS.aVerifier) { contexte.message = 'Série ' + s.numero + ' : fiche reçue. Son envoi est à vérifier par le bureau (il est prévenu).'; return; }
+  if (serAge_(s.mails, SER_MAILS.enMails) >= 0 || (serAge_(s.mails, SER_MAILS.enCours) >= 0 && serAge_(s.mails, SER_MAILS.enCours) <= SER_COUPE_MS)) throw occupe();
+  // Les données sont mises à l'abri AVANT l'envoi : si Google coupe le traitement, le passage de 10 minutes finit le travail
+  if (!s.dossier) { serGarder_(ref, brut); s = serTrouver_(serJournal_(), ref) || s; }
+  if (!serEnvoyer_(s, data, brut, contexte)) throw occupe();
+  serJeter_(s.dossier);
+  try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
+  contexte.message = 'Série ' + s.numero + ' : fiche enregistrée.';
+}
+// Une fiche SANS compte actif (compte désactivé, téléphone pas connecté pendant la transition) : JAMAIS de numéro (un numéro
+// engage l'atelier). Elle part comme avant les séries — au chef d'atelier et au conducteur choisi, sans numéro, sans type ni
+// temps prévu — et le bureau est prévenu : s'il faut la fabriquer, un conducteur crée la série (« Nouvelle série »).
+function serSansCompte_(data, brut, contexte) {
+  ['typeSerie', 'tempsPrevu'].forEach(k => { delete brut[k]; delete data[k]; });
+  brut.serie = ''; data.serie = '';
+  fabEnregistrerEtEnvoyer_(data, brut);
+  contexte.message = 'Fiche envoyée SANS numéro de série (compte désactivé ou téléphone non connecté) : le bureau est prévenu.';
+  contexte.note = 'sans compte actif : partie sans numéro de série';
+  alerte_('Une fiche de fabrication (chantier « ' + String(brut.chantier || '—').slice(0, 80) + ' », rédigée par « ' + String(brut.auteur || '—').slice(0, 60)
+    + ' ») est arrivée sans compte actif (' + (contexte.auteurId ? 'compte « ' + contexte.auteurId + ' » désactivé' : 'téléphone non connecté') + '). Aucun numéro de série ne lui a été donné : '
+    + 'elle est partie comme avant les séries, au chef d’atelier et au conducteur choisi sur la fiche. Si elle doit être fabriquée : dans l’appli, « Séries d’atelier » → '
+    + '« Nouvelle série », puis reportez le numéro sur la fiche.', 'seriessanscompte');
+}
+// Le PDF, son rangement, les mails, la ligne de l'onglet Fabrication : UNE fois par série (pris sous verrou).
+// Tant que le PDF se fabrique, rien n'est parti : une panne (ou une coupure) rend la main, l'envoi sera refait. Dès que le PDF
+// est prêt (rangement dans Drive, puis mails), plus rien n'est refait : coupé là, la série passe « à vérifier ».
+// contexte (facultatif) : celui de la fiche en cours ; sa « note » finit dans le détail de l'onglet Envois.
+function serEnvoyer_(s, data, brut, contexte) {
+  if (!serPrendreEnvoi_(s.ref)) return false;
+  try {
+    const d = serDestinataires_(brut, s.demandeePar);
+    // La fiche d'un compte qui n'est ni conducteur ni admin : le mail dit au conducteur du chantier que c'est SA copie, à vérifier
+    const mention = d.duBureau ? '' : 'Fiche envoyée par ' + (s.auteur || 'un compte de l’appli') + ' : son numéro de série a été donné automatiquement. '
+      + 'Conducteur du chantier : merci de la vérifier (pour l’annuler : « Séries d’atelier » dans l’appli).'
+      + (d.atelier ? ' Le chef d’atelier reçoit aussi ce mail.' : ' L’atelier ne reçoit pas ce mail : c’est à vous de lui transmettre la fiche.')
+      + (d.sansConducteur ? ' Le conducteur de ce chantier n’a pas d’adresse connue : cette copie est envoyée à l’administrateur.' : '');
+    if (d.sansConducteur) {
+      console.log('Série ' + s.numero + ' : conducteur du chantier sans adresse connue, copie envoyée à l’administrateur');
+      if (contexte) contexte.note = 'conducteur du chantier sans adresse connue : copie envoyée à l’administrateur';
+    }
+    const fichier = fabEnregistrerEtEnvoyer_(data, brut, { adresses: d.adresses, mention: mention,
+      avantRangement: () => { serNoter_(s.ref, { mails: SER_MAILS.enMails + maintenant_() }); SpreadsheetApp.flush(); } });
+    serNoter_(s.ref, { pdf: fichier ? fichier.getId() : '', mails: SER_MAILS.partis, registre: SER_REG.aEcrire });
+    return true;
+  } catch (err) {
+    if (mailsPartis_()) {
+      serNoter_(s.ref, { mails: SER_MAILS.aVerifier });
+      alerte_('La fiche de fabrication de la série ' + s.numero + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») est partie EN PARTIE (' + String(err && err.message).slice(0, 200)
+        + '). Rien n’est renvoyé (les premiers destinataires l’ont reçue) : voir le Journal des mails et l’onglet « ' + SHEET_SERIES_JOURNAL + ' ».', 'series');
+    } else serEchec_(s.ref, err);
+    throw err;
+  }
+}
+// Un envoi coupé par Google APRÈS la fabrication du PDF (rangement, mails) : rien n'est refait, Franck vérifie
+function serCoupe_(s) {
+  serNoter_(s.ref, { mails: SER_MAILS.aVerifier });
+  alerte_('La fiche de fabrication de la série ' + (s.numero || s.ref) + ' (chantier « ' + s.chantier.slice(0, 80) + ' ») a été coupée pendant son envoi. '
+    + 'Rien n’a été refait (pour ne rien doubler). À vérifier : le PDF est-il rangé dans Drive, le mail est-il parti ? Voir l’onglet « ' + SHEET_SERIES_JOURNAL + ' ».', 'series');
+}
+function serFichier_(idDossier, nom) {
+  const it = DriveApp.getFolderById(idDossier).getFilesByName(nom);
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+  return null;
+}
+// Finir une série dont la fiche n'est pas partie (envoi coupé ou en panne) : relire ses données gardées dans Drive, y porter
+// le numéro, envoyer, écrire le registre. Sert au passage de 10 minutes.
+function serFinir_(ref) {
+  const s = serTrouver_(serJournal_(), ref);
+  if (!s || s.etat !== SER_ETAT.validee) return 'rien à faire';
+  const aFaire = s.origine !== SER_ORIGINE.bureau && (s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS);
+  if (aFaire && s.dossier) {   // sans dossier : les données ne sont pas arrivées jusqu'à Drive, le téléphone renverra la fiche
+    let fichier = null;
+    try { fichier = serFichier_(s.dossier, SER_FICHIER_DONNEES); } catch (e) { fichier = null; }
+    if (!fichier) {
+      const err = new Error('les données de la fiche sont introuvables dans Drive (série ' + s.numero + ')');
+      serEchec_(ref, err);
+      throw err;
+    }
+    const brut = JSON.parse(fichier.getBlob().getDataAsString());
+    brut.serie = s.numero;
+    const propre = RAPPORT_ === null;
+    if (propre) RAPPORT_ = {};
+    try {
+      if (serEnvoyer_(s, preparerDonnees_(brut), brut, null)) serJeter_(s.dossier);
+    } finally { if (propre) RAPPORT_ = null; }
+  }
+  serRegistreSynchroniser_(ref);
+  return 'fait';
+}
+
+// ── ANNULER une série (action « serieAnnuler ») : un conducteur ou un admin, avec un motif. Le numéro n'est jamais redonné ;
+// le motif est écrit dans le registre et montré à la personne qui avait envoyé la fiche. Sert aussi aux restes d'avant la
+// v11.8 (fiches « à valider », sans numéro).
+function serAnnuler_(compte, corps) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serConducteur_(compte)) return refus('INTERDIT', 'Seul un conducteur annule une série.');
+  const ref = String(corps.ref || ''), motif = String(corps.motif || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Série inconnue');
+  if (!motif) return refus('DONNEES_INVALIDES', 'Écrivez le motif de l’annulation (il est noté dans le registre).');
+  // Une série notée « faite » dans le registre du planning ne s'annule plus (relecture du 10/12/2026) : son PDF et son état
+  // restent. Registre illisible : rien n'est empêché (l'annulation est rattrapée au passage suivant, comme avant).
+  let faite = false;
+  try { faite = serRegistreEtat_(ref) === SER_ETAT_REGISTRE.faite; } catch (err) { faite = false; }
+  if (faite) return refus('REFUS', 'Cette série est notée « faite » dans le planning : elle ne s’annule plus. Si c’est une erreur, corrigez d’abord son état dans l’onglet SÉRIES du planning.');
+  let s, deja = false;
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
+  try {
+    const sh = serJournal_();
+    s = serTrouver_(sh, ref);
+    if (!s) return refus('INTROUVABLE', 'Cette série n’est plus dans la liste : actualisez la page.');
+    deja = s.etat === SER_ETAT.annulee;
+    if (!deja) {
+      // Sa fiche est en train de partir (PDF, mails) : on attend la fin de l'envoi, pour ne rien couper en route
+      const enCours = serAge_(s.mails, SER_MAILS.enCours), enMails = serAge_(s.mails, SER_MAILS.enMails);
+      if ((enCours >= 0 && enCours <= SER_COUPE_MS) || (enMails >= 0 && enMails <= SER_COUPE_MS)) return refus('SERVEUR_OCCUPE', 'La fiche de cette série est en cours d’envoi : réessayez dans quelques minutes.');
+      const valeurs = { etat: SER_ETAT.annulee, motif: motif, valideePar: compte.id, valideeLe: new Date(maintenant_()), registre: SER_REG.aEcrire };
+      if (s.mails !== SER_MAILS.partis) valeurs.mails = SER_MAILS.sans;   // une fiche pas encore partie ne partira plus
+      serEcrire_(sh, s.ligne, valeurs);
+      SpreadsheetApp.flush();
+    }
+  } finally { verrou.releaseLock(); }
+  if (!deja) serJeter_(s.dossier);
+  try { serRegistreSynchroniser_(ref); } catch (err) { console.error('Registre des séries :', err.message); }
+  const quoi = s.numero ? 'Série ' + s.numero : 'Ancienne fiche « à valider »';
+  return avecJeton_({ ok: true, code: 'OK', message: deja ? quoi + ' : déjà annulée' + (s.motif ? ' (' + s.motif + ')' : '') + '.'
+    : quoi + ' annulée. Pensez à prévenir l’atelier et la personne qui avait envoyé la fiche.', data: { ref: ref, numero: s.numero, deja: deja } }, compte);
+}
+
+// ── NOUVELLE SÉRIE depuis le bureau (action « serieNouvelle ») : chantier, type, semaine → le numéro, tout de suite ──
+function serNouvelle_(compte, corps) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serConducteur_(compte)) return refus('INTERDIT', 'Seul un conducteur crée une série.');
+  if (!idValide_(corps.id)) return refus('DONNEES_INVALIDES', 'Demande illisible : actualisez la page.');
+  const chantier = String(corps.chantier || '').replace(/\s+/g, ' ').trim().slice(0, 120), type = serTypeConnu_(corps.type);
+  if (!chantier) return refus('DONNEES_INVALIDES', 'Choisissez le chantier.');
+  if (!type) return refus('DONNEES_INVALIDES', 'Choisissez le type de série dans la liste.');
+  if (!serLundiDeCode_(corps.semaine)) return refus('DONNEES_INVALIDES', 'Choisissez la semaine souhaitée.');
+  let r;
+  try { r = serInscrire_(String(corps.id), { chantier: chantier, type: type, semaine: String(corps.semaine).trim(), demandeePar: compte.id, auteur: compte.nom || compte.id, resume: 'Série créée au bureau', precision: corps.precision }, 'bureau'); }
+  catch (err) { if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.'); throw err; }
+  let registre = true;
+  try { serRegistreSynchroniser_(String(corps.id)); } catch (err) { registre = false; console.error('Registre des séries :', err.message); }
+  return avecJeton_({ ok: true, code: 'OK', message: 'Série ' + r.serie.numero, data: { numero: r.serie.numero, chantier: r.serie.chantier, type: r.serie.type, semaine: r.serie.semaine,
+    precision: r.serie.precision, registre: registre, deja: !r.nouveau } }, compte);
+}
+
+// ── LISTES pour l'appli (action « series ») ──
+// Un conducteur (ou un admin) : les dernières séries (il peut en annuler une) et, s'il en reste, les anciennes fiches « à
+// valider » d'avant la v11.8 ; tout autre compte : ses propres fiches (son numéro ; le motif d'une annulation).
+function serLister_(compte) {
+  if (!seriesAllume_()) return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: { allume: false } }, compte);
+  const bureau = serConducteur_(compte);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
+  const toutes = sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : [];
+  const le = v => (serMs_(v) ? texteDate_(serMs_(v)) : '');
+  const limite = maintenant_() - 60 * 86400000;
+  // v11.11 (demande de Franck du 11/12/2026) : la semaine montrée est le DÉLAI DU REGISTRE (celui du planning, que Franck change
+  // dans PRÉVISION ATELIER), pas la semaine demandée sur la fiche. « semaineFiche » n'est rendue que si elle diffère. Registre
+  // illisible, ou série sans ligne au registre : la semaine de la fiche, comme avant.
+  let delais = null;
+  try { delais = serRegistreDelais_(); } catch (err) { console.error('Séries, délais du registre :', err.message); }
+  const carte = s => {
+    const connu = !!delais && Object.prototype.hasOwnProperty.call(delais, s.ref), delai = connu ? delais[s.ref] : s.semaine;
+    return { ref: s.ref, numero: s.numero, chantier: s.chantier, type: s.type, semaine: delai, semaineFiche: connu && delai !== s.semaine ? s.semaine : '', etat: s.etat,
+      auteur: s.auteur, le: le(s.demandeeLe), resume: s.resume, motif: s.motif, precision: s.precision, pdf: s.etat === SER_ETAT.validee && !!s.pdf };
+  };
+  const aujourdhui = serAujourdhui_(), types = serTypes_().types.map(t => t.type);
+  return avecJeton_({ ok: true, code: 'OK', message: 'Séries', data: {
+    allume: true, conducteur: bureau,
+    recentes: bureau ? toutes.filter(s => s.etat !== SER_ETAT.aValider).slice(-30).reverse().map(carte) : [],
+    anciennes: bureau ? toutes.filter(s => s.etat === SER_ETAT.aValider).slice(-30).reverse().map(carte) : [],
+    miennes: bureau ? [] : toutes.filter(s => s.demandeePar === compte.id && s.origine !== SER_ORIGINE.bureau && serMs_(s.demandeeLe) >= limite).slice(-30).reverse().map(carte),
+    types: types, semaines: serSemainesProposees_(aujourdhui), semaine: serCodeSemaine_(aujourdhui) } }, compte);
+}
+// Pour l'accueil (action « moi ») : { allume, atelier, conducteur } ; éteint ou illisible : { allume: false }.
+// « atelier » (la vue « Atelier » des chantiers) vaut toujours vrai quand c'est allumé : la clé est gardée pour les pages déjà
+// installées dans les téléphones.
+function serPourAccueil_(compte) {
+  try {
+    if (!seriesAllume_()) return { allume: false };
+    return { allume: true, atelier: true, conducteur: serConducteur_(compte) };
+  } catch (err) { console.error('serPourAccueil_ :', err.message); return { allume: false }; }
+}
+
+// ── LE PDF d'une série, servi au compte connecté (action « seriePdf ») : jamais par un lien Drive ──
+// Un conducteur ou un admin, la personne qui a envoyé la fiche, un compte de l'atelier, ou toute personne qui peut ouvrir le
+// chantier. Une série annulée (ou une ancienne fiche « à valider ») n'a pas de PDF à ouvrir.
+function serPdf_(compte, corps) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
+  if (!seriesAllume_() && !(sh && sh.getLastRow() > 1)) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');   // éteint : les PDF des séries déjà données restent ouvrables
+  const numero = serNumeroLu_(corps.numero), ref = String(corps.ref || '');   // « b12 » → « B0012 »
+  if (!numero && !idValide_(ref) && !/^anc-[0-9a-f-]{36}$/.test(ref)) return refus('DONNEES_INVALIDES', 'Série inconnue');
+  const s = sh ? (numero ? serTrouver_(sh, numero, true) : serTrouver_(sh, ref)) : null;
+  if (!s || s.etat !== SER_ETAT.validee) return refus('INTROUVABLE', 'Cette série n’a pas (ou plus) de PDF.');
+  if (!(serConducteur_(compte) || s.demandeePar === compte.id || compte.role === 'Atelier' || peutLireChantier_(compte, s.chantier))) return refus('INTERDIT', 'Ce document ne fait pas partie de vos chantiers : voyez avec le bureau.');
+  let fichier = null;
+  try { fichier = s.pdf ? DriveApp.getFileById(s.pdf) : null; } catch (e) { fichier = null; }
+  let jete = false;
+  try { jete = !!fichier && fichier.isTrashed(); } catch (e) {}
+  if (!fichier || jete) return refus('INTROUVABLE', 'Le PDF de cette série n’est pas (ou plus) dans Drive : il est dans le mail reçu à l’envoi de la fiche.');
+  const octets = fichier.getBlob().getBytes();
+  if (octets.length > SER_PDF_MAX_OCTETS) return refus('TROP_GROS', 'PDF trop lourd pour être ouvert ici (plus de 10 Mo) : il est dans le mail reçu à l’envoi de la fiche.');
+  return avecJeton_({ ok: true, code: 'OK', message: 'PDF de la série', data: { nom: fichier.getName(), mime: 'application/pdf', b64: Utilities.base64Encode(octets),
+    numero: s.numero } }, compte);
+}
+
+// ══════════════════════════════════════════════════════════
+// LE REGISTRE (onglet SÉRIES du Sheet « Planning Loué »)
+// ══════════════════════════════════════════════════════════
+// LA SEULE FONCTION QUI OUVRE LE PLANNING POUR Y ÉCRIRE. Elle ne rend QUE les onglets SÉRIES et RÉGLAGES ATELIER (jamais une
+// semaine), et refuse un planning qui n'est pas du même environnement que ce serveur (garde-fou TEST / PRODUCTION).
+function serRegistreOuvrir_() {
+  const id = String(propriete_(PLANIF_PROP_ID)).trim();
+  if (!id) throw new Error('le planning n’est pas réglé (propriété ' + PLANIF_PROP_ID + ')');
+  const ss = SpreadsheetApp.openById(id);
+  const sh = ss.getSheetByName(SER_ONGLET_SERIES), regl = ss.getSheetByName(SER_ONGLET_REGLAGES);
+  if (!sh || !regl) throw new Error('les séries ne sont pas installées dans le planning (onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES + ')');
+  const env = String(regl.getRange(SER_R.ligEnv, SER_R.colValeur).getValue()).trim().toUpperCase(), ici = environnementReel_().env;
+  if ((ici !== 'TEST' && ici !== 'PRODUCTION') || env !== ici) throw new Error('garde-fou : ce planning est marqué « ' + (env || 'rien') + ' » et ce serveur est « ' + ici + ' » : rien n’est écrit');
+  // Garde-fou des colonnes (relecture du 09/12/2026) : une colonne insérée, supprimée ou déplacée dans SÉRIES ferait écrire les
+  // séries au mauvais endroit, et en double. Cinq titres repères sont relus ; s'ils ne sont pas à leur place, rien n'est lu ni
+  // écrit (comme un planning en panne : la fiche part, la ligne attend, une alerte par jour).
+  const titres = sh.getRange(1, 1, 1, SER_C.nb).getValues()[0];
+  // v11.12 : « Faite le » est en 15e colonne, ou en 9e (planning 1.11 : échangée avec l'ancienne colonne « Matériaux », jamais
+  // remplie). Les deux dispositions sont lues ; le serveur n'écrit dans aucune de ces deux colonnes.
+  const neuve = serCle_(titres[8]).indexOf('faite') === 0;
+  SER_C.faiteLe = neuve ? 9 : 15; SER_C.materiaux = neuve ? 15 : 9;
+  // (relecture du 11/12/2026) un échange arrêté en route (le premier des deux déplacements fait, pas le second) décale d'un cran
+  // les colonnes 10 à 15 sans toucher aux repères : il est reconnu à « Matériaux » ou « Faite le » en 10e colonne, et à la
+  // nouvelle disposition sans « Matériaux » en 15e. Rien n'est alors lu ni écrit (comme un planning en panne).
+  const mat = i => serCle_(titres[i - 1]).indexOf('materiaux') === 0;
+  if (mat(10) || serCle_(titres[9]).indexOf('faite') === 0 || (neuve && !mat(15))) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES
+    + ', le déplacement de la colonne « Faite le » n’est pas terminé (menu « Vérifier l’atelier » du planning). Rien n’est écrit tant que ce n’est pas fait');
+  SER_C_REPERES.forEach(x0 => {
+    const x = x0[1] === 'faite' ? [SER_C.faiteLe, x0[1], x0[2]] : x0;
+    if (serCle_(titres[x[0] - 1]).indexOf(x[1]) !== 0) throw new Error('garde-fou : dans l’onglet ' + SER_ONGLET_SERIES + ', la colonne ' + x[0] + ' devrait s’appeler « ' + x[2]
+      + '… » : une colonne a été ajoutée, retirée ou déplacée. Rien n’est écrit tant que les colonnes ne sont pas remises');
+  });
+  return { sh: sh, regl: regl };
+}
+// v11.11 — Les DÉLAIS du registre : { référence de la série : sa semaine souhaitée telle qu'elle est écrite dans le planning
+// (« 2026-S51 », ou '' si Franck l'a effacée) }. Lecture seule, une seule lecture. Lève une erreur si le planning ne s'ouvre pas.
+function serRegistreDelais_() {
+  const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1, o = {};
+  if (n < 1) return o;
+  const v = sh.getRange(2, 1, n, SER_C.nb).getValues();
+  for (let i = 0; i < n; i++) {
+    const ref = String(v[i][SER_C.ref - 1]).trim(), brut = v[i][SER_C.semaine - 1];
+    if (!ref || Object.prototype.hasOwnProperty.call(o, ref)) continue;
+    // une date tapée à la main dans la colonne (rare) : sa semaine ; sinon le texte tel quel
+    o[ref] = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim().slice(0, 20);
+  }
+  return o;
+}
+// L'état écrit dans le registre pour une série (texte en minuscules, '' si sa ligne n'y est pas). Lecture seule.
+function serRegistreEtat_(ref) {
+  const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1;
+  if (n < 1) return '';
+  const v = sh.getRange(2, 1, n, SER_C.nb).getValues();
+  for (let i = 0; i < n; i++) if (String(v[i][SER_C.ref - 1]).trim() === String(ref)) return serNet_(v[i][SER_C.etat - 1]);
+  return '';
+}
+// Lot 17 : l'onglet SÉRIES a-t-il les deux colonnes de la prévision (19 et 20), avec leurs titres ? Dans le doute : non.
+function serRegistreAPrevision_(sh) {
+  try {
+    if (sh.getMaxColumns() < SER_P.quantites) return false;
+    const titres = sh.getRange(1, SER_P.heuresFiche, 1, 2).getValues()[0];
+    return serCle_(titres[0]).indexOf(SER_P_TITRES.heuresFiche) === 0 && serCle_(titres[1]).indexOf(SER_P_TITRES.quantites) === 0;
+  } catch (err) { console.error('colonnes de la prévision :', err.message); return false; }
+}
+// v11.9 : l'onglet a-t-il la colonne « Précision » (26e, posée par « Installer les séries d'atelier » du planning 1.7) ?
+function serRegistreAPrecision_(sh) {
+  try { return sh.getMaxColumns() >= SER_P.precision && serCle_(sh.getRange(1, SER_P.precision).getValue()).indexOf(SER_P_TITRES.precision) === 0; }
+  catch (err) { console.error('colonne de la précision :', err.message); return false; }
+}
+// Écrire (ou mettre à jour) la ligne d'une série dans le registre. La ligne est retrouvée par sa référence, puis relue.
+// Jamais déplacée, jamais supprimée. L'appli n'écrit l'état que pour une ligne neuve ou une ligne encore « à valider » (reste
+// d'avant la v11.8) ; et « annulée », quand un conducteur annule la série dans l'appli, sur toute ligne qui n'est pas « faite »
+// (le même geste que choisir « annulée » à la main dans le registre). Les autres états sont ceux du planning : jamais touchés.
+// La semaine souhaitée : écrite à la création de la ligne seulement (v11.10).
+function serRegistreEcrire_(s, o) {
+  o = o || serRegistreOuvrir_();
+  const sh = o.sh;
+  const chercher = () => {
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return 0;
+    const refs = sh.getRange(2, SER_C.ref, n, 1).getValues();
+    for (let i = 0; i < n; i++) if (String(refs[i][0]).trim() === s.ref) return i + 2;
+    return 0;
+  };
+  const etat = s.etat === SER_ETAT.validee ? SER_ETAT_REGISTRE.aPlanifier : (s.etat === SER_ETAT.annulee ? SER_ETAT_REGISTRE.annulee : SER_ETAT_REGISTRE.aValider);
+  const nomDe = id => { try { const u = utilisateurs_().parId[normaliserId_(id)]; return u && u.nom ? u.nom : String(id || ''); } catch (e) { return String(id || ''); } };
+  // Le lien du PDF : une adresse de l'appli (le PDF est servi au compte connecté ; le Drive reste fermé)
+  const pdf = s.etat === SER_ETAT.validee && s.pdf ? absAdresseAppli_() + 'series.html?pdf=' + encodeURIComponent(s.numero) : '';
+  const remarque = s.etat === SER_ETAT.annulee ? 'Annulée : ' + s.motif : '';
+  const voulu = {};
+  voulu[SER_C.numero] = s.numero; voulu[SER_C.chantier] = s.chantier; voulu[SER_C.type] = s.type; voulu[SER_C.semaine] = s.semaine;
+  voulu[SER_C.pdf] = pdf; voulu[SER_C.demandee] = s.auteur || nomDe(s.demandeePar); voulu[SER_C.validee] = s.valideePar ? nomDe(s.valideePar) : '';
+  let ligne = chercher();
+  if (!ligne) {
+    const l = new Array(SER_C.nb).fill('');
+    Object.keys(voulu).forEach(c => { l[Number(c) - 1] = voulu[c]; });
+    l[SER_C.etat - 1] = etat; l[SER_C.remarque - 1] = remarque; l[SER_C.ref - 1] = s.ref;
+    // Lot 17 : les heures de la fiche et les quantités, si l'onglet a ces deux colonnes (un planning d'avant le lot 17 : ligne de 18 cases)
+    const avecPrecision = !!s.precision && serRegistreAPrecision_(sh);
+    if ((s.heuresFiche !== '' && s.heuresFiche !== undefined) || (s.quantites !== '' && s.quantites !== undefined) || avecPrecision) {
+      const aPrevision = serRegistreAPrevision_(sh);
+      if (aPrevision || avecPrecision) { l.push(aPrevision && s.heuresFiche !== undefined ? s.heuresFiche : ''); l.push(aPrevision && s.quantites !== undefined ? s.quantites : ''); }
+      // v11.9 : la précision, en 26e colonne (les colonnes 21 à 25, celles du planning, restent vides)
+      if (avecPrecision) { while (l.length < SER_P.precision - 1) l.push(''); l.push(s.precision); }
+    }
+    sh.appendRow(l.map(cellule_));
+    ligne = chercher();
+    if (!ligne) throw new Error('la ligne de la série n’a pas pu être écrite dans le registre');
+  } else {
+    let r = sh.getRange(ligne, 1, 1, SER_C.nb).getValues()[0];
+    if (String(r[SER_C.ref - 1]).trim() !== s.ref) {   // la ligne a bougé entre la recherche et la lecture (un tri) : on la recherche une fois
+      ligne = chercher();
+      r = ligne ? sh.getRange(ligne, 1, 1, SER_C.nb).getValues()[0] : [];
+      if (!ligne || String(r[SER_C.ref - 1]).trim() !== s.ref) throw new Error('le registre bouge pendant l’écriture : nouvel essai au prochain passage');
+    }
+    const ecrire = (col, v) => { if (String(r[col - 1]) !== String(v)) sh.getRange(ligne, col).setValue(cellule_(v)); };
+    // v11.10 : la SEMAINE SOUHAITÉE n'est écrite qu'à la création de la ligne. Ensuite elle appartient au planning : un délai
+    // tapé (ou effacé) dans PRÉVISION ATELIER ou dans SÉRIES n'est plus jamais remplacé par celui de la fiche.
+    Object.keys(voulu).forEach(c => { if (Number(c) !== SER_C.semaine) ecrire(Number(c), voulu[c]); });
+    const etatLu = serNet_(r[SER_C.etat - 1]);
+    if (!etatLu || etatLu === SER_ETAT_REGISTRE.aValider
+      || (s.etat === SER_ETAT.annulee && etatLu !== SER_ETAT_REGISTRE.faite && etatLu !== SER_ETAT_REGISTRE.annulee)) ecrire(SER_C.etat, etat);
+    // Le motif d'une annulation : dans la case vide, ou À LA SUITE de ce que le bureau y a écrit (jamais à la place)
+    const remarqueLue = String(r[SER_C.remarque - 1]).trim();
+    if (remarque && !remarqueLue) ecrire(SER_C.remarque, remarque);
+    else if (remarque && remarqueLue.indexOf(remarque) < 0) ecrire(SER_C.remarque, remarqueLue + ' — ' + remarque);
+    // Lot 17 : sur une ligne qui existe déjà, les heures de la fiche et les quantités vont dans une case VIDE, ou dans une case
+    // qui porte encore ce que l'appli y avait écrit (colonne « Prévision écrite au registre » du journal). Une case tapée ou
+    // corrigée à la main dans le registre n'est JAMAIS remplacée.
+    if (serRegistreAPrevision_(sh)) {
+      const lues = sh.getRange(ligne, SER_P.heuresFiche, 1, 2).getValues()[0], ecrits = serPrevisionEcrite_(s.prevision);
+      [[SER_P.heuresFiche, s.heuresFiche], [SER_P.quantites, s.quantites]].forEach((x, i) => {
+        const lu = String(lues[i]).trim(), voulu = x[1] === undefined ? '' : String(x[1]);
+        if (lu === voulu) return;
+        if (lu === '' || (ecrits && lu === ecrits[i])) sh.getRange(ligne, x[0]).setValue(cellule_(x[1] === undefined ? '' : x[1]));
+      });
+    }
+    // v11.9 : la précision, seulement dans une case VIDE (ce qui a été tapé ou corrigé dans le registre n'est jamais remplacé)
+    if (s.precision && serRegistreAPrecision_(sh)) {
+      const casePrecision = sh.getRange(ligne, SER_P.precision);
+      if (String(casePrecision.getValue()).trim() === '') casePrecision.setValue(cellule_(s.precision));
+    }
+    // Relu : quelqu'un a pu trier le registre pendant l'écriture
+    if (String(sh.getRange(ligne, SER_C.ref).getValue()).trim() !== s.ref) {
+      alerte_('Le registre des séries (onglet ' + SER_ONGLET_SERIES + ' du planning) a bougé pendant que l’appli y écrivait la série ' + (s.numero || s.ref)
+        + ' (un tri ?). Vérifiez les lignes ' + ligne + ' et voisines : le numéro, le chantier et le type doivent aller ensemble. Le journal de l’appli (onglet « '
+        + SHEET_SERIES_JOURNAL + ' ») fait foi.', 'seriesregistre');
+      throw new Error('le registre a bougé pendant l’écriture');
+    }
+  }
+  // Le « dernier numéro donné » de RÉGLAGES ATELIER (case C6, face à la lettre en A6) : un compteur AFFICHÉ, que l'appli fait
+  // monter (0 au départ, puis 1, 2…). Le journal de l'appli fait foi : une case C6 changée à la main ne change pas la suite.
+  if (s.numero && Number(s.rang) > 0) try {
+    const c = o.regl.getRange(SER_R.lig1, SER_R.colDernier);
+    if (Number(s.rang) > (Number(c.getValue()) || 0)) c.setValue(Number(s.rang));
+  } catch (err) { console.error('dernier numéro :', err.message); }
+}
+// Mettre le registre à jour pour UNE série, d'après le journal ; la marque « écrit » n'est posée que si tout a réussi.
+// SOUS VERROU : deux traitements en même temps (le téléphone et le passage de 10 minutes) n'écrivent jamais deux lignes
+// pour la même série. Le journal est relu sous le verrou : c'est son dernier état qui est écrit.
+function serRegistreSynchroniser_(ref, o) {
+  const verrou = serVerrou_();
+  try {
+    const sh = serJournal_(), s = serTrouver_(sh, ref);
+    if (!s) return false;
+    serRegistreEcrire_(s, o);
+    serEcrire_(sh, s.ligne, { registre: SER_REG.ecrit, prevision: serPrevisionTexte_(s) });
+    return true;
+  } finally { verrou.releaseLock(); }
+}
+
+// ══════════════════════════════════════════════════════════
+// v11.12 — LES SÉRIES TAPÉES DANS LE PLANNING (onglet PRÉVISION ATELIER, ligne « ➕ »)
+// Le planning écrit une ligne dans SÉRIES avec une référence « PLN-… » et, à la place du numéro, une étiquette « ⏳… ». Il ne
+// donne JAMAIS de numéro : c'est ici, par serInscrire_ (sous verrou, une référence = un seul numéro), que le numéro tombe. La
+// ligne reçoit ensuite son numéro par serRegistreEcrire_ (la ligne est retrouvée par sa référence ; rien n'est déplacé).
+// Une ligne annulée dans le planning avant d'avoir son numéro n'en reçoit pas. Appelée par le passage des 10 minutes et par le
+// bouton de la page Séries (conducteur). Rend { numerotees: ['B0012'…], refusees: ['…'], reste, plafond }.
+// ══════════════════════════════════════════════════════════
+function serNumeroterPlanning_(o) {
+  o = o || serRegistreOuvrir_();
+  serSignerVersion_(o);
+  const sh = o.sh, n = sh.getLastRow() - 1, bilan = { numerotees: [], refusees: [], reste: 0, plafond: false };
+  if (n < 1) return bilan;
+  const large = Math.min(sh.getMaxColumns(), SER_P.precision), v = sh.getRange(2, 1, n, large).getValues();
+  const attente = [];
+  v.forEach((r, i) => {
+    const ref = String(r[SER_C.ref - 1]).trim(), numero = String(r[SER_C.numero - 1]).trim();
+    if (!SER_PLN_REF.test(ref) || numero.indexOf(SER_PLN_ATTENTE) !== 0 || serNet_(r[SER_C.etat - 1]) === SER_ETAT_REGISTRE.annulee) return;
+    if (!attente.some(x => x.ref === ref)) attente.push({ r: r, ligne: i + 2, ref: ref });
+  });
+  if (!attente.length) return bilan;
+  const aPrevision = serRegistreAPrevision_(sh), aPrecision = serRegistreAPrecision_(sh);
+  let typesRelus = false;
+  // (relecture du 11/12/2026) les lignes déjà refusées passent APRÈS les autres : dix refus ne bloquent plus toute la file
+  const dejaRefusee = x => String(x.r[SER_C.remarque - 1]).indexOf(SER_PLN_REFUS) >= 0;
+  let sautees = 0;
+  attente.filter(x => !dejaRefusee(x)).concat(attente.filter(dejaRefusee)).slice(0, SER_PLN_MAX_PASSAGE).forEach(x => {
+    if (bilan.plafond) return;
+    const chantier = String(x.r[SER_C.chantier - 1]).replace(/\s+/g, ' ').trim().slice(0, 120), typeLu = String(x.r[SER_C.type - 1]).trim();
+    let type = serTypeConnu_(typeLu);
+    // un type ajouté aujourd'hui dans RÉGLAGES ATELIER : la liste gardée par le serveur est relue (une fois par appel)
+    if (!type && typeLu && !typesRelus) { typesRelus = true; try { serRafraichirTypes_(); } catch (err) { console.error('types des séries :', err.message); } type = serTypeConnu_(typeLu); }
+    if (!chantier || !type) {
+      const raison = SER_PLN_REFUS + (!chantier ? 'le chantier est vide' : 'le type « ' + typeLu.slice(0, 40) + ' » n’est pas dans la liste des types') + '.';
+      try { const c = sh.getRange(x.ligne, SER_C.remarque), lu = String(c.getValue()).trim(); if (lu.indexOf(SER_PLN_REFUS) < 0) c.setValue(lu ? lu + ' — ' + raison : raison); } catch (err) { console.error('série du planning refusée :', err.message); }
+      bilan.refusees.push(chantier || x.ref);
+      return;
+    }
+    const brut = x.r[SER_C.semaine - 1], semaine = serMs_(brut) ? serCodeSemaine_(Utilities.formatDate(new Date(serMs_(brut)), 'Europe/Paris', 'yyyy-MM-dd')) : String(brut === null || brut === undefined ? '' : brut).trim();
+    try {
+      // (relecture du 11/12/2026) la ligne est RELUE juste avant de donner le numéro : annulée dans le planning depuis la lecture du
+      // début (son « ⏳ » effacé), ou déjà numérotée, elle n'en reçoit pas
+      const frais = sh.getRange(x.ligne, 1, 1, SER_C.ref).getValues()[0];
+      if (String(frais[SER_C.ref - 1]).trim() !== x.ref || String(frais[SER_C.numero - 1]).trim().indexOf(SER_PLN_ATTENTE) !== 0 || serNet_(frais[SER_C.etat - 1]) === SER_ETAT_REGISTRE.annulee) { sautees++; return; }
+      const r = serInscrire_(x.ref, { chantier: chantier, type: type, semaine: serLundiDeCode_(semaine) ? semaine : '', demandeePar: SER_PLN_AUTEUR, auteur: SER_PLN_AUTEUR,
+        resume: 'Série tapée dans le planning', precision: aPrecision ? x.r[SER_P.precision - 1] : '', heuresFiche: aPrevision ? x.r[SER_P.heuresFiche - 1] : '',
+        quantites: aPrevision ? x.r[SER_P.quantites - 1] : '', maxParJour: SER_PLN_MAX_JOUR }, 'bureau');
+      serRegistreSynchroniser_(x.ref, o);
+      bilan.numerotees.push(r.serie.numero);
+    } catch (err) {
+      if (err && err.plafond) { bilan.plafond = true; return; }
+      console.error('série du planning ' + x.ref + ' :', err.message);
+    }
+  });
+  bilan.reste = attente.length - bilan.numerotees.length - bilan.refusees.length - sautees;
+  if (bilan.plafond) alerte_('Plus de ' + SER_PLN_MAX_JOUR + ' séries tapées dans le planning aujourd’hui : les suivantes recevront leur numéro demain. Si ce n’est pas vous, regardez l’onglet '
+    + SER_ONGLET_SERIES + ' du planning (lignes dont le numéro commence par « ' + SER_PLN_ATTENTE + ' »).', 'seriesplanning');
+  return bilan;
+}
+// Le serveur signe sa version dans RÉGLAGES ATELIER (ligne 4 : A = le libellé, B = la version), seulement si elle a changé. Le
+// planning attend de la lire avant de changer une colonne de SÉRIES de place. Jamais pendant une simple lecture du registre.
+function serSignerVersion_(o) {
+  try {
+    const c = o.regl.getRange(SER_R.ligServeur, 1, 1, 2), lu = c.getValues()[0];
+    if (String(lu[0]).trim() !== SER_R_SERVEUR || String(lu[1]).trim() !== VERSION_API) c.setValues([[SER_R_SERVEUR, VERSION_API]]);
+  } catch (err) { console.error('version du serveur dans le planning :', err.message); }
+}
+// Le bouton « Numéroter les séries tapées dans le planning » de la page Séries (un conducteur) : le même travail, tout de suite
+function serNumeroter_(compte) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  if (!serConducteur_(compte)) return refus('INTERDIT', 'Seul un conducteur donne les numéros.');
+  let b;
+  try { b = serNumeroterPlanning_(); }
+  catch (err) {
+    if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : réessayez dans un instant.');
+    console.error('serNumeroter_ :', err.message);
+    return refus('PLANNING', 'Le planning ne répond pas pour le moment. Réessayez plus tard.');
+  }
+  const n = b.numerotees.length;
+  const message = (n ? n + ' série' + (n > 1 ? 's' : '') + ' numérotée' + (n > 1 ? 's' : '') + ' : ' + b.numerotees.join(', ') : 'Aucune série n’attend son numéro dans le planning')
+    + (b.refusees.length ? '. ' + b.refusees.length + ' refusée(s) : la raison est écrite dans « Remarque », onglet ' + SER_ONGLET_SERIES : '')
+    + (b.reste > 0 ? '. Il en reste ' + b.reste + ' : appuyez encore' + (b.plafond ? ' demain (plafond du jour atteint)' : '') : '') + '.';
+  return avecJeton_({ ok: true, code: 'OK', message: message, data: { numerotees: b.numerotees, refusees: b.refusees.length, reste: Math.max(0, b.reste) } }, compte);
+}
+
+// ══════════════════════════════════════════════════════════
+// LE PASSAGE (appelé par traiterComptes toutes les 10 minutes, après qu'il a rendu son verrou). Ne lève jamais d'erreur.
+// ══════════════════════════════════════════════════════════
+function seriesPassage_() {
+  try {
+    SERIES_LU_ = null;
+    const reglages = serReglages_();
+    if (!reglages.lot.ligne) return 'pas installé';
+    const allume = seriesAllume_();
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SERIES_JOURNAL);
+    // Les restes d'avant la v11.8 (« à valider », sans numéro) ne sont menés nulle part : ils attendent d'être annulés dans l'appli
+    const toutes = (sh ? serLignes_(sh).map((r, i) => serObjet_(r, i + 2)) : []).filter(s => s.etat !== SER_ETAT.aValider);
+    const maintenant = maintenant_(), bilan = [];
+    const enRoute = s => s.mails === SER_MAILS.aEnvoyer || serAge_(s.mails, SER_MAILS.enCours) >= 0 || serAge_(s.mails, SER_MAILS.enMails) >= 0;
+    // Éteint : les fiches déjà en route sont menées au bout (envoi, registre) ; sans rien en route, on ne fait rien
+    if (!allume) {
+      const reste = toutes.filter(s => (s.etat === SER_ETAT.validee && enRoute(s)) || s.registre !== SER_REG.ecrit).length;
+      serEtatReglage_(reglages, reglages.lot.valeur === true
+        ? 'Case cochée, MAIS le planning n’est pas réglé (propriété ' + PLANIF_PROP_ID + ') : les séries restent ÉTEINTES, les fiches partent comme avant'
+        : 'Éteint : les fiches de fabrication partent comme avant (numéro donné à la main)');
+      if (!reste) return 'éteint';
+    }
+    // 1. Un envoi coupé par Google. Avant le rangement du PDF : rien n'est parti, il sera refait (compté comme un essai).
+    //    Pendant le rangement ou les mails : rien n'est refait (pour ne rien doubler), Franck vérifie.
+    toutes.filter(s => serAge_(s.mails, SER_MAILS.enMails) > SER_COUPE_MS).forEach(s => { serCoupe_(s); s.mails = SER_MAILS.aVerifier; bilan.push('coupé : ' + (s.numero || s.ref)); });
+    toutes.filter(s => serAge_(s.mails, SER_MAILS.enCours) > SER_COUPE_MS).forEach(s => {
+      serEchec_(s.ref, new Error('traitement coupé par Google pendant la fabrication du PDF'));
+      const relu = serTrouver_(sh, s.ref);
+      s.mails = relu ? relu.mails : s.mails; s.essais = relu ? relu.essais : s.essais;
+      bilan.push('coupé avant l’envoi : ' + (s.numero || s.ref));
+    });
+    // 2. Une série dont la fiche n'est pas partie (envoi coupé ou en panne) : ses données sont dans Drive, le passage finit le
+    //    travail. Deux au plus par passage.
+    toutes.filter(s => s.etat === SER_ETAT.validee && s.origine !== SER_ORIGINE.bureau && s.mails === SER_MAILS.aEnvoyer && s.dossier && maintenant - serMs_(s.valideeLe) > 2 * 60 * 1000)
+      .slice(0, 2).forEach(s => {
+        try { serFinir_(s.ref); s.registre = SER_REG.ecrit; bilan.push('envoyé : ' + s.numero); }   // serFinir_ a écrit le registre
+        catch (err) { console.error('seriesPassage_, envoi :', err.message); bilan.push('envoi en échec : ' + s.numero); }
+      });
+    // 3. Le registre : les lignes pas encore écrites (planning en panne au moment de la fiche). Un seul accès au planning.
+    //    Une série dont l'envoi est en cours n'est pas prise : le traitement qui l'envoie écrit sa ligne lui-même.
+    const aEcrire = toutes.filter(s => s.registre !== SER_REG.ecrit && serAge_(s.mails, SER_MAILS.enCours) < 0 && serAge_(s.mails, SER_MAILS.enMails) < 0
+      && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 1000).slice(0, 15);
+    const jour = serAujourdhui_(), quotidien = propriete_(SER_PROP_JOUR) !== jour;
+    // v11.12 : allumé, le registre est ouvert à chaque passage (les séries tapées dans le planning y attendent leur numéro)
+    if (aEcrire.length || allume) {
+      let etat;
+      try {
+        const o = serRegistreOuvrir_();
+        aEcrire.forEach(s => { serRegistreSynchroniser_(s.ref, o); bilan.push('registre : ' + (s.numero || s.ref)); });
+        if (allume) {
+          const b = serNumeroterPlanning_(o);
+          if (b.numerotees.length) bilan.push('planning : ' + b.numerotees.join(', '));
+          if (b.refusees.length) bilan.push('planning, refusées : ' + b.refusees.length);
+        }
+        if (quotidien && allume) bilan.push('types : ' + serRafraichirTypes_());
+        etat = 'Allumé : le registre du planning est joignable (vu le ' + texteDate_(maintenant) + ')';
+      } catch (err) {
+        console.error('seriesPassage_, registre :', err.message);
+        etat = 'Allumé, MAIS le registre n’est pas joignable (' + String(err.message).slice(0, 160) + ') : les numéros sont donnés quand même, les lignes seront écrites dès que possible';
+        bilan.push('registre en échec');
+        // Des lignes attendent depuis plus d'une heure : Franck est prévenu (un mail par jour au plus)
+        const vieilles = aEcrire.filter(s => maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) > 60 * 60 * 1000);
+        if (vieilles.length) alerte_('Le registre des séries (onglet ' + SER_ONGLET_SERIES + ' du planning) n’est pas joignable depuis plus d’une heure : ' + String(err.message).slice(0, 200)
+          + '. Les numéros sont donnés quand même et les fiches partent ; ' + vieilles.length + ' ligne(s) attendent d’être écrites dans le registre (elles le seront toutes seules dès qu’il répondra). '
+          + 'À vérifier : le planning existe-t-il toujours, les onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES + ' ont-ils été renommés ?', 'seriesregistre');
+      }
+      if (allume) serEtatReglage_(reglages, etat);
+    }
+    // 4. Une fois par jour, du lundi au vendredi : le rappel des fiches dont l'envoi est « à vérifier » (à Franck seul, un seul mail)
+    if (quotidien) {
+      PropertiesService.getScriptProperties().setProperty(SER_PROP_JOUR, jour);
+      const ouvre = (serDate_(jour).getUTCDay() + 6) % 7 < 5;
+      const aVerifier = toutes.filter(s => s.etat === SER_ETAT.validee && s.mails === SER_MAILS.aVerifier && maintenant - Math.max(serMs_(s.demandeeLe), serMs_(s.valideeLe)) < 15 * 86400000);
+      if (ouvre && aVerifier.length) alerte_(aVerifier.length + ' fiche(s) de fabrication dont l’envoi est « à vérifier » (onglet « ' + SHEET_SERIES_JOURNAL + ' », colonne « Mails ») :\n'
+        + aVerifier.slice(0, 15).map(s => '• ' + (s.numero || s.ref) + ' — ' + s.chantier.slice(0, 60) + ' — ' + s.type).join('\n')
+        + '\n\nQuand c’est vérifié : écrivez « ' + SER_MAILS.partis + ' » dans la colonne « Mails » de la ligne (ce rappel s’arrête), ou « ' + SER_MAILS.aEnvoyer
+        + ' » en vidant « Essais d’envoi » pour que l’appli renvoie la fiche.', 'seriesrappel');
+    }
+    return bilan.length ? bilan.join(' ; ') : 'rien à faire';
+  } catch (e) { console.error('seriesPassage_ :', e.message); return 'erreur : ' + e.message; }
+}
+// Ce que l'appli a compris, écrit en colonne C de la ligne du réglage (seulement quand le texte change, à la minute près)
+function serEtatReglage_(reglages, texte) {
+  try {
+    const c = reglages.sh.getRange(reglages.lot.ligne, 3), actuel = String(c.getValue());
+    const sansHeure = t => String(t).replace(/\(vu le [^)]*\)/, '');
+    if (sansHeure(actuel) !== sansHeure(texte)) c.setValue(texte);
+  } catch (e) { console.error('serEtatReglage_ :', e.message); }
+}
+// Commande à lancer dans l'éditeur : relire tout de suite les types et la lettre des séries dans RÉGLAGES ATELIER (sinon : une fois par jour)
+function mettreAJourTypesDeSeries() { const r = serRafraichirTypes_(); Logger.log(r); return r; }
+
+// ══════════════════════════════════════════════════════════
+// CONTRÔLE (une ligne de verifierConfig) : le réglage, la propriété PLANNING_SHEET_ID et le registre du planning.
+// Sans cette propriété, la case a beau être cochée : les séries restent éteintes (constaté sur la copie TEST le 09/12/2026).
+// ══════════════════════════════════════════════════════════
+// Ce que verifierConfig dit du chef d'atelier (v11.9) : reçoit-il les fiches, et qui est-ce
+function serChefTexte_(r) {
+  try {
+    if (r.chefRecoit.valeur !== true) return ' ; chef d’atelier : il ne reçoit PAS les fiches de fabrication (case « ' + SER_REGLAGE_CHEF_RECOIT + ' » décochée)';
+    const chef = serChefAtelier_(), id = String(r.chefCompte.valeur || '').trim();
+    if (chef.source === 'compte') return ' ; chef d’atelier : le compte « ' + id + ' » reçoit les fiches de fabrication';
+    if (chef.source === 'admin') return ' ; ⚠ chef d’atelier : le compte réglé ne peut pas recevoir les fiches (' + chef.probleme + ') : l’administrateur les reçoit à sa place, l’atelier ne les reçoit pas';
+    return ' ; chef d’atelier : ' + (decouperAdresses_(chef.adresses).length ? 'la personne cochée « chef d’atelier » dans l’onglet Contacts reçoit les fiches'
+      : '⚠ personne ne reçoit les fiches à l’atelier (aucun compte dans la ligne « ' + SER_REGLAGE_CHEF_COMPTE + ' » de l’onglet Réglages, et personne n’est coché « chef d’atelier » dans Contacts)')
+      + (r.chefCompte.ligne ? '' : ' (ligne « ' + SER_REGLAGE_CHEF_COMPTE + ' » absente de l’onglet Réglages : relancer l’installation)');
+  } catch (e) { return ' ; chef d’atelier : contrôle impossible (' + String(e && e.message).slice(0, 120) + ')'; }
+}
+function verifierSeries_() {
+  try {
+    SERIES_LU_ = null;
+    const r = serReglages_(), coche = r.lot.valeur === true;
+    const reglage = r.lot.doublon ? 'la ligne du réglage est écrite PLUSIEURS FOIS dans l’onglet Réglages : n’en garder qu’une'
+      : !r.lot.ligne ? 'pas installées : lancer installerLot16Test ou installerLot16Production' : coche ? 'case cochée' : 'case décochée : éteint';
+    const marque = coche ? '❌ ' : '➖ ';   // tant que la case est décochée, rien ne presse : ce n'est pas une erreur
+    const titre = 'Séries d’atelier (' + reglage + ') : ';
+    const quoiFaire = 'À faire : éditeur Apps Script de CE projet → ⚙ Paramètres du projet → Propriétés du script → ajouter ' + PLANIF_PROP_ID
+      + ' = l’identifiant du Sheet du planning (la même valeur que la propriété PLANNING_ID du projet de publication du planning)';
+    if (!String(propriete_(PLANIF_PROP_ID) || '').trim()) return marque + titre + 'la propriété ' + PLANIF_PROP_ID + ' est ABSENTE'
+      + (coche ? ' : les séries restent ÉTEINTES malgré la case cochée (aucun numéro automatique, les fiches partent comme avant). ' : ' (à ajouter avant de cocher la case). ') + quoiFaire;
+    let sansPrecision = false;
+    try { sansPrecision = !serRegistreAPrecision_(serRegistreOuvrir_().sh); }
+    catch (e) {
+      return marque + titre + 'la propriété ' + PLANIF_PROP_ID + ' est présente, MAIS ' + String(e && e.message).slice(0, 300)
+        + '. À vérifier : la valeur est-elle bien l’identifiant du Sheet du planning de CET environnement (' + environnementReel_().env
+        + '), ce planning a-t-il ses onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES + ', le compte de l’appli peut-il l’ouvrir ?';
+    }
+    return '✅ ' + titre + 'propriété ' + PLANIF_PROP_ID + ' présente, planning ouvrable, onglets ' + SER_ONGLET_SERIES + ' et ' + SER_ONGLET_REGLAGES
+      + ' présents, marqué « ' + environnementReel_().env + ' » comme ce serveur, colonnes du registre à leur place'
+      + (sansPrecision ? ' ; ⚠ la colonne « Précision » manque dans l’onglet ' + SER_ONGLET_SERIES + ' du planning : la précision des fiches (bâtiment, étage, zone) n’y est pas écrite. À faire dans le planning (version 1.7) : menu « Installer les séries d’atelier »' : '')
+      + serChefTexte_(r);
+  } catch (e) { return '❌ Séries d’atelier : contrôle impossible (' + String(e && e.message).slice(0, 200) + ')'; }
+}
+
+// ══════════════════════════════════════════════════════════
+// INSTALLATION (une fonction par environnement ; relançable sans danger). Tout est livré ÉTEINT.
+// ══════════════════════════════════════════════════════════
+function etapesLot16_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ligneDe = nom => { SERIES_LU_ = null; const r = serReglages_(); return nom === SER_REGLAGE_LOT ? r.lot.ligne : r.chefRecoit.ligne; };
+  // Les numéros des lignes de l'onglet « Réglages » qui portent ce libellé (0, 1 ou plusieurs)
+  const lignesNommees = nom => {
+    const sh = ss.getSheetByName(SHEET_REGLAGES), l = [];
+    if (sh && sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach((r, i) => { if (serNet_(r[0]) === serNet_(nom)) l.push(i + 2); });
+    return l;
+  };
+  const ajouter = (nom, caseACocher, etat) => () => {
+    const sh = feuille_(SHEET_REGLAGES, REGLAGES_ENTETES);
+    if (lignesNommees(nom).length) throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « ' + nom + ' » : n’en garder qu’une');
+    const ligne = sh.getLastRow() + 1;
+    sh.getRange(ligne, 1).setValue(nom);
+    if (caseACocher) sh.getRange(ligne, 2).insertCheckboxes(); else sh.getRange(ligne, 2).setNumberFormat('@').setValue('');
+    sh.getRange(ligne, 3).setValue(etat);
+    return 'ligne ajoutée';
+  };
+  const texteChef = 'Décochée : la fiche part au conducteur du chantier (et au conducteur qui l’envoie). Cochée : le chef d’atelier la reçoit aussi';
+  const nePlus = 'NE SERT PLUS';
+  return [
+    { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + SER_REGLAGE_LOT + ' » (case décochée)', fait: () => !!ligneDe(SER_REGLAGE_LOT), action: ajouter(SER_REGLAGE_LOT, true, 'Éteint') },
+    // Une installation d'avant la v11.8 a posé cette ligne sous le libellé « … validées » : il est corrigé, la case garde sa valeur
+    { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + SER_REGLAGE_CHEF_RECOIT + ' » (case décochée)',
+      fait: () => !!ligneDe(SER_REGLAGE_CHEF_RECOIT) && !lignesNommees(SER_REGLAGE_CHEF_RECOIT_AVANT).length,
+      action: () => {
+        const avant = lignesNommees(SER_REGLAGE_CHEF_RECOIT_AVANT);
+        if (!avant.length) return ajouter(SER_REGLAGE_CHEF_RECOIT, true, texteChef)();
+        if (avant.length > 1 || lignesNommees(SER_REGLAGE_CHEF_RECOIT).length) throw new Error('l’onglet « ' + SHEET_REGLAGES + ' » contient plusieurs lignes « Le chef d’atelier reçoit… » : n’en garder qu’une');
+        const sh = ss.getSheetByName(SHEET_REGLAGES);
+        sh.getRange(avant[0], 1).setValue(SER_REGLAGE_CHEF_RECOIT);
+        sh.getRange(avant[0], 3).setValue(texteChef);
+        return 'ancien libellé corrigé (la case garde sa valeur)';
+      } },
+    // v11.9 : la ligne du compte du chef d'atelier (une case de texte, vide : la personne cochée dans Contacts)
+    { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : ligne « ' + SER_REGLAGE_CHEF_COMPTE + ' » (case vide)', fait: () => lignesNommees(SER_REGLAGE_CHEF_COMPTE).length === 1,
+      action: ajouter(SER_REGLAGE_CHEF_COMPTE, false, 'Écrire dans la case B l’identifiant du compte (onglet Utilisateurs) qui tient l’atelier : il reçoit les fiches de fabrication quand la case « '
+        + SER_REGLAGE_CHEF_RECOIT + ' » est cochée. Case vide : la personne cochée « chef d’atelier » dans l’onglet Contacts') },
+    // … et la ligne « Compte du chef d'atelier qui valide lui-même », qui ne sert plus : elle est marquée, jamais supprimée
+    { nom: 'Onglet « ' + SHEET_REGLAGES + ' » : l’ancienne ligne « ' + SER_REGLAGE_CHEF_VALIDE_AVANT + ' », s’il y en a une, est marquée « ' + nePlus + ' »',
+      fait: () => { const sh = ss.getSheetByName(SHEET_REGLAGES); return lignesNommees(SER_REGLAGE_CHEF_VALIDE_AVANT).every(l => String(sh.getRange(l, 3).getValue()).indexOf(nePlus) === 0); },
+      action: () => {
+        const sh = ss.getSheetByName(SHEET_REGLAGES);
+        lignesNommees(SER_REGLAGE_CHEF_VALIDE_AVANT).forEach(l => sh.getRange(l, 3).setValue(nePlus + ' : il n’y a plus de validation (une fiche reçoit son numéro tout de suite). Vous pouvez supprimer cette ligne.'));
+        return 'ligne marquée';
+      } },
+    { nom: 'Onglet « ' + SHEET_SERIES_JOURNAL + ' » (le journal des numéros)', fait: () => !!ss.getSheetByName(SHEET_SERIES_JOURNAL), action: () => {
+      const sh = serJournal_();
+      // Tout au format texte (un chantier « 0501 », une référence « 12e5 » ne deviennent jamais des nombres), sauf les dates et les compteurs
+      sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), COL_SJ.nb).setNumberFormat('@');
+      [COL_SJ.demandeeLe, COL_SJ.valideeLe].forEach(c => sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('dd/MM/yyyy HH:mm'));
+      [COL_SJ.rang, COL_SJ.essais].forEach(c => sh.getRange(2, c, Math.max(1, sh.getMaxRows() - 1), 1).setNumberFormat('0'));
+      return 'onglet créé';
+    } },
+  ];
+}
+function installerLot16_(attendu) { return installer_('Lot 16', attendu, etapesLot16_()).texte; }
+function installerLot16Test() { return installerLot16_('TEST'); }
+function installerLot16Production() { return installerLot16_('PRODUCTION'); }
+
+// ████ SeriesSkill.gs ████
+// ══════════════════════════════════════════════════════════
+// SÉRIES D'ATELIER — un numéro demandé par un skill du PC (action « serieSkill ») — contrat : docs/contrat-series.md
+//
+// ÉTEINT PAR DÉFAUT. Tant que la propriété du script SERIES_CLE_SKILL n'existe pas, cette action répond « pas en service »,
+// quoi qu'on lui envoie. C'est Franck qui l'allume (genererCleSkill) et qui l'éteint (eteindreCleSkill), dans l'éditeur.
+//
+// CE QUE ÇA FAIT : la même chose que l'écran « Nouvelle série » d'un conducteur (un chantier, un type, une semaine → un numéro),
+// demandée par le programme outils/serie_skill.py du PC de Franck, sans compte de l'appli. Aucun mail, aucun PDF, aucun fichier.
+//
+// LES GARDE-FOUS
+//   - la clé : 48 caractères tirés au hasard, montrés par genererCleSkill dans le journal d'exécution (il reste lisible quelques
+//     jours dans « Exécutions » de l'éditeur, pour le compte Google de l'appli seulement). Le serveur n'en garde qu'une empreinte
+//     (signée avec la clé secrète du serveur) : lire les propriétés du script ne donne pas la clé. Changer la clé secrète du
+//     serveur (changerCle) éteint la demande par un skill ;
+//   - une clé fausse reçoit la MÊME réponse que « pas en service » (on ne sait pas, de l'extérieur, si c'est allumé) ; la
+//     première de la journée est notée au Journal et Franck reçoit un mail (un par jour au plus) ;
+//   - le chantier doit être écrit comme dans l'onglet Chantiers, le type doit être dans la liste, la semaine s'écrit AAAA-Sxx ;
+//   - un repère est obligatoire (c'est lui qui distingue deux séries du même chantier, du même type et de la même semaine) ;
+//   - SKILL_MAX_PAR_JOUR numéros par jour au plus (compté sous le verrou, dans serInscrire_) ;
+//   - la même demande (même identifiant) rend le même numéro : relancer ne crée pas de doublon. Si cette série a été ANNULÉE
+//     entre-temps, la demande est refusée (jamais un numéro annulé rendu comme bon) ;
+//   - la réponse donne les « voisines » : les autres séries non annulées du même chantier, du même type et de la même semaine.
+// ══════════════════════════════════════════════════════════
+const SKILL_PROP = 'SERIES_CLE_SKILL';
+const SKILL_MAX_PAR_JOUR = 30;
+const SKILL_PROP_REFUS = 'SKILL_CLE_REFUSEE';   // le dernier jour où une clé fausse a été notée (une seule propriété, réécrite)
+const SKILL_COMPTE = '(skill)';             // « Demandée par » du journal des séries ; les parenthèses : jamais l'identifiant d'un compte
+const SKILL_AUTEUR = 'Skill du PC';
+const SKILL_REFUS = { ok: false, code: 'INDISPONIBLE', message: 'La demande de numéro par un skill n’est pas en service.' };
+
+function skillEmpreinte_(cle) { return signer_('serieSkill|' + String(cle)); }
+function skillAllume_() { return !!String(propriete_(SKILL_PROP) || '').trim(); }
+
+// Une clé fausse alors que c'est allumé : la première de la journée est notée et signalée, les suivantes ne font rien
+// (pas de ligne par essai : quelqu'un qui insiste ne remplit pas le Journal). Le jour est écrit AVANT la ligne et le mail.
+function skillCleRefusee_() {
+  try {
+    const props = PropertiesService.getScriptProperties(), jour = jour_();
+    if (props.getProperty(SKILL_PROP_REFUS) === jour) return;
+    props.setProperty(SKILL_PROP_REFUS, jour);
+    journal_({ fiche: 'Série (skill)' }, '', 'refusé', 'Demande de numéro de série par un skill : clé refusée');
+    alerte_('Une demande de numéro de série « par un skill » est arrivée avec une clé fausse.\n\n'
+      + 'Si c’est toi (fichier _prive/serie-skill.json mal recopié) : lance eteindreCleSkill puis genererCleSkill, et recopie la nouvelle clé.\n'
+      + 'Si ce n’est pas toi : rien n’a été créé. Pour fermer cette porte, lance eteindreCleSkill dans l’éditeur Apps Script.', 'serieskill');
+  } catch (err) { console.error('skillCleRefusee_ :', err && err.message); }
+}
+
+// Le nom du chantier tel qu'il est écrit dans l'onglet Chantiers ('' s'il n'y est pas) ; majuscules et espaces en trop ignorés
+function skillChantier_(texte) {
+  const net = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+  const voulu = net(texte).toLowerCase();
+  if (!voulu) return '';
+  const lignes = lignesChantiers_();
+  for (let i = 0; i < lignes.length; i++) if (net(lignes[i][0]).toLowerCase() === voulu) return net(lignes[i][0]).slice(0, 120);
+  return '';
+}
+
+function serSkill_(corps) {
+  const refus = (code, message) => ({ ok: false, code: code, message: message });
+  const attendue = String(propriete_(SKILL_PROP) || '').trim();
+  if (!attendue) return SKILL_REFUS;
+  const cle = String(corps.cle === null || corps.cle === undefined ? '' : corps.cle);
+  let bonne = false;
+  // (une panne ici — clé secrète du serveur absente — rend la même réponse que « pas en service » : rien ne dit « allumé »)
+  try { bonne = /^[0-9a-f]{48}$/.test(cle) && egaux_(skillEmpreinte_(cle), attendue); } catch (err) { console.error('serSkill_ :', err && err.message); return SKILL_REFUS; }
+  if (!bonne) { skillCleRefusee_(); return SKILL_REFUS; }
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  const id = String(corps.id || '');
+  if (!/^sk-[0-9a-f]{40}$/.test(id)) return refus('DONNEES_INVALIDES', 'Demande illisible (identifiant).');
+  const chantier = skillChantier_(corps.chantier), type = serTypeConnu_(corps.type);
+  if (!chantier) return refus('CHANTIER_INCONNU', 'Chantier inconnu : il doit être écrit exactement comme dans l’appli (onglet Chantiers).');
+  if (!type) return refus('TYPE_INCONNU', 'Type de série inconnu : il doit être pris dans la liste de l’écran « Nouvelle série ».');
+  if (!serLundiDeCode_(corps.semaine)) return refus('DONNEES_INVALIDES', 'La semaine souhaitée s’écrit AAAA-Sxx (exemple : 2027-S05).');
+  const semaine = String(corps.semaine).trim();
+  const repere = String(corps.repere === null || corps.repere === undefined ? '' : corps.repere).replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!repere) return refus('DONNEES_INVALIDES', 'Il faut un repère (bâtiment, niveau…) : c’est lui qui distingue deux séries du même chantier.');
+  let r;
+  try {
+    r = serInscrire_(id, { chantier: chantier, type: type, semaine: semaine, demandeePar: SKILL_COMPTE, auteur: SKILL_AUTEUR,
+      resume: 'Série demandée par un skill — ' + repere, precision: repere, heuresFiche: corps.heures, quantites: corps.quantites, maxParJour: SKILL_MAX_PAR_JOUR }, 'bureau');
+  } catch (err) {
+    if (err && err.plafond) return refus('PLAFOND', 'Déjà ' + SKILL_MAX_PAR_JOUR + ' séries demandées par un skill aujourd’hui : la suite demain, ou par l’écran « Nouvelle série ».');
+    if (err && err.occupe) return refus('SERVEUR_OCCUPE', 'Serveur occupé : relance dans un instant (pas de doublon).');
+    throw err;
+  }
+  const s = r.serie;
+  if (!r.nouveau) {
+    // Une demande déjà servie : le même numéro, SAUF si la série n'est plus bonne (annulée) ou si l'identifiant est celui d'autre chose
+    if (s.demandeePar !== SKILL_COMPTE || s.chantier !== chantier || s.type !== type) return refus('DONNEES_INVALIDES', 'Demande illisible (identifiant déjà pris).');
+    if (s.etat !== SER_ETAT.validee) return refus('SERIE_ANNULEE', 'La série ' + s.numero + ' de cette demande a été annulée dans l’appli. Pour en créer une nouvelle, change le repère.');
+  }
+  let registre = true;
+  try { serRegistreSynchroniser_(id); } catch (err) { registre = false; console.error('Registre des séries :', err.message); }
+  // Les autres séries non annulées du même chantier, du même type et de la même semaine (un doublon possible : à montrer à Franck)
+  let voisines = [];
+  try {
+    voisines = serLignes_(serJournal_()).map((l, i) => serObjet_(l, i + 2))
+      .filter(x => x.ref !== id && x.etat === SER_ETAT.validee && x.chantier === s.chantier && x.type === s.type && x.semaine === s.semaine && x.numero)
+      .map(x => x.numero).slice(-10);
+  } catch (err) { console.error('serSkill_, voisines :', err && err.message); }
+  return { ok: true, code: 'OK', message: 'Série ' + s.numero, data: { numero: s.numero, chantier: s.chantier, type: s.type, semaine: s.semaine,
+    registre: registre, deja: !r.nouveau, voisines: voisines } };
+}
+
+// ── À LANCER À LA MAIN dans l'éditeur Apps Script ──
+// Allume la demande par un skill et montre la clé dans le journal d'exécution. Refuse s'il existe déjà une clé (elle ne serait plus
+// bonne sur le PC) : pour en changer, eteindreCleSkill d'abord.
+function genererCleSkill() {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty(SKILL_PROP) || '').trim()) {
+    const m = 'Refusé : une clé existe déjà (la demande par un skill est allumée). Pour en changer : lancer eteindreCleSkill, puis de nouveau genererCleSkill.';
+    Logger.log(m); return m;
+  }
+  const cle = aleatoire_(48);
+  props.setProperty(SKILL_PROP, skillEmpreinte_(cle));
+  const texte = 'Demande de numéro de série par un skill : ALLUMÉE sur ce serveur (' + environnementReel_().env + ').\n'
+    + 'La clé (à recopier dans le fichier _prive/serie-skill.json du PC, et nulle part ailleurs) :\n' + cle + '\n'
+    + 'Elle n’est pas gardée par le serveur ; ce journal d’exécution, lui, reste lisible quelques jours dans « Exécutions ».\n'
+    + 'Pour éteindre : lancer eteindreCleSkill.';
+  Logger.log(texte);
+  return texte;
+}
+function eteindreCleSkill() {
+  PropertiesService.getScriptProperties().deleteProperty(SKILL_PROP);
+  const texte = 'Demande de numéro de série par un skill : ÉTEINTE (la clé ne marche plus).';
+  Logger.log(texte);
+  return texte;
+}
+// Une ligne pour verifierConfig (la clé n'est jamais affichée)
+function verifierSkill_() {
+  try {
+    const refusee = String(propriete_(SKILL_PROP_REFUS) || '');
+    return '➖ Numéro de série demandé par un skill : ' + (skillAllume_() ? 'ALLUMÉ (une clé existe ; eteindreCleSkill pour éteindre)' : 'éteint (genererCleSkill pour allumer)')
+      + (refusee ? ' ; dernière clé fausse reçue le ' + refusee : '');
+  }
+  catch (e) { return '❌ Numéro de série demandé par un skill : contrôle impossible (' + String(e && e.message).slice(0, 200) + ')'; }
+}
+
+// ████ Atelier.gs ████
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// LOT 17 — LA VUE « ATELIER » D'UN CHANTIER (action « atelier ») : LECTURE SEULE, pour les poseurs
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+// Les séries d'atelier du chantier, lues dans le registre (onglet SÉRIES du planning, ouvert par serRegistreOuvrir_ de
+// Series.gs : la seule fonction qui ouvre le planning). RIEN n'est écrit, nulle part.
+// Ne rend QUE : numéro, type, état, semaines prévues, date « faite le ». JAMAIS l'opérateur, le temps, un montant, le demandeur.
+// Même contrôle d'accès que le carnet du chantier. Réglage des séries éteint : refusé.
+// Plan : docs/lot17-plan.md. Aucun nom réel ni identifiant ici : le dépôt est public.
+const SER_ATELIER_JOURS = 30;                // une série faite reste visible 30 jours après « Faite le »
+const SER_ATELIER_MAX = 200;
+const SER_ATELIER_SEMAINES = 4;              // semaines prévues rendues par série (les prochaines)
+const SER_ATELIER_ETATS = { aFaire: 'à faire', planifiee: 'planifiée', enCours: 'en cours', prete: 'prête à charger' };
+
+// Les clés sous lesquelles un chantier peut être écrit dans le registre (tapé à la main, collé…) : son nom, « numéro nom »,
+// « nom numéro », et son numéro seul. UNE CLÉ N'EST GARDÉE QUE SI ELLE NE PEUT DÉSIGNER QU'UN SEUL CHANTIER (relecture du
+// 09/12/2026) : dans le doute, la série n'est montrée à personne plutôt qu'aux gars d'un autre chantier.
+//   - deux chantiers dont les noms ne diffèrent que par un accent, un tiret ou une ponctuation (« CLOS ST-JEAN », « Clos St Jean ») :
+//     aucune clé, la vue reste vide pour les deux ;
+//   - une clé composée (« 2 DUPONT », « DUPONT 2 ») n'est pas gardée si un autre chantier porte ce nom, ou la même clé composée ;
+//   - le numéro seul : seulement si aucun autre chantier n'a ce numéro, ni ce nom.
+function serClesChantier_(chantier) {
+  const nom = serCle_(chantier), cles = {};
+  if (!nom) return cles;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_CHANTIERS);
+  const tous = (sh ? sh.getDataRange().getValues().slice(1) : []).map(r => ({ nom: serCle_(r[0]), numero: serCle_(r[4]) })).filter(x => x.nom);
+  const memes = tous.filter(x => x.nom === nom);
+  if (memes.length !== 1) return cles;                 // inconnu, ou deux chantiers écrits presque pareil : rien n'est montré
+  cles[nom] = true;
+  const numero = memes[0].numero;
+  if (!numero) return cles;
+  const noms = {}, composees = {};
+  tous.forEach(x => {
+    noms[x.nom] = true;
+    if (x.numero) [x.numero + ' ' + x.nom, x.nom + ' ' + x.numero].forEach(k => { composees[k] = (composees[k] || 0) + 1; });
+  });
+  [numero + ' ' + nom, nom + ' ' + numero].forEach(k => { if (!noms[k] && composees[k] === 1) cles[k] = true; });
+  if (tous.filter(x => x.numero === numero).length === 1 && !noms[numero] && !composees[numero]) cles[numero] = true;
+  return cles;
+}
+// Une date du registre (une vraie date, « 03/12/2026 » ou « 2026-12-03 ») → « AAAA-MM-JJ », ou ''
+function serDateRegistre_(v) {
+  if (serMs_(v)) return Utilities.formatDate(new Date(serMs_(v)), 'Europe/Paris', 'yyyy-MM-dd');
+  const x = String(v === null || v === undefined ? '' : v).trim();
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(x);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(x);
+  return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+}
+// lignes : les lignes de SÉRIES (sans les titres) ; cles : serClesChantier_ ; aujourdhui : « AAAA-MM-JJ ». Fonction pure.
+function serAtelierSeries_(lignes, cles, aujourdhui) {
+  const E = SER_ATELIER_ETATS, ordre = [E.prete, E.enCours, E.planifiee, E.aFaire];
+  const semaineIci = serCodeSemaine_(aujourdhui), limite = serDecaler_(aujourdhui, -SER_ATELIER_JOURS);
+  const cel = (r, c) => (r[c - 1] === null || r[c - 1] === undefined ? '' : r[c - 1]);
+  const series = [];
+  (lignes || []).forEach(r => {
+    const numero = String(cel(r, SER_C.numero)).trim();
+    if (!numero || !cles[serCle_(cel(r, SER_C.chantier))]) return;
+    const lu = serCle_(cel(r, SER_C.etat));
+    const etat = lu === 'a planifier' ? E.aFaire : lu === 'planifiee' ? E.planifiee : lu === 'en cours' ? E.enCours : lu === 'faite' ? E.prete : '';
+    if (!etat) return;   // « à valider », « annulée », un état inconnu : pas montré
+    let faiteLe = '', semaines = [];
+    if (etat === E.prete) {
+      faiteLe = serDateRegistre_(cel(r, SER_C.faiteLe));
+      if (faiteLe && faiteLe < limite) return;   // faite depuis plus de 30 jours
+    } else if (etat !== E.aFaire) {
+      semaines = String(cel(r, SER_C.semaines)).split('|').map(x => x.trim()).filter(x => /^\d{4}-S\d{2}$/.test(x) && x >= semaineIci).sort().slice(0, SER_ATELIER_SEMAINES);
+    }
+    series.push({ numero: numero.slice(0, 20), type: String(cel(r, SER_C.type)).trim().slice(0, 80), etat: etat, semaines: semaines,
+      faiteLe: faiteLe ? faiteLe.slice(8, 10) + '/' + faiteLe.slice(5, 7) + '/' + faiteLe.slice(0, 4) : '' });
+  });
+  const rang = s => ordre.indexOf(s.etat);
+  series.sort((a, b) => rang(a) - rang(b) || ((a.semaines[0] || '9') < (b.semaines[0] || '9') ? -1 : (a.semaines[0] || '9') > (b.semaines[0] || '9') ? 1 : 0)
+    || (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0));
+  return series.slice(0, SER_ATELIER_MAX);
+}
+function serAtelier_(compte, corps) {
+  const refus = (code, message) => avecJeton_({ ok: false, code: code, message: message }, compte);
+  if (!seriesAllume_()) return refus('INDISPONIBLE', 'Les séries d’atelier ne sont pas en service.');
+  const demande = typeof corps.chantier === 'string' ? corps.chantier.trim().slice(0, NOTE_MAX_CHANTIER) : '';
+  const chantier = demande ? noteChantierConnu_(demande) : '';
+  if (!chantier || !notePeutLire_(compte, chantier)) return refus('INTERDIT', CARNET_REFUS);
+  let lignes;
+  try {
+    const sh = serRegistreOuvrir_().sh, n = sh.getLastRow() - 1, large = Math.min(SER_C.nb, sh.getMaxColumns());
+    lignes = n > 0 ? sh.getRange(2, 1, n, large).getValues() : [];
+  } catch (err) {
+    console.error('serAtelier_ :', err.message);
+    return refus('PLANNING', 'Le planning de l’atelier ne répond pas pour le moment. Réessayez plus tard.');
+  }
+  const aujourdhui = serAujourdhui_();
+  return avecJeton_({ ok: true, code: 'OK', message: 'Atelier', data: { chantier: chantier, series: serAtelierSeries_(lignes, serClesChantier_(chantier), aujourdhui),
+    semaine: serCodeSemaine_(aujourdhui), heure: maintenant_() } }, compte);
+}
 
 // ████ Carnet.gs ████
 // ═══════════════════════════════════════════════════════════════════════════
@@ -6876,7 +9410,9 @@ function renvoyerMailsEnAttente() {
 // À lancer après le déploiement (le relancer ne crée pas de doublon : chaque déclencheur est supprimé puis recréé)
 //  - renvoyerMailsEnAttente toutes les 2 h (lot 0)
 //  - traiterComptes toutes les 10 min, et surModificationSheet à chaque modification du Sheet (lot 2 : cases
-//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers »)
+//    « Réinitialiser » et « Déconnecter », onglet « Accès chantiers ») ; lot 10 : traiterComptes lance aussi, après les
+//    comptes, le récapitulatif « À commander » (du lundi au vendredi, au premier passage après 15 h 45) ; lot 10b : puis le
+//    point du vendredi (le vendredi, au premier passage après 14 h, une fois mis en service par demarrerPointDuVendredi)
 //  - mesurerStockage chaque nuit vers 2 h, poursuivreMesureStockage une heure plus tard (ne fait quelque chose que si le
 //    tour de mesure n'est pas fini), traiterPurges toutes les 30 min (sort tout de suite s'il n'y a rien à faire) (lot 5)
 const DECLENCHEURS = ['renvoyerMailsEnAttente', 'traiterComptes', 'surModificationSheet', 'mesurerStockage', 'poursuivreMesureStockage', 'traiterPurges'];
@@ -6905,10 +9441,22 @@ function retirerDeclencheurs() {
   Logger.log(m); return m;
 }
 
+// Google laisse maintenant cocher les droits UN PAR UN sur son écran d'autorisation (« granular OAuth consent », 2025) : s'il en
+// manque un, le programme tourne quand même et n'échoue qu'à la ligne qui en a besoin (« Vous n'êtes pas autorisé à appeler… »),
+// sans rien redemander. Lancée À LA MAIN dans l'éditeur, cette fonction fait revenir l'écran quand un droit manque (l'exécution
+// s'arrête là : c'est voulu, il n'y a donc PAS de try/catch autour) ; quand tout est donné, elle ne fait rien.
+// Elle n'agit que sur le projet où elle est lancée. Ne jamais l'appeler depuis un réveil ou depuis l'appli (personne pour répondre).
+function redemanderAutorisations() {
+  if (typeof ScriptApp.requireAllScopes !== 'function' || !ScriptApp.AuthMode) return 'Autorisations Google : ce Google ne sait pas les contrôler (rien n’est redemandé)';
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  return 'Autorisations Google : toutes données';
+}
+
 // À lancer après chaque modification des Propriétés du script : vérifie que tout est en place
 function verifierConfig() {
+  const droits = redemanderAutorisations();   // d'abord : un droit manquant fait revenir l'écran d'autorisation de Google
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const lignes = ['Loué App API ' + VERSION_API];
+  const lignes = ['Loué App API ' + VERSION_API, '✅ ' + droits];
   const ok = (cond, texte) => lignes.push((cond ? '✅ ' : '❌ ') + texte);
   try { ok(true, 'Dossier racine : ' + DriveApp.getFolderById(driveRootId_()).getName()); }
   catch (e) { ok(false, 'DRIVE_ROOT_ID : ' + e.message); }
@@ -6935,6 +9483,10 @@ function verifierConfig() {
   });
   lignes.push(verifierComptes_());    // lot 2 : comptes, clé, partage du Sheet, transition
   lignes.push(verifierStockage_());   // lot 5 : onglets Stockage et Purges, place du compte
+  lignes.push(verifierDemandes_());   // lot 10 : onglet Demandes, récapitulatif « À commander »
+  lignes.push(verifierVendredi_());   // lot 10b : le point du vendredi
+  lignes.push(verifierSeries_());     // lot 16 : le réglage, la propriété PLANNING_SHEET_ID, le registre du planning
+  lignes.push(verifierSkill_());      // un numéro de série demandé par un skill : allumé ou éteint (la clé n'est jamais affichée)
   // Outillage : les outils d'essai (porte de service et sa clé) ne doivent exister que sur la copie TEST
   const ou = environnementReel_(), porte = typeof outilTest_ === 'function', cleOutils = !!propriete_('CLE_OUTILS_TEST');
   if (ou.env === 'INCOHERENT') ok(false, 'Environnement incohérent : la propriété ENVIRONNEMENT et le nom du Sheet « ' + ou.sheet + ' » ne disent pas la même chose');
@@ -6944,15 +9496,68 @@ function verifierConfig() {
   const restes = presents.filter(d => /^outilTest/.test(d));
   if (restes.length) ok(false, 'Déclencheur d’essai resté en place (' + restes.join(', ') + ') : le supprimer (éditeur → icône réveil « Déclencheurs » → ⋮ → Supprimer)');
   if (ou.env === 'TEST' && (porte || cleOutils)) lignes.push('Outils d’essai (copie TEST) : porte ' + (porte ? 'présente' : 'absente') + ', clé ' + (cleOutils ? 'présente' : 'absente'));
+  // Lot 5b : le réglage du mail unique (propriété MAIL_UNIQUE), lu à chaque fiche — aucun déploiement à refaire pour le changer
+  const mailUnique = modeMailUnique_(), mailUniqueTape = String(propriete_('MAIL_UNIQUE')).trim();
+  if (mailUnique === 'non' && mailUniqueTape && mailUniqueTape.toLowerCase() !== 'non') {
+    ok(false, 'Mail unique (propriété MAIL_UNIQUE) : valeur « ' + mailUniqueTape + ' » inconnue, lue comme « non » (valeurs possibles : non, cache, conducteur)');
+  } else {
+    ok(true, 'Mail unique (propriété MAIL_UNIQUE) : ' + {
+      non: 'non — un mail par adresse connue, comme avant le lot 5b',
+      cache: 'cache — un seul mail par fiche pour les adresses connues, « À » vide, tout le monde en copie cachée',
+      conducteur: 'conducteur — un seul mail par fiche pour les adresses connues, « À » = le conducteur du chantier s’il est destinataire, les autres en copie cachée',
+    }[mailUnique]);
+  }
   // Lot 14 : les demandes d'absence (ligne « Adresses de la direction » de l'onglet Réglages). Les adresses ne sont pas affichées.
   const absR = absReglage_();
   if (!absR.installe) lignes.push('• Absences (lot 14) : pas installé — les demandes partent comme avant');
   else if (!absR.adresses.length) ok(false, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : éteint, ' + absR.probleme + ' — les demandes partent comme avant, avec une alerte à Franck');
   else ok(true, 'Absences (onglet ' + SHEET_REGLAGES + ', ligne « ' + ABS_REGLAGE + ' ») : allumé — ' + absR.adresses.length + ' adresse(s) de la direction'
     + (absR.ignorees ? ', ' + absR.ignorees + ' texte(s) ignoré(s)' : '') + ' ; boutons du mail vers ' + absAdresseAppli_());
-  lignes.push("Mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
+  lignes.push("Destinataires de mails encore possibles aujourd'hui : " + MailApp.getRemainingDailyQuota());
   Logger.log(lignes.join('\n'));
   return lignes.join('\n');
+}
+
+
+// ══════════════════════════════════════════════════════════
+// ESSAI DU MAIL UNIQUE (lot 5b : essais E1, E4 et E5 de docs/lot5b-procedure.md) — copie TEST SEULEMENT
+// Envoie UN mail sans « À », avec en copie cachée les adresses de la propriété du script ESSAI_MAIL_UNIQUE (2 à 5 adresses
+// de Franck, séparées par une virgule), par la commande même du serveur (GmailApp.sendEmail), et lit le quota avant et après.
+// Aucune adresse n'est écrite dans le code. Hors de la copie TEST, la fonction ne fait rien.
+// ══════════════════════════════════════════════════════════
+function essaiMailUnique() {
+  const fin = lignes => { const t = lignes.join('\n'); Logger.log(t); return t; };
+  const ou = environnementReel_();
+  if (ou.env !== 'TEST') return fin(['Essai refusé : cette fonction tourne seulement sur la copie TEST (ici : ' + ou.env + ', Sheet « ' + ou.sheet + ' »). Aucun mail envoyé.']);
+  const adresses = decouperAdresses_(propriete_('ESSAI_MAIL_UNIQUE'));
+  if (adresses.length < 2 || adresses.length > 5) {
+    return fin(['Essai non lancé : la propriété du script ESSAI_MAIL_UNIQUE doit contenir 2 à 5 adresses à toi, séparées par une virgule ('
+      + adresses.length + ' adresse(s) lue(s)). Aucun mail envoyé.']);
+  }
+  const lignes = ['Essai du mail unique (' + VERSION_API + ') — un mail sans « À », en copie cachée à : ' + adresses.join(', ')];
+  let avant = -1, apres = -1;
+  try { avant = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  // Quota du jour trop bas : l'essai ne dirait rien (Google refuserait pour une autre raison que le « À » vide)
+  if (avant >= 0 && avant < adresses.length + RESERVE_ADMIN) {
+    return fin(['Essai non lancé : il ne reste que ' + avant + ' destinataire(s) de mail possible(s) aujourd’hui (il en faut au moins '
+      + (adresses.length + RESERVE_ADMIN) + '). Ce n’est pas un refus de Google : refais l’essai demain. Aucun mail envoyé.']);
+  }
+  try {
+    const pdf = HtmlService.createHtmlOutput('<p>Essai du mail unique — Loué App</p>').getAs('application/pdf').setName('essai-mail-unique.pdf');
+    GmailApp.sendEmail('', '[Loué App] Essai du mail unique',
+      'Bonjour,\n\nCeci est un essai de Loué App : un mail sans destinataire visible, envoyé en copie cachée.\n'
+      + 'Merci de noter s’il est arrivé dans la boîte de réception ou dans les indésirables.\n\nLoué App',
+      { bcc: adresses.join(', '), attachments: [pdf], name: NOM_ENTREPRISE });
+  } catch (err) {
+    lignes.push('E1 : ❌ Google a refusé le mail (« ' + err.message + ' ») : laisser MAIL_UNIQUE à « non » et envoyer cette ligne à Claude.');
+    return fin(lignes);
+  }
+  lignes.push('E1 : ✅ Google a accepté un mail sans « À ». Regarder maintenant les boîtes (E2) : boîte de réception ou indésirables ?');
+  try { apres = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  const compte = avant - apres;
+  lignes.push('E4 : ' + (compte === adresses.length ? '✅' : '⚠') + ' quota : ' + avant + ' avant, ' + apres + ' après → Google a compté '
+    + compte + ' destinataire(s) (attendu : ' + adresses.length + ').');
+  return fin(lignes);
 }
 
 
@@ -7626,15 +10231,25 @@ function modele_bordereau(d, esc) {
   var commentaires = d.commentaires ? '<br><span style="color:#6A6460;word-break:break-word;white-space:pre-wrap">' + esc(d.commentaires) + '</span>' : '';
   // Matériaux remis (bordereau matériaux, lot 1 R2) : proposés d'après le Type (onglet « Matériaux bordereau »), modifiables
   var liste = !orga && d.listeMateriaux ? String(d.listeMateriaux).replace(/\s+$/, '') : '';
-  var listeHtml = liste ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // Numéros / repères des clés (organigramme, 10.13) : facultatif
+  var reperes = orga && d.reperesCles ? String(d.reperesCles).trim() : '';
+  var reperesHtml = reperes ? '<br>Numéros / repères : <span style="font-weight:700;word-break:break-word">' + esc(reperes) + '</span>' : '';
+  // 10.13 (essais de Franck du 15/12) : matériaux sans « Quoi » ni « Combien » : la liste est la ligne en gras (même aspect)
+  var listeSeule = !!(liste && !d.typeDoc);
+  var principal = listeSeule ? '<strong style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</strong>'
+    : '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>';
+  var listeHtml = liste && !listeSeule ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // Matériaux : « Remis à » et l'entreprise sont facultatifs ; sans eux, la phrase ne nomme personne
+  var aQui = orga || d.preneur ? 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
+    : d.entreprise ? 'déclare par la présente avoir remis à <strong>' + esc(d.entreprise) + '</strong> :<br>' : 'déclare par la présente avoir remis :<br>';
 
   // ── Photos (modeles/mise-en-page.js) : la 1re sous les signatures, dans toute la place restante de la page 1,
   // les autres en pleine page (deux par page si elles y gardent leur taille). Hauteur du contenu mesurée dans Chrome :
   // 72,4 mm ; mention de l'organigramme 22,5 ; chaque ligne de commentaire ou de matériau 5,5 ; ligne du preneur ou
   // du type trop longue : 5,5 par ligne en plus ; chantier long dans l'en-tête : 3 par ligne en plus.
-  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? 1 + mep_lignes(liste, 168, 11) : 0))
+  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? (listeSeule ? mep_lignes(liste, 168, 11) - 1 : 1 + mep_lignes(liste, 168, 11)) : 0) + (reperes ? mep_lignes('Numéros / repères : ' + reperes, 168, 11) : 0))
     + 5.53 * (mep_lignes('déclare par la présente avoir remis en main propre à ' + (d.preneur || '—') + ' (' + (d.fonction || '') + ') — ' + (d.entreprise || '') + ' :', 168, 11) - 1)
-    + 5.53 * (mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
+    + 5.53 * (listeSeule ? 0 : mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
     + 5.53 * (mep_lignes('Je soussigné(e) ' + (d.soussigne || '—') + ', Entreprise Loué Menuiserie,', 168, 11) - 1)
     + 3 * (mep_lignes('Chantier : ' + (d.chantier || '—'), 70, 10) - 1);
   var zone = mep_zone(d, 210, 297, 15);
@@ -7652,8 +10267,8 @@ function modele_bordereau(d, esc) {
     + '</tr></table>'
     + '<div style="padding:10px 12px;background:#FDF0D6;border:1.5px solid #C8860A;border-radius:5px;margin-bottom:10px;font-size:11px;line-height:1.9">'
     + 'Je soussigné(e) <strong>' + esc(d.soussigne || '—') + '</strong>, Entreprise Loué Menuiserie,<br>'
-    + 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
-    + '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>' + listeHtml + commentaires
+    + aQui
+    + principal + reperesHtml + listeHtml + commentaires
     + '</div>'
     + '<table style="width:100%;border-collapse:collapse;margin-top:14px;page-break-inside:avoid"><tr>'
     + signature('Signature Entreprise Loué', d.sigLoue) + signature('Signature Preneur', d.sigPreneur)
@@ -7727,6 +10342,41 @@ function modele_cotes(d, esc) {
 // Règles : tableaux et styles en ligne seulement, pas de backticks imbriqués, tout texte saisi passe par esc().
 // Seule exception : les commentaires mis en forme (gras, couleur, taille), filtrés par une liste blanche ci-dessous.
 // ═══════════════════════════════════════════════════════════════
+// LE Pd D'UNE HUISSERIE (sa profondeur, en mm) — règle de Loué donnée par Franck le 09/12/2026. Sert à la page (le Pd calculé
+// s'affiche en gris dans la case « Section »), au PDF, et au serveur (quantités par Pd pour la prévision de charge).
+//   - la case « Section » de la ligne, quand elle est remplie, fait foi ;
+//   - sinon, d'après le support et son épaisseur : cloison 72 → 90, 84 → 100, 100 → 115, 50 → 68 ; feuillure ou tunnel → 68 ;
+//     SAD 200 → 68, SAD 180 → 90 ; doublage N → N + 8 ;
+//   - rien de lisible : null (jamais un chiffre deviné).
+function fabricationPd(r) {
+  function nb(x) {
+    var t = String(x === null || x === undefined ? '' : x).trim().replace(/\s*mm$/i, '').replace(',', '.');
+    return /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
+  }
+  if (!r || typeof r !== 'object') return null;
+  var section = nb(r.section);
+  if (section !== null) return section;
+  // Une Section à deux nombres (« 90x57 », « 57x90 ») : le Pd est LE PLUS GRAND (Franck, 09/12/2026 : le Pd fait 68 ou plus,
+  // l'épaisseur 57-58). Deux nombres trop proches pour décider (ou tous les deux du même côté de 68) : rien, la ligne est signalée.
+  var ecrite = String(r.section === null || r.section === undefined ? '' : r.section).trim();
+  var deux = /^(\d{2,3}(?:[.,]\d{1,2})?)\s*[x×*\/]\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:mm)?$/i.exec(ecrite);
+  if (deux) {
+    var n1 = Number(deux[1].replace(',', '.')), n2 = Number(deux[2].replace(',', '.')), grand = Math.max(n1, n2), petit = Math.min(n1, n2);
+    return grand >= 68 && petit < 68 && grand - petit >= 5 ? grand : null;
+  }
+  // une Section écrite mais illisible (« 0 », du texte) : pas de calcul à sa place, la ligne est signalée
+  if (ecrite !== '') return null;
+  var s = String(r.support === null || r.support === undefined ? '' : r.support).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  // « SAD 180 », « cloison 72 » tapés dans la case du support : lus seulement s'il n'y a QU'UN nombre (« doublage 100+13 » ou
+  // « SAD 180/200 » ne sont pas devinés)
+  var ep = nb(r.epSupport), m = /^[a-z .]+ (\d{2,3})\s*(mm)?$/.exec(s), nombres = s.match(/\d+/g) || [];
+  if (ep === null && m && nombres.length === 1) ep = Number(m[1]);
+  if (/^(feuillure|tunnel)/.test(s)) return 68;
+  if (/^sad/.test(s)) return ep === 200 ? 68 : (ep === 180 ? 90 : null);
+  if (/^cloison/.test(s)) return ep === 72 ? 90 : (ep === 84 ? 100 : (ep === 100 ? 115 : (ep === 50 ? 68 : null)));
+  if (/^doublage/.test(s)) return ep !== null && ep >= 10 && ep <= 300 ? ep + 8 : null;
+  return null;
+}
 function modele_fabrication(d, esc) {
   // ── Commentaires : on ne garde que gras, italique, souligné, retours à la ligne, couleur et taille ──
   function nettoyerRiche(html) {
@@ -7793,15 +10443,20 @@ function modele_fabrication(d, esc) {
     + '<div style="font-size:9px;color:#6A6460;margin-bottom:6px">Menuiserie · Charpente · Agencement</div>'
     + '<div style="font-weight:800;font-size:13px;color:#1A2B4A">FICHE DE FABRICATION</div>'
     + '<div style="margin-top:6px;font-size:10px;color:#6A6460">Chef d’atelier : <b style="color:#141210">' + v(d.chefAtelier) + '</b>'
-    + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div></td>'
+    + ' &nbsp;·&nbsp; Conducteur : <b style="color:#141210">' + v(d.conducteur) + '</b></div>'
+    // Lot 16 : le type de série ; lot 17 : le temps prévu (lignes absentes si la fiche n'en a pas)
+    + (d.typeSerie ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Type : <b style="color:#141210">' + esc(d.typeSerie) + '</b></div>' : '')
+    + (d.tempsPrevu ? '<div style="margin-top:3px;font-size:10px;color:#6A6460">Temps prévu : <b style="color:#141210">' + esc(d.tempsPrevu) + ' h</b></div>' : '')
+    + '</td>'
     + '<td style="width:185px;vertical-align:top"><div style="font-size:8px;font-weight:700;text-transform:uppercase;color:#6A6460;margin-bottom:3px">Opérateurs / Temps</div>'
     + '<table style="width:100%;border-collapse:collapse;border:1.5px solid #D8D4CE;font-size:9px"><tr>'
     + '<th style="' + thTemps + ';text-align:left">Opérateur</th><th style="' + thTemps + '">Objectif</th><th style="' + thTemps + '">Réalisé</th></tr>'
     + tempsRows + '</table></td>'
     + '</tr></table>';
 
+
   // ── Blocs « Divers » et « Bloc porte » (les blocs photo sont regroupés à la fin) ──
-  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule' };
+  var LIBELLES_PORTE = { complet: 'Bloc porte complet', vantail: 'Vantail seul', huisserie: 'Huisserie seule', chassis: 'Châssis' };
   function tableauDivers(b) {
     var c = 'padding:4px 6px;border:1px solid #E1DCD6;font-size:10px';
     var trs = b.rows.map(function (r, i) {
@@ -7824,6 +10479,32 @@ function modele_fabrication(d, esc) {
       + th('#6B3FA0', 'Quincaillerie', 'rowspan="2"') + th('#1A2B4A', 'Observations', 'rowspan="2"')
       + '</tr><tr>' + th('#2A4A8A', 'Long.') + th('#2A4A8A', 'Larg.') + th('#2A4A8A', 'Ép.') + '</tr></thead><tbody>' + trs + '</tbody></table>';
   }
+  // La case « Section (Pd) » : ce qui est écrit sur la ligne ; sinon le Pd calculé d'après le support, marqué « calc. »
+  function pdTexte(r) {
+    if (r.section !== undefined && r.section !== null && String(r.section).trim() !== '') return v(r.section);
+    var pd = fabricationPd(r);
+    return pd === null ? v('') : esc(String(pd).replace('.', ',')) + ' <span style="font-size:7.5px;color:#888">calc.</span>';
+  }
+  // Un bloc « Châssis » : les cotes, le nombre de vitrages par châssis (il sert à la prévision de charge), le support
+  function tableauChassis(b) {
+    var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px', centre = c + ';text-align:center';
+    var s1 = 'padding:4px 5px;background:#2A4A8A;color:white;font-size:8.5px', s2 = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
+    var trs = b.rows.map(function (r, i) {
+      return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
+        + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
+        + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
+        + '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + centre + ';font-weight:700">' + v(r.vitrages) + '</td>'
+        + '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td>'
+        + '<td style="' + c + ';font-size:9px">' + esc(r.observations || '') + '</td></tr>';
+    }).join('');
+    return '<table style="width:100%;border-collapse:collapse"><thead><tr>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px;text-align:left">Rep.</th>'
+      + '<th style="padding:5px;background:#7A4200;color:white;font-size:9px">QT</th>'
+      + '<th style="' + s1 + '">Haut.</th><th style="' + s1 + '">Larg.</th><th style="' + s1 + '">Vitrages</th>'
+      + '<th style="' + s2 + '">Support</th><th style="' + s2 + '">Ép.</th><th style="' + s2 + '">Section (Pd)</th>'
+      + '<th style="padding:5px;background:#4A2A7A;color:white;font-size:9px">Observations</th>'
+      + '</tr></thead><tbody>' + trs + '</tbody></table>';
+  }
   function tableauPorte(b) {
     var isV = b.porteType === 'vantail' || b.porteType === 'complet';
     var isH = b.porteType === 'huisserie' || b.porteType === 'complet';
@@ -7832,21 +10513,21 @@ function modele_fabrication(d, esc) {
     var sh = 'padding:4px 5px;background:#3A7A4A;color:white;font-size:8.5px';
     var sc = 'padding:4px 5px;background:#4A2A7A;color:white;font-size:8.5px';
     var c = 'padding:4px 5px;border:1px solid #E1DCD6;font-size:9.5px';
-    var th1 = (isV ? '<th colspan="4" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
-      + (isH ? '<th colspan="' + (isHS ? 8 : 5) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
+    var th1 = (isV ? '<th colspan="5" style="padding:5px;background:#203A6D;color:white;font-size:9px">VANTAIL</th>' : '')
+      + (isH ? '<th colspan="' + (isHS ? 9 : 6) + '" style="padding:5px;background:#2A5A3A;color:white;font-size:9px">HUISSERIE</th>' : '')
       + '<th colspan="3" style="padding:5px;background:#4A2A7A;color:white;font-size:9px">FERRAGE / SERRURE</th>';
-    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th>' : '')
+    var th2 = (isV ? '<th style="' + sv + '">Haut.</th><th style="' + sv + '">Larg.</th><th style="' + sv + '">Sens</th><th style="' + sv + '">Nature</th><th style="' + sv + '">Vitrages / oculus</th>' : '')
       + (isHS ? '<th style="' + sh + '">Haut. vantail</th><th style="' + sh + '">Larg. vantail</th><th style="' + sh + '">Talon</th>' : '')
-      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
+      + (isH ? '<th style="' + sh + '">Support</th><th style="' + sh + '">Ép.</th><th style="' + sh + '">Section (Pd)</th><th style="' + sh + '">Sens</th><th style="' + sh + '">Feuillure</th><th style="' + sh + '">Rainure</th>' : '')
       + '<th style="' + sc + '">Ferrage</th><th style="' + sc + '">QT</th><th style="' + sc + '">Serrure</th>';
     var trs = b.rows.map(function (r, i) {
       var centre = c + ';text-align:center';
       return '<tr style="background:' + (i % 2 === 0 ? '#F7F5F1' : 'white') + '">'
         + '<td style="' + c + ';font-weight:700">' + v(r.repere) + '</td>'
         + '<td style="' + centre + ';font-weight:700">' + v(r.qt || r.qte) + '</td>'
-        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td>' : '')
+        + (isV ? '<td style="' + centre + '">' + v(r.haut) + '</td><td style="' + centre + '">' + v(r.larg) + '</td><td style="' + c + '">' + v(r.sens) + '</td><td style="' + c + '">' + v(r.nature) + '</td><td style="' + centre + '">' + v(r.vitrages) + '</td>' : '')
         + (isHS ? '<td style="' + centre + '">' + v(r.hautVantail) + '</td><td style="' + centre + '">' + v(r.largVantail) + '</td><td style="' + centre + '">' + v(r.talon) + '</td>' : '')
-        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
+        + (isH ? '<td style="' + c + '">' + v(r.support) + '</td><td style="' + centre + '">' + v(r.epSupport) + '</td><td style="' + centre + '">' + pdTexte(r) + '</td><td style="' + c + '">' + v(r.sensH || r.sens)
           + '</td><td style="' + c + '">' + v(r.feuillure) + '</td><td style="' + centre + '">' + v(r.rainure) + '</td>' : '')
         + '<td style="' + c + '">' + v(r.ferrageType) + '</td><td style="' + centre + '">' + v(r.ferrageQt) + '</td><td style="' + c + '">' + v(r.serrure) + '</td>'
         + '</tr>';
@@ -7862,7 +10543,7 @@ function modele_fabrication(d, esc) {
     var label = porte ? (LIBELLES_PORTE[b.porteType] || 'Bloc porte') : 'Divers';
     var clr = porte ? '#7A4200' : '#1A2B4A', clrBg = porte ? '#FDF0D6' : '#EBF1FA';
     var rows = b.rows || [];
-    var inner = rows.length ? (porte ? tableauPorte(b) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
+    var inner = rows.length ? (porte ? (b.porteType === 'chassis' ? tableauChassis(b) : tableauPorte(b)) : tableauDivers(b)) : '<div style="padding:8px;color:#999;font-size:10px;font-style:italic">Bloc vide</div>';
     return '<div style="margin-bottom:12px;border:1.5px solid ' + clr + ';border-radius:5px;overflow:hidden;page-break-inside:avoid">'
       + '<div style="background:' + clrBg + ';padding:6px 10px;border-bottom:1px solid ' + clr + '">'
       + '<span style="font-weight:700;font-size:10px;color:' + clr + ';text-transform:uppercase;letter-spacing:.4px">' + label + ' — Bloc ' + esc(b.id) + '</span></div>'

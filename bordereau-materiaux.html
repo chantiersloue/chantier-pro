@@ -3,5 +3,5 @@
 <title>Loué App — Bordereau</title>
 <!-- Ancienne adresse, gardée pour les favoris : les deux bordereaux sont maintenant une seule page -->
 <meta http-equiv="refresh" content="0; url=bordereau.html?type=materiaux">
-<script>location.replace('bordereau.html?type=materiaux');</script>
+<script>(function () { var c = ''; try { c = new URLSearchParams(location.search).get('chantier') || ''; } catch (e) {} location.replace('bordereau.html?type=materiaux' + (c ? '&chantier=' + encodeURIComponent(c) : '')); })();</script>
 </head><body><p><a href="bordereau.html?type=materiaux">Ouvrir le bordereau</a></p></body></html>

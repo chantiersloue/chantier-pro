@@ -3,5 +3,5 @@
 <title>Loué App — Bordereau</title>
 <!-- Ancienne adresse, gardée pour les favoris : les deux bordereaux sont maintenant une seule page -->
 <meta http-equiv="refresh" content="0; url=bordereau.html?type=orga">
-<script>location.replace('bordereau.html?type=orga');</script>
+<script>(function () { var c = ''; try { c = new URLSearchParams(location.search).get('chantier') || ''; } catch (e) {} location.replace('bordereau.html?type=orga' + (c ? '&chantier=' + encodeURIComponent(c) : '')); })();</script>
 </head><body><p><a href="bordereau.html?type=orga">Ouvrir le bordereau</a></p></body></html>

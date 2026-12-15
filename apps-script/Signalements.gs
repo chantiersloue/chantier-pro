@@ -53,7 +53,7 @@ function validerSignalement_(d, photosJointes) {
     // À la réception : seulement une référence à une photo déposée par l'action « photo » (jamais une image glissée dans la fiche)
     if (!photosJointes && (!idValide_(p.photoRef) || Object.keys(p).some(k => k !== 'photoRef' && k !== 'label'))) return 'Photo invalide';
   }
-  if (!texte(d.repere) && !texte(d.commentaire) && !photos.length) return 'Signalement vide : il faut un repère, un commentaire ou une photo';
+  // v11.13 : « Où et quoi exactement » et les photos sont facultatifs (demande de Franck du 14/12/2026) : chantier, type et urgence suffisent
   if (d.atelier != null && d.atelier !== true && d.atelier !== false) return 'Case « atelier » invalide';
   return '';
 }
