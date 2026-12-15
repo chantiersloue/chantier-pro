@@ -371,8 +371,8 @@ function pagOuverture_(ss, aujourdhui) {
 //   Précision (planning 1.10, colonne « Désignation ») : ce qui suit le type → la colonne « Précision » de SÉRIES ; vidée → plus de
 //            précision. Le serveur n'écrit la précision que dans une case vide : une précision changée ici n'est jamais écrasée.
 //   Délai : « 51 », « S51 », « 2026-S51 » ou une date → la semaine, écrite en entier ; effacé → plus de délai (« ⚠ sans délai », en bas).
-//   Heures : un nombre → il COMPTE (écrit dans « Heures prévues », calcul « fiche ») ; effacé → retour au calcul par forfait (les
-//            heures tapées restent écrites dans SÉRIES : rien n'est perdu).
+//   Heures (planning 1.16) : un nombre → il COMPTE (écrit dans la colonne AF « Heures (tapées dans le planning) ») ; effacé → les
+//            heures de la fiche, ou le calcul, reviennent (la fiche n'est jamais touchée).
 //   Faite (planning 1.11) : « x » ou une date → « Faite le » de SÉRIES (la série passe « faite », sa ligne se grise et reste 15 jours) ;
 //            effacé → la série est rouverte (« à planifier » ; le calcul retrouve ensuite son état).
 // cellules = [{ numero, colonne (de la grille), valeur }]. Rend { faits, refus: [texte] }. La ligne de SÉRIES est relue avant d'être écrite.
@@ -396,11 +396,11 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       if (s.erreur || !s.code || s.estimee) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas une semaine (attendu : 51, S51, 2026-S51 ou une date)'); return; }
       poser(SR_C.semaine, s.code, '@'); faits++;
     } else if (x.colonne === PA_G.colHeures) {
-      if (reg.sh.getMaxColumns() < SR_P.calcul) { refus.push(x.numero + ' : les colonnes de la prévision ne sont pas installées (menu « Installer les séries d’atelier »)'); return; }
-      if (vide(x.valeur)) { poser(SR_P.calcul, PV_MODES.forfait, '@'); faits++; return; }
+      if (!reg.aHeures) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE_HEURES + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
+      if (vide(x.valeur)) { reg.sh.getRange(ligne, SR_Q.heures).clearContent(); faits++; return; }
       const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
       if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
-      poser(SR_P.heuresFiche, n); poser(SR_P.calcul, PV_MODES.fiche, '@'); faits++;
+      poser(SR_Q.heures, n); faits++;
     } else if (x.colonne === PA_G.colQte) {
       // (planning 1.15) un nombre seul, dans la colonne AE (la quantité de la fiche, « Quantités », n'est jamais touchée) ; vidée → celle de la fiche
       if (!reg.aQte) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
@@ -491,6 +491,8 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   const qte = paQteTapee_(b[PA_G.colQte - 1]);
   if (qte === null) return refus('la quantité n’est pas un nombre seul (attendu : 28).');
   if (qte !== '' && !reg.aQte) return refus('la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface la quantité.');
+  // (planning 1.16) les heures aussi vont dans la colonne AF : les effacer ensuite dans la grille les retire vraiment
+  if (heures !== '' && !reg.aHeures) return refus('la colonne « ' + SR_Q_TITRE_HEURES + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface les heures.');
   const precision = paPrecisionTapee_(type.valeur, b[PA_G.colDesignation - 1]).slice(0, PA_PRECISION_MAX);
   const attente = paEnAttente_(reg.lignes);
   if (attente.length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
@@ -503,11 +505,11 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   let uuid = '', etiquette = '';
   for (let k = 0; k < 8 && !libre(etiquette); k++) { uuid = Utilities.getUuid(); etiquette = SR_ATTENTE + uuid.replace(/-/g, '').slice(0, 4).toLowerCase(); }
   if (!libre(etiquette)) return refus('aucune étiquette libre n’a pu être tirée (essaie encore une fois).');
-  const l = new Array(Math.min(qte !== '' ? SR_Q.nb : SR_X.nb, reg.sh.getMaxColumns())).fill('');
+  const l = new Array(Math.min(heures !== '' ? SR_Q.heures : (qte !== '' ? SR_Q.qte : SR_X.nb), reg.sh.getMaxColumns())).fill('');
   const p = aujourdhui.split('-');
   l[SR_C.numero - 1] = etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
   l[SR_C.demandee - 1] = 'Planning (tapée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')'; l[SR_C.ref - 1] = SR_REF_PLANNING + uuid;
-  if (heures !== '') { l[SR_P.heuresFiche - 1] = heures; l[SR_P.calcul - 1] = PV_MODES.fiche; }
+  if (heures !== '') l[SR_Q.heures - 1] = heures;
   l[SR_P.precision - 1] = precision;
   if (qte !== '') l[SR_Q.qte - 1] = qte;
   // (relecture du 11/12/2026) rien de ce qui est ajouté ne peut être pris pour une formule

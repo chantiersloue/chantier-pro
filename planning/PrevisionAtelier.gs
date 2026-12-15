@@ -567,7 +567,8 @@ function paGrille_(o) {
 }
 // (planning 1.11) Les lignes de SÉRIES qui attendent leur numéro : créées par le planning (« Réf. » qui commence par « PLN- »), leur
 // case « N° » porte une étiquette « ⏳a3f9 ». Une ligne annulée n'attend plus. Rend [{ etiquette, ref, chantier, type, precision, delai, heures, ligne }].
-function paEnAttente_(lignes) {
+// (planning 1.16) tapees : les heures tapées (colonne AF, reg.heuresTapees), dans l'ordre des lignes ; elles l'emportent sur la fiche
+function paEnAttente_(lignes, tapees) {
   const liste = [], etq = srEtiquettes_(lignes);
   (lignes || []).forEach((r, i) => {
     const n = plTexte_(r[SR_C.numero - 1]), ref = plTexte_(r[SR_C.ref - 1]);
@@ -577,7 +578,7 @@ function paEnAttente_(lignes) {
     if (e && etq[e] && etq[e].ligne !== i + 2) return;
     const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
     liste.push({ etiquette: srEtiquetteDeRef_(ref) || n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
-      delai: plTexte_(r[SR_C.semaine - 1]), heures: pvNombre_(r[SR_P.heuresFiche - 1]), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
+      delai: plTexte_(r[SR_C.semaine - 1]), heures: (h => (h !== null && h > 0 ? h : pvNombre_(r[SR_P.heuresFiche - 1])))(pvNombre_((tapees || [])[i])), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
       refus: (rq => { const k = rq.indexOf(PA_REFUS_SERVEUR); return k < 0 ? '' : rq.slice(k).split(' — ')[0].slice(0, 140); })(plTexte_(r[SR_C.remarque - 1])) });
   });
   return liste;
@@ -963,7 +964,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // (planning 1.11) LA GRILLE EST-ELLE ENCORE DANS LA DISPOSITION D'AVANT (11 colonnes à gauche) ? Le programme de publication ATTEND :
   // c'est le programme du planning qui la refait (présentation comprise), à son premier dessin.
   if (typeof pubNuit_ === 'function' && pagAncienne_(sh)) return { ecrit: false, attend: true };
-  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes), brouillon: true,
+  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees), brouillon: true,
     placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, ecarts: ecarts });
   const nb = g.valeurs.length, avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
   // (planning 1.9) un onglet créé pour moins de semaines : les colonnes ajoutées reçoivent la présentation des autres, et tout est réécrit

@@ -111,12 +111,15 @@ function pvTranche_(epaisseur, forfaits) {
   if (t) return { heures: t.heures, nom: 'jusqu’à ' + pvFr_(t.max) + ' mm' };
   return forfaits.auDela ? { heures: forfaits.auDela.heures, nom: PV_AU_DELA } : null;
 }
-// LES HEURES PRÉVUES D'UNE SÉRIE. s = { heuresFiche, quantites, calcul } (tels que lus dans SÉRIES).
+// LES HEURES PRÉVUES D'UNE SÉRIE. s = { heuresFiche, quantites, calcul, heuresTapees } (tels que lus dans SÉRIES).
+// (planning 1.16) les heures tapées dans « Heures ✎ » (colonne AF) l'emportent sur tout le reste ; vides, rien ne change.
 // Rend { heures: nombre ou null, source: 'fiche' | 'forfait' | '', pourquoi: la raison quand rien n'est calculable }.
 // Jamais de chiffre inventé ni de somme partielle : une épaisseur qui manque, une tranche sans heures → null, et la raison.
 function pvHeures_(s, forfaits) {
   const mode = plNorm_(s.calcul), fiche = pvNombre_(s.heuresFiche), aFiche = plTexte_(s.heuresFiche) !== '', aQuantites = plTexte_(s.quantites) !== '';
   const rien = pourquoi => ({ heures: null, source: '', pourquoi: pourquoi });
+  const tapees = s.heuresTapees instanceof Date ? null : pvNombre_(s.heuresTapees);
+  if (tapees !== null && tapees > 0) return { heures: tapees, source: 'tapées', pourquoi: '' };
   const parFiche = () => (fiche !== null && fiche > 0 ? { heures: fiche, source: PV_MODES.fiche, pourquoi: '' }
     : rien(aFiche ? 'heures de la fiche illisibles' : 'pas d’heures sur la fiche'));
   const parForfait = () => {
@@ -347,7 +350,8 @@ function pvgCalculer_(ss, reg, lues, placements, ecrituresEtats) {
       finies.push(i + 2);
       return;
     }
-    const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type) }, regl.forfaits);
+    const p = pvHeures_({ heuresFiche: cel(r, SR_P.heuresFiche), quantites: cel(r, SR_P.quantites), calcul: cel(r, SR_P.calcul), type: cel(r, SR_C.type),
+      heuresTapees: (reg.heuresTapees || [])[i] }, regl.forfaits);
     const heures = p.heures === null ? null : pvDixieme_(p.heures);
     if (numero && heuresDe[numero] === undefined) heuresDe[numero] = heures;
     // (planning 1.12) une série tapée dans le planning, placée avant son numéro : ses heures comptent dans la charge, sous son étiquette

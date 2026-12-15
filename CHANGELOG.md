@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.16 (15/12/2026) — « Heures ✎ » ne touche plus la fiche
+
+**Quoi** : les heures tapées dans « Heures ✎ » (sur une série ou sur la ligne « ➕ ») vont dans une nouvelle colonne de SÉRIES, AF « Heures (tapées dans le planning) », posée par « Vérifier l'atelier ». Elles l'emportent sur la fiche et sur le calcul ; effacées, les heures de la fiche (ou le calcul) reviennent. Avant, elles écrasaient les heures de la fiche, et les effacer relançait le calcul par épaisseur.
+**Pourquoi** : réponse de Franck (« oui, fais-le »), pour que « Heures ✎ » marche comme « Qté ✎ ».
+**À savoir** : une correction tapée avant la 1.16 reste écrite sur la fiche (« Heures prévues », calcul « fiche ») : elle compte toujours, mais l'effacer dans la grille ne la retire plus ; corrige-la dans SÉRIES si besoin.
+**Comment déployer** : recoller les deux programmes du planning (publication `7b22bb64b6` d'abord, puis planning `8a574fb813`), F5, « Vérifier l'atelier ». Serveur et appli inchangés.
+
 ## Planning 1.15 (15/12/2026) — « Qté ✎ » se tape dans PRÉVISION ATELIER
 
 **Quoi** : la colonne « Qté » devient « Qté ✎ » : un nombre seul, sur une série ou sur la ligne « ➕ ». Il est écrit dans une nouvelle colonne de SÉRIES, AE « Quantité (tapée dans le planning) », posée par « Vérifier l'atelier ». Il remplace à l'écran la quantité de la fiche (« Quantités », colonne T), sans l'effacer ; vidé, celle de la fiche revient. Il ne sert à aucun calcul d'heures.

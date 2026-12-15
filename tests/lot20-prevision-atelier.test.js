@@ -707,14 +707,15 @@ test('le délai et les heures se tapent dans la grille et sont écrits dans SÉR
   assert.ok(/sans délai/.test(p.de('B0103', 'colAlerte')) && p.ligne('B0103') > p.ligne('B0012'), 'sans délai : en bas, et c’est dit');
   assert.ok(/B0103 : « bientôt » n’est pas une semaine/.test(taper('B0103', D, 'bientôt')[0]));
   egal([p.serie('B0103')[3], p.de('B0103', 'colDelai')], ['', ''], 'refusé : rien d’écrit, la case est remise');
-  // les heures : ma valeur compte ; effacées : retour au calcul par forfait, la valeur tapée reste écrite dans SÉRIES
+  // les heures (planning 1.16) : ma valeur compte, écrite dans la colonne AF ; la fiche et le calcul ne sont jamais touchés ;
+  // effacée : ce qu'il y avait avant revient
   egal(taper('B0103', H, 10.5), []);
-  egal([p.serie('B0103')[18], p.serie('B0103')[20], p.de('B0103', 'colHeures'), p.de('B0103', 'colJours')], [10.5, 'fiche', 10.5, 1.5]);
+  egal([p.serie('B0103')[31], p.serie('B0103')[18] || '', p.serie('B0103')[20] || '', p.de('B0103', 'colHeures'), p.de('B0103', 'colJours')], [10.5, '', '', 10.5, 1.5]);
   egal(taper('B0012', H, 14), []);
-  egal([p.serie('B0012')[18], p.de('B0012', 'colHeures'), p.de('B0012', 'colJours')], [14, 14, 2], 'une heure calculée est corrigée');
+  egal([p.serie('B0012')[31], p.serie('B0012')[18], p.de('B0012', 'colHeures'), p.de('B0012', 'colJours')], [14, 21, 14, 2], 'une heure de la fiche est corrigée : la fiche reste');
   egal(taper('B0012', H, ''), []);
-  egal([p.serie('B0012')[18], p.serie('B0012')[20], p.de('B0012', 'colHeures')], [14, 'forfait', '']);
-  assert.ok(/sans heures/.test(p.de('B0012', 'colAlerte')));
+  egal([p.serie('B0012')[31] || '', p.serie('B0012')[18], p.serie('B0012')[20] || '', p.de('B0012', 'colHeures')], ['', 21, '', 21], 'effacée : les heures de la fiche reviennent');
+  assert.ok(!/sans heures/.test(p.de('B0012', 'colAlerte')));
   assert.ok(/B0012 : « beaucoup » n’est pas un nombre d’heures/.test(taper('B0012', H, 'beaucoup')[0]));
   // une colonne grisée (le chantier, le type) : rien n'est écrit dans SÉRIES, la case est redessinée
   taper('B0012', G.colChantier, 'AUTRE'); taper('B0012', G.colType, 'Plinthes');
@@ -723,7 +724,7 @@ test('le délai et les heures se tapent dans la grille et sont écrits dans SÉR
   const l = p.ligne('B0012'), fonds = [];
   for (let c = 1; c <= G.nbGauche; c++) fonds.push(p.pa().fonds[l + ':' + c] === '#FFFFFF' ? 'blanc' : (p.pa().fonds[l + ':' + c] === '#F3F3F3' ? 'gris' : p.pa().fonds[l + ':' + c]));
   egal(fonds, ['gris', 'gris', 'gris', 'blanc', 'blanc', 'blanc', p.ctx.lire('PA_FOND').alerte, 'gris', 'blanc', 'gris', 'gris', 'blanc'], '(planning 1.12) la case « N° » est orange : la ligne a une alerte (sa note)');
-  assert.ok(/sans heures/.test(p.de('B0012', 'colAlerte')), p.de('B0012', 'colAlerte'));
+  assert.ok(/en retard sur le délai/.test(p.de('B0012', 'colAlerte')) && !/sans heures/.test(p.de('B0012', 'colAlerte')), p.de('B0012', 'colAlerte'));      // (1.16) les heures de la fiche sont revenues
   egal(p.erreurs(), []);
 });
 test('planning 1.10 — la précision se tape dans « Désignation » : écrite dans SÉRIES (26e colonne), le type ne change jamais ; vidée : plus de précision', () => {
@@ -1995,8 +1996,8 @@ test('(1.11) « ok » dans « N° » de la ligne « ➕ » : UNE ligne est ajout
   assert.ok(/^Série ajoutée : LES LILAS — Plinthes — Bât\. A, RDC\. Son numéro arrive tout seul, en 10 à 20 minutes/.test(dit[0]), j(dit));
   egal(p.series.lignes.length, avant + 1);
   const l = p.series.lignes[p.series.lignes.length - 1];
-  egal([/^⏳[0-9a-f]{4}$/.test(l[0]), l[1], l[2], l[3], l[4], /^Planning \(tapée le 19\/11\/2026\)$/.test(l[12]), /^PLN-[0-9a-f-]{20,}$/.test(l[16]), l[18], l[20], l[25]],
-    [true, 'LES LILAS', 'Plinthes', '2026-S50', '', true, true, 12, 'fiche', 'Bât. A, RDC']);
+  egal([/^⏳[0-9a-f]{4}$/.test(l[0]), l[1], l[2], l[3], l[4], /^Planning \(tapée le 19\/11\/2026\)$/.test(l[12]), /^PLN-[0-9a-f-]{20,}$/.test(l[16]), l[18], l[20], l[31], l[25]],
+    [true, 'LES LILAS', 'Plinthes', '2026-S50', '', true, true, '', '', 12, 'Bât. A, RDC']);      // (planning 1.16) les heures vont dans AF
   // dans la grille : la série attend, grisée, juste au-dessus de la ligne « ➕ », qui est vide de nouveau
   const lignes = p.pa().lignes, la = lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
   egal([la, b.lb(), lignes[la - 1].slice(1, 5), lignes[la - 1][G.colHeures - 1], p.note(la)], [b.lb() - 1, lignes.length, ['LES LILAS', 'Plinthes', 'Bât. A, RDC', 'S50'], 12, p.ctx.lire('PA_ATTENTE_AIDE')]);
@@ -2199,6 +2200,22 @@ test('(1.12) un chantier hors liste (SAV, travail ponctuel) tapé sur la ligne �
   assert.ok(/« LES » correspond à plusieurs chantiers/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
   b.remplir('=SOMME(A1)', 'Plinthes'); b.taper(G.colNumero, 'ok');
   egal([p.series.lignes.length, p.series.lignes[p.series.lignes.length - 1][1]], [avant + 3, 'SOMME(A1)']);
+  egal(p.erreurs(), []);
+});
+test('(1.16) « Heures ✎ » : tapées, elles l’emportent sur la fiche sans l’effacer ; effacées, les heures de la fiche reviennent ; la quantité tapée ne change rien aux heures', () => {
+  const p = installe(), G = p.G;
+  egal(p.series.lignes[0].slice(30, 32), p.ctx.lire('SR_Q_TITRES'), 'AE et AF posées à l’installation');
+  p.serie('B0012')[18] = 20; p.calculer();
+  egal(p.de('B0012', 'colHeures'), 20, 'les heures de la fiche');
+  egal(taperGauche(p, 'B0012', 'colHeures', 7.5), []);
+  egal([p.serie('B0012')[31], p.serie('B0012')[18], p.de('B0012', 'colHeures')], [7.5, 20, 7.5]);
+  egal(taperGauche(p, 'B0012', 'colQte', 40), []);
+  egal(p.de('B0012', 'colHeures'), 7.5, 'la quantité tapée ne recalcule rien');
+  egal(taperGauche(p, 'B0012', 'colHeures', ''), []);
+  egal([p.serie('B0012')[31] || '', p.serie('B0012')[18], p.de('B0012', 'colHeures')], ['', 20, 20], 'effacées : la fiche revient');
+  // une ancienne correction (planning 1.9 à 1.15, écrite sur la fiche avec « calcul : fiche ») reste comptée telle quelle
+  p.serie('B0103')[18] = 6; p.serie('B0103')[20] = 'fiche'; p.calculer();
+  egal(p.de('B0103', 'colHeures'), 6);
   egal(p.erreurs(), []);
 });
 test('(1.15) « Qté ✎ » : un nombre seul, écrit dans la colonne AE de SÉRIES ; il remplace à l’écran la quantité de la fiche sans l’effacer ; vidé, la fiche revient ; aucun calcul d’heures ; aussi sur la ligne « ➕ »', () => {

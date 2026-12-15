@@ -19,7 +19,7 @@
 |---|---|---|
 | Serveur de TEST (avec porte) | v11.13 | `6920f7a970` |
 | Pages de l'appli | 10.13 | `9982fdd0c3` |
-| Programme du planning (déjà en production) | Planning Loué 1.15 | `cb2c6a154a` |
+| Programme du planning (déjà en production) | Planning Loué 1.16 | `8a574fb813` |
 
 ## Bloc 1 — installation (5 minutes)
 

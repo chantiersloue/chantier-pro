@@ -199,7 +199,7 @@ test('sans l’onglet SÉRIES (lot pas installé) : le planning se comporte exac
 test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, et ne pose plus rien à droite des semaines (planning 1.6) ; relancée, elle ne touche à rien', () => {
   const p = installe([]);
   egal(p.g.noms('PLANNING').filter(n => /SÉRIES|ATELIER/.test(n)), ['SÉRIES', 'SÉRIES FAITES', 'RÉGLAGES ATELIER']);
-  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES').concat(p.ctx.lire('SR_P_TITRES')).concat(p.ctx.lire('SR_X_TITRES')).concat([p.ctx.lire('SR_Q_TITRE')]));      // (planning 1.15) AE : la quantité tapée
+  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES').concat(p.ctx.lire('SR_P_TITRES')).concat(p.ctx.lire('SR_X_TITRES')).concat(p.ctx.lire('SR_Q_TITRES')));      // (planning 1.15) AE : la quantité tapée
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal(re.lignes[1].slice(0, 2), ['Environnement', 'PRODUCTION']);
   egal(re.lignes[2][1], 'https://chantiersloue.github.io/chantier-pro/series.html?nouvelle=1');

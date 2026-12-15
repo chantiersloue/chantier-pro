@@ -1,10 +1,10 @@
 # Le planning en production, puis le serveur et l'appli — procédure courte
 
-> Pour Franck, écrite le 14/12/2026, mise à jour le soir même. Versions : **Planning Loué 1.15** (le 15/12 : la liste des chantiers de la ligne « ➕ » porte les numéros ; « Qté ✎ » se tape dans la grille), puis directement **serveur v11.13** et **appli 10.13** (la réorganisation de l'appli), en **une seule** mise en production.
+> Pour Franck, écrite le 14/12/2026, mise à jour le soir même. Versions : **Planning Loué 1.16** (le 15/12 : la liste des chantiers de la ligne « ➕ » porte les numéros ; « Qté ✎ » se tape dans la grille ; « Heures ✎ » ne touche plus la fiche), puis directement **serveur v11.13** et **appli 10.13** (la réorganisation de l'appli), en **une seule** mise en production.
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
-> **Mise à jour du 15/12** : tes étapes 1 à 3 ont été faites en 1.13. Recolle les deux programmes en **1.15** (la publication d'abord, empreinte `7196d67f0f` ; puis le planning, `cb2c6a154a`), F5, « À propos » = 1.15, puis menu « Vérifier l'atelier » : il ajoute la colonne AE « Quantité (tapée dans le planning) » à SÉRIES et refait la grille (titre « Qté ✎ »). Tes données restent.
+> **Mise à jour du 15/12** : tes étapes 1 à 3 ont été faites en 1.13. Recolle les deux programmes en **1.16** (la publication d'abord, empreinte `7b22bb64b6` ; puis le planning, `8a574fb813`), F5, « À propos » = 1.16, puis menu « Vérifier l'atelier » : il ajoute les colonnes AE « Quantité » et AF « Heures (tapées dans le planning) » à SÉRIES et refait la grille (titre « Qté ✎ »). Tes données restent.
 
 ## En deux phrases
 
@@ -15,7 +15,7 @@ Il n'existe pas encore de vrai Sheet du planning : on en **crée un neuf**, « P
 ## À préparer avant (10 minutes)
 
 - [ ] Être connecté au **compte Google de Loué** (celui qui possède le Sheet et le serveur de l'appli), dans une fenêtre où aucun autre compte Google n'est ouvert.
-- [ ] Le dossier `chantier-pro-lot16` à jour (je te le confirme : planning `cb2c6a154a`, publication `7196d67f0f`, serveur `1d87ca792b`).
+- [ ] Le dossier `chantier-pro-lot16` à jour (je te le confirme : planning `8a574fb813`, publication `7b22bb64b6`, serveur `1d87ca792b`).
 - [ ] `_prive\ids-drive.txt` ouvert : l'identifiant du **Sheet de l'appli de production** et celui du dossier Drive **« Planning »** de l'appli.
 - [ ] Le dossier `_prive\jour1-atelier\` : `temps-par-epaisseur-a-coller.txt`, `fournisseurs-depart.xlsx`, `import-depuis-planning-S50.xlsx`, `anciennes-series.xlsx`.
 - [ ] Sur papier : la **liste de tes gars** (pose et atelier) et de tes **véhicules**, et tes heures « vitrage » et « oculus » (celles tapées sur TEST).
@@ -24,10 +24,10 @@ Il n'existe pas encore de vrai Sheet du planning : on en **crée un neuf**, « P
 ## Étape 1 — le Sheet et son programme (15 minutes)
 
 - [ ] Drive du compte Loué → **Nouveau → Google Sheets**. Nomme-le exactement **Planning Loué**. **Le nom ne doit pas contenir « TEST »** : c'est lui qui dit au programme qu'il est en production.
-- [ ] **Extensions → Apps Script**. Efface tout, colle `A-COLLER-PLANNING\1-Programme-du-planning.gs`. Empreinte en haut : `cb2c6a154a`. Ctrl+S. Ferme l'onglet de l'éditeur.
+- [ ] **Extensions → Apps Script**. Efface tout, colle `A-COLLER-PLANNING\1-Programme-du-planning.gs`. Empreinte en haut : `8a574fb813`. Ctrl+S. Ferme l'onglet de l'éditeur.
 - [ ] Recharge le Sheet (F5). Menu **Planning Loué → Installer le planning (une seule fois)**. Autorisations attendues : « **ce** classeur seulement » et « afficher des fenêtres dans Google Sheets » (écran « Google n'a pas validé… » → *Paramètres avancés* → *Accéder à …*). Relance le menu : trois lignes ✅ (LISTES, SALARIÉS, première semaine).
 - [ ] Menu **Installer les séries d'atelier (une seule fois)**, puis **Installer les commandes d'atelier (une seule fois)**. Dans RÉGLAGES ATELIER, l'environnement dit **PRODUCTION**.
-- [ ] Menu **À propos** : « Planning Loué **1.15** ».
+- [ ] Menu **À propos** : « Planning Loué **1.16** ».
 - [ ] **Partager** : toi et le chef d'atelier en **Éditeur**, la direction en **Lecteur** si elle le veut. **Jamais par lien.** Roue dentée du partage : décoche « Les éditeurs peuvent modifier les autorisations et partager ».
 
 **Retour arrière** : mets le Sheet à la corbeille. Rien d'autre n'a bougé.
@@ -36,7 +36,7 @@ Il n'existe pas encore de vrai Sheet du planning : on en **crée un neuf**, « P
 
 C'est lui qui recopie la liste des chantiers de l'appli, publie le PDF des gars, redessine PRÉVISION ATELIER toutes les 10 minutes et envoie le point du lundi.
 
-- [ ] **script.google.com** (compte Loué) → **Nouveau projet**, nommé **Planning Loué — publication**. Efface tout, colle `A-COLLER-PLANNING\2-Programme-de-publication.gs`. Empreinte `7196d67f0f`. Ctrl+S.
+- [ ] **script.google.com** (compte Loué) → **Nouveau projet**, nommé **Planning Loué — publication**. Efface tout, colle `A-COLLER-PLANNING\2-Programme-de-publication.gs`. Empreinte `7b22bb64b6`. Ctrl+S.
 - [ ] ⚙ **Paramètres du projet → Propriétés du script** :
 
   | Propriété | Valeur |
