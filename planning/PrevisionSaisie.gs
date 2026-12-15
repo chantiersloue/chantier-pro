@@ -401,6 +401,13 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
       if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
       poser(SR_P.heuresFiche, n); poser(SR_P.calcul, PV_MODES.fiche, '@'); faits++;
+    } else if (x.colonne === PA_G.colQte) {
+      // (planning 1.15) un nombre seul, dans la colonne AE (la quantité de la fiche, « Quantités », n'est jamais touchée) ; vidée → celle de la fiche
+      if (!reg.aQte) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
+      const q = paQteTapee_(x.valeur);
+      if (q === null) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas une quantité (attendu : un nombre seul, 28)'); return; }
+      if (q === '') { reg.sh.getRange(ligne, SR_Q.qte).clearContent(); faits++; return; }
+      poser(SR_Q.qte, q, '0'); faits++;
     } else if (x.colonne === PA_G.colFaite) {
       const iso = paFaiteTapee_(x.valeur, aujourdhui), colF = srColFaite_(reg);
       if (iso === null) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas une date (attendu : x pour aujourd’hui, ou 12/12)'); return; }
@@ -480,6 +487,10 @@ function pagCreerSerie_(ss, b, aujourdhui) {
     if (nb === null || nb <= 0 || nb > 5000) return refus('les heures ne sont pas un nombre (attendu : 12 ou 7,5).');
     heures = nb;
   }
+  // (planning 1.15) la quantité : un nombre seul, écrit dans la colonne AE de SÉRIES (seulement si elle est installée)
+  const qte = paQteTapee_(b[PA_G.colQte - 1]);
+  if (qte === null) return refus('la quantité n’est pas un nombre seul (attendu : 28).');
+  if (qte !== '' && !reg.aQte) return refus('la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface la quantité.');
   const precision = paPrecisionTapee_(type.valeur, b[PA_G.colDesignation - 1]).slice(0, PA_PRECISION_MAX);
   const attente = paEnAttente_(reg.lignes);
   if (attente.length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
@@ -492,12 +503,13 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   let uuid = '', etiquette = '';
   for (let k = 0; k < 8 && !libre(etiquette); k++) { uuid = Utilities.getUuid(); etiquette = SR_ATTENTE + uuid.replace(/-/g, '').slice(0, 4).toLowerCase(); }
   if (!libre(etiquette)) return refus('aucune étiquette libre n’a pu être tirée (essaie encore une fois).');
-  const l = new Array(Math.min(SR_X.nb, reg.sh.getMaxColumns())).fill('');
+  const l = new Array(Math.min(qte !== '' ? SR_Q.nb : SR_X.nb, reg.sh.getMaxColumns())).fill('');
   const p = aujourdhui.split('-');
   l[SR_C.numero - 1] = etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
   l[SR_C.demandee - 1] = 'Planning (tapée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')'; l[SR_C.ref - 1] = SR_REF_PLANNING + uuid;
   if (heures !== '') { l[SR_P.heuresFiche - 1] = heures; l[SR_P.calcul - 1] = PV_MODES.fiche; }
   l[SR_P.precision - 1] = precision;
+  if (qte !== '') l[SR_Q.qte - 1] = qte;
   // (relecture du 11/12/2026) rien de ce qui est ajouté ne peut être pris pour une formule
   for (let k = 0; k < l.length; k++) if (typeof l[k] === 'string') l[k] = l[k].replace(/^[=+\s]+/, '');
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)

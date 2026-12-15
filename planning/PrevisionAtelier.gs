@@ -31,16 +31,16 @@ const PA_G = { ligTitre: 1, ligSemaines: 2, ligDates: 3, ligJours: 4, ligCharge:
 // et cette case est orange. Les colonnes de chiffres sont plus étroites et écrites plus petit : plus de semaines à l'écran.
 // « Reste (j) » s'appelle « Reste » : c'est aussi à ce titre que le programme reconnaît la disposition d'aujourd'hui.
 // « ✎ » : les colonnes qui se tapent ICI (désignation, délai, heures, faite) ; elles sont sur fond blanc, les autres sont grisées
-const PA_TITRES = ['Cdt', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎'];
-const PA_MODIFIABLES = [4, 5, 9, 12];
-const PA_LARGEURS = [40, 130, 100, 150, 42, 30, 56, 54, 46, 32, 34, 42];      // 1 098 points en 1.11, 756 ici : environ 13 jours de plus à l'écran
+const PA_TITRES = ['Cdt', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté ✎', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎'];
+const PA_MODIFIABLES = [4, 5, 6, 9, 12];      // (planning 1.15) « Qté ✎ » aussi
+const PA_LARGEURS = [40, 130, 100, 150, 42, 36, 56, 54, 46, 32, 34, 42];      // 1 098 points en 1.11, 756 ici : environ 13 jours de plus à l'écran
 const PA_PETITES = [[1, 1], [6, 1], [8, 5]];      // [colonne, nombre de colonnes] écrites en taille 8 : Cdt, Qté, puis Gars à Faite
 const PA_FAITE_JOURS = 15;               // une série faite reste dans la grille, grisée, 15 jours après la date de « Faite le »
 // La ligne « ➕ » (le brouillon d'une nouvelle série) et les lignes qui attendent leur numéro
 const PA_BROUILLON = '➕', PA_ATTENTE = '⏳', PA_REF_PLANNING = 'PLN-', PA_ATTENTE_MAX = 20;
-const PA_BROUILLON_SAISIE = [2, 3, 4, 5, 9];      // chantier, type, désignation, délai, heures : ce qui se tape sur la ligne « ➕ »
+const PA_BROUILLON_SAISIE = [2, 3, 4, 5, 6, 9];      // chantier, type, désignation, délai, quantité (1.15), heures : ce qui se tape sur la ligne « ➕ »
 const PA_BROUILLON_BLANCHES = [2, 3, 4, 5, 7, 9]; // … et la case « N° », où l'on tape « ok »
-const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, heures si tu les as), puis tape ok dans « N° ».';
+const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, quantité, heures si tu les as), puis tape ok dans « N° ».';
 const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 à 20 minutes ; plus vite : bouton de la page Séries de l’appli). Elle se place déjà : tape les initiales dans ses jours. Pour annuler : efface son « ⏳ » dans N°.';
 const PA_REFUS_SERVEUR = 'Numéro refusé';      // le début de ce que le serveur écrit dans « Remarque » quand il ne peut pas numéroter
 const PA_PRECISION_MAX = 80;             // la précision montrée dans la grille (au-delà : elle se change dans SÉRIES)
@@ -582,6 +582,14 @@ function paEnAttente_(lignes) {
   });
   return liste;
 }
+// (planning 1.15) « Qté ✎ » : ce qui est tapé → un nombre entier de 1 à 9999 ; '' si la case est vidée ; null si ce n'est pas un nombre seul
+function paQteTapee_(v) {
+  if (v === null || v === undefined || (typeof v === 'string' && plTexte_(v) === '')) return '';
+  if (typeof v === 'number') return v >= 1 && v <= 9999 && Math.round(v) === v ? v : null;
+  if (Object.prototype.toString.call(v) === '[object Date]') return null;
+  const t = plTexte_(v);
+  return /^\d{1,4}$/.test(t) && Number(t) >= 1 ? Number(t) : null;
+}
 // (planning 1.11) « Faite ✎ » : ce qui est tapé → une date (AAAA-MM-JJ) ; '' si la case est vidée ; null si ce n'est pas lisible.
 // « x », « a », « ok », « oui », « fait » = aujourd'hui ; « 12/12 » = le 12 décembre de l'année (de l'an dernier si ce serait dans plus d'un mois).
 function paFaiteTapee_(v, aujourdhui) {
@@ -916,12 +924,16 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const cdt = pagConducteurs_(ss), gars = pagGars_(c.lues, c.aVenir), ouverts = PA_ETATS_OUVERTS.map(plNorm_);
   const attente = {};
   c.aVenir.enAttente.forEach(e => { attente[e.numero] = true; });
-  const ligneReg = {}, colFaite = srColFaite_(c.reg);
-  c.reg.lignes.forEach(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && !ligneReg[lu.numero]) ligneReg[lu.numero] = r; });
-  const quantite = q => { let n = 0; pvQuantites_(q).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) n += m.quantite; }); return n || ''; };
+  const ligneReg = {}, qteTapee = {}, colFaite = srColFaite_(c.reg);
+  c.reg.lignes.forEach((r, i) => {
+    const lu = srLireNumero_(r[SR_C.numero - 1]);
+    if (lu && !lu.reste && !ligneReg[lu.numero]) { ligneReg[lu.numero] = r; qteTapee[lu.numero] = paQteTapee_((c.reg.qtes || [])[i]); }
+  });
+  // (planning 1.15) la quantité tapée dans « Qté ✎ » l'emporte sur celle de la fiche (« Quantités »), sans l'effacer
+  const quantite = (q, numero) => { if (qteTapee[numero]) return qteTapee[numero]; let n = 0; pvQuantites_(q).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) n += m.quantite; }); return n || ''; };
   const series = (c.prevision.series || []).filter(s => s.numero && ouverts.indexOf(plNorm_(s.etat)) > -1).map(s => {
     const r = c.reg.parNumero[s.numero] || {};
-    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdt[plNorm_(r.chantier)] || '', qte: quantite(s.quantites), heures: s.heures,
+    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdt[plNorm_(r.chantier)] || '', qte: quantite(s.quantites, s.numero), heures: s.heures,
       jours: s.jours === '' ? null : s.jours, reste: s.reste === null || s.reste === undefined ? (typeof s.jours === 'number' ? s.jours : null) : s.reste,
       materiel: !!s.materiel, nonVerse: !!attente[s.numero], faite: srIso_((ligneReg[s.numero] || [])[colFaite - 1]) };
   });
@@ -933,7 +945,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     if (dejaLa[numero] || !iso || iso < limite || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
     const chantier = plTexte_(r[SR_C.chantier - 1]);
     series.push({ numero: numero, chantier: chantier, type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), delai: plTexte_(r[SR_C.semaine - 1]), cdt: cdt[plNorm_(chantier)] || '',
-      qte: quantite(r[SR_P.quantites - 1]), heures: pvNombre_(r[SR_P.heures - 1]), jours: pvNombre_(r[SR_P.jours - 1]), reste: null, materiel: false, nonVerse: false, faite: iso });
+      qte: quantite(r[SR_P.quantites - 1], numero), heures: pvNombre_(r[SR_P.heures - 1]), jours: pvNombre_(r[SR_P.jours - 1]), reste: null, materiel: false, nonVerse: false, faite: iso });
   });
   let types = [];
   try { types = srgReglages_(ss).types; } catch (err) { types = []; }

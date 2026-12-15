@@ -121,8 +121,8 @@ test('la grille : les titres, une ligne par série triée par type puis par dél
   egal(g.valeurs[1][1], '2026-11-16');
   assert.ok(/1 écart\(s\) : B0012 Paul M\./.test(g.valeurs[0][J1]), g.valeurs[0][J1]);
   egal(g.valeurs[1][J1], 'S47 · 16/11');
-  egal([G.nbGauche, G.colJour1, G.colAlerte, r.lire('PA_MODIFIABLES')], [12, 13, undefined, [4, 5, 9, 12]]);      // (planning 1.12) plus de colonne « Alerte »
-  egal(r.lire('PA_TITRES'), ['Cdt', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎']);
+  egal([G.nbGauche, G.colJour1, G.colAlerte, r.lire('PA_MODIFIABLES')], [12, 13, undefined, [4, 5, 6, 9, 12]]);      // (planning 1.12) plus de colonne « Alerte »
+  egal(r.lire('PA_TITRES'), ['Cdt', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté ✎', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎']);
   egal(g.valeurs[7].slice(0, 12), r.lire('PA_TITRES'));
   egal(g.valeurs[7][12], '', 'rien après les 12 titres');
   egal(g.valeurs[8].slice(0, 12), ['Franck', 'LES LILAS', 'Étagères', '', 'S49', 12, 'B0203', '', '', '', '', '']);
@@ -220,7 +220,7 @@ test('l’installation crée PRÉVISION ATELIER et PLACEMENTS À VENIR ; la gril
   // (planning 1.12) les alertes sont les notes des cases « N° », orange ; les colonnes de chiffres sont plus étroites et écrites en 8
   egal([p.de('B0012', 'colAlerte'), p.de('B0103', 'colAlerte'), p.orange('B0012'), p.orange('B0103')], ['⚠ en retard sur le délai', '⚠ sans heures', true, true]);
   { const f = p.pa(), larg = []; for (let c = 1; c <= 12; c++) larg.push(f.largeurs[c]);
-    egal([larg, larg.reduce((s, x) => s + x, 0), [1, 2, 5, 6, 7, 8, 12].map(c => f.tailles['10:' + c]), f.tailles['10:13']], [p.ctx.lire('PA_LARGEURS'), 756, [8, 9, 9, 8, 9, 8, 8], 9]); }
+    egal([larg, larg.reduce((s, x) => s + x, 0), [1, 2, 5, 6, 7, 8, 12].map(c => f.tailles['10:' + c]), f.tailles['10:13']], [p.ctx.lire('PA_LARGEURS'), 762, [8, 9, 9, 8, 9, 8, 8], 9]); }
   egal([l.length, l[11][0], p.note(12)], [12, '➕', p.ctx.lire('PA_BROUILLON_AIDE')], '(planning 1.11) la ligne « ➕ » est la dernière');
   egal([p.charge('Paul M.', '2026-11-16'), p.charge('Paul M.', '2026-12-21'), p.charge('Thomas R.', '2026-11-30')], ['0/5', '0/4', '0/5'], 'S52 : le 25/12 est retiré ; S49, pas encore créée : les gars de la dernière semaine créée');
   egal(p.temoin(), 'Rien à signaler.');
@@ -722,7 +722,7 @@ test('le délai et les heures se tapent dans la grille et sont écrits dans SÉR
   // les colonnes « ✎ » (désignation, délai, heures, faite) sont blanches, les autres grisées
   const l = p.ligne('B0012'), fonds = [];
   for (let c = 1; c <= G.nbGauche; c++) fonds.push(p.pa().fonds[l + ':' + c] === '#FFFFFF' ? 'blanc' : (p.pa().fonds[l + ':' + c] === '#F3F3F3' ? 'gris' : p.pa().fonds[l + ':' + c]));
-  egal(fonds, ['gris', 'gris', 'gris', 'blanc', 'blanc', 'gris', p.ctx.lire('PA_FOND').alerte, 'gris', 'blanc', 'gris', 'gris', 'blanc'], '(planning 1.12) la case « N° » est orange : la ligne a une alerte (sa note)');
+  egal(fonds, ['gris', 'gris', 'gris', 'blanc', 'blanc', 'blanc', p.ctx.lire('PA_FOND').alerte, 'gris', 'blanc', 'gris', 'gris', 'blanc'], '(planning 1.12) la case « N° » est orange : la ligne a une alerte (sa note)');
   assert.ok(/sans heures/.test(p.de('B0012', 'colAlerte')), p.de('B0012', 'colAlerte'));
   egal(p.erreurs(), []);
 });
@@ -1796,7 +1796,7 @@ test('(1.11) la fenêtre de fabrication avec « vendredi sans fabrication » : l
 test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tapé (chantier, type, désignation, délai, heures) est gardé d’un dessin à l’autre, même quand une série arrive au-dessus ; rien n’est écrit dans SÉRIES', () => {
   const p = installe(), sh = p.ss.getSheetByName(PA), G = p.G;
   const lb = () => p.pa().lignes.findIndex(x => x[0] === '➕') + 1, brouillon = () => p.pa().lignes[lb() - 1].slice(0, 12);
-  egal([p.ctx.lire('PA_BROUILLON'), p.ctx.lire('PA_BROUILLON_SAISIE'), lb(), p.pa().lignes.length], ['➕', [2, 3, 4, 5, 9], 12, 12]);
+  egal([p.ctx.lire('PA_BROUILLON'), p.ctx.lire('PA_BROUILLON_SAISIE'), lb(), p.pa().lignes.length], ['➕', [2, 3, 4, 5, 6, 9], 12, 12]);
   egal([brouillon(), p.note(lb())], [['➕', '', '', '', '', '', '', '', '', '', '', ''], p.ctx.lire('PA_BROUILLON_AIDE')]);
   // (planning 1.12) ses listes de choix : le chantier (LISTES) et le type (RÉGLAGES ATELIER), sur CETTE ligne seulement, texte libre accepté
   const choix = () => p.pa().validations.map(x => [x.r, x.c, x.nr, x.nc]);
@@ -1806,8 +1806,8 @@ test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tap
   egal([taper(G.colChantier, 'LES LILAS'), taper(G.colType, 'Plinthes'), taper(G.colDesignation, 'Bât. A'), taper(G.colDelai, 'S50'), taper(G.colHeures, 12)], [[], [], [], [], []]);
   const attendu = ['➕', 'LES LILAS', 'Plinthes', 'Bât. A', 'S50', '', '', '', 12, '', '', ''];
   egal(brouillon(), attendu, 'chaque frappe redessine la grille : rien n’est effacé');
-  // une case de cette ligne qui ne se tape pas (« Qté ») est remise à vide
-  taper(G.colQte, 'oups');
+  // une case de cette ligne qui ne se tape pas (« Jours ») est remise à vide
+  taper(G.colJours, 'oups');
   egal(brouillon(), attendu);
   // un calcul, une frappe ailleurs, « Vérifier l'atelier » : toujours là
   p.calculer();
@@ -1834,7 +1834,7 @@ const remettreEn111 = p => {
   f.lignes = f.lignes.map((l, i) => {
     const x = l.slice();
     x.splice(12, 0, i === titres - 1 ? 'Alerte' : (i >= titres ? (f.notes[(i + 1) + ':' + G.colNumero] || '') : ''));
-    if (i === titres - 1) x[10] = 'Reste (j)';
+    if (i === titres - 1) { x[10] = 'Reste (j)'; x[5] = 'Qté'; }
     return x;
   });
   f.notes = {}; f.validations = [];
@@ -2199,6 +2199,32 @@ test('(1.12) un chantier hors liste (SAV, travail ponctuel) tapé sur la ligne �
   assert.ok(/« LES » correspond à plusieurs chantiers/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
   b.remplir('=SOMME(A1)', 'Plinthes'); b.taper(G.colNumero, 'ok');
   egal([p.series.lignes.length, p.series.lignes[p.series.lignes.length - 1][1]], [avant + 3, 'SOMME(A1)']);
+  egal(p.erreurs(), []);
+});
+test('(1.15) « Qté ✎ » : un nombre seul, écrit dans la colonne AE de SÉRIES ; il remplace à l’écran la quantité de la fiche sans l’effacer ; vidé, la fiche revient ; aucun calcul d’heures ; aussi sur la ligne « ➕ »', () => {
+  const p = installe(), G = p.G;
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.series.lignes[0][30], p.ctx.lire('PA_TITRES')[G.colQte - 1]], [p.ctx.lire('SR_Q_TITRE'), 'Qté ✎'], 'la colonne AE est posée par « Vérifier l’atelier »');
+  p.serie('B0012')[19] = '8x90 + 4x68'; p.calculer();
+  const heures = p.de('B0012', 'colHeures');
+  egal(p.de('B0012', 'colQte'), 12, 'la quantité de la fiche');
+  egal(taperGauche(p, 'B0012', 'colQte', 28), []);
+  egal([p.serie('B0012')[30], p.serie('B0012')[19], p.de('B0012', 'colQte'), p.de('B0012', 'colHeures')], [28, '8x90 + 4x68', 28, heures], 'la fiche n’est pas touchée ; les heures non plus');
+  egal(taperGauche(p, 'B0012', 'colQte', ''), []);
+  egal([p.serie('B0012')[30] || '', p.de('B0012', 'colQte'), p.de('B0012', 'colHeures')], ['', 12, heures], 'vidée : la quantité de la fiche revient');
+  assert.ok(/« 8x90 » n’est pas une quantité \(attendu : un nombre seul, 28\)/.test(taperGauche(p, 'B0012', 'colQte', '8x90').join(' ')), j(p.toasts()));
+  egal([p.serie('B0012')[30] || '', p.de('B0012', 'colQte')], ['', 12], 'refusé : rien n’est écrit');
+  // une série sans fiche (B0103, sans heures) : la quantité s'affiche, les heures restent vides
+  egal(taperGauche(p, 'B0103', 'colQte', '5'), []);
+  egal([p.serie('B0103')[30], String(p.de('B0103', 'colQte')), p.de('B0103', 'colHeures'), p.de('B0103', 'colAlerte')], [5, '5', '', '⚠ sans heures']);
+  // la ligne « ➕ »
+  const b = brouillon111(p), avant = p.series.lignes.length;
+  b.remplir('LES LILAS', 'Plinthes'); b.taper(G.colQte, 'beaucoup');
+  assert.ok(/la quantité n’est pas un nombre seul/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
+  egal(p.series.lignes.length, avant, 'rien n’est créé');
+  b.taper(G.colQte, 40); b.taper(G.colNumero, 'ok');
+  const l = p.series.lignes[p.series.lignes.length - 1];
+  egal([p.series.lignes.length, l[1], l[19], l[30]], [avant + 1, 'LES LILAS', '', 40]);
   egal(p.erreurs(), []);
 });
 test('(1.14) la ligne « ➕ » : les chantiers sont proposés avec leur numéro (« 903 LES LILAS ») ; « 901 » seul suffit ; un numéro seul hors liste est refusé ; un SAV qui commence par un nombre reste accepté', () => {

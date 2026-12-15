@@ -2,6 +2,12 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.15 (15/12/2026) — « Qté ✎ » se tape dans PRÉVISION ATELIER
+
+**Quoi** : la colonne « Qté » devient « Qté ✎ » : un nombre seul, sur une série ou sur la ligne « ➕ ». Il est écrit dans une nouvelle colonne de SÉRIES, AE « Quantité (tapée dans le planning) », posée par « Vérifier l'atelier ». Il remplace à l'écran la quantité de la fiche (« Quantités », colonne T), sans l'effacer ; vidé, celle de la fiche revient. Il ne sert à aucun calcul d'heures.
+**Pourquoi** : demande de Franck. Une colonne à part plutôt que « Quantités » : la quantité de la fiche (avec ses épaisseurs) garde le calcul des heures et revient quand la saisie est effacée.
+**Comment déployer** : recoller les deux programmes du planning (publication `7196d67f0f` d'abord, puis planning `cb2c6a154a`), F5, « Vérifier l'atelier ». Serveur et appli inchangés.
+
 ## Planning 1.14 (15/12/2026) — la ligne « ➕ » : les chantiers avec leur numéro
 
 **Quoi** : dans PRÉVISION ATELIER, la liste des chantiers de la ligne « ➕ » montre « 395 CAP WEST — TALMONT », comme les semaines et COMMANDES. Taper le numéro seul (« 395 ») suffit ; un numéro seul qui n'est pas dans la liste est refusé (faute de frappe) ; un chantier hors liste (SAV) reste accepté. SÉRIES garde le nom seul, comme avant.

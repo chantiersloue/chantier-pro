@@ -47,6 +47,12 @@ const SR_BLANCHES = [7, 8, 10, 11, 15, 16, 29, 30];      // opérateur, temps r�
 // leurs titres : une autre colonne à cette place n'est jamais prise pour elles.
 const SR_X = { suiviPortes: 27, suiviVitrage: 28, typePortes: 29, typeVitrage: 30, nb: 30 };
 const SR_X_TITRES = ['Suivi commande portes (écrit par le programme)', 'Suivi commande vitrage (écrit par le programme)', 'Type de portes à commander', 'Type de vitrage à commander'];
+// (planning 1.15, demande de Franck du 15/12/2026) AE : LA QUANTITÉ TAPÉE dans « Qté ✎ » de PRÉVISION ATELIER (un nombre seul). Elle
+// REMPLACE à l'écran la quantité lue dans « Quantités » (la fiche de fab), sans l'effacer : la vider remet celle de la fiche. Elle ne
+// sert à AUCUN calcul (sans épaisseur, pas d'heures) : les heures restent celles de la fiche ou celles tapées dans « Heures ✎ ».
+// Lue seulement si elle porte son titre ; posée par « Vérifier l'atelier », juste à droite des quatre colonnes du suivi.
+const SR_Q = { qte: 31, nb: 31 };
+const SR_Q_TITRE = 'Quantité (tapée dans le planning)';
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -483,6 +489,9 @@ function srgRegistre_(ss) {
   // planning 1.9 : les quatre colonnes de droite ne sont lues que si elles portent leurs titres
   const aSuivi = SR_X_TITRES.every((x, i) => plTexte_(titres[SR_X.suiviPortes - 1 + i]) === x);
   if (!aSuivi) lignes.forEach(r => { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) r[k - 1] = ''; });
+  // (planning 1.15) la quantité tapée : à part (les lignes gardent leurs 30 colonnes), dans le même ordre que les lignes
+  const aQte = aSuivi && plTexte_(titres[SR_Q.qte - 1]) === SR_Q_TITRE;
+  const qtes = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aQte ? r[SR_Q.qte - 1] : ''));
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -496,7 +505,7 @@ function srgRegistre_(ss) {
     if (!x.attente) { if (parNumero[x.numero]) parNumero[e] = parNumero[x.numero]; }
     else parNumero[e] = { numero: e, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), attente: true };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, semaines: srSemainesLues_(lignes) };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, semaines: srSemainesLues_(lignes) };
 }
 // (planning 1.12) LA SEMAINE SOUHAITÉE EST LUE PAREIL PARTOUT : « 2026-S51 ». Une case tapée à la main dans SÉRIES (« 51 », « s51 »,
 // « 2027-s51 », une date) est comprise comme dans PRÉVISION ATELIER et dans COMMANDES (cdSemaine_ : l'année d'un numéro seul est
@@ -786,6 +795,21 @@ function srgSuivi_(ss) {
         + 'sans elles, les cases à cocher des commandes ne sont pas posées.');
     }
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes du suivi des commandes n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
+  // 0 bis (planning 1.15). La colonne AE « Quantité (tapée dans le planning) » : seulement à la suite des quatre colonnes du suivi, et
+  // seulement sur une case de titre vide. Fond blanc (elle peut aussi se taper ici), aucun avertissement.
+  try {
+    if (se.getMaxColumns() >= SR_X.nb && plTexte_(se.getRange(1, SR_X.typeVitrage).getValue()) === SR_X_TITRES[SR_X_TITRES.length - 1]) {
+      if (se.getMaxColumns() < SR_Q.nb) se.insertColumnsAfter(se.getMaxColumns(), SR_Q.nb - se.getMaxColumns());
+      const lu = plTexte_(se.getRange(1, SR_Q.qte).getValue());
+      if (!lu) {
+        se.getRange(1, SR_Q.qte).setValue(SR_Q_TITRE).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+        se.getRange(2, SR_Q.qte, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0').setBackground('#FFFFFF');
+        try { se.setColumnWidth(SR_Q.qte, 150); } catch (err) { /* largeur par défaut */ }
+        faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : colonne AE « ' + SR_Q_TITRE + ' » ajoutée tout à droite (la quantité tapée dans « Qté ✎ » de ' + PA_ONGLETS.prevision + ').');
+      } else if (lu !== SR_Q_TITRE) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne AE porte déjà autre chose. Vide son titre (ligne 1), puis relance « Vérifier l’atelier » : '
+        + 'sans elle, la quantité ne se tape pas dans ' + PA_ONGLETS.prevision + '.');
+    }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne de la quantité tapée n’a pas pu être ajoutée (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];

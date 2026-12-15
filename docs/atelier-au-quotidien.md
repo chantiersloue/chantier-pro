@@ -29,6 +29,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - Série notée faite alors qu'elle est encore écrite dans des jours à venir : « Vérifier l'atelier » te propose de retirer ces jours (Oui / Non).
 - Les lignes sont rangées **par type**, puis par délai. Colonne **Type** : le type de la série. Colonne **Désignation ✎** : la précision (bâtiment, étage, zone) — c'est elle qui distingue les séries d'un même chantier ; elle se tape ici.
 - **« Délai ✎ » et « Heures ✎ »** se tapent ici : le délai (« 50 » ; effacé : la série descend en bas, « ⚠ sans délai ») et les heures prévues (ta valeur remplace le calcul ; effacée : le calcul revient).
+- **« Qté ✎ »** (planning 1.15) : un nombre seul (« 28 »), aussi sur la ligne « ➕ ». Il remplace à l'écran la quantité de la fiche de fab sans l'effacer ; efface-le et celle de la fiche revient. Il ne calcule pas d'heures (pas d'épaisseur) : tape les heures dans « Heures ✎ ». Il est écrit dans SÉRIES, colonne AE « Quantité (tapée dans le planning) ».
 - Une série créée depuis l'appli apparaît toute seule, en 10 minutes au plus.
 - En haut à droite : **« Rien à signaler. »** ou le nombre d'écarts. Un écart se corrige à la main, puis menu **Vérifier l'atelier**.
 
