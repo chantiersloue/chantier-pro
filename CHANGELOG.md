@@ -2,6 +2,12 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Étape 8, adresse de production (15/12)
+
+- **Quoi** : `commun/config.js` pointe sur le nouveau déploiement « Atelier et réorganisation — production » (vérifié en ligne : v11.13, empreinte `864852955f`). Pages 10.13 : empreinte `2c10970724` ; le serveur ne change pas.
+- **Pourquoi** : une nouvelle adresse à chaque nouveau déploiement, écrite à un seul endroit.
+- **Comment déployer** : Franck fusionne `lot-24` dans `main` ; GitHub Pages publie les pages en quelques minutes. Retour arrière : remettre l'adresse du déploiement « Groupe A — production » dans `commun/config.js`.
+
 ## Lot 24, corrections des essais du 15/12 (serveur v11.13, appli 10.13, nouvelles empreintes) — testé contre le faux Google et dans Chrome ; rien en production
 
 **Quoi** :

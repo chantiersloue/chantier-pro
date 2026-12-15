@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 864852955f (pages f736d26ad7)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 864852955f (pages 2c10970724)
 // ═══════════════════════════════════════════════════════════════
 
 const EMPREINTE_SERVEUR = '864852955f';

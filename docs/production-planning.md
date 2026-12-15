@@ -112,7 +112,7 @@ Une seule mise en production : la **marche 3** de `docs/production-atelier.md` (
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
 | `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (sans outils d'essai) | v11.13 | `864852955f` |
-| Pages de l'appli | 10.13 | `f736d26ad7` |
+| Pages de l'appli (avec l'adresse du déploiement « Atelier et réorganisation — production ») | 10.13 | `2c10970724` |
 
 - [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (**v11.13**, empreinte `864852955f`). Enregistre.
 - [ ] **`installerLot10Production`**, puis **`installerLot16Production`**. Si Google demande une autorisation, envoie-la-moi avant d'accepter.
