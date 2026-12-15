@@ -51,12 +51,13 @@ function ogConnus_() {
     suite: liste([cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
     planning: liste([OG_ACCUEIL, pl.affiche]),
     atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recues, cd.fournisseurs]),
-    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire, sr.comparer]),
+    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire, sr.comparer, typeof CA_LU !== 'undefined' ? CA_LU : '']),
     quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
       [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
       [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)'],
       [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)'],
-      [sr.comparer, 'Le dernier résultat du menu « Comparer prévu / réalisé » (refait par le menu)']].map(x => (x[0] ? x : null))),
+      [sr.comparer, 'Le dernier résultat du menu « Comparer prévu / réalisé » (refait par le menu)'],
+      [typeof CA_LU !== 'undefined' ? CA_LU : '', 'Le calendrier des absences, tel que le programme le lit (refait à chaque saisie)']].map(x => (x[0] ? x : null))),
     quoi: liste([[pa.prevision, 'Les séries à faire, jour par jour, et la charge de l’atelier'], [sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
@@ -66,6 +67,7 @@ function ogConnus_() {
 function ogFamille_(nom, connus) {
   const k = connus || ogConnus_();
   if (plLundiDeNom_(nom) || k.planning.indexOf(nom) > -1) return 'planning';
+  if (typeof caAnneeDeNom_ === 'function' && caAnneeDeNom_(nom)) return 'planning';      // (planning 1.19) le calendrier des absences
   if (k.atelier.indexOf(nom) > -1) return 'atelier';
   if (k.technique.indexOf(nom) > -1) return 'technique';
   return '';
@@ -87,6 +89,7 @@ function ogPlan_(onglets, aujourdhui) {
     else if (k.tete.indexOf(nom) > -1) rang = 3 + k.tete.indexOf(nom);
     else if (lundi && lundi > suivant) { rang = 10; cle = lundi; }
     else if (lundi && lundi === dernier) rang = 11;
+    else if (typeof caAnneeDeNom_ === 'function' && caAnneeDeNom_(nom)) { rang = 12; cle = nom; }      // (planning 1.19) après les semaines
     else if (k.suite.indexOf(nom) > -1) rang = 20 + k.suite.indexOf(nom);
     return { nom: nom, i: i, lundi: lundi, famille: famille, cache: !!o.cache, aMasquer: famille === 'technique' || (!!lundi && lundi < dernier), rang: rang, cle: cle };
   });

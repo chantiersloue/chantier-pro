@@ -29,6 +29,8 @@ function onOpen() {
     .addItem('Ajouter un gars…', 'menuAjouterGars')
     .addItem('Retirer un gars…', 'menuRetirerGars')
     .addItem('Renfort à l’atelier…', 'menuRenfortAtelier')
+    .addItem('Calendrier des absences (créer ou compléter)', 'menuCalendrier')
+    .addItem('Calendrier : ajouter l’année suivante', 'menuCalendrierSuivant')
     .addSeparator()
     .addItem('Ranger les onglets', 'menuRangerOnglets')
     .addItem('Afficher les onglets cachés', 'menuAfficherOngletsCaches')
@@ -42,7 +44,18 @@ function onOpen() {
   try { cdgOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, commandes :', err && err.message); }
   // Planning 1.6 : si PRÉVISION ATELIER est resté sur une semaine passée (le passage de nuit n'a pas eu lieu), il est redessiné
   try { if (typeof pagOuverture_ === 'function') pagOuverture_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, prévision atelier :', err && err.message); }
+  // Planning 1.19 : le calendrier des absences est recompilé (une saisie qui n'avait pas eu le verrou est rattrapée)
+  try { plgOuvertureCalendrier_(SpreadsheetApp.getActiveSpreadsheet(), plgAujourdhui_()); } catch (err) { console.error('onOpen, calendrier :', err && err.message); }
 }
+function plgOuvertureCalendrier_(ss, aujourdhui) {
+  if (typeof caAnneeDeNom_ !== 'function' || !ss.getSheets().some(sh => caAnneeDeNom_(sh.getName()))) return '';
+  const verrou = LockService.getDocumentLock();
+  if (!verrou.tryLock(5000)) return 'occupé';
+  try { return cagAppliquer_(ss, aujourdhui, true).change ? 'compilé' : 'à jour'; } finally { verrou.releaseLock(); }
+}
+// ── Planning 1.19 : le calendrier des absences connues d'avance (planning/Calendrier.gs) ──
+function menuCalendrier() { return plgCommande_('Calendrier des absences', (ss, ui) => cagMenu_(ss, ui, false)); }
+function menuCalendrierSuivant() { return plgCommande_('Calendrier des absences', (ss, ui) => cagMenu_(ss, ui, true)); }
 
 // ── À chaque saisie dans une semaine : compléter, colorer. Ne lève jamais d'erreur, ne refuse jamais rien. ──
 function onEdit(e) {
@@ -63,6 +76,8 @@ function onEdit(e) {
     if (typeof OG_ACCUEIL !== 'undefined' && sh.getName() === OG_ACCUEIL) { oggSurEdition_(ss, sh, e.range); return; }
     // Planning 1.6 : une initiale tapée (ou effacée) dans PRÉVISION ATELIER → la série est placée (ou retirée) chez ce gars, ce jour-là
     if (typeof PA_ONGLETS !== 'undefined' && sh.getName() === PA_ONGLETS.prevision) { pagSurEdition_(ss, sh, e.range, e.value, e.oldValue); return; }
+    // Planning 1.19 : une absence tapée dans le calendrier des absences (onglet « CALENDRIER 2026-2027 »)
+    if (typeof caAnneeDeNom_ === 'function' && caAnneeDeNom_(sh.getName())) { cagSurEdition_(ss, sh, e.range); return; }
     if (!plLundiDeNom_(sh.getName())) return;
     // La case « Vérifier la semaine » (ligne 2) : cochée, elle lance la vérification, qui la décoche
     if (e.range.getRow() === PL_S.ligPublier && e.range.getColumn() === PL_S.colVerif && e.range.getNumRows() === 1 && e.range.getNumColumns() === 1) {
@@ -500,13 +515,17 @@ function plgCreerSuivante_(ss) {
   if (deja) { try { if (deja.isSheetHidden()) deja.showSheet(); } catch (err) {} ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
+  // Planning 1.19 : les absences du calendrier, AVANT le versement des placements de l'atelier (une série n'est jamais versée un jour d'absence)
+  let calendrier = { ecrits: 0 };
+  try { if (typeof cagPoserSemaine_ === 'function') calendrier = cagPoserSemaine_(ss, sh, listes); } catch (err) { console.error('créer la semaine suivante, calendrier :', err && err.message); }
   ss.setActiveSheet(sh);
   // Planning 1.6 : les placements gardés pour cette semaine (PRÉVISION ATELIER) y sont écrits tout de suite, puis tout est recompté
   const calcul = reg ? plgRecalculerAtelier_(ss) : null, verses = calcul && calcul.verses ? calcul.verses : 0;
   const nonVerses = calcul ? (calcul.ecarts || []).filter(x => x.indexOf('pas encore versé') > -1) : [];
   return { ok: true, nom: nom, verses: verses, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars' + (renfort.faits.length ? ' (sauf le renfort à l’atelier : ' + renfort.faits.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + ')' : '')
     + ', les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
-    + 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.'
+    + (calendrier.ecrits ? 'Les absences du calendrier sont écrites (' + calendrier.ecrits + ' jour(s)) ; les autres absences n’ont pas été recopiées : à ressaisir.'
+      : 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.')
     + (reg ? ' Les séries d’atelier de la semaine d’avant (B0012…) non plus.' : '')
     + (renfort.remarques.length ? '\n\n⚠ Renfort à l’atelier : ' + renfort.remarques.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + '.' : '')
     + (verses ? '\n\n' + verses + ' placement(s) prévu(s) dans l’onglet PRÉVISION ATELIER ont été écrits dans les cases de l’atelier.' : '')
@@ -1022,6 +1041,9 @@ function plgVerifierAtelier_(ss) {
   try { srgSuivi_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi n’a pas pu être posée (' + String(err && err.message).slice(0, 100) + ').'); }
   // planning 1.10 : l'initiale et la couleur fixes de chaque gars de l'atelier (SALARIÉS, colonnes E et F) — écrites ici, jamais pendant une frappe
   try { plgFixerAtelier_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ Les initiales et les couleurs de l’atelier n’ont pas pu être fixées dans ' + PL_ONGLETS.salaries + ' (' + String(err && err.message).slice(0, 100) + ').'); }
+  // planning 1.19 : le calendrier des absences recompilé (et écrit dans les semaines déjà créées) avant le calcul
+  try { if (typeof cagVerifier_ === 'function') cagVerifier_(ss, plgAujourdhui_()).lignes.forEach(x => installe.push(x)); }
+  catch (err) { installe.push('⚠ Le calendrier des absences n’a pas pu être relu (' + String(err && err.message).slice(0, 100) + ').'); }
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
   const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);

@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte fe7c49679e
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 6125e4e4af
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.18';
+const PL_VERSION = 'Planning Loué 1.19';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -4703,7 +4703,7 @@ function paDemande_(o) {
     if (!ajouter.length && !retirer.length) return;
     if (jour < o.aujourdhui) { refus.push(numero + ', ' + psJour_(jour) + ' : ce jour est passé (il se corrige dans l’onglet de sa semaine)'); return; }
     if (ajouter.length && o.ferie && o.ferie(jour)) { refus.push(numero + ', ' + psJour_(jour) + ' : jour non travaillé (' + o.ferie(jour) + ')'); return; }
-    if (o.absent) ajouter = ajouter.filter(n => { if (!o.absent(n, jour)) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + n + ' est absent ce jour-là'); return false; });
+    if (o.absent) ajouter = ajouter.filter(n => { const lib = o.absent(n, jour); if (!lib) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + paPhraseAbsent_(n, lib)); return false; });
     if (!ajouter.length && !retirer.length) return;
     if (ajouter.length && jour === o.aujourdhui && !srLireAttente_(numero)) leJourMeme = true;
     ops.push({ numero: numero, jour: jour, ajouter: ajouter, retirer: retirer });
@@ -4770,13 +4770,38 @@ function pagOngletsSemaine_(ss) {
   });
 }
 // Les absences acceptées, lues dans l'onglet ABSENCES (le journal) ; {} s'il n'existe pas
+// (planning 1.19) avec celles du CALENDRIER DES ABSENCES (l'onglet compilé, caché) : le calendrier d'abord, les absences acceptées
+// ensuite — une absence acceptée pour toute la journée l'emporte
 function pagAbsences_(ss) { return plMemo_('absences', () => pagAbsencesLues_(ss)); }
-function pagAbsencesLues_(ss) {
+function pagAbsencesLues_(ss) { return paAbsences_(pagLignesCalendrier_(ss).concat(pagLignesAbsences_(ss))); }
+function pagLignesAbsences_(ss) {
   try {
     const sh = ss.getSheetByName(PL_ONGLETS.absences), n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
-    return n ? paAbsences_(sh.getRange(2, 1, Math.min(n, 2000), 6).getValues()) : {};
-  } catch (err) { console.error('prévision atelier, absences :', err && err.message); return {}; }
+    return n ? sh.getRange(2, 1, Math.min(n, 2000), 6).getValues() : [];
+  } catch (err) { console.error('prévision atelier, absences :', err && err.message); return []; }
 }
+function pagLignesCalendrier_(ss) {
+  try {
+    const sh = typeof CA_LU !== 'undefined' ? ss.getSheetByName(CA_LU) : null, n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    return n ? sh.getRange(2, 1, Math.min(n, 6000), 6).getValues() : [];
+  } catch (err) { console.error('prévision atelier, calendrier des absences :', err && err.message); return []; }
+}
+// (planning 1.19) le CALENDRIER DES ABSENCES (planning/Calendrier.gs, programme du planning) : ses onglets d'année et l'onglet compilé
+// sont connus des deux programmes (le programme de publication lit les absences compilées et range les onglets)
+const CA_PREFIXE = 'CALENDRIER ';
+const CA_LU = 'CALENDRIER (lu par le programme)';
+function caAnneeDeNom_(nom) {
+  const m = /^CALENDRIER (\d{4})-(\d{4})$/.exec(String(nom || ''));
+  return m && Number(m[2]) === Number(m[1]) + 1 ? Number(m[1]) : 0;
+}
+// (planning 1.19) ce qui se dit d'un gars absent : « Paul M. est en formation ce jour-là » (l'absence lue dans la case ou le calendrier)
+function paPhraseAbsent_(nom, libelle) {
+  const p = plNorm_(plPart_(plTexte_(libelle)).texte);
+  const phrases = { formation: 'est en formation', ecole: 'est à l’école', conges: 'est en congés', rtt: 'est en RTT', recuperation: 'est en récupération', ferie: 'ne travaille pas (férié)' };
+  return nom + ' ' + (phrases[p] || 'est absent') + ' ce jour-là';
+}
+// L'absence d'une case de semaine (« Formation », « ½ Congés »), ou ''
+function paAbsenceDeCase_(valeur) { const l = plMorceaux_(valeur).filter(x => plEstAbsence_(plPart_(x).texte))[0]; return l ? plPart_(l).texte : ''; }
 // Appelée par le calcul des états (srgCalculer_), juste après la lecture des semaines : ajoute à « lues » les semaines pas encore
 // créées, fabriquées d'après PLACEMENTS À VENIR. UNE SEMAINE N'EST FABRIQUÉE QUE SI son onglet n'existe pas ET qu'elle est APRÈS la
 // semaine en cours (un placement gardé ne fait jamais passer une série « en cours »). Tout autre placement gardé (son onglet
@@ -5058,12 +5083,17 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const ancienne = avantLignes >= PA_G.ligCharge && !paDisposition_(avant);
   if (ancienne) { try { pagPresenter_(sh, true); } catch (err) { console.error('prévision atelier, nouvelle disposition :', err && err.message); } }
   // la ligne « ➕ » : ce que Franck y a tapé (chantier, type, désignation, délai, heures) est remis tel quel, où que soit la ligne
+  let brouillonAvant = -1;
+  const reprendreBrouillon = ligne => {
+    PA_BROUILLON_SAISIE.forEach(col => { const v = ligne[col - 1]; g.valeurs[g.ligBrouillon - 1][col - 1] = v === null || v === undefined ? '' : v; });
+    const a = ligne[PA_G.colCdt - 1];
+    g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : ''));      // (planning 1.18)
+  };
   if (g.ligBrouillon && !ancienne && !(options && options.brouillonVide)) {
     let b = -1;
     const titresAvant = avant.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => texte((r || [])[k]) === x));
     if (titresAvant > -1) b = paLigneBrouillon_(avant, titresAvant + 2) - 1;
-    if (b > -1) PA_BROUILLON_SAISIE.forEach(col => { const v = avant[b][col - 1]; g.valeurs[g.ligBrouillon - 1][col - 1] = v === null || v === undefined ? '' : v; });
-    if (b > -1) { const a = avant[b][PA_G.colCdt - 1]; g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : '')); }      // (planning 1.18)
+    if (b > -1) { reprendreBrouillon(avant[b]); brouillonAvant = b; }
   }
   // options.saisie : un rectangle, ou plusieurs (planning 1.9 : plusieurs saisies en file sont écrites en un seul passage)
   const rects = options && options.saisie ? (Array.isArray(options.saisie) ? options.saisie.slice() : [options.saisie]) : null;
@@ -5092,6 +5122,22 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const attendues = [];
   if (memesLignes && !force && rects) {
     for (let i = g.lig1 - 1; i < nb; i++) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (!dansSaisie(i, k) && texte(g.valeurs[i][k]) !== texte(avant[i][k])) attendues.push([i, k]);
+  }
+  // (planning 1.19) LES SAISIES DE GAUCHE EN FILE (Qté, heures, délai…, pas encore écrites dans SÉRIES) : la case garde ce qui a été
+  // tapé, en gris, jusqu'à ce que son tour vienne — retrouvée par sa SÉRIE (la ligne a pu bouger), jamais par sa place
+  if (rects && !force && typeof pagFileGCases_ === 'function') {
+    let enFile = {};
+    try { enFile = pagFileGCases_(g.lundi0); } catch (err) { enFile = {}; }
+    if (Object.keys(enFile).length) {
+      const cle = v => { const lu = srLireNumero_(v); return lu && !lu.reste ? lu.numero : srEtiquetteDeNumero_(v); };
+      const ligneAvant = {};
+      for (let i = PA_G.ligCharge; i < avant.length; i++) { const n = cle(avant[i][PA_G.colNumero - 1]); if (n && ligneAvant[n] === undefined) ligneAvant[n] = i; }
+      for (let i = g.lig1 - 1; i < nb; i++) {
+        const n = cle(g.valeurs[i][PA_G.colNumero - 1]), ia = n ? ligneAvant[n] : undefined;
+        if (ia === undefined) continue;
+        for (let k = 0; k < PA_G.nbGauche; k++) if (enFile[n + '|' + (k + 1)] && !dansSaisie(i, k)) { g.valeurs[i][k] = avant[ia][k]; g.couleurs[i][k] = PA_TEXTE.gris; }
+      }
+    }
   }
   // (relecture du 10/12/2026) la minute ne court que si ce sont LES MÊMES cases qui attendent : pendant une longue série de
   // frappes, les cases en attente changent à chaque passage, et rien n'est remis à zéro sous les doigts de Franck.
@@ -5159,6 +5205,9 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     try { sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@'); sh.getRange(1, PA_G.colFaite, sh.getMaxRows(), 1).setNumberFormat('@'); }
     catch (err) { console.error('prévision atelier, format :', err && err.message); }
   }
+  // (planning 1.19) une réécriture complète relit la ligne « ➕ » juste avant d'écrire : une case tapée pendant ce passage (la ligne
+  // « ➕ » n'attend plus le verrou) n'est pas effacée
+  if (complet && brouillonAvant > -1) { try { reprendreBrouillon(sh.getRange(brouillonAvant + 1, 1, 1, g.nbCol).getValues()[0]); } catch (err) { console.error('prévision atelier, ligne ➕ :', err && err.message); } }
   if (complet) zone.setValues(g.valeurs);
   else morceaux.forEach(m => sh.getRange(m[0], m[1], m[2].length, m[2][0].length).setValues(m[2]));
   // (planning 1.12) les alertes : les notes de la colonne « N° » (une ligne partie perd la sienne)
@@ -5420,10 +5469,13 @@ function pagLire_(ss, aujourdhui) {
   if (!reg) return null;
   const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques), aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques);
   if (!aVenir) return null;
-  // absent(nom, jour) : une absence entière, lue dans la case de la semaine (créée ou fabriquée)
+  // absent(nom, jour) : une absence entière, lue dans la case de la semaine (créée ou fabriquée) — (planning 1.19) ou dans le calendrier
+  // des absences / les absences acceptées (une case déjà remplie n'a pas pu la recevoir) ; rend son appellation (« Formation »), ou ''
   const absent = (nom, jour) => {
     const s = lues.semaines.filter(x => x.lundi === plLundi_(jour))[0], g = s ? s.atelier.filter(x => plNorm_(x.nom) === plNorm_(nom))[0] : null;
-    return !!g && pvCase_(g.jours[psJourSemaine_(jour)], reg.parNumero).absence >= 1 && !psFerie_(jour, {});
+    if (g && pvCase_(g.jours[psJourSemaine_(jour)], reg.parNumero).absence >= 1 && !psFerie_(jour, {})) return paAbsenceDeCase_(g.jours[psJourSemaine_(jour)]) || 'Absent';
+    const a = (pagAbsences_(ss)[plNorm_(nom)] || {})[jour] || '';
+    return a && !plPart_(a).quarts ? a : '';
   };
   return { reg: reg, lues: lues, aVenir: aVenir, gars: pagGars_(lues, aVenir), placements: paPlacements_(lues.semaines, reg.parNumero), ferie: pagFerie_(ss), absent: absent, remarques: remarques };
 }
@@ -5646,12 +5698,13 @@ function ogConnus_() {
     suite: liste([cd.recues, cd.fournisseurs, sr.faites, sr.anciennes]),
     planning: liste([OG_ACCUEIL, pl.affiche]),
     atelier: liste([pa.prevision, sr.series, sr.faites, sr.anciennes, cd.commandes, cd.aCommander, cd.recues, cd.fournisseurs]),
-    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire, sr.comparer]),
+    technique: liste([pl.listes, pl.salaries, pl.appli, pl.absences, pl.historique, sr.reglages, pa.memoire, sr.comparer, typeof CA_LU !== 'undefined' ? CA_LU : '']),
     quoiTechnique: liste([[pl.listes, 'Les chantiers, les tâches, les véhicules, les noms courts'], [pl.salaries, 'Les gars, leur équipe, leur véhicule habituel'],
       [sr.reglages, 'Les types de séries, les réglages des commandes, les temps de la prévision, le point du lundi'], [pl.absences, 'Les absences acceptées (écrites par l’appli)'],
       [pl.historique, 'Les anciennes semaines'], [pl.appli, 'Ce que lit l’appli (ne pas modifier)'],
       [pa.memoire, 'Les placements d’atelier des semaines pas encore créées (écrit par le programme)'],
-      [sr.comparer, 'Le dernier résultat du menu « Comparer prévu / réalisé » (refait par le menu)']].map(x => (x[0] ? x : null))),
+      [sr.comparer, 'Le dernier résultat du menu « Comparer prévu / réalisé » (refait par le menu)'],
+      [typeof CA_LU !== 'undefined' ? CA_LU : '', 'Le calendrier des absences, tel que le programme le lit (refait à chaque saisie)']].map(x => (x[0] ? x : null))),
     quoi: liste([[pa.prevision, 'Les séries à faire, jour par jour, et la charge de l’atelier'], [sr.series, 'Les séries d’atelier : à planifier, planifiées, en cours'], [cd.commandes, 'Le suivi de toutes les commandes'],
       [cd.aCommander, 'Ce qui reste à commander'], [pl.affiche, 'L’affiche de la semaine, à imprimer'],
       [cd.recues, 'Les commandes reçues'], [cd.fournisseurs, 'Les fournisseurs et leurs délais habituels'], [sr.faites, 'Les séries terminées'],
@@ -5661,6 +5714,7 @@ function ogConnus_() {
 function ogFamille_(nom, connus) {
   const k = connus || ogConnus_();
   if (plLundiDeNom_(nom) || k.planning.indexOf(nom) > -1) return 'planning';
+  if (typeof caAnneeDeNom_ === 'function' && caAnneeDeNom_(nom)) return 'planning';      // (planning 1.19) le calendrier des absences
   if (k.atelier.indexOf(nom) > -1) return 'atelier';
   if (k.technique.indexOf(nom) > -1) return 'technique';
   return '';
@@ -5682,6 +5736,7 @@ function ogPlan_(onglets, aujourdhui) {
     else if (k.tete.indexOf(nom) > -1) rang = 3 + k.tete.indexOf(nom);
     else if (lundi && lundi > suivant) { rang = 10; cle = lundi; }
     else if (lundi && lundi === dernier) rang = 11;
+    else if (typeof caAnneeDeNom_ === 'function' && caAnneeDeNom_(nom)) { rang = 12; cle = nom; }      // (planning 1.19) après les semaines
     else if (k.suite.indexOf(nom) > -1) rang = 20 + k.suite.indexOf(nom);
     return { nom: nom, i: i, lundi: lundi, famille: famille, cache: !!o.cache, aMasquer: famille === 'technique' || (!!lundi && lundi < dernier), rang: rang, cle: cle };
   });

@@ -696,7 +696,7 @@ function paDemande_(o) {
     if (!ajouter.length && !retirer.length) return;
     if (jour < o.aujourdhui) { refus.push(numero + ', ' + psJour_(jour) + ' : ce jour est passé (il se corrige dans l’onglet de sa semaine)'); return; }
     if (ajouter.length && o.ferie && o.ferie(jour)) { refus.push(numero + ', ' + psJour_(jour) + ' : jour non travaillé (' + o.ferie(jour) + ')'); return; }
-    if (o.absent) ajouter = ajouter.filter(n => { if (!o.absent(n, jour)) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + n + ' est absent ce jour-là'); return false; });
+    if (o.absent) ajouter = ajouter.filter(n => { const lib = o.absent(n, jour); if (!lib) return true; refus.push(numero + ', ' + psJour_(jour) + ' : ' + paPhraseAbsent_(n, lib)); return false; });
     if (!ajouter.length && !retirer.length) return;
     if (ajouter.length && jour === o.aujourdhui && !srLireAttente_(numero)) leJourMeme = true;
     ops.push({ numero: numero, jour: jour, ajouter: ajouter, retirer: retirer });
@@ -763,13 +763,38 @@ function pagOngletsSemaine_(ss) {
   });
 }
 // Les absences acceptées, lues dans l'onglet ABSENCES (le journal) ; {} s'il n'existe pas
+// (planning 1.19) avec celles du CALENDRIER DES ABSENCES (l'onglet compilé, caché) : le calendrier d'abord, les absences acceptées
+// ensuite — une absence acceptée pour toute la journée l'emporte
 function pagAbsences_(ss) { return plMemo_('absences', () => pagAbsencesLues_(ss)); }
-function pagAbsencesLues_(ss) {
+function pagAbsencesLues_(ss) { return paAbsences_(pagLignesCalendrier_(ss).concat(pagLignesAbsences_(ss))); }
+function pagLignesAbsences_(ss) {
   try {
     const sh = ss.getSheetByName(PL_ONGLETS.absences), n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
-    return n ? paAbsences_(sh.getRange(2, 1, Math.min(n, 2000), 6).getValues()) : {};
-  } catch (err) { console.error('prévision atelier, absences :', err && err.message); return {}; }
+    return n ? sh.getRange(2, 1, Math.min(n, 2000), 6).getValues() : [];
+  } catch (err) { console.error('prévision atelier, absences :', err && err.message); return []; }
 }
+function pagLignesCalendrier_(ss) {
+  try {
+    const sh = typeof CA_LU !== 'undefined' ? ss.getSheetByName(CA_LU) : null, n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    return n ? sh.getRange(2, 1, Math.min(n, 6000), 6).getValues() : [];
+  } catch (err) { console.error('prévision atelier, calendrier des absences :', err && err.message); return []; }
+}
+// (planning 1.19) le CALENDRIER DES ABSENCES (planning/Calendrier.gs, programme du planning) : ses onglets d'année et l'onglet compilé
+// sont connus des deux programmes (le programme de publication lit les absences compilées et range les onglets)
+const CA_PREFIXE = 'CALENDRIER ';
+const CA_LU = 'CALENDRIER (lu par le programme)';
+function caAnneeDeNom_(nom) {
+  const m = /^CALENDRIER (\d{4})-(\d{4})$/.exec(String(nom || ''));
+  return m && Number(m[2]) === Number(m[1]) + 1 ? Number(m[1]) : 0;
+}
+// (planning 1.19) ce qui se dit d'un gars absent : « Paul M. est en formation ce jour-là » (l'absence lue dans la case ou le calendrier)
+function paPhraseAbsent_(nom, libelle) {
+  const p = plNorm_(plPart_(plTexte_(libelle)).texte);
+  const phrases = { formation: 'est en formation', ecole: 'est à l’école', conges: 'est en congés', rtt: 'est en RTT', recuperation: 'est en récupération', ferie: 'ne travaille pas (férié)' };
+  return nom + ' ' + (phrases[p] || 'est absent') + ' ce jour-là';
+}
+// L'absence d'une case de semaine (« Formation », « ½ Congés »), ou ''
+function paAbsenceDeCase_(valeur) { const l = plMorceaux_(valeur).filter(x => plEstAbsence_(plPart_(x).texte))[0]; return l ? plPart_(l).texte : ''; }
 // Appelée par le calcul des états (srgCalculer_), juste après la lecture des semaines : ajoute à « lues » les semaines pas encore
 // créées, fabriquées d'après PLACEMENTS À VENIR. UNE SEMAINE N'EST FABRIQUÉE QUE SI son onglet n'existe pas ET qu'elle est APRÈS la
 // semaine en cours (un placement gardé ne fait jamais passer une série « en cours »). Tout autre placement gardé (son onglet
@@ -1437,10 +1462,13 @@ function pagLire_(ss, aujourdhui) {
   if (!reg) return null;
   const remarques = [], lues = srgSemaines_(ss, aujourdhui, remarques), aVenir = pagAVenir_(ss, reg, lues, aujourdhui, remarques);
   if (!aVenir) return null;
-  // absent(nom, jour) : une absence entière, lue dans la case de la semaine (créée ou fabriquée)
+  // absent(nom, jour) : une absence entière, lue dans la case de la semaine (créée ou fabriquée) — (planning 1.19) ou dans le calendrier
+  // des absences / les absences acceptées (une case déjà remplie n'a pas pu la recevoir) ; rend son appellation (« Formation »), ou ''
   const absent = (nom, jour) => {
     const s = lues.semaines.filter(x => x.lundi === plLundi_(jour))[0], g = s ? s.atelier.filter(x => plNorm_(x.nom) === plNorm_(nom))[0] : null;
-    return !!g && pvCase_(g.jours[psJourSemaine_(jour)], reg.parNumero).absence >= 1 && !psFerie_(jour, {});
+    if (g && pvCase_(g.jours[psJourSemaine_(jour)], reg.parNumero).absence >= 1 && !psFerie_(jour, {})) return paAbsenceDeCase_(g.jours[psJourSemaine_(jour)]) || 'Absent';
+    const a = (pagAbsences_(ss)[plNorm_(nom)] || {})[jour] || '';
+    return a && !plPart_(a).quarts ? a : '';
   };
   return { reg: reg, lues: lues, aVenir: aVenir, gars: pagGars_(lues, aVenir), placements: paPlacements_(lues.semaines, reg.parNumero), ferie: pagFerie_(ss), absent: absent, remarques: remarques };
 }

@@ -55,7 +55,7 @@ function pagAppliquerSemaine_(ss, sh, ops, o) {
       if (l < 1) { echec(op, nom, l === 0 ? nom + ' est écrit deux fois dans la semaine ' + sh.getName() : nom + ' n’est pas dans l’atelier de la semaine ' + sh.getName()); return; }
       const avant = plMorceaux_(valeurs[l - 1][col - 1]).join('\n'), c = pvCase_(avant, o.reg.parNumero);
       if (c.series.indexOf(op.numero) > -1) return;                       // déjà là : rien à faire (le versement peut être rejoué)
-      if (c.absence >= 1) { echec(op, nom, nom + ' est absent ce jour-là'); return; }
+      if (c.absence >= 1) { echec(op, nom, paPhraseAbsent_(nom, paAbsenceDeCase_(avant) || 'Absent')); return; }
       if (!o.sansLimite && c.series.length + (c.autre ? 1 : 0) >= PS_MAX.blocs) { echec(op, nom, 'la case de ' + nom + ' contient déjà ' + PS_MAX.blocs + ' travaux'); return; }
       ecrire(l, paAjouter_(avant, t.tache, t.ligne, op.numero, o.reg.parNumero));
     });
@@ -234,7 +234,7 @@ function pagAppliquer_(ss, ops, ctx, o) {
           refus.push(ou(op) + ' : ' + nom + (rf ? ' n’est en renfort à l’atelier que de ' + rf.de + ' à ' + rf.a : ' n’est pas dans l’atelier de la dernière semaine créée')); return;
         }
         const a = av.absences[plNorm_(nom)] ? av.absences[plNorm_(nom)][op.jour] : '';
-        if (a && !plPart_(a).quarts) { refus.push(ou(op) + ' : ' + nom + ' est absent ce jour-là (' + a + ')'); return; }
+        if (a && !plPart_(a).quarts) { refus.push(ou(op) + ' : ' + paPhraseAbsent_(nom, a)); return; }
         if (entrees.some(e => e.numero === op.numero && e.jour === op.jour && plNorm_(e.nom) === plNorm_(nom))) return;
         const neuve = { numero: op.numero, jour: op.jour, nom: nom, probleme: '' };
         if (srLireAttente_(op.numero)) neuve.etiquette = op.numero;
@@ -1079,7 +1079,7 @@ function pagPlacerSelection_(ss, ui, curseur) {
   curseur.jours.forEach(jour => {
     if (jour < aujourdhui) { refus.push(psJour_(jour) + ' : jour passé'); return; }
     if (ctx.ferie(jour)) { refus.push(psJour_(jour) + ' : ' + (ctx.ferie(jour) === PS_VENDREDI ? 'pas de fabrication le vendredi' : 'férié')); return; }
-    if (ctx.absent(nom, jour)) { refus.push(psJour_(jour) + ' : ' + nom + ' est absent'); return; }
+    const lib = ctx.absent(nom, jour); if (lib) { refus.push(psJour_(jour) + ' : ' + paPhraseAbsent_(nom, lib)); return; }
     if (((ctx.placements[curseur.numero]) || []).some(p => p.jour === jour && plNorm_(p.nom) === plNorm_(nom))) return;
     ops.push({ numero: curseur.numero, jour: jour, ajouter: [nom], retirer: [] });
   });

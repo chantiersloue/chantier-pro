@@ -16,7 +16,7 @@ function test(nom, fn) {
   try { fn(); reussis++; console.log('  ✓ ' + nom); }
   catch (e) { console.log('  ✗ ' + nom + '\n    ' + String(e.stack || e.message).split('\n').slice(0, 8).join('\n    ')); process.exitCode = 1; }
 }
-const COMMUNS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs'];
+const COMMUNS = ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs', 'Calendrier.gs'];
 const FICHIERS = COMMUNS.concat(['Affiche.gs', 'PrevisionSaisie.gs', 'Placer.gs', 'Planning.gs']);
 const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }); return charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Prevision.gs', 'PrevisionAtelier.gs']); };
 const REG = { 'B0012': { numero: 'B0012' }, 'B0203': { numero: 'B0203' } };
@@ -332,7 +332,7 @@ test('les refus : jour passé, initiale inconnue, jour férié, gars absent, tro
   assert.ok(/« z » n’est pas l’initiale d’un gars/.test(p.frappe('B0012', '2026-11-24', 'z')[0]));
   assert.ok(/jour non travaillé \(Noël\)/.test(p.frappe('B0012', '2026-12-25', 'p')[0]));
   p.taper('2026-S48', 'Paul M.', 0, 'Congés');
-  assert.ok(/Paul M\. est absent ce jour-là/.test(p.frappe('B0012', '2026-11-23', 'p')[0]));
+  assert.ok(/Paul M\. est en congés ce jour-là/.test(p.frappe('B0012', '2026-11-23', 'p')[0]));      // (planning 1.19 : l'absence est nommée)
   p.ss.getSheetByName('2026-S48').getRange(p.ligneDe('2026-S48', 'Thomas R.'), 3).setValue('B0103 Étag. 903\nB0050 Huiss. 903\nRangement');      // deux séries et autre chose : 3 travaux
   assert.ok(/contient déjà 3 travaux/.test(p.frappe('B0012', '2026-11-23', 't')[0]), j(p.toasts()));
   egal([p.caseDe('B0012', '2026-11-23'), p.caseDe('B0012', '2026-11-24'), p.caseDe('B0012', '2026-12-25'), p.serie('B0012')[4], p.mem()], ['', '', '', 'à planifier', []]);
@@ -346,7 +346,7 @@ test('les refus : jour passé, initiale inconnue, jour férié, gars absent, tro
 test('une absence acceptée (journal ABSENCES) dans une semaine pas encore créée : le placement est refusé, et le disponible baisse', () => {
   const p = installe();
   p.ss.insertSheet('ABSENCES').getRange(1, 1, 2, 6).setValues([['Numéro', 'Nom (planning)', 'Du', 'Au', 'Durée', 'Appellation'], ['A1', 'Paul M.', '2026-12-07', '2026-12-08', 'journée', 'Congés']]);
-  assert.ok(/Paul M\. est absent ce jour-là/.test(p.frappe('B0012', '2026-12-08', 'p')[0]), j(p.toasts()));
+  assert.ok(/Paul M\. est en congés ce jour-là/.test(p.frappe('B0012', '2026-12-08', 'p')[0]), j(p.toasts()));
   egal([p.mem(), p.charge('Paul M.', '2026-12-07'), p.charge('Thomas R.', '2026-12-07')], [[], '0/3', '0/5']);
   egal(p.frappe('B0012', '2026-12-09', 'p'), []);
   egal(p.charge('Paul M.', '2026-12-07'), '1/3');
@@ -494,7 +494,7 @@ test('« Placer une série… » sur plusieurs cases sélectionnées : ces jours
   p.g.ui.reponses = [{ bouton: 'OK', texte: 't' }]; p.g.ui.alertes.length = 0;
   const r = p.ctx.menuPlacerSerie();
   egal([r.faits, r.refus.length], [4, 1]);
-  assert.ok(/mer\. 25\/11 : Thomas R\. est absent/.test(r.message), r.message);
+  assert.ok(/mer\. 25\/11 : Thomas R\. est en congés/.test(r.message), r.message);
   egal([p.cases('2026-S48', 'Thomas R.').slice(1), p.mem()], [['Préparation\nB0103 Étag. 903', 'Congés', 'Préparation\nB0103 Étag. 903', 'Préparation\nB0103 Étag. 903'], [['B0103', '2026-11-30', 'Thomas R.', '']]]);
 });
 test('un placement gardé plus loin que les 24 semaines affichées : compté dans les jours placés, pas encore dessiné, et c’est dit', () => {
@@ -2767,6 +2767,99 @@ test('(1.19) la ligne « ➕ » n’attend plus le verrou : une case tapée est 
   p.calculer({ force: true });
   egal(p.pa().lignes[b.lb() - 1].slice(0, 3), ['➕ P', 'LES LILAS', 'Plinthes']);
   egal(p.erreurs(), []);
+});
+
+console.log('\nPlanning 1.19 — le calendrier des absences connues d’avance');
+const CAL = 'CALENDRIER 2026-2027', CAL_LU = 'CALENDRIER (lu par le programme)';
+test('(1.19) les règles du calendrier : les codes (½, 1/2, /2, minuscules, mots entiers), l’année scolaire sans chevauchement, les jours compilés en périodes, une case de semaine jamais écrasée', () => {
+  const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }), c = charger(g, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Prevision.gs', 'PrevisionAtelier.gs', 'Calendrier.gs']);
+  const code = v => { const x = c.caCode_(v); return x === null ? null : (x.inconnu ? '?' + x.texte : x.propre + ':' + x.libelle); };
+  egal(['f', ' 1/2 f ', 'F/2', '½e', 'rc', 'Rc', 'formation', 'École', 'récup', 'zz', '', null].map(code),
+    ['F:Formation', '½F:Formation', '½F:Formation', '½E:École', 'Rc:Récupération', 'Rc:Récupération', 'F:Formation', 'E:École', 'Rc:Récupération', '?zz', null, null]);
+  const b = c.caBornes_(2026), b2 = c.caBornes_(2027);
+  egal([b.nom, b.lundi, b.fin, b.jours.length, b2.lundi, b.fin < b2.lundi], ['CALENDRIER 2026-2027', '2026-08-31', '2027-08-27', 260, '2027-08-30', true]);
+  egal(['2026-12-15', '2026-08-31', '2026-08-28', '2027-08-27', '2027-08-30'].map(x => c.caAnneeDe_(x)), [2026, 2026, 2025, 2026, 2027]);
+  egal([c.caAnneeDeNom_('CALENDRIER 2026-2027'), c.caAnneeDeNom_('CALENDRIER 2026-2028'), c.caAnneeDeNom_(CAL_LU), c.caEtiquette_('2026-08-31'), c.caSemaine_('2026-08-31'), c.caSemaine_('2026-09-01')],
+    [2026, 0, 0, 'lu 31/08', 'S36', '']);
+  egal(c.caCompiles_([{ nom: 'Paul M.', jour: '2026-12-21', libelle: 'Formation', demi: false }, { nom: 'Paul M.', jour: '2026-12-18', libelle: 'Formation', demi: false },
+    { nom: 'Paul M.', jour: '2026-12-22', libelle: 'Congés', demi: false }, { nom: 'Thomas R.', jour: '2026-12-18', libelle: 'École', demi: true }]),
+    [['calendrier', 'Paul M.', '2026-12-18', '2026-12-21', 'journée', 'Formation'], ['calendrier', 'Paul M.', '2026-12-22', '2026-12-22', 'journée', 'Congés'],
+      ['calendrier', 'Thomas R.', '2026-12-18', '2026-12-18', 'matin', 'École']], 'vendredi puis lundi : une seule période');
+  const F = { libelle: 'Formation', demi: false }, C = { libelle: 'Congés', demi: false }, dF = { libelle: 'Formation', demi: true };
+  const cas = (v, a, n, acc) => { const x = c.caCase_(v, a, n, acc || ''); return [x.valeur, x.change, !!x.signal]; };
+  egal([cas('', null, F), cas('901 LES TILLEULS', null, F), cas('Formation', F, C), cas('Formation', F, null), cas('Formation', F, null, 'Formation'),
+    cas('Férié', null, F), cas('½ Formation', null, dF), cas('', null, dF), cas('Formation\n901 LES TILLEULS', F, null)],
+    [['Formation', true, false], ['901 LES TILLEULS', false, true], ['Congés', true, false], ['', true, false], ['Formation', false, true],
+      ['Férié', false, false], ['½ Formation', false, false], ['½ Formation', true, false], ['Formation\n901 LES TILLEULS', false, true]]);
+  egal(['Formation', 'École', '½ Congés', 'RTT', 'Récupération', 'Absent', 'Férié'].map(x => c.paPhraseAbsent_('Paul M.', x)),
+    ['Paul M. est en formation ce jour-là', 'Paul M. est à l’école ce jour-là', 'Paul M. est en congés ce jour-là', 'Paul M. est en RTT ce jour-là',
+      'Paul M. est en récupération ce jour-là', 'Paul M. est absent ce jour-là', 'Paul M. ne travaille pas (férié) ce jour-là']);
+});
+const calendrier = p => {
+  p.ctx.menuCalendrier();
+  const cal = p.g.onglet('PLANNING', CAL), sh = p.ss.getSheetByName(CAL), jours = p.ctx.caBornes_(2026).jours;
+  const col = iso => 3 + jours.indexOf(iso), ligne = gars => cal.lignes.findIndex(x => x[0] === gars) + 1;
+  const taper = (gars, iso, v) => { p.g.journal.length = 0; const x = sh.getRange(ligne(gars), col(iso)); x.setValue(v); return p.ctx.cagSurEdition_(p.ss, sh, x); };
+  const lu = () => (p.g.onglet('PLANNING', CAL_LU) ? p.g.onglet('PLANNING', CAL_LU).lignes.slice(1).filter(x => x && x[1]).map(x => x.slice(0, 6)) : []);
+  return { cal, sh, col, ligne, taper, lu, de: (gars, iso) => String(cal.lignes[ligne(gars) - 1][col(iso) - 1] || '') };
+};
+test('(1.19) le menu crée l’onglet de l’année : les gars de SALARIÉS et leur équipe, les semaines et les dates, la liste des codes ; relancé, il complète sans rien retirer ; l’année suivante se crée vide', () => {
+  const p = installe(), k = calendrier(p);
+  assert.ok(k.cal, j(p.g.noms('PLANNING')));
+  egal([k.cal.lignes[1].slice(0, 3), k.cal.lignes[2].slice(2, 4), k.cal.lignes[k.ligne('Paul M.') - 1][1], k.cal.lignes[k.ligne('Thomas R.') - 1][1]],
+    [['Gars', 'Équipe', 'S36'], ['lu 31/08', 'ma 01/09'], 'Atelier', 'Atelier']);
+  assert.ok(/est créé/.test(p.g.ui.alertes[p.g.ui.alertes.length - 1].texte), j(p.g.ui.alertes));
+  const avant = k.cal.lignes.filter(x => x[0]).length;
+  p.ctx.menuCalendrier();
+  egal(k.cal.lignes.filter(x => x[0]).length, avant, 'relancé : rien en double');
+  p.ctx.menuCalendrierSuivant();
+  const s = p.g.onglet('PLANNING', 'CALENDRIER 2027-2028');
+  egal([s.lignes[2][2], s.lignes.slice(3).every(r => r.slice(2).every(v => v === '' || v === undefined))], ['lu 30/08', true]);
+  p.ctx.menuCalendrierSuivant();
+  assert.ok(/existe déjà/.test(p.g.ui.alertes[p.g.ui.alertes.length - 1].texte));
+  egal(p.g.ui.alertes.filter(x => /Pas fait/.test(x.texte)), []);
+  egal(p.erreurs(), []);
+});
+test('(1.19) une absence tapée : « f » devient « F », elle est compilée, écrite dans la case VIDE d’une semaine déjà créée ; la prévision refuse ce gars ce jour-là (« est en formation ») ; effacée : la case est vidée', () => {
+  const p = installe(), k = calendrier(p);
+  egal(k.taper('Paul M.', '2026-11-25', 'f'), 'recalculé');
+  egal([k.de('Paul M.', '2026-11-25'), k.lu()], ['F', [['calendrier', 'Paul M.', '2026-11-25', '2026-11-25', 'journée', 'Formation']]]);
+  egal(p.cases('2026-S48', 'Paul M.')[2], 'Formation');
+  assert.ok(/Paul M\. est en formation ce jour-là/.test(p.frappe('B0012', '2026-11-25', 'p').join(' ')), j(p.toasts()));
+  // une case déjà remplie n'est jamais écrasée : c'est dit
+  p.frappe('B0012', '2026-11-26', 'p');
+  const plein = p.cases('2026-S48', 'Paul M.')[3];
+  assert.ok(plein.indexOf('B0012') > -1, plein);
+  k.taper('Paul M.', '2026-11-26', '1/2 c');
+  egal([k.de('Paul M.', '2026-11-26'), p.cases('2026-S48', 'Paul M.')[3]], ['½C', plein]);
+  assert.ok(/contient déjà/.test(p.toasts().join(' ')), j(p.toasts()));
+  // un code inconnu : dit, pas compté
+  k.taper('Paul M.', '2026-11-27', 'zz');
+  assert.ok(/Pas un code/.test(p.toasts().join(' ')), j(p.toasts()));
+  // effacée : la case de la semaine est vidée
+  k.taper('Paul M.', '2026-11-25', '');
+  egal([p.cases('2026-S48', 'Paul M.')[2], k.lu().length], ['', 1]);
+  egal(p.erreurs(), []);
+});
+test('(1.19) une semaine pas encore créée : l’absence compte tout de suite (placement refusé), puis « Créer la semaine suivante » l’écrit dans la case, à la place du chantier recopié', () => {
+  const p = installe(), k = calendrier(p);
+  k.taper('Paul M.', '2026-12-02', 'F');
+  assert.ok(/Paul M\. est en formation ce jour-là/.test(p.frappe('B0012', '2026-12-02', 'p').join(' ')), j(p.toasts()));
+  p.ss.setActiveSheet(p.ss.getSheetByName('2026-S48'));
+  p.ctx.menuSemaineSuivante();
+  egal(p.cases('2026-S49', 'Paul M.')[2], 'Formation');
+  assert.ok(/absences du calendrier sont écrites \(1 jour/.test(p.g.ui.alertes[p.g.ui.alertes.length - 1].texte), j(p.g.ui.alertes));
+  egal(p.erreurs(), []);
+});
+test('(1.19) une rafale dans le calendrier : chaque frappe compile, mais la charge (le long calcul) n’est refaite qu’UNE fois, par la dernière', () => {
+  const p = installe(), k = calendrier(p);
+  let calculs = 0;
+  const srg = p.ctx.srgCalculer_;
+  p.ctx.srgCalculer_ = function () { calculs++; return srg.apply(this, arguments); };
+  let r2 = '';
+  p.g.pendantVerrou = () => { r2 = k.taper('Thomas R.', '2026-11-26', 'E'); };
+  const r1 = k.taper('Paul M.', '2026-11-25', 'F');
+  egal([r2, r1, calculs, k.lu().length], ['recalculé', 'rien', 1, 2]);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
