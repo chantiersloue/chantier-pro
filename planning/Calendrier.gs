@@ -40,14 +40,16 @@ function caEtiquette_(jour) { return CA_JOURS[(plDate_(jour).getUTCDay() + 6) % 
 function caSemaine_(jour) { return (plDate_(jour).getUTCDay() + 6) % 7 === 0 ? plNomOnglet_(jour).replace(/^\d{4}-/, '') : ''; }
 // Un code tapé → null (case vide), { inconnu, texte }, ou { code, libelle, phrase, fond, demi, propre } (« propre » : comme il s'écrit)
 function caCode_(v) {
-  const brut = v === null || v === undefined ? '' : (Object.prototype.toString.call(v) === '[object Date]' ? '?' + String(v) : String(v));
+  if (Object.prototype.toString.call(v) === '[object Date]') return { inconnu: true, texte: 'une date (tape ½F, pas 1/2 seul)' };
+  const brut = v === null || v === undefined ? '' : String(v);
   let s = plTexte_(brut).replace(/\s+/g, '');
   if (!s) return null;
   let demi = false;
   if (/^(½|1\/2)/.test(s)) { demi = true; s = s.replace(/^(½|1\/2)/, ''); }
   else if (/\/2$/.test(s)) { demi = true; s = s.replace(/\/2$/, ''); }
   const n = plNorm_(s);
-  const c = CA_CODES.filter(x => plNorm_(x.code) === n || plNorm_(x.libelle) === n)[0] || (n === 'recup' ? CA_CODES[4] : null);
+  const autres = { recup: 4, conge: 2, absence: 5 };
+  const c = CA_CODES.filter(x => plNorm_(x.code) === n || plNorm_(x.libelle) === n)[0] || (autres[n] !== undefined ? CA_CODES[autres[n]] : null);
   if (!c) return { inconnu: true, texte: plTexte_(brut).slice(0, 30) };
   return { code: c.code, libelle: c.libelle, phrase: c.phrase, fond: c.fond, demi: demi, propre: (demi ? '½' : '') + c.code };
 }
@@ -59,7 +61,7 @@ function caLire_(valeurs, annee) {
   const dates = v[CA_G.ligDates - 1] || [];
   // les dates de la ligne 3 désignent les colonnes : une colonne insérée ou supprimée décalerait tout — rien n'est lu alors
   if (b.jours.some((j, k) => plTexte_(dates[CA_G.colJour1 - 1 + k]) !== caEtiquette_(j))) {
-    return { entrees: entrees, inconnus: inconnus, noms: noms, erreur: 'les dates de la ligne 3 ne sont plus à leur place (une colonne insérée ou supprimée ?) : rien n’est lu dans cet onglet ; menu « Calendrier des absences » pour le remettre' };
+    return { entrees: entrees, inconnus: inconnus, noms: noms, illisible: true, erreur: 'les dates de la ligne 3 ne sont plus à leur place (une colonne insérée ou supprimée ?). Annule ta dernière action (Ctrl+Z), ou supprime la colonne en trop. En attendant, ses absences déjà prises en compte restent comptées, et tes nouvelles saisies dans cet onglet ne le sont pas' };
   }
   for (let i = CA_G.lig1 - 1; i < v.length; i++) {
     const nom = plTexte_(v[i][CA_G.colNom - 1]);
@@ -144,7 +146,14 @@ function cagLuLire_(ss) {
   return o;
 }
 function cagLuEcrire_(ss, sh, lignes, signature) {
-  if (!sh) { sh = ss.insertSheet(CA_LU); try { sh.hideSheet(); } catch (err) { /* il sera caché par « Ranger les onglets » */ } }
+  if (!sh) {
+    // (relecture) l'onglet créé devient actif : celui où travaille Franck le redevient
+    let actif = null;
+    try { actif = ss.getActiveSheet(); } catch (err) { actif = null; }
+    sh = ss.insertSheet(CA_LU);
+    try { sh.hideSheet(); } catch (err) { /* il sera caché par « Ranger les onglets » */ }
+    try { if (actif) ss.setActiveSheet(actif); } catch (err) { /* rien */ }
+  }
   const n = sh.getLastRow();
   if (n > 1) sh.getRange(2, 1, n - 1, 6).clearContent();
   sh.getRange(1, 1, 1, 8).setNumberFormat('@').setValues([CA_LU_TITRES.concat([signature])]);
@@ -154,27 +163,34 @@ function cagLuEcrire_(ss, sh, lignes, signature) {
   }
   return sh;
 }
-// COMPILER tous les onglets d'année (la grille de la prévision va au-delà du 31 août). Rend { ancien, nouveau, change, inconnus,
-// remarques, onglets, noms } — ancien / nouveau : les cartes avant / après. N'écrit que si quelque chose a changé.
+// L'ordre des lignes compilées (pour comparer avant / après)
+function caTrier_(lignes) {
+  const cle = r => plNorm_(r[1]) + '|' + r[2] + '|' + r[3];
+  return (lignes || []).slice().sort((a, b) => (cle(a) < cle(b) ? -1 : cle(a) > cle(b) ? 1 : 0));
+}
+// COMPILER tous les onglets d'année (la grille de la prévision va au-delà du 31 août). Rend { ancien, nouveau, change, lignes,
+// signature, lu, inconnus, remarques, onglets, noms } — ancien / nouveau : les cartes avant / après. N'ÉCRIT RIEN : l'onglet compilé
+// est écrit par cagAppliquer_, APRÈS les semaines (une exécution coupée en route recommence la fois suivante, rien n'est oublié).
+// (relecture) Un onglet d'année ILLISIBLE (colonne insérée) garde ses absences déjà compilées : rien n'est retiré des semaines.
 function cagCompiler_(ss) {
   const onglets = ss.getSheets().map(sh => ({ sh: sh, annee: caAnneeDeNom_(sh.getName()) })).filter(x => x.annee).sort((a, b) => a.annee - b.annee);
-  const lu = cagLuLire_(ss), vide = { ancien: caCarte_(lu.lignes), nouveau: caCarte_(lu.lignes), change: false, inconnus: [], remarques: [], onglets: 0, noms: [] };
+  const lu = cagLuLire_(ss), vide = { ancien: caCarte_(lu.lignes), nouveau: caCarte_(lu.lignes), change: false, lignes: lu.lignes, signature: lu.signature, lu: lu, inconnus: [], remarques: [], onglets: 0, noms: [] };
   if (!onglets.length && !lu.sh) return vide;
-  const entrees = [], inconnus = [], remarques = [], brut = [], noms = [];
+  const entrees = [], inconnus = [], remarques = [], brut = [], noms = [], gardees = [];
   onglets.forEach(x => {
     const n = x.sh.getLastRow(), m = x.sh.getLastColumn();
     const v = n >= 1 && m >= 1 ? x.sh.getRange(1, 1, n, m).getValues() : [];
     brut.push([x.annee, v.slice(CA_G.ligDates - 1).map(r => r.map(c => plTexte_(String(c))))]);
     const l = caLire_(v, x.annee);
     if (l.erreur) remarques.push('⚠ Onglet ' + x.sh.getName() + ' : ' + l.erreur + '.');
+    if (l.illisible) { const b = caBornes_(x.annee); lu.lignes.filter(r => r[2] >= b.lundi && r[2] <= b.fin).forEach(r => gardees.push(r)); }
     l.entrees.forEach(e => entrees.push(e));
     l.inconnus.forEach(e => inconnus.push(e));
     l.noms.forEach(e => noms.push(e));
   });
-  const signature = plEmpreinte_(JSON.stringify(brut)), lignes = caCompiles_(entrees);
-  const change = JSON.stringify(lignes) !== JSON.stringify(lu.lignes);
-  if (change || lu.signature !== signature || !lu.sh) cagLuEcrire_(ss, lu.sh, lignes, signature);
-  return { ancien: caCarte_(lu.lignes), nouveau: caCarte_(lignes), change: change, inconnus: inconnus, remarques: remarques, onglets: onglets.length, noms: noms };
+  const signature = plEmpreinte_(JSON.stringify(brut)), lignes = caTrier_(caCompiles_(entrees).concat(gardees));
+  const change = JSON.stringify(lignes) !== JSON.stringify(caTrier_(lu.lignes));
+  return { ancien: caCarte_(lu.lignes), nouveau: caCarte_(lignes), change: change, lignes: lignes, signature: signature, lu: lu, inconnus: inconnus, remarques: remarques, onglets: onglets.length, noms: noms };
 }
 // ÉCRIRE dans les SEMAINES DÉJÀ CRÉÉES ce qui a changé dans le calendrier, à partir d'aujourd'hui (les jours passés ne bougent pas).
 // Rend { ecrits, retires, signaux: [phrases], publiees: [onglets publiés modifiés] }.
@@ -224,7 +240,7 @@ function cagEcrireSemaines_(ss, ancien, nouveau, aujourdhui) {
 // UNE SEMAINE QUI VIENT D'ÊTRE CRÉÉE (« Créer la semaine suivante ») : les absences du calendrier y sont écrites AVANT que les
 // placements de l'atelier soient versés. Une journée entière remplace le chantier recopié ; une demi-journée s'ajoute en tête.
 function cagPoserSemaine_(ss, sh, listes) {
-  const res = { ecrits: 0 }, c = cagCompiler_(ss);
+  const res = { ecrits: 0 }, c = cagAppliquer_(ss, plgAujourdhui_(), false);      // (relecture) les semaines déjà créées d'abord
   if (!Object.keys(c.nouveau).length) return res;
   const valeurs = sh.getRange(1, 1, sh.getLastRow(), PL_S.nbCol).getValues(), s = plLireSemaine_(valeurs), lignes = {};
   s.pose.concat(s.atelier).forEach(g => {
@@ -291,6 +307,10 @@ function cagCompleter_(ss, annee, aujourdhui) {
   const nom = caNomOnglet_(annee), gars = cagGars_(ss, aujourdhui);
   let sh = ss.getSheetByName(nom), cree = false;
   if (!sh) { sh = ss.insertSheet(nom); cree = true; }
+  // (relecture) des dates décalées (une colonne insérée) ne sont JAMAIS réécrites à leur place : les codes tomberaient sur d'autres jours
+  else if (sh.getLastRow() >= CA_G.ligDates && caLire_(sh.getRange(1, 1, CA_G.ligDates, Math.max(1, sh.getLastColumn())).getValues(), annee).illisible) {
+    throw new Error('dans l’onglet ' + nom + ', les dates de la ligne 3 ne sont plus à leur place (une colonne insérée ou supprimée ?). Annule ta dernière action (Ctrl+Z), ou supprime la colonne en trop, puis relance ce menu. Rien n’a été modifié');
+  }
   const n = sh.getLastRow(), deja = n >= CA_G.lig1 ? sh.getRange(CA_G.lig1, 1, n - CA_G.lig1 + 1, 2).getValues() : [];
   const ajoutes = gars.noms.filter(x => !deja.some(r => plNorm_(r[0]) === plNorm_(x)));
   const debut = Math.max(n + 1, CA_G.lig1);
@@ -335,14 +355,20 @@ function cagMenu_(ss, ui, suivante) {
 // Rend { change, ecrits, retires, lignes: [phrases à dire] }.
 function cagAppliquer_(ss, aujourdhui, recalcul) {
   const c = cagCompiler_(ss), w = c.change ? cagEcrireSemaines_(ss, c.ancien, c.nouveau, aujourdhui) : { ecrits: 0, retires: 0, signaux: [], publiees: [] };
-  if (c.change && recalcul && ss.getSheetByName(SR_ONGLETS.series)) { try { srgCalculer_(ss, aujourdhui); } catch (err) { console.error('calendrier, recalcul :', err && err.message); } }
+  if ((c.change || c.lu.signature !== c.signature) && (c.onglets || c.lu.sh)) cagLuEcrire_(ss, c.lu.sh, c.lignes, c.signature);
+  // (relecture) une charge restée à refaire (dernière frappe d'une rafale sans verrou) est refaite aussi
+  let aRefaire = false;
+  try { aRefaire = PropertiesService.getDocumentProperties().getProperty(CA_A_REFAIRE) === '1'; } catch (err) { aRefaire = false; }
+  if ((c.change || aRefaire) && recalcul && ss.getSheetByName(SR_ONGLETS.series)) {
+    try { srgCalculer_(ss, aujourdhui); PropertiesService.getDocumentProperties().deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
+  }
   const lignes = c.remarques.slice();
   if (c.inconnus.length) lignes.push('⚠ Pas un code (pas compté) : ' + c.inconnus.slice(0, 4).map(i => '« ' + i.texte + ' » (' + i.nom + ', ' + psJour_(i.jour) + ')').join(' ; ')
     + (c.inconnus.length > 4 ? ' ; … (' + c.inconnus.length + ' en tout)' : '') + '. Codes : F, E, C, R, Rc, A, ou ½F pour une demi-journée.');
   if (w.ecrits || w.retires) lignes.push('Semaines déjà créées : ' + w.ecrits + ' jour(s) écrit(s)' + (w.retires ? ', ' + w.retires + ' retiré(s)' : '') + '.');
   if (w.signaux.length) lignes.push('⚠ ' + w.signaux.slice(0, 4).join(' ;\n⚠ ') + (w.signaux.length > 4 ? ' ;\n… (' + w.signaux.length + ' en tout)' : '') + '.');
   if (w.publiees.length) lignes.push('Semaine déjà publiée modifiée (' + w.publiees.join(', ') + ') : recoche « Publier » pour l’envoyer aux gars.');
-  return { change: c.change, ecrits: w.ecrits, retires: w.retires, lignes: lignes };
+  return { change: c.change, ecrits: w.ecrits, retires: w.retires, lignes: lignes, nouveau: c.nouveau };
 }
 // UNE FRAPPE DANS UN ONGLET D'ANNÉE (onEdit) : les codes sont écrits proprement et colorés tout de suite ; puis, sous le verrou, la
 // compilation et l'écriture dans les semaines. La charge de PRÉVISION ATELIER (7 à 8 secondes) n'est refaite que par la DERNIÈRE
@@ -372,20 +398,23 @@ function cagSurEdition_(ss, sh, plage) {
   }
   // 2. SOUS LE VERROU
   const verrou = LockService.getDocumentLock();
-  if (!verrou.tryLock(25000)) {
+  if (!verrou.tryLock(8000)) {      // (relecture) 8 s au plus : il reste le temps de compiler, d'écrire et de refaire la charge
     try { props.setProperty(CA_A_REFAIRE, '1'); } catch (err) { /* rien */ }
     dire('Le planning est occupé : ta saisie est gardée dans le calendrier ; elle sera prise en compte à ta prochaine saisie ici, ou avec « Vérifier l’atelier ».');
     return 'occupé';
   }
   try {
     const r = cagAppliquer_(ss, aujourdhui, false);
-    let derniere = true, aRefaire = r.change;
+    let gauche = null;
+    try { gauche = typeof pagViderFileG_ === 'function' ? pagViderFileG_(ss, aujourdhui) : null; } catch (err) { console.error('calendrier, saisies de la prévision en attente :', err && err.message); }
+    let derniere = true, aRefaire = r.change || !!(gauche && gauche.lourd);
     try { derniere = props.getProperty(CA_FRAPPE) === marque; aRefaire = aRefaire || props.getProperty(CA_A_REFAIRE) === '1'; } catch (err) { /* rien */ }
     let recalcule = false;
-    if (aRefaire && derniere && ss.getSheetByName(SR_ONGLETS.series)) {
+    if (aRefaire && (derniere || (gauche && gauche.lourd)) && ss.getSheetByName(SR_ONGLETS.series)) {
       try { srgCalculer_(ss, aujourdhui); recalcule = true; props.deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
     } else if (aRefaire) { try { props.setProperty(CA_A_REFAIRE, '1'); } catch (err) { /* rien */ } }
     const lignes = r.lignes.slice();
+    if (gauche && gauche.refus.length) lignes.push(PA_ONGLETS.prevision + ', pas pris : ' + gauche.refus.slice(0, 3).join(' ; ') + '.');
     if (r.change && !lignes.length) lignes.push('Calendrier pris en compte' + (recalcule ? ' (la charge de ' + PA_ONGLETS.prevision + ' est refaite).' : '.'));
     if (lignes.length) dire(lignes.join('\n'));
     return recalcule ? 'recalculé' : (r.change ? 'compilé' : 'rien');

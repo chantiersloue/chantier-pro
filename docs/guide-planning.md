@@ -167,8 +167,10 @@ C'est là que se pilote l'atelier : **une ligne par série à faire**, **une col
 | **Point atelier : aperçu** | le texte du point du lundi, dans une fenêtre ; aucun mail ne part |
 | **Placer une série…** | remplit les cases d'un gars de l'atelier pour une série, sur le nombre de jours qui reste à placer ; montre le résultat avant d'écrire (voir « Les séries d'atelier ») |
 | **Comparer prévu / réalisé…** | à la demande : mesure le temps réel par huisserie de chaque tranche d'épaisseur d'après les séries faites, dans l'onglet PRÉVU-RÉALISÉ ; une case « Appliquer » par ligne écrit la valeur dans RÉGLAGES ATELIER (voir « Comparer prévu / réalisé ») |
-| **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences, congés, école, formation et fériés ne sont pas recopiés |
+| **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences du **calendrier des absences** y sont écrites (planning 1.19) ; les autres absences, congés et fériés ne sont pas recopiés |
 | **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
+| **Calendrier des absences (créer ou compléter)** | crée l'onglet de l'année scolaire (« CALENDRIER 2026-2027 ») avec tous les gars de SALARIÉS ; relancé, il ajoute les gars qui manquent, sans rien retirer. Voir « Le calendrier des absences » |
+| **Calendrier : ajouter l'année suivante** | crée l'onglet de l'année scolaire suivante, vide (les dates changent chaque année : rien n'est recopié) |
 | **Renfort à l'atelier…** | un poseur ou un intérimaire à l'atelier pour quelques semaines (« 3 », « 3 à 5 ») ; « 0 » pour terminer. Voir « L'onglet PRÉVISION ATELIER » |
 | **Ranger les onglets** | remet les onglets dans l'ordre, cache les anciennes semaines et les onglets techniques, pose les couleurs, refait la page ACCUEIL. Fait tout seul chaque nuit et à chaque nouvelle semaine |
 | **Afficher les onglets cachés** | remontre les onglets techniques (LISTES, SALARIÉS, RÉGLAGES ATELIER…) ou tous les onglets cachés. Ils seront cachés de nouveau la nuit suivante |
@@ -235,6 +237,25 @@ Règle-les à la main comme tu veux : **le programme n'y touche plus**, et la se
 4. Pour annuler avant la publication : décoche.
 
 Publie la semaine en cours et, dès qu'elle est prête, la suivante. Le lundi, le PDF de la semaine finie disparaît tout seul de l'appli.
+
+## Le calendrier des absences (planning 1.19)
+
+Pour les absences **connues d'avance** (formation, école des apprentis, congés posés, RTT, récupération) : ce ne sont pas des demandes à valider dans l'appli, tu les tapes une fois pour toute l'année.
+
+- **L'onglet** : menu **Calendrier des absences (créer ou compléter)**. Un onglet par année scolaire, du lundi de la semaine du 1er septembre au vendredi de fin août. Une ligne par gars (pose et atelier), une colonne par jour ouvré. Les jours fériés sont gris (et les vendredis sans fabrication, sur les lignes de l'atelier).
+- **Les codes** : **F** Formation, **E** École, **C** Congés, **R** RTT, **Rc** Récupération, **A** Absent. Une demi-journée : **½F** (ou « 1/2 F », « F/2 »). Les minuscules marchent (« f » devient « F »). La liste de choix de la case les propose. La poignée de recopie marche : tape « E » le lundi et tire jusqu'au vendredi.
+- **Un code inconnu** (« zz ») n'est pas refusé : il est dit (petit message en bas à droite) et ne compte pas.
+- **Ce que fait le planning** :
+  - **PRÉVISION ATELIER** : la charge en tient compte tout de suite, et une initiale tapée un jour d'absence est refusée (« Paul M. est en formation ce jour-là »). « Placer une série » saute ces jours-là.
+  - **Une semaine pas encore créée** : « Créer la semaine suivante » écrit l'absence dans la case du gars, à la place du chantier recopié (une demi-journée s'ajoute en haut de la case).
+  - **Une semaine déjà créée** : l'absence n'est écrite que dans une **case vide**. Une case déjà remplie n'est **jamais écrasée** : un message te le dit, à toi de voir. Effacée du calendrier, l'absence est retirée de la case si elle y est seule (la case reste vide : le chantier recopié à la création n'est pas remis).
+  - Les jours passés ne bougent jamais.
+- **Une semaine déjà publiée** qui change : recoche **Publier** (le message le rappelle).
+- **Un gars renommé** dans SALARIÉS : renomme-le aussi dans le calendrier (colonne A) ; ses dates ne comptent que sous le nom écrit dans les semaines. Le menu signale les noms qui ne sont plus dans SALARIÉS.
+- **Chaque année** (en juin ou juillet) : menu **Calendrier : ajouter l'année suivante**. Un onglet terminé depuis plus de 12 mois est signalé par « Vérifier l'atelier » : supprime-le (données personnelles).
+- **N'insère pas de colonne** dans le calendrier : les dates de la ligne 3 désignent les jours. Si c'est arrivé, c'est dit : annule (Ctrl+Z) ou supprime la colonne en trop. En attendant, les absences déjà prises en compte restent comptées.
+- Une demande d'absence **acceptée dans l'appli** n'a pas à être tapée ici : elle continue de s'inscrire toute seule (et l'emporte sur le calendrier le même jour).
+- L'onglet caché **CALENDRIER (lu par le programme)** est refait à chaque saisie : n'y touche pas.
 
 ## Les absences acceptées par la direction (lot 14)
 

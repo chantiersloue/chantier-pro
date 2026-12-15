@@ -2862,4 +2862,38 @@ test('(1.19) une rafale dans le calendrier : chaque frappe compile, mais la char
   egal([r2, r1, calculs, k.lu().length], ['recalculé', 'rien', 1, 2]);
 });
 
+test('(1.19, relecture) une colonne insérée par erreur dans le calendrier : rien n’est retiré des semaines, les absences déjà prises comptent encore, c’est dit ; le menu refuse de réécrire les dates', () => {
+  const p = installe(), k = calendrier(p);
+  k.taper('Paul M.', '2026-11-25', 'F');
+  egal(p.cases('2026-S48', 'Paul M.')[2], 'Formation');
+  const titre = k.cal.lignes[2][k.col('2026-11-24') - 1];
+  k.sh.getRange(3, k.col('2026-11-24')).setValue('xx');      // les dates ne sont plus à leur place
+  k.taper('Thomas R.', '2026-11-26', 'E');
+  egal([p.cases('2026-S48', 'Paul M.')[2], k.lu().map(x => x[1])], ['Formation', ['Paul M.']]);
+  assert.ok(/plus à leur place/.test(p.toasts().join(' ')), j(p.toasts()));
+  assert.ok(/Paul M\. est en formation/.test(p.frappe('B0012', '2026-11-25', 'p').join(' ')));
+  p.g.ui.alertes.length = 0;
+  p.ctx.menuCalendrier();
+  assert.ok(p.g.ui.alertes.some(x => /plus à leur place/.test(x.texte) && /Rien n’a été modifié/.test(x.texte)), j(p.g.ui.alertes));
+  egal([k.cal.lignes[2][k.col('2026-11-24') - 1], titre !== 'xx'], ['xx', true]);
+});
+test('(1.19, relecture) une saisie de gauche mise en file pendant une frappe dans le calendrier est écrite par celle-ci ; « Placer une série » saute un jour du calendrier même quand la case est déjà remplie', () => {
+  const p = installe(), k = calendrier(p);
+  // la case de Thomas R. le 25 est remplie (B0103) ; le calendrier ne l'écrase pas, mais « Placer une série » saute ce jour-là
+  p.frappe('B0103', '2026-11-25', 't');
+  k.taper('Thomas R.', '2026-11-25', 'R');
+  assert.ok(p.cases('2026-S48', 'Thomas R.')[2].indexOf('B0103') > -1);
+  p.ss.setActiveSheet(p.ss.getSheetByName(PA)); p.pa().selection = [p.ligne('B0012'), p.col('2026-11-25'), 1, 2];
+  p.g.ui.reponses = [{ bouton: 'OK', texte: 't' }]; p.g.ui.alertes.length = 0;
+  const r = p.ctx.menuPlacerSerie();
+  assert.ok(/mer\. 25\/11 : Thomas R\. est en RTT/.test(r.message || j(p.g.ui.alertes)), r.message || j(p.g.ui.alertes));
+  // une saisie de gauche en file (verrou occupé) : la frappe suivante dans le calendrier l'écrit
+  p.g.verrouOccupe = true;
+  egal(saisirG(p, 'B0012', 'colHeures', 30), 'en file');
+  p.g.verrouOccupe = false;
+  k.taper('Paul M.', '2026-11-27', 'C');
+  egal([fileG(p).length, p.serie('B0012')[31]], [0, 30]);
+  egal(p.erreurs(), []);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

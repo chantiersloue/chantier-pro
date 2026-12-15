@@ -85,6 +85,9 @@ function psPlan_(o) {
     if (ferme) { sautes.feries.push(jour); continue; }
     const avant = g[0].jours[j], c = pvCase_(avant, o.registre);
     if (c.absence >= 1) { sautes.absences.push(jour); continue; }
+    // (planning 1.19) une absence du calendrier (ou acceptée) pas encore écrite dans la case — case déjà remplie : jamais écrasée
+    const abs = o.absences && o.absences[plNorm_(o.gars)] ? o.absences[plNorm_(o.gars)][jour] : '';
+    if (abs && abs.indexOf(PL_PARTS[2]) !== 0) { sautes.absences.push(jour); continue; }
     if (c.series.indexOf(o.numero) > -1) { deja++; continue; }                              // déjà comptée dans les jours placés
     const blocs = c.series.length + (c.autre ? 1 : 0);
     if (blocs && (o.mode !== 'ajouter' || blocs >= PS_MAX.blocs)) { sautes.occupees.push(jour); continue; }
@@ -215,7 +218,8 @@ function psgPlacer_(ss, ui) {
   if (trouve.erreur) return dire('Pas fait : ' + trouve.erreur + '.');
   gars = trouve.nom;
   // 4. Le calcul, sans rien écrire : la solution A (sauter les cases occupées) et, si des cases sont occupées, la solution B (ajouter)
-  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero, pentecoteTravaille: feries.pentecoteTravaille, vendrediFerme: feries.vendrediFerme };
+  const base = { numero: numero, jours: jours, gars: gars, debut: debut, semaines: semaines, registre: reg.parNumero, pentecoteTravaille: feries.pentecoteTravaille, vendrediFerme: feries.vendrediFerme,
+    absences: typeof pagAbsences_ === 'function' ? pagAbsences_(ss) : null };
   const a = psPlan_(Object.assign({ mode: 'sauter' }, base)), b = a.sautes.occupees.length ? psPlan_(Object.assign({ mode: 'ajouter' }, base)) : null;
   const tete = 'Série ' + numero + ' ' + serie.chantier.slice(0, 30) + ' — ' + gars + ' — ' + pvFr_(jours) + ' jour(s) à placer'
     + (serie.places ? ' (déjà ' + pvFr_(serie.places) + ' jour(s) placé(s))' : '') + '.';

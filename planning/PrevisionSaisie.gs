@@ -604,7 +604,7 @@ function pagAnnulerAttente_(ss, etiquette, aujourdhui) {
 function pagSurEdition_(ss, sh, plage, tapee, effacee) {
   const dire = m => { try { ss.toast(m, PA_ONGLETS.prevision, 12); } catch (err) { /* pas de message possible ici */ } };
   const memoAvant = PL_MEMO;
-  let verrou = null, cle = '', enCours = [], ecrites = 0;
+  let verrou = null, cle = '', cleG = '', enCours = [], ecrites = 0, commandesFaites = false;
   const t0 = new Date().getTime();
   PL_MEMO = {};
   try {
@@ -649,7 +649,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       }
     }
     // ── (planning 1.19) UNE SAISIE À GAUCHE : traitée, ou mise en file, AVANT d'attendre le verrou ──
-    let cleG = '', entreeG = null;
+    let entreeG = null;
     if (!dansJours && grilleOk && saisie && l1 >= lig1 && c1 + nc - 1 <= PA_G.nbGauche) {
       let ligneB0 = paLigneBrouillon_(tete, lig1);
       if (!ligneB0 && nl === 1 && nc === 1 && c1 === PA_G.colCdt && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]) && (effacee === undefined || paEstBrouillon_(effacee))) ligneB0 = l1;
@@ -708,8 +708,12 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       let liste = premiere, tours = 0;
       const bilanG = { faits: 0, refus: [], faites: [], lourd: false };
       const m = { verrou: attenteVerrou, ecriture: 0, calcul: 0 };
+      let dureeTour = 0;
       while (liste && liste.length && tours < 3) {
+        // (relecture) pas de tour de plus s'il ne peut pas finir avant la coupure de Google (30 s) : la file attend la frappe suivante
+        if (tours && (new Date().getTime() - t0) + dureeTour > PA_FILE.limiteMs) break;
         tours++;
+        const debutTour = new Date().getTime();
         const cellules = [].concat.apply([], liste.map(e => e.cellules)), rects = liste.map(e => e.rect);
         let t1 = new Date().getTime();
         const fait = pagSaisieGauche_(ss, cellules, aujourdhui);
@@ -717,14 +721,15 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         m.ecriture += new Date().getTime() - t1; t1 = new Date().getTime();
         const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x));
         if (lourd) { bilanG.lourd = true; srgCalculer_(ss, aujourdhui, { saisie: rects }); }
-        else rects.forEach(r => pagRemettreTexte_(sh, r));      // la case garde ce qui est tapé : seul le gris est retiré
+        else pagRemettreGauche_(sh, cellules);      // la valeur tapée, remise sur la ligne de SA série, sans le gris
         m.calcul += new Date().getTime() - t1;
         bilanG.faits += fait.faits; bilanG.refus = bilanG.refus.concat(fait.refus); bilanG.faites = bilanG.faites.concat(fait.faites || []);
         const fin = new Date().getTime();
+        dureeTour = fin - debutTour;
         if (fin - t0 > PA_FILE.tourMs) break;
         liste = pagFileGLire_(lundi0, fin);
       }
-      if (bilanG.lourd && new Date().getTime() - t0 < PA_FILE.commandesMs) commandes();
+      if (bilanG.lourd && new Date().getTime() - t0 < PA_FILE.commandesMs) { commandes(); commandesFaites = true; }
       pagMesure_('gauche', t0, m);
       return bilanG;
     };
@@ -900,7 +905,8 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       liste = reste;
     }
     // (planning 1.19) des saisies de gauche arrivées pendant ce passage attendent : elles sont écrites ici, s'il reste du temps
-    if (new Date().getTime() - t0 < PA_FILE.tourMs) { const fg = pagFileGLire_(lundi0, new Date().getTime()); if (fg && fg.length) direGauche(traiterGauche(fg)); }
+    // (relecture) seulement s'il reste le temps d'un recalcul (8 à 10 s) avant la coupure de Google
+    if (new Date().getTime() - t0 < PA_FILE.limiteMs - 10000) { const fg = pagFileGLire_(lundi0, new Date().getTime()); if (fg && fg.length) direGauche(traiterGauche(fg)); }
     // les commandes ne sont recalculées que par la dernière saisie d'une rafale : pas tant qu'une saisie toute fraîche (son passage
     // est en route) attend encore dans la file
     const maintenant = new Date().getTime();
@@ -908,14 +914,14 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     // par une case cochée dans SÉRIES, COMMANDES ou À COMMANDER, par le menu « Vérifier l’atelier », ou la nuit)
     const sautees = maintenant - t0 > PA_FILE.commandesMs;
     if (sautees) console.error('prévision atelier : commandes pas recalculées cette fois (frappe trop longue : ' + Math.round((maintenant - t0) / 1000) + ' s)');
-    else if (!(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
+    else if (!commandesFaites && !(reste || []).some(e => maintenant - e.t < PA_FILE.vivanteMs)) commandes();
     if (bilan.refus.length) dire('Pas pris : ' + bilan.refus.slice(0, 3).join(' ; ') + (bilan.refus.length > 3 ? ' ; … (' + bilan.refus.length + ' en tout)' : '') + '.');
     else if (leJourMeme) dire('Série placée aujourd’hui : elle passe « en cours ».');
     else if (sautees) dire('Saisie écrite. Elle a été longue : les alertes des commandes seront remises à jour à ta prochaine saisie.');
     return bilan;
   } catch (err) {
     console.error('prévision atelier, saisie :', err && err.message);
-    pagFileRetirer_([cle].concat(enCours));      // une saisie dite « pas prise » n'est jamais écrite plus tard par une autre frappe
+    pagFileRetirer_([cle, cleG].filter(Boolean).concat(enCours));      // une saisie dite « pas prise » n'est jamais écrite plus tard par une autre frappe
     dire(ecrites ? 'Une partie des saisies est écrite ; une autre n’a pas pu l’être (' + String(err && err.message).slice(0, 80) + ') : retape les initiales restées grises. Menu « Vérifier l’atelier ».'
       : 'Ta saisie n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + '). Menu « Vérifier l’atelier ».');
     return 'erreur';
@@ -956,7 +962,6 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
 // dureeMs : une saisie plus vieille n'est jamais rejouée (une frappe ne vit que 30 secondes ; au-delà, Franck a pu corriger la
 // semaine à la main). tourMs : pas de tour de plus au-delà. vivanteMs : en dessous, le passage de la saisie est encore en route.
 // limiteMs : un tour de plus n'est commencé que s'il doit finir avant. commandesMs : au-delà, le calcul des commandes est laissé à plus tard.
-const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000, departMs: 12000 };
 function pagFileAjouter_(entree) {
   try {
     const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cases: entree.cases.map(c => [c.numero, c.jour, c.texte]) });
@@ -984,7 +989,6 @@ function pagFileLire_(lundi0, maintenant) {
 // (planning 1.19) LA FILE DES SAISIES DE GAUCHE (Qté, heures, délai, désignation, Cdt, faite des lignes des séries), à côté de celle
 // des initiales : une propriété par saisie, « PA_GAUCHE_<heure>_<hasard> » = { t, lundi0, rect, cellules: [[numéro, colonne, valeur]] }.
 // Une date tapée (« 12/12 » que Sheets a lu comme une date) est gardée en date. Même durée de vie que les initiales.
-const PA_FILE_G = 'PA_GAUCHE_';
 const PA_SAISIES_LEGERES = [PA_G.colQte, PA_G.colCdt];      // elles ne changent aucun calcul : écrites sans recalcul
 function pagFileGAjouter_(entree) {
   try {
@@ -996,26 +1000,6 @@ function pagFileGAjouter_(entree) {
     return cle;
   } catch (err) { console.error('prévision atelier, file de gauche (ajout) :', err && err.message); return ''; }
 }
-function pagFileGLire_(lundi0, maintenant) {
-  try {
-    const store = PropertiesService.getDocumentProperties(), tout = store.getProperties(), bonnes = [], perimees = [];
-    const val = v => (v && typeof v === 'object' && typeof v.d === 'number' ? new Date(v.d) : v);
-    Object.keys(tout).filter(k => k.indexOf(PA_FILE_G) === 0).forEach(k => {
-      let e = null;
-      try { e = JSON.parse(tout[k]); } catch (err) { e = null; }
-      if (!e || !Array.isArray(e.cellules) || !e.rect || e.lundi0 !== lundi0 || !(maintenant - Number(e.t) < PA_FILE.dureeMs)) { perimees.push(k); return; }
-      bonnes.push({ cle: k, t: Number(e.t), rect: e.rect, cellules: e.cellules.map(c => ({ numero: plTexte_(c[0]), colonne: Number(c[1]), valeur: val(c[2]) })).filter(c => c.numero && c.colonne) });
-    });
-    perimees.forEach(k => { try { store.deleteProperty(k); } catch (err) { /* au passage suivant */ } });
-    return bonnes.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.cle < b.cle ? -1 : 1)));
-  } catch (err) { console.error('prévision atelier, file de gauche (lecture) :', err && err.message); return null; }
-}
-// les cases de gauche en file : { « numéro|colonne » : vrai } (le dessin ne les réécrit pas tant qu'elles attendent)
-function pagFileGCases_(lundi0) {
-  const o = {};
-  (pagFileGLire_(lundi0, new Date().getTime()) || []).forEach(e => e.cellules.forEach(c => { o[c.numero + '|' + c.colonne] = true; }));
-  return o;
-}
 // une saisie qui ne change aucun calcul : une quantité ou un conducteur TAPÉS (effacés, celui de la fiche ou de l'appli revient : il
 // faut redessiner), tels qu'ils seront écrits (« =Paul » devient « Paul » : redessiné aussi)
 function pagSaisieLegere_(x) {
@@ -1025,11 +1009,34 @@ function pagSaisieLegere_(x) {
   return typeof v === 'number' || /^\d+([.,]\d+)?$/.test(plTexte_(String(v)));
 }
 // une saisie de gauche écrite sans recalcul : le gris de l'accusé est retiré (la couleur du texte de la colonne « Chantier » de la ligne)
-function pagRemettreTexte_(sh, r) {
+// (relecture) la case est retrouvée par sa SÉRIE (la ligne a pu bouger, une « ⏳ » a pu recevoir son numéro : elle est alors laissée au
+// dessin suivant), et la valeur tapée y est remise (un dessin a pu remettre l'ancienne entre-temps)
+function pagRemettreGauche_(sh, cellules) {
   try {
-    const n = r.l2 - r.l1 + 1, ref = sh.getRange(r.l1, PA_G.colChantier, n, 1).getFontColors();
-    sh.getRange(r.l1, r.c1, n, r.c2 - r.c1 + 1).setFontColors(ref.map(x => new Array(r.c2 - r.c1 + 1).fill(x[0] || PA_TEXTE.noir)));
+    const n = sh.getLastRow();
+    if (n < 1) return;
+    const nums = sh.getRange(1, PA_G.colNumero, n, 1).getValues(), ligne = {};
+    nums.forEach((r, i) => { const lu = srLireNumero_(r[0]), k = lu && !lu.reste ? lu.numero : srEtiquetteDeNumero_(r[0]); if (k && i + 1 >= PA_G.ligCharge && !ligne[k]) ligne[k] = i + 1; });
+    cellules.forEach(c => {
+      const l = ligne[c.numero];
+      if (!l) return;
+      const ref = sh.getRange(l, PA_G.colChantier, 1, 1).getFontColors()[0][0] || PA_TEXTE.noir;
+      sh.getRange(l, c.colonne).setValue(c.colonne === PA_G.colCdt ? paCdtPropre_(c.valeur) : c.valeur).setFontColor(ref);
+    });
   } catch (err) { console.error('prévision atelier, saisie de gauche :', err && err.message); }
+}
+// (relecture) LA FILE DE GAUCHE VIDÉE PAR UN AUTRE PASSAGE (une frappe dans le calendrier, qui tient le verrou) : sinon, une saisie
+// mise en file pendant ce temps attendrait la frappe suivante dans la prévision. Rend { faits, refus, lourd } ou null (rien en file).
+function pagViderFileG_(ss, aujourdhui) {
+  const sh = ss.getSheetByName(PA_ONGLETS.prevision);
+  if (!sh || sh.getLastRow() < PA_G.ligSemaines) return null;
+  const lundi0 = pagLundiEcrit_(sh.getRange(PA_G.ligSemaines, PA_G.colLundi).getValue()), liste = pagFileGLire_(lundi0, new Date().getTime());
+  if (!liste || !liste.length) return null;
+  const cellules = [].concat.apply([], liste.map(e => e.cellules)), fait = pagSaisieGauche_(ss, cellules, aujourdhui);
+  pagFileRetirer_(liste.map(e => e.cle));
+  const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x));
+  if (!lourd) pagRemettreGauche_(sh, cellules);
+  return { faits: fait.faits, refus: fait.refus, lourd: lourd };
 }
 // (planning 1.19) LA MESURE : la durée de chaque étape d'une frappe, dans le journal des exécutions (Apps Script → Exécutions)
 function pagMesure_(quoi, t0, m) {

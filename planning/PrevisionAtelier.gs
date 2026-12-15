@@ -779,6 +779,30 @@ function pagLignesCalendrier_(ss) {
     return n ? sh.getRange(2, 1, Math.min(n, 6000), 6).getValues() : [];
   } catch (err) { console.error('prévision atelier, calendrier des absences :', err && err.message); return []; }
 }
+// (planning 1.19) LES FILES DES SAISIES (initiales et cases de gauche) : connues des deux programmes, pour que tout dessin de la grille
+// — celui de la publication compris — laisse en place une case de gauche qui attend son tour (planning/PrevisionSaisie.gs les remplit)
+const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000, departMs: 12000 };
+const PA_FILE_G = 'PA_GAUCHE_';
+function pagFileGLire_(lundi0, maintenant) {
+  try {
+    const store = PropertiesService.getDocumentProperties(), tout = store.getProperties(), bonnes = [], perimees = [];
+    const val = v => (v && typeof v === 'object' && typeof v.d === 'number' ? new Date(v.d) : v);
+    Object.keys(tout).filter(k => k.indexOf(PA_FILE_G) === 0).forEach(k => {
+      let e = null;
+      try { e = JSON.parse(tout[k]); } catch (err) { e = null; }
+      if (!e || !Array.isArray(e.cellules) || !e.rect || e.lundi0 !== lundi0 || !(maintenant - Number(e.t) < PA_FILE.dureeMs)) { perimees.push(k); return; }
+      bonnes.push({ cle: k, t: Number(e.t), rect: e.rect, cellules: e.cellules.map(c => ({ numero: plTexte_(c[0]), colonne: Number(c[1]), valeur: val(c[2]) })).filter(c => c.numero && c.colonne) });
+    });
+    perimees.forEach(k => { try { store.deleteProperty(k); } catch (err) { /* au passage suivant */ } });
+    return bonnes.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.cle < b.cle ? -1 : 1)));
+  } catch (err) { console.error('prévision atelier, file de gauche (lecture) :', err && err.message); return null; }
+}
+// les cases de gauche en file : { « numéro|colonne » : vrai } (le dessin ne les réécrit pas tant qu'elles attendent)
+function pagFileGCases_(lundi0) {
+  const o = {};
+  (pagFileGLire_(lundi0, new Date().getTime()) || []).forEach(e => e.cellules.forEach(c => { o[c.numero + '|' + c.colonne] = true; }));
+  return o;
+}
 // (planning 1.19) le CALENDRIER DES ABSENCES (planning/Calendrier.gs, programme du planning) : ses onglets d'année et l'onglet compilé
 // sont connus des deux programmes (le programme de publication lit les absences compilées et range les onglets)
 const CA_PREFIXE = 'CALENDRIER ';
@@ -1118,7 +1142,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   }
   // (planning 1.19) LES SAISIES DE GAUCHE EN FILE (Qté, heures, délai…, pas encore écrites dans SÉRIES) : la case garde ce qui a été
   // tapé, en gris, jusqu'à ce que son tour vienne — retrouvée par sa SÉRIE (la ligne a pu bouger), jamais par sa place
-  if (rects && !force && typeof pagFileGCases_ === 'function') {
+  if (!force) {      // (relecture) tout dessin, pas seulement celui d'une saisie
     let enFile = {};
     try { enFile = pagFileGCases_(g.lundi0); } catch (err) { enFile = {}; }
     if (Object.keys(enFile).length) {

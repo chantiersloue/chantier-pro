@@ -2,6 +2,15 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.19 (15/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **Saisie rapide à gauche** dans PRÉVISION ATELIER : la ligne « ➕ » n'attend plus le verrou ; les saisies des séries (quantité, heures, délai, désignation, conducteur, faite) sont grisées tout de suite et mises en file, écrites ensemble avec UN seul recalcul ; quantité et conducteur tapés sans recalcul ; le dessin de la grille n'efface plus une case en file ; la durée de chaque étape est notée dans le journal des exécutions (Apps Script → Exécutions).
+  - **Calendrier des absences connues d'avance** : un onglet par année scolaire (menu « Calendrier des absences »), codes F, E, C, R, Rc, A et ½ ; compilé dans un onglet caché lu par la prévision ; placement refusé ces jours-là (« … est en formation ce jour-là ») ; écrit à la création d'une semaine, et dans une case vide d'une semaine déjà créée (jamais par-dessus) ; menu « ajouter l'année suivante ».
+  - Les refus nomment l'absence (« est en congés », « est à l'école »…).
+- **Pourquoi** : demandes de Franck du 15/12 (saisie trop lente, ~10 s par case ; absences connues d'avance).
+- **Comment déployer** : seul le planning change. Publication d'abord, puis planning, F5, « Vérifier l'atelier », puis menu « Calendrier des absences (créer ou compléter) ». Essais : `docs/essais-1-19.md`.
+
 ## Planning 1.18 (15/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** : « Jours » et « Reste » calculés sur les séries prévues et « ⏳ » ; colonne « Cdt ✎ » modifiable sur toutes les lignes et sur « ➕ » (écrite dans la nouvelle colonne AG de SÉRIES, liste des conducteurs, effacée → celui de l'appli).
