@@ -1,9 +1,16 @@
-# Feuille de route — mise à jour du 14/12/2026 (soir) : étapes 1 à 3 du planning faites ; `lot-24` (serveur v11.13, appli 10.13) dans ton dossier ; une seule mise en production prévue en v11.13 / 10.13
+# Feuille de route — mise à jour du 15/12/2026 : tout est en production (serveur v11.13, appli 10.13, planning) ; planning 1.17 à recoller par toi en production ; deux guides livrés
 
 > Tes actions, dans l'ordre, avec le temps estimé. Elles tiennent compte de tes réponses du 20/11.
 > **Depuis vendredi : rien sur la copie TEST ni en production, aucun mail.** Ton dossier principal est resté sur la branche `lot-5`, et `_prive\depot.json` n'a pas été touché.
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
+
+## 0 duodecies. 15/12/2026 : production faite, planning 1.17 et guides
+
+- **En production** (fait par toi le 15/12) : serveur v11.13 (`864852955f`), appli 10.13 (`2c10970724`, fusion dans `main`), planning 1.16 ; séries B0001 à B0020 numérotées. Interrupteur « À commander » **éteint** jusqu'à ta décision.
+- **Planning 1.17** (branche `lot-25`, dans ton dossier `chantier-pro-lot16`) : Qté gardée sur « ➕ », lignes « ⏳ » modifiables, **séries prévues** (« prévue » ou « p » dans N°, « ok » pour lancer), couleur de la case N° selon l'alerte avec légende. Publication **`81eab3c971`** (à coller en premier), planning **`a5e98c7718`**. **Tu la recolles directement en production** (ta décision du 15/12 : seul le planning change, semaine pas encore publiée) ; retour arrière = les fichiers 1.16 (`7b22bb64b6`, `8a574fb813`).
+- **Guides** : « Prise en main » (4 pages) et « Guide complet » (20 pages) ; PDF dans `_prive\guides\`, texte dans `guides\*.md`. Ils disent « le conducteur de travaux » (ta réponse : c'est très bien).
+- **Ensuite** : tu publies la semaine pour les gars. Restes connus : « Placer une série… » pour une prévue / « ⏳ », les prévues dans le point du lundi, `docs/guide-poseurs.md` à rafraîchir.
 
 ## 0 undecies. 14/12/2026 (soir) : `lot-24` dans ton dossier, une seule mise en production
 
