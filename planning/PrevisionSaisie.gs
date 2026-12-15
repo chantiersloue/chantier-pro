@@ -509,7 +509,7 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   if (prevue && attente.filter(x => x.prevue).length >= PA_PREVUES_MAX) return refus(PA_PREVUES_MAX + ' séries sont déjà prévues : lance ou annule celles qui ne servent plus.');
   if (!prevue && attente.filter(x => !x.prevue).length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
   if (attente.some(x => plNorm_(x.chantier) === plNorm_(chantier.valeur) && plNorm_(x.type) === plNorm_(type.valeur) && plNorm_(x.precision) === plNorm_(precision)))
-    return refus('la même série (même chantier, même type, même désignation) est déjà plus bas dans la grille (prévue, ou qui attend son numéro).');
+    return refus('la même série (même chantier, même type, même désignation) est déjà plus haut dans la grille (prévue, ou qui attend son numéro).');
   // (relecture du 12/12) l'étiquette ne doit être portée par AUCUNE autre ligne « PLN- » de SÉRIES (même numérotée, faite ou
   // annulée : ses placements iraient à cette autre série), ni par un placement gardé. 8 tirages ; après, la création est refusée.
   const prises = srEtiquettes_(reg.lignes), memoire = pagMemoireLire_(ss), dejaGardee = e => !!memoire && memoire.lignes.some(r => plTexte_(r[PA_M.colNumero - 1]) === e);
@@ -540,6 +540,7 @@ function pagLancerPrevue_(ss, etiquette, aujourdhui) {
   const lu = reg.sh.getRange(x.ligne, 1, 1, SR_C.ref).getValues()[0];
   if (!srEstPrevue_(lu[SR_C.numero - 1]) || plTexte_(lu[SR_C.ref - 1]) !== x.ref) return { ok: false, message: 'Cette série n’est plus prévue : rien n’a changé.' };
   if (!x.chantier || !x.type) return { ok: false, message: 'Série pas lancée : son chantier ou son type est vide dans ' + SR_ONGLETS.series + '.' };
+  if (!srgReglages_(ss).types.some(t => plNorm_(t.type) === plNorm_(x.type))) return { ok: false, message: 'Série pas lancée : le type « ' + x.type + ' » n’est plus dans la liste des types (onglet ' + SR_ONGLETS.reglages + ').' };
   if (toutes.filter(a => !a.prevue).length >= PA_ATTENTE_MAX) return { ok: false, message: 'Série pas lancée : ' + PA_ATTENTE_MAX + ' séries attendent déjà leur numéro. Attends qu’elles l’aient reçu (10 minutes), puis retape ok.' };
   const p = aujourdhui.split('-');
   reg.sh.getRange(x.ligne, SR_C.demandee).setValue('Planning (lancée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')');
@@ -675,6 +676,10 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && srEstPrevue_(effacee)) {
           const l = pagLancerPrevue_(ss, srEtiquetteDeNumero_(effacee), aujourdhui); refaire(); dire(l.message); return { lancee: l.ok ? srEtiquetteDeNumero_(effacee) : '' };
         }
+        // (relecture 1.17) « ok » collé, ou Google n'a pas dit ce que la case contenait : rien n'est lancé au hasard, et c'est dit
+        if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && effacee === undefined && ligneB > 0 && l1 < ligneB) {
+          refaire(); dire('Rien n’a été lancé : tape ok à la main dans la case « N° » de la série prévue (sans copier-coller), une seule case à la fois.'); return 'ok sans ancienne valeur';
+        }
         // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à sa place — les
         // lignes en attente sont juste au-dessus de la ligne « ➕ », dans l'ordre de SÉRIES — et à son chantier et son type
         if (!etiquette && c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '' && ligneB > 0 && l1 < ligneB) {
@@ -695,7 +700,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
           if (PA_SANS_NUMERO_MODIFIABLES.indexOf(c1) < 0) {
             refaire();
             dire(c1 === PA_G.colFaite ? 'Cette série n’a pas encore de numéro : « Faite » se tape quand elle l’a.'
-              : c1 === PA_G.colNumero ? (srEstPrevue_(effacee) ? 'Dans « N° » d’une série prévue : ok pour la lancer, rien pour l’annuler.' : 'Cette série attend son numéro. Pour l’annuler : efface son « ⏳ » dans la colonne N°.')
+              : c1 === PA_G.colNumero ? (srEstPrevue_(effacee) ? 'Dans « N° » d’une série prévue : tape ok pour la lancer, ou efface la case pour l’annuler.' : 'Cette série attend son numéro. Pour l’annuler : efface son « ⏳ » dans la colonne N°.')
               : 'Sur une série sans numéro, seules la désignation, le délai, la quantité et les heures se tapent.');
             return 'sans numéro';
           }

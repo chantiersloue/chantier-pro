@@ -26,8 +26,8 @@ Saisie : sur la ligne « ➕ », **« prévue »** (ou « p ») dans N° au lieu
 - Son étiquette interne reste celle de sa référence (`⏳a3f9`, `srEtiquetteDeRef_`) : ses jours placés sont gardés sous cette
   étiquette, exactement comme ceux d'une « ⏳ ». Dans les semaines, elle s'écrit comme une « ⏳ » (« ⏳a3f9 CHANTIER — désignation »).
 - Dans la grille : bloc du bas, avec les « ⏳ », N° = « prévue a3f9 » (fond vert pâle), Gars, Qté, Heures, Délai affichés.
-  Modifiable dans Désignation ✎, Délai ✎, Qté ✎, Heures ✎ (comme au point 1). Plaçable (initiales dans les jours, « Placer une
-  série »), comptée dans la charge.
+  Modifiable dans Désignation ✎, Délai ✎, Qté ✎, Heures ✎ (comme au point 1). Plaçable (initiales dans les jours ; « Placer une
+  série » reste réservé aux séries numérotées, comme pour les « ⏳ »), comptée dans la charge.
 - **Lancer** : « ok » tapé dans son N° → la case N° de SÉRIES devient « ⏳a3f9 » (même étiquette : les jours placés ne bougent
   pas) → le serveur lui donne son numéro au passage suivant. Contrôles avant : le plafond de 20 séries en attente (les prévues
   n'y comptent pas), le chantier et le type toujours valables.

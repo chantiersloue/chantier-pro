@@ -2008,7 +2008,7 @@ test('(1.11) « ok » dans « N° » de la ligne « ➕ » : UNE ligne est ajout
   egal([p.series.lignes.length, p.pa().lignes[b.lb() - 1][G.colNumero - 1]], [avant + 1, ''], 'le « ok » refusé est effacé');
   // la même série une seconde fois : refusée
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A, RDC');
-  assert.ok(/est déjà plus bas dans la grille/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
+  assert.ok(/est déjà plus haut dans la grille/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
   egal(p.series.lignes.length, avant + 1);
   // un calcul, « Vérifier l'atelier » : la ligne attend toujours, sans remarque « n'est pas un numéro », et c'est dit
   const v = p.ctx.plgVerifierAtelier_(p.ss);
@@ -2601,6 +2601,9 @@ test('(1.17) une série PRÉVUE : « prévue » dans N° de « ➕ » → notée
   // « ok » dans son N° : lancée
   p.g.maintenant = Date.UTC(2026, 10, 20, 8, 0);
   lp = ligneN(p, l[0]);
+  // (relecture) sans l'ancienne valeur (« ok » collé) : rien n'est lancé, et c'est dit
+  assert.ok(/Rien n’a été lancé/.test(tapeN(p, lp, 'ok')[0]), j(p.toasts()));
+  egal([l[0].indexOf('prévue'), String(p.pa().lignes[lp - 1][G.colNumero - 1])], [0, l[0]]);
   const lance = tapeN(p, lp, 'ok', l[0]);
   assert.ok(/^Série lancée : LES TILLEULS — Plinthes — Bât\. D\. Son numéro arrive/.test(lance[0]), j(lance));
   egal([l[0], l[12], b.attente().length, ligneN(p, etq) > 0, dansS48().indexOf(etq) > -1], [etq, 'Planning (lancée le 20/11/2026)', 1, true, true]);
