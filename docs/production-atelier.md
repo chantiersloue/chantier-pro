@@ -124,8 +124,8 @@ Laisse passer au moins un jour entre deux lignes, pour voir l'effet de chacune.
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.13 | `37c08873cf` |
-| Pages de l'appli | 10.13 | `9982fdd0c3` |
+| `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.13 | `864852955f` |
+| Pages de l'appli | 10.13 | `f736d26ad7` |
 
 **Le serveur d'abord, les pages ensuite.** Une page 10.13 avec l'ancien serveur ignore la case « Urgent » (la demande part à 15 h 45) et « Suivi des demandes » dit « serveur pas à jour ». L'inverse (serveur v11.13, pages 10.12) marche comme avant.
 

@@ -284,7 +284,7 @@ function routerV5_(corps) {
     // la propriété SERIES_CLE_SKILL n'existe pas (la réponse est alors la même quoi qu'on envoie).
     if (corps.action === 'serieSkill') return serSkill_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'demandeCommande', 'recapNotes', 'absencesMiennes',
       'series', 'serieNouvelle', 'serieAnnuler', 'seriesNumeroter', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
@@ -330,6 +330,7 @@ function routerV5_(corps) {
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
     // Lot 10 : « Mes demandes » (seulement celles du compte ; Demandes.gs) ; lot 10a-2 : avec la liste « Articles »
     if (corps.action === 'demandes')     return listerDemandes_(qui.compte, corps);
+    if (corps.action === 'demandeCommande') return cocherDemande_(qui.compte, corps);   // v11.13 : la case « Commandé » (conducteur)
     // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
     if (corps.action === 'series')        return serLister_(qui.compte);
     if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);

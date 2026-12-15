@@ -2,6 +2,15 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Lot 24, corrections des essais du 15/12 (serveur v11.13, appli 10.13, nouvelles empreintes) — testé contre le faux Google et dans Chrome ; rien en production
+
+**Quoi** :
+- Accueil → Fiches → **Bordereau** ouvre directement la fiche « Bordereau », Clés choisi d'office ; plus de sous-cartes Clés / Matériaux dans la grille.
+- Bordereau **matériaux** : « Remis à » et l'entreprise facultatifs ; « Quoi » et « Combien » remplacés par une seule zone **« Ce qui est remis »** (une ligne par matériau). Une liste type du Sheet peut la remplir. Le PDF garde son aspect : la liste devient la ligne en gras ; sans personne nommée, « déclare par la présente avoir remis : ». Les clés ne changent pas. Un ancien brouillon qui avait « Quoi » ou « Combien » les montre encore.
+- **Suivi des demandes** (conducteur) : la quincaillerie et les outils d'abord, les signalements ensuite ; une case **« Commandé »** sur chaque ligne, la même que la colonne « Commandé » de l'onglet *Demandes* (nouvelle action du serveur, conducteur ou admin seulement, ligne retrouvée par son N° de fiche).
+**Pourquoi** : remarques de Franck sur les blocs C et D de ses essais du 15/12.
+**Comment déployer** : envoi du serveur sur TEST (`6ab85079cb`), publication de la copie d'essai (pages `f736d26ad7`), bloc E de `docs/essais-reorganisation.md` ; puis l'étape 8 de `docs/production-planning.md` (serveur de production `864852955f`).
+
 ## Planning 1.16 (15/12/2026) — « Heures ✎ » ne touche plus la fiche
 
 **Quoi** : les heures tapées dans « Heures ✎ » (sur une série ou sur la ligne « ➕ ») vont dans une nouvelle colonne de SÉRIES, AF « Heures (tapées dans le planning) », posée par « Vérifier l'atelier ». Elles l'emportent sur la fiche et sur le calcul ; effacées, les heures de la fiche (ou le calcul) reviennent. Avant, elles écrasaient les heures de la fiche, et les effacer relançait le calcul par épaisseur.

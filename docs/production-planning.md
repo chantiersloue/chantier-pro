@@ -111,10 +111,10 @@ Une seule mise en production : la **marche 3** de `docs/production-atelier.md` (
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (sans outils d'essai) | v11.13 | `37c08873cf` |
-| Pages de l'appli | 10.13 | `9982fdd0c3` |
+| `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (sans outils d'essai) | v11.13 | `864852955f` |
+| Pages de l'appli | 10.13 | `f736d26ad7` |
 
-- [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (**v11.13**, empreinte `37c08873cf`). Enregistre.
+- [ ] Remplace `Code.gs` de production par `A-COLLER-DANS-APPS-SCRIPT\Code.gs` (**v11.13**, empreinte `864852955f`). Enregistre.
 - [ ] **`installerLot10Production`**, puis **`installerLot16Production`**. Si Google demande une autorisation, envoie-la-moi avant d'accepter.
 - [ ] ⚙ Propriétés du script : **`PLANNING_SHEET_ID`** = l'identifiant du Sheet « Planning Loué » (le même que `PLANNING_ID` de l'étape 2). Elle n'existe pas encore : ajoute-la.
 - [ ] Facultatif : **`demarrerPointDuVendredi`** (ton mail du vendredi vers 14 h).

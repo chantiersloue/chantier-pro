@@ -891,4 +891,29 @@ test('v11.13 — « Suivi des demandes » : un conducteur demande « tous » et 
   assert.strictEqual(mes(g, 'bureau').data.demandes.length, 0, 'sans « tous », le conducteur ne voit que les siennes');
 });
 
+test('v11.13 (essais du 15/12) — « Suivi des demandes » : le conducteur coche « Commandé » (la case de l’onglet), puis la décoche ; un poseur ne peut pas ; fiche inconnue ou case illisible : refus', () => {
+  const g = environnement();
+  const a = idFiche();
+  envoyer(g, 'poseura', demande({ quoi: 'Vis A' }), a);
+  let r = poster(g, { action: 'demandeCommande', id: a, commande: true, jeton: jeton(g, 'bureau') });
+  assert.ok(r.ok && r.data.etat === 'commande' && r.data.etatTexte === '✓ Commandé' && r.data.poseur === 'Poseur A', j(r));
+  assert.strictEqual(D(g)[0][C.commande], true);
+  assert.deepStrictEqual(mes(g, 'poseura').data.demandes.map(d => d.etatTexte), ['✓ Commandé'], 'le poseur le voit');
+  r = poster(g, { action: 'demandeCommande', id: a, commande: false, jeton: jeton(g, 'bureau') });
+  assert.ok(r.ok && r.data.etat === 'attente', j(r));
+  assert.strictEqual(D(g)[0][C.commande], false);
+  r = poster(g, { action: 'demandeCommande', id: a, commande: true, jeton: jeton(g, 'poseura') });
+  assert.strictEqual(r.code, 'INTERDIT', j(r));
+  assert.strictEqual(D(g)[0][C.commande], false, 'un poseur ne coche rien');
+  assert.strictEqual(poster(g, { action: 'demandeCommande', id: 'fiche-0000-inconnue', commande: true, jeton: jeton(g, 'bureau') }).code, 'INTERDIT');
+  assert.strictEqual(poster(g, { action: 'demandeCommande', id: a, commande: 'oui', jeton: jeton(g, 'bureau') }).code, 'DONNEES_INVALIDES');
+  assert.strictEqual(D(g)[0][C.commande], false);
+  // l'onglet trié entre-temps : la ligne est retrouvée par son N° de fiche
+  const b = idFiche();
+  envoyer(g, 'poseurb', demande({ quoi: 'Mèches B' }), b);
+  const lignes = g.feuilles['Demandes'].lignes; lignes.splice(1, 2, lignes[2], lignes[1]);
+  assert.ok(poster(g, { action: 'demandeCommande', id: b, commande: true, jeton: jeton(g, 'bureau') }).ok);
+  assert.deepStrictEqual(D(g).map(l => [l[C.quoi], l[C.commande]]), [['Mèches B', true], ['Vis A', false]]);
+});
+
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ÉCHOUENT' : ''));

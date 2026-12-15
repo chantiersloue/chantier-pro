@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9982fdd0c3">
-<link rel="stylesheet" href="commun/fiche.css?v=9982fdd0c3">
+<link rel="stylesheet" href="commun/style.css?v=f736d26ad7">
+<link rel="stylesheet" href="commun/fiche.css?v=f736d26ad7">
 <style>
 [hidden]{display:none!important;}   /* 10.13 : un élément caché le reste (champs retirés de l’écran) */
 .declaration{background:var(--bg);border-radius:var(--r);padding:10px 12px;border:1px solid var(--border);font-size:15px;color:var(--muted);line-height:1.5;}
@@ -76,7 +76,7 @@
         </div>
         <div class="meta-field meta-full declaration" id="declaration">Déclare par la présente avoir remis en main propre à :</div>
         <div class="meta-field meta-full">
-          <label class="meta-label" for="meta-preneur">Remis à : nom du preneur <span class="oblig">*</span></label>
+          <label class="meta-label" for="meta-preneur">Remis à : nom du preneur <span class="oblig" id="preneur-oblig">*</span></label>
           <input class="meta-input" id="meta-preneur" placeholder="Nom Prénom" autocomplete="off">
         </div>
         <div class="meta-field" hidden>
@@ -85,15 +85,15 @@
           <datalist id="liste-fonctions"></datalist>
         </div>
         <div class="meta-field">
-          <label class="meta-label" for="meta-entreprise">Son entreprise, ou « Particulier » <span class="oblig">*</span></label>
+          <label class="meta-label" for="meta-entreprise">Son entreprise, ou « Particulier » <span class="oblig" id="entreprise-oblig">*</span></label>
           <input class="meta-input" id="meta-entreprise" placeholder="Nom de l'entreprise, ou « Particulier »" autocomplete="off">
         </div>
-        <div class="meta-field">
+        <div class="meta-field" id="champ-type">
           <label class="meta-label" for="meta-type" id="label-type">Quoi ? <span class="oblig">*</span></label>
           <input class="meta-input" id="meta-type" placeholder="Choisir ou saisir" list="liste-types" autocomplete="off">
           <datalist id="liste-types"></datalist>
         </div>
-        <div class="meta-field">
+        <div class="meta-field" id="champ-nombre">
           <label class="meta-label" for="meta-nombre">Combien ? <span class="oblig" id="nombre-oblig">*</span></label>
           <input class="meta-input" id="meta-nombre" inputmode="numeric" placeholder="Ex. : 2" autocomplete="off">
         </div>
@@ -102,13 +102,15 @@
           <label class="meta-label" for="meta-reperes">Numéros / repères des clés (facultatif)</label>
           <input class="meta-input" id="meta-reperes" placeholder="Ex. : clé 12, passe général" autocomplete="off">
         </div>
-        <!-- Bordereau matériaux : liste proposée d'après le Type (onglet « Matériaux bordereau » du Sheet), modifiable -->
-        <div class="meta-field meta-full" id="champ-liste" style="display:none">
-          <label class="meta-label" for="meta-liste">Matériaux remis (facultatif)</label>
-          <textarea class="meta-input" id="meta-liste" placeholder="Une ligne par matériau, par exemple : 2 × Vis inox"></textarea>
-          <input type="hidden" id="meta-liste-auto">
-          <div id="aide-liste" style="display:none;font-size:12px;color:var(--muted);margin-top:4px">Liste proposée d’après le Type : vous pouvez la modifier.</div>
-          <button class="btn btn-secondary btn-petit" type="button" id="btn-liste-type" style="display:none;margin-top:6px" onclick="remplacerParListeDuType()"></button>
+        <!-- 10.13 (essais de Franck du 15/12) : matériaux : UNE zone pour dire ce qui est remis (plus de « Quoi » ni de « Combien ») ;
+             une liste type de l'onglet « Matériaux bordereau » peut la remplir -->
+        <div class="meta-field meta-full" id="champ-liste" hidden>
+          <label class="meta-label" for="meta-liste">Ce qui est remis <span class="oblig">*</span></label>
+          <textarea class="meta-input" id="meta-liste" placeholder="Une ligne par matériau, quantité facultative. Ex. : 2 × Vis inox"></textarea>
+          <div id="champ-liste-type" hidden style="margin-top:8px">
+            <label class="meta-label" for="liste-type-mat">Remplir avec une liste type (facultatif)</label>
+            <select class="meta-input" id="liste-type-mat" data-brouillon="non" onchange="choisirListeType()"><option value="">— Choisir —</option></select>
+          </div>
         </div>
         <div class="meta-field meta-full">
           <label class="meta-label" for="meta-commentaires">Commentaires (facultatif)</label>
@@ -177,23 +179,23 @@
   </div>
 </div>
 
-<script src="commun/config.js?v=9982fdd0c3"></script>
-<script src="commun/api.js?v=9982fdd0c3"></script>
-<script src="commun/ui.js?v=9982fdd0c3"></script>
-<script src="commun/photos.js?v=9982fdd0c3"></script>
-<script src="commun/signature.js?v=9982fdd0c3"></script>
-<script src="commun/brouillon.js?v=9982fdd0c3"></script>
-<script src="commun/hors-ligne.js?v=9982fdd0c3"></script>
-<script src="commun/adresses.js?v=9982fdd0c3"></script>
-<script src="commun/destinataires.js?v=9982fdd0c3"></script>
-<script src="modeles/mise-en-page.js?v=9982fdd0c3"></script>
-<script src="modeles/bordereau.js?v=9982fdd0c3"></script>
+<script src="commun/config.js?v=f736d26ad7"></script>
+<script src="commun/api.js?v=f736d26ad7"></script>
+<script src="commun/ui.js?v=f736d26ad7"></script>
+<script src="commun/photos.js?v=f736d26ad7"></script>
+<script src="commun/signature.js?v=f736d26ad7"></script>
+<script src="commun/brouillon.js?v=f736d26ad7"></script>
+<script src="commun/hors-ligne.js?v=f736d26ad7"></script>
+<script src="commun/adresses.js?v=f736d26ad7"></script>
+<script src="commun/destinataires.js?v=f736d26ad7"></script>
+<script src="modeles/mise-en-page.js?v=f736d26ad7"></script>
+<script src="modeles/bordereau.js?v=f736d26ad7"></script>
 <script>
 'use strict';
 // ── Organigramme ou matériaux : choisi par l'adresse (bordereau.html?type=orga ou ?type=materiaux) ──
 const ORGA = new URLSearchParams(location.search).get('type') !== 'materiaux';
 const TYPE_DOC = ORGA ? 'bordereau-orga' : 'bordereau-materiaux';
-const LIBELLE = ORGA ? 'Bordereau organigramme' : 'Bordereau matériaux';
+const LIBELLE = ORGA ? 'Bordereau de clés' : 'Bordereau de matériaux';   // messages et file d'envoi ; la page s'appelle « Bordereau »
 // 10.13 : les deux boutons Clés / Matériaux gardent le chantier de l'adresse ; celui de la page est allumé
 (function () {
   let ch = '';
@@ -203,7 +205,7 @@ const LIBELLE = ORGA ? 'Bordereau organigramme' : 'Bordereau matériaux';
   cles.href = 'bordereau.html?type=orga' + suite; mat.href = 'bordereau.html?type=materiaux' + suite;
   (ORGA ? cles : mat).classList.add('choix-actif'); (ORGA ? cles : mat).setAttribute('aria-current', 'page');
   (ORGA ? mat : cles).addEventListener('click', ev => {
-    const rempli = ['meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-commentaires'].some(id => document.getElementById(id).value.trim());
+    const rempli = ['meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-liste', 'meta-commentaires'].some(id => document.getElementById(id).value.trim());
     if (rempli && !confirm('Passer au bordereau « ' + (ORGA ? 'Matériaux' : 'Clés') + ' » ? Ce que tu as tapé ici reste gardé dans le brouillon de ce bordereau-ci.')) ev.preventDefault();
   });
 })();
@@ -211,8 +213,15 @@ const LIBELLE = ORGA ? 'Bordereau organigramme' : 'Bordereau matériaux';
 const COMPTE_NOM = (LOUE.compte() && LOUE.compte().profil && LOUE.compte().profil.nom) || '';
 document.getElementById('champ-soussigne').hidden = !!COMPTE_NOM;
 document.getElementById('declaration').hidden = !!COMPTE_NOM;
-document.title = 'Loué App — ' + LIBELLE;
-document.getElementById('titre-page').textContent = LIBELLE;
+document.title = 'Loué App — Bordereau';
+document.getElementById('titre-page').textContent = 'Bordereau';
+// 10.13 (essais du 15/12) : matériaux : « Remis à » et l'entreprise sont facultatifs (obligatoires pour les clés)
+if (!ORGA) {
+  ['preneur-oblig', 'entreprise-oblig'].forEach(id => { const s = document.getElementById(id); s.className = ''; s.textContent = '(facultatif)'; });
+  document.getElementById('declaration').textContent = 'Déclare par la présente avoir remis :';
+  // « Quoi ? » ne se montre plus que pour un ancien brouillon : il n'est plus obligatoire
+  document.querySelector('#label-type .oblig').hidden = true;
+}
 document.getElementById('mention-orga').hidden = !ORGA;
 document.getElementById('champ-reperes').hidden = !ORGA;
 // 10.13 (réponse de Franck du 14/12) : « Combien ? » obligatoire pour les clés, facultatif pour les matériaux
@@ -247,7 +256,7 @@ LOUE.chargerListes().then(r => {
   // (s'il est vide ou si la liste gardée dans le téléphone est ancienne : onglet Materiaux, comme avant)
   const typesMat = Array.from(new Set((LISTES.materiauxBordereau || []).map(x => x.type)));
   document.getElementById('liste-types').innerHTML = options(ORGA ? LISTES.types : (typesMat.length ? typesMat : LISTES.materiaux));
-  majChampListe(); majAideListe();
+  majChampsMateriaux();
   if (r.depuisLeTelephone) {
     document.getElementById('listes-info').textContent = 'Pas de réseau : listes du ' + new Date(r.date).toLocaleDateString('fr-FR') + ' gardées dans le téléphone.';
   }
@@ -255,52 +264,34 @@ LOUE.chargerListes().then(r => {
   document.getElementById('listes-info').textContent = 'Listes indisponibles (pas de réseau). Tapez le nom du chantier : la fiche partira quand même.';
 });
 
-// ── Bordereau matériaux (retouche R2) : choisir un Type remplit « Matériaux remis » avec la liste du Sheet ──
-// Onglet « Matériaux bordereau » : une ligne par matériau (A Type, B Matériau, C Quantité). Seule une liste
-// proposée par l'appli (retenue dans un champ caché) est remplacée : ce que le poseur a tapé n'est jamais écrasé.
+// ── Bordereau matériaux : une seule zone « Ce qui est remis » (essais de Franck du 15/12) ──
+// Onglet « Matériaux bordereau » : une ligne par matériau (A Type, B Matériau, C Quantité). Une liste type peut remplir la zone ;
+// ce que le poseur a déjà écrit n'est remplacé qu'avec son accord.
 function materiauxDuType(type) {
   const t = String(type || '').trim().toLowerCase();
   if (!t) return '';
   return (LISTES.materiauxBordereau || []).filter(x => x.type.toLowerCase() === t && x.materiau)
     .map(x => (x.quantite ? x.quantite + ' × ' : '') + x.materiau).join('\n');
 }
-// Le champ n'apparaît que si le Sheet propose des matériaux (ou s'il contient déjà quelque chose)
-function majChampListe() {
-  const avecMateriaux = (LISTES.materiauxBordereau || []).some(x => x.materiau);
-  document.getElementById('champ-liste').style.display = !ORGA && (avecMateriaux || document.getElementById('meta-liste').value.trim()) ? '' : 'none';
+function majChampsMateriaux() {
+  document.getElementById('champ-liste').hidden = ORGA;
+  // Matériaux : plus de « Quoi » ni de « Combien », sauf dans un brouillon d'avant le 15/12 qui les a remplis (rien n'est perdu)
+  ['meta-type', 'meta-nombre'].forEach(id => { const c = document.getElementById(id); c.closest('.meta-field').hidden = !ORGA && !c.value.trim(); });
+  const types = ORGA ? [] : Array.from(new Set((LISTES.materiauxBordereau || []).filter(x => x.type && x.materiau).map(x => x.type)));
+  document.getElementById('liste-type-mat').innerHTML = '<option value="">— Choisir —</option>'
+    + types.map(x => '<option value="' + LOUE.esc(x) + '">' + LOUE.esc(x) + '</option>').join('');
+  document.getElementById('champ-liste-type').hidden = !types.length;
 }
-function proposerMateriaux(ev) {
-  if (ORGA) return;
-  const liste = document.getElementById('meta-liste'), auto = document.getElementById('meta-liste-auto');
-  const propose = materiauxDuType(document.getElementById('meta-type').value);
-  // Modifiée à la main : on n'y touche plus (un bouton propose la liste du nouveau type)
-  if (!(liste.value.trim() && liste.value !== auto.value) && liste.value !== propose) {
-    liste.value = propose; auto.value = propose;
-    liste.dispatchEvent(new Event('input', { bubbles: true }));   // brouillon automatique
-  }
-  majAideListe(!(ev && ev.type === 'input'));   // pendant la frappe du Type : pas de bouton qui change à chaque lettre
-}
-// Aide « liste proposée » seulement si la liste est encore celle proposée ; bouton si le type propose autre chose
-function majAideListe(avecBouton) {
-  const liste = document.getElementById('meta-liste'), auto = document.getElementById('meta-liste-auto');
-  const type = document.getElementById('meta-type').value.trim();
+function choisirListeType() {
+  const choix = document.getElementById('liste-type-mat'), type = choix.value, liste = document.getElementById('meta-liste');
+  choix.value = '';
   const propose = materiauxDuType(type);
-  document.getElementById('aide-liste').style.display = liste.value.trim() && liste.value === auto.value ? '' : 'none';
-  const bouton = document.getElementById('btn-liste-type');
-  bouton.style.display = avecBouton !== false && !ORGA && propose && liste.value !== propose ? '' : 'none';
-  bouton.textContent = 'Remplacer par la liste du type « ' + type + ' »';
+  if (!propose || liste.value.trim() === propose) return;
+  if (liste.value.trim() && !confirm('Remplacer ce qui est écrit par la liste « ' + type + ' » ?')) return;
+  liste.value = propose;
+  liste.dispatchEvent(new Event('input', { bubbles: true }));   // brouillon automatique
 }
-function remplacerParListeDuType() {
-  const liste = document.getElementById('meta-liste'), auto = document.getElementById('meta-liste-auto');
-  const propose = materiauxDuType(document.getElementById('meta-type').value);
-  if (liste.value.trim() && !confirm('Remplacer la liste des matériaux par celle du type choisi ? Vos modifications seront perdues.')) return;
-  liste.value = propose; auto.value = propose;
-  liste.dispatchEvent(new Event('input', { bubbles: true }));
-  majAideListe();
-}
-document.getElementById('meta-liste').addEventListener('input', () => majAideListe());
-document.getElementById('meta-type').addEventListener('input', proposerMateriaux);
-document.getElementById('meta-type').addEventListener('change', proposerMateriaux);
+majChampsMateriaux();
 
 // ── Destinataires (brique commune : une adresse tapée sans « + Ajouter » n'est plus perdue) ──
 const DEST = LOUE.destinataires({ contacts: () => (LISTES.contactNotes || []).concat(LISTES.contacts || []) });
@@ -345,7 +336,7 @@ const BROUILLON = LOUE.brouillon({
     afficherPhotos();
     if (x.sigLoue) SIG.loue.ecrireTraits(x.sigLoue);
     if (x.sigPreneur) SIG.preneur.ecrireTraits(x.sigPreneur);
-    majChampListe(); majAideListe();
+    majChampsMateriaux();
   },
 });
 
@@ -381,8 +372,8 @@ function imprimer(enPdf) {
 }
 
 function viderFiche() {
-  ['meta-preneur', 'meta-fonction', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-commentaires', 'meta-liste', 'meta-liste-auto'].forEach(id => { document.getElementById(id).value = ''; });
-  majChampListe(); majAideListe();
+  ['meta-preneur', 'meta-fonction', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-reperes', 'meta-commentaires', 'meta-liste'].forEach(id => { document.getElementById(id).value = ''; });
+  majChampsMateriaux();
   DEST.vider();
   photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; afficherPhotos();
   SIG.loue.ecrireTraits([]); SIG.preneur.ecrireTraits([]);
@@ -397,11 +388,12 @@ async function envoyer() {
   if (!DEST.verifierAvantEnvoi()) return;   // adresse tapée mais pas encore validée
   const erreurs = [];
   const champ = id => document.getElementById(id);
-  const obligatoires = [['meta-preneur', 'nom du preneur'], ['meta-entreprise', 'entreprise ou « Particulier »'], ['meta-type', 'quoi']];
+  // Clés : preneur, entreprise, quoi et combien. Matériaux (essais du 15/12) : seulement « Ce qui est remis »
+  // (ou « Quoi », pour un brouillon d'avant le 15/12 qui l'a rempli)
+  const obligatoires = ORGA ? [['meta-preneur', 'nom du preneur'], ['meta-entreprise', 'entreprise ou « Particulier »'], ['meta-type', 'quoi'], ['meta-nombre', 'combien']]
+    : (champ('meta-type').value.trim() ? [] : [['meta-liste', 'ce qui est remis']]);
   if (!COMPTE_NOM) obligatoires.unshift(['meta-soussigne', 'nom du soussigné']);
-  if (ORGA) obligatoires.push(['meta-nombre', 'combien']);   // 10.13 : clés seulement (réponse de Franck)
-  champ('meta-soussigne').classList.remove('error');
-  ['meta-chantier'].concat(obligatoires.map(o => o[0])).forEach(id => champ(id).classList.remove('error'));
+  ['meta-chantier', 'meta-soussigne', 'meta-preneur', 'meta-entreprise', 'meta-type', 'meta-nombre', 'meta-liste'].forEach(id => champ(id).classList.remove('error'));
   const nomChantier = champ('meta-chantier').value.trim();
   const listeChantiers = (LISTES.chantiers || []).map(c => String(c.nom).toLowerCase());
   if (!nomChantier) { champ('meta-chantier').classList.add('error'); erreurs.push('chantier manquant'); }

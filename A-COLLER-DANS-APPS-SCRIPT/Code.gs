@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
 // LOUÉ APP — SERVEUR COMPLET, À COLLER DANS APPS SCRIPT (fichier « Code.gs », tout remplacer)
 // FICHIER GÉNÉRÉ AUTOMATIQUEMENT par « node outils/construire.js » — NE PAS MODIFIER À LA MAIN :
-// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 37c08873cf (pages 9982fdd0c3)
+// les sources sont dans le dossier apps-script/ du dépôt. Version du serveur 864852955f (pages f736d26ad7)
 // ═══════════════════════════════════════════════════════════════
 
-const EMPREINTE_SERVEUR = '37c08873cf';
+const EMPREINTE_SERVEUR = '864852955f';
 
 // ████ Config.gs ████
 // ═══════════════════════════════════════════════════════════════
@@ -1638,7 +1638,7 @@ function routerV5_(corps) {
     // la propriété SERIES_CLE_SKILL n'existe pas (la réponse est alors la même quoi qu'on envoie).
     if (corps.action === 'serieSkill') return serSkill_(corps);
     if (['photo', 'fiche', 'moi', 'listes', 'dossiers', 'signalements', 'signalementStatut',
-      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'recapNotes', 'absencesMiennes',
+      'notes', 'notesNouvelles', 'notesVues', 'carnet', 'carnetTuiles', 'planningFichier', 'demandes', 'demandeCommande', 'recapNotes', 'absencesMiennes',
       'series', 'serieNouvelle', 'serieAnnuler', 'seriesNumeroter', 'seriePdf', 'atelier'].indexOf(corps.action) < 0) return { ok: false, code: 'ACTION_INCONNUE', message: 'Action inconnue' };
     let qui = identifier_(corps);
     const envoi = corps.action === 'photo' || corps.action === 'fiche';
@@ -1684,6 +1684,7 @@ function routerV5_(corps) {
     if (corps.action === 'carnetTuiles') return carnetTuiles_(qui.compte, corps);
     // Lot 10 : « Mes demandes » (seulement celles du compte ; Demandes.gs) ; lot 10a-2 : avec la liste « Articles »
     if (corps.action === 'demandes')     return listerDemandes_(qui.compte, corps);
+    if (corps.action === 'demandeCommande') return cocherDemande_(qui.compte, corps);   // v11.13 : la case « Commandé » (conducteur)
     // Lot 16 : les séries d'atelier (droits vérifiés dans Series.gs)
     if (corps.action === 'series')        return serLister_(qui.compte);
     if (corps.action === 'serieNouvelle') return serNouvelle_(qui.compte, corps);
@@ -4006,6 +4007,42 @@ function demEnvoyerUrgent_(sh, numero, ligne, recap) {
 
 // ── « Mes demandes » : celles du compte, 90 jours, les plus récentes d'abord ──
 // v11.13 : avecPoseur → le nom du poseur en plus (« Suivi des demandes » des conducteurs)
+// v11.13 (essais de Franck du 15/12) : la case « Commandé » cochée ou décochée depuis « Suivi des demandes ».
+// Conducteur ou admin seulement. La ligne est retrouvée par son N° de fiche, sous verrou (l'onglet peut avoir été trié).
+// C'est la même case que celle de l'onglet « Demandes » : rien d'autre n'est écrit.
+function cocherDemande_(compte, corps) {
+  const REFUS = { ok: false, code: 'INTERDIT', message: 'Demande introuvable, ou tu ne peux pas la cocher.' };
+  if (!compte.conducteur) return avecJeton_(REFUS, compte);
+  if (typeof corps.commande !== 'boolean') return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'Case « Commandé » illisible' }, compte);
+  if (typeof corps.id !== 'string' || !idValide_(corps.id)) return avecJeton_(REFUS, compte);
+  let sh;
+  try { sh = demFeuilleLue_(); }
+  catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
+  if (!sh) return avecJeton_(REFUS, compte);
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé : réessaie dans un instant.' }, compte);
+  try {
+    const ligne = demChercher_(sh, corps.id);
+    if (!ligne) return avecJeton_(REFUS, compte);
+    const cellule = sh.getRange(ligne, COL_DEM.commande);
+    // Une ligne tapée à la main n'a pas toujours sa case : elle est posée d'abord (sinon « FAUX » s'écrirait en texte).
+    // Une autre règle posée à la main sur la cellule (liste OUI / NON…) : rien n'est écrit, Franck coche dans le Sheet.
+    let regle = null;
+    try { regle = cellule.getDataValidation(); } catch (e) { regle = null; }
+    if (!regle) { try { cellule.insertCheckboxes(); } catch (e) { console.error('case Commandé :', e.message); } }
+    else {
+      let caseACocher = true;
+      try { caseACocher = regle.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX; } catch (e) { caseACocher = true; }
+      if (!caseACocher) return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'La cellule « Commandé » de cette ligne n’est pas une case à cocher : coche-la dans l’onglet « Demandes ».' }, compte);
+    }
+    cellule.setValue(corps.commande);
+    SpreadsheetApp.flush();
+    const r = sh.getRange(ligne, 1, 1, DEM_ENTETES.length).getValues()[0];
+    // L'onglet trié à la main pendant ces quelques instants : la ligne écrite n'est plus celle de la demande
+    if (String(r[COL_DEM.fiche - 1]) !== corps.id) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'L’onglet « Demandes » a bougé pendant l’écriture : vérifie la case « Commandé » dans le Sheet.' }, compte);
+    return avecJeton_({ ok: true, code: 'OK', message: corps.commande ? 'Noté « Commandé »' : 'Remis « à commander »', data: demObjet_(r, true) }, compte);
+  } finally { verrou.releaseLock(); }
+}
 function demObjet_(r, avecPoseur) {
   const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]), urgent = demUrgentDu_(recap);
   return { id: String(r[COL_DEM.fiche - 1]), date: demMs_(r[COL_DEM.date - 1]), sorte: demSorte_(r[COL_DEM.type - 1]), type: String(r[COL_DEM.type - 1] || ''),
@@ -10197,15 +10234,22 @@ function modele_bordereau(d, esc) {
   // Numéros / repères des clés (organigramme, 10.13) : facultatif
   var reperes = orga && d.reperesCles ? String(d.reperesCles).trim() : '';
   var reperesHtml = reperes ? '<br>Numéros / repères : <span style="font-weight:700;word-break:break-word">' + esc(reperes) + '</span>' : '';
-  var listeHtml = liste ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // 10.13 (essais de Franck du 15/12) : matériaux sans « Quoi » ni « Combien » : la liste est la ligne en gras (même aspect)
+  var listeSeule = !!(liste && !d.typeDoc);
+  var principal = listeSeule ? '<strong style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</strong>'
+    : '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>';
+  var listeHtml = liste && !listeSeule ? '<br><span style="font-weight:700">Matériaux remis :</span><br><span style="word-break:break-word;white-space:pre-wrap">' + esc(liste) + '</span>' : '';
+  // Matériaux : « Remis à » et l'entreprise sont facultatifs ; sans eux, la phrase ne nomme personne
+  var aQui = orga || d.preneur ? 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
+    : d.entreprise ? 'déclare par la présente avoir remis à <strong>' + esc(d.entreprise) + '</strong> :<br>' : 'déclare par la présente avoir remis :<br>';
 
   // ── Photos (modeles/mise-en-page.js) : la 1re sous les signatures, dans toute la place restante de la page 1,
   // les autres en pleine page (deux par page si elles y gardent leur taille). Hauteur du contenu mesurée dans Chrome :
   // 72,4 mm ; mention de l'organigramme 22,5 ; chaque ligne de commentaire ou de matériau 5,5 ; ligne du preneur ou
   // du type trop longue : 5,5 par ligne en plus ; chantier long dans l'en-tête : 3 par ligne en plus.
-  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? 1 + mep_lignes(liste, 168, 11) : 0) + (reperes ? mep_lignes('Numéros / repères : ' + reperes, 168, 11) : 0))
+  var estime = 72.4 + (orga ? 22.5 : 0) + 5.53 * ((d.commentaires ? mep_lignes(d.commentaires, 168, 11) : 0) + (liste ? (listeSeule ? mep_lignes(liste, 168, 11) - 1 : 1 + mep_lignes(liste, 168, 11)) : 0) + (reperes ? mep_lignes('Numéros / repères : ' + reperes, 168, 11) : 0))
     + 5.53 * (mep_lignes('déclare par la présente avoir remis en main propre à ' + (d.preneur || '—') + ' (' + (d.fonction || '') + ') — ' + (d.entreprise || '') + ' :', 168, 11) - 1)
-    + 5.53 * (mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
+    + 5.53 * (listeSeule ? 0 : mep_lignes((d.nombre || '—') + ' × ' + (d.typeDoc || '—'), 168, 11) - 1)
     + 5.53 * (mep_lignes('Je soussigné(e) ' + (d.soussigne || '—') + ', Entreprise Loué Menuiserie,', 168, 11) - 1)
     + 3 * (mep_lignes('Chantier : ' + (d.chantier || '—'), 70, 10) - 1);
   var zone = mep_zone(d, 210, 297, 15);
@@ -10223,8 +10267,8 @@ function modele_bordereau(d, esc) {
     + '</tr></table>'
     + '<div style="padding:10px 12px;background:#FDF0D6;border:1.5px solid #C8860A;border-radius:5px;margin-bottom:10px;font-size:11px;line-height:1.9">'
     + 'Je soussigné(e) <strong>' + esc(d.soussigne || '—') + '</strong>, Entreprise Loué Menuiserie,<br>'
-    + 'déclare par la présente avoir remis en main propre à ' + preneur + ' :<br>'
-    + '<strong>' + esc(d.nombre || '—') + ' × ' + esc(d.typeDoc || '—') + '</strong>' + reperesHtml + listeHtml + commentaires
+    + aQui
+    + principal + reperesHtml + listeHtml + commentaires
     + '</div>'
     + '<table style="width:100%;border-collapse:collapse;margin-top:14px;page-break-inside:avoid"><tr>'
     + signature('Signature Entreprise Loué', d.sigLoue) + signature('Signature Preneur', d.sigPreneur)

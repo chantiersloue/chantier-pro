@@ -53,10 +53,9 @@ function scenario() {
     const g = document.querySelector('#bloc-fiches .fiches-grid');
     const cartes = () => Array.from(g.querySelectorAll('.fiche-card')).filter(vu).map(c => c.querySelector('.fiche-title').textContent.trim());
     const avant = cartes();
-    document.getElementById('carte-bordereau').click();
-    const deplie = cartes(), etat = document.getElementById('carte-bordereau').getAttribute('aria-expanded');
-    const liens = Array.from(document.querySelectorAll('#choix-bordereau a')).map(a => a.getAttribute('href'));
-    return { titre: document.getElementById('titre-chantier').textContent, bloc: vu(document.getElementById('bloc-fiches')), avant: avant, deplie: deplie, etat: etat, liens: liens,
+    const carte = document.getElementById('carte-bordereau');
+    const bordereau = { balise: carte.tagName, lien: carte.getAttribute('href'), choix: !!document.getElementById('choix-bordereau') || /bordereau\.html\?type=/.test(document.body.innerHTML) };
+    return { titre: document.getElementById('titre-chantier').textContent, bloc: vu(document.getElementById('bloc-fiches')), avant: avant, bordereau: bordereau,
       tuilesChantier: ['tuile-carnet', 'tuile-notes', 'tuile-fab', 'tuile-cotes', 'tuile-recap', 'tuile-reception'].filter(id => vu(document.getElementById(id))),
       largeur: document.documentElement.scrollWidth <= innerWidth };
   });
@@ -202,8 +201,8 @@ setTimeout(() => {
     const ordreFiches = ['Fabrication', 'Prise de cotes', 'Note de réunion', 'Bordereau', 'Quitus', 'Attestation', 'Réception support'];
     verifier('10.13 — « Fiches » avec un compte : Fabrication, Prise de cotes, Note de réunion, Bordereau, Quitus, Attestation (Réception support en dernier), sans « Matériaux du chantier » ni tuile de chantier',
       r.fichesCompte.titre === 'Fiches' && r.fichesCompte.bloc && j(r.fichesCompte.avant) === j(ordreFiches) && j(r.fichesCompte.tuilesChantier) === '[]' && r.fichesCompte.largeur, j(r.fichesCompte));
-    verifier('10.13 — « Bordereau » déplie le choix Clés / Matériaux (deux cartes, sans chantier dans l’adresse)',
-      r.fichesCompte.etat === 'true' && r.fichesCompte.deplie.length === 9 && j(r.fichesCompte.liens) === j(['bordereau.html?type=orga', 'bordereau.html?type=materiaux']), j(r.fichesCompte));
+    verifier('10.13 (essais du 15/12) — « Bordereau » ouvre directement la fiche (un lien, sans chantier dans l’adresse) ; plus de cartes Clés / Matériaux dans la grille',
+      r.fichesCompte.bordereau.balise === 'A' && r.fichesCompte.bordereau.lien === 'bordereau.html' && !r.fichesCompte.bordereau.choix, j(r.fichesCompte.bordereau));
     verifier('10.13 — « Fiches » sans compte : les mêmes, plus « Matériaux du chantier » en dernier',
       j(r.fichesSans.avant) === j(ordreFiches.concat(['Matériaux du chantier'])), j(r.fichesSans));
     verifier('10.13 — accueil avec un compte de poseur : Fiches, À commander, Planning, Demande d’absence (Notes et Séries selon le compte), pas de « Suivi des demandes », plus de titre « Hors chantier »',

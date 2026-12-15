@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loué App">
 <meta name="theme-color" content="#1A2B4A">
-<link rel="stylesheet" href="commun/style.css?v=9982fdd0c3">
-<link rel="stylesheet" href="commun/fiche.css?v=9982fdd0c3">
+<link rel="stylesheet" href="commun/style.css?v=f736d26ad7">
+<link rel="stylesheet" href="commun/fiche.css?v=f736d26ad7">
 <style>
 .sig-carte{background:var(--card);border:1px solid var(--border);border-left:6px solid var(--header-bg);border-radius:var(--rl);margin-bottom:12px;padding:12px 14px;}
 .sig-carte.bloquant{border-left-color:var(--red);}
@@ -39,6 +39,15 @@
 .dem-carte b{display:block;font-size:16px;overflow-wrap:anywhere;}
 .dem-carte span{display:block;font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere;}
 .dem-carte.commande span.etat{color:#145A31;font-weight:700;}
+/* 10.13 (essais de Franck du 15/12) : la case « Commandé », grande pour un doigt ou un gant */
+.dem-carte{display:flex;gap:10px;align-items:center;}
+.dem-carte .dem-texte{flex:1;min-width:0;}
+.dem-carte.commande{background:#F3F3F3;}
+.dem-case{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:76px;min-height:56px;border:2px solid var(--border2);border-radius:var(--r);background:#fff;font-size:13px;font-weight:800;cursor:pointer;padding:4px;flex-shrink:0;}
+.dem-case input{width:26px;height:26px;margin:0 0 2px;cursor:pointer;accent-color:#145A31;}
+.dem-case.cochee{border-color:#145A31;color:#145A31;background:#E8F5EC;}
+.dem-case input:disabled{opacity:.4;}
+.dem-case.envoi{opacity:.6;}
 </style>
 </head>
 <body>
@@ -56,14 +65,16 @@
     <button class="btn btn-secondary active" type="button" id="filtre-encours" onclick="choisirFiltre(false)">En cours</button>
     <button class="btn btn-secondary" type="button" id="filtre-tout" onclick="choisirFiltre(true)">Tout (avec les clos)</button>
   </div>
-  <div class="listes-info" id="info" role="status"></div>
-  <div id="liste"></div>
-  <!-- 10.13 : « Suivi des demandes » (tous les chantiers, conducteurs) : la quincaillerie et les outils de tous les gars -->
+  <!-- 10.13 : « Suivi des demandes » (tous les chantiers, conducteurs) : la quincaillerie et les outils de tous les gars,
+       EN PREMIER (essais de Franck du 15/12), avec la case « Commandé » ; les signalements ensuite -->
   <div id="bloc-demandes" hidden>
     <h2 class="titre-demandes">Quincaillerie et outils (90 derniers jours)</h2>
     <div class="listes-info" id="info-demandes" role="status"></div>
     <div id="liste-demandes"></div>
   </div>
+  <h2 class="titre-demandes" id="titre-signalements" hidden>Signalements</h2>
+  <div class="listes-info" id="info" role="status"></div>
+  <div id="liste"></div>
 </div>
 
 <div class="bottom-bar no-print">
@@ -71,10 +82,10 @@
   <a class="btn btn-green" id="btn-signaler" href="signaler.html" style="flex:1;text-decoration:none">+ Nouveau signalement</a>
 </div>
 
-<script src="commun/config.js?v=9982fdd0c3"></script>
-<script src="commun/api.js?v=9982fdd0c3"></script>
-<script src="commun/ui.js?v=9982fdd0c3"></script>
-<script src="commun/hors-ligne.js?v=9982fdd0c3"></script>
+<script src="commun/config.js?v=f736d26ad7"></script>
+<script src="commun/api.js?v=f736d26ad7"></script>
+<script src="commun/ui.js?v=f736d26ad7"></script>
+<script src="commun/hors-ligne.js?v=f736d26ad7"></script>
 <script>
 'use strict';
 // Suivi des signalements (lot 7). Tout ce qui vient du serveur a été saisi par quelqu'un d'autre : il n'est JAMAIS
@@ -199,6 +210,7 @@ function chargerDemandes() {
   const bloc = $('bloc-demandes'), liste = $('liste-demandes'), info = $('info-demandes');
   $('tb-nom').textContent = SUIVI() ? 'Suivi des demandes' : 'Signalements';
   bloc.hidden = !SUIVI();
+  $('titre-signalements').hidden = !SUIVI();
   if (bloc.hidden) return;
   const tour = ++tourDemandes;
   info.textContent = 'Chargement…';
@@ -213,14 +225,49 @@ function chargerDemandes() {
     if (!lignes.length) { liste.appendChild(el('div', 'vide', TOUT ? 'Aucune demande depuis 90 jours.' : 'Aucune demande en cours.')); return; }
     const noms = { commander: 'Quincaillerie', panne: 'Outils' }, p = n => ('0' + n).slice(-2);
     lignes.forEach(x => {
-      const c = el('div', 'dem-carte' + (x.etat === 'commande' ? ' commande' : ''));
-      c.appendChild(el('b', '', (x.quoi || '') + (x.quantite ? ' — ' + x.quantite : '')));
+      const c = el('div', 'dem-carte'), texte = el('div', 'dem-texte');
+      texte.appendChild(el('b', '', (x.quoi || '') + (x.quantite ? ' — ' + x.quantite : '')));
       const j = x.date ? new Date(x.date) : null, jour = j && !isNaN(j) ? p(j.getDate()) + '/' + p(j.getMonth() + 1) + ' · ' : '';
-      c.appendChild(el('span', '', jour + (noms[x.sorte] || x.type || '') + ' · ' + (x.poseur || '')));
-      c.appendChild(el('span', 'etat', x.etatTexte || ''));
+      texte.appendChild(el('span', '', jour + (noms[x.sorte] || x.type || '') + ' · ' + (x.poseur || '')));
+      const etat = el('span', 'etat');
+      texte.appendChild(etat);
+      c.appendChild(texte);
+      // La case « Commandé » : la même que celle de l'onglet « Demandes ». La carte reste à l'écran jusqu'au prochain
+      // chargement (une case cochée par erreur se décoche tout de suite).
+      const caseC = el('label', 'dem-case'), coche = document.createElement('input');
+      coche.type = 'checkbox';
+      caseC.appendChild(coche); caseC.appendChild(document.createTextNode('Commandé'));
+      c.appendChild(caseC);
+      const montrer = d => {
+        c.classList.toggle('commande', d.etat === 'commande');
+        coche.checked = d.etat === 'commande'; caseC.classList.toggle('cochee', coche.checked);
+        etat.textContent = d.etatTexte || '';
+      };
+      montrer(x);
+      coche.addEventListener('change', () => cocherCommande(x, coche, montrer));
       liste.appendChild(c);
     });
   }).catch(err => { if (tour === tourDemandes) info.textContent = 'Liste indisponible : ' + LOUE.messageClair(err); });
+}
+// 10.13 (essais du 15/12) : cocher ou décocher « Commandé » (réseau seulement ; en cas d'échec la case revient comme avant)
+function cocherCommande(x, coche, montrer) {
+  const voulu = coche.checked;
+  const remettre = msg => { coche.checked = !voulu; montrer(x); LOUE.message(msg, 7000); };
+  if (navigator.onLine === false) { remettre('Pas de réseau : la case « Commandé » ne peut pas être changée maintenant.'); return; }
+  coche.disabled = true;
+  const caseC = coche.parentNode, etat = caseC.parentNode.querySelector('.etat'), avant = etat.textContent;
+  caseC.classList.add('envoi'); etat.textContent = 'Envoi…';
+  LOUE.appeler({ action: 'demandeCommande', id: x.id, commande: voulu }, 30000).then(rep => {
+    if (rep && rep.ok && rep.data) { Object.assign(x, rep.data); montrer(x); return; }
+    etat.textContent = avant;
+    if (LOUE.estRefusDeConnexion(rep)) { remettre('Session terminée : reconnectez-vous depuis l’accueil.'); return; }
+    remettre(rep && rep.code === 'ACTION_INCONNUE' ? 'Le serveur n’est pas encore à jour : coche la case dans l’onglet « Demandes ».'
+      : 'Case non enregistrée : ' + ((rep && rep.message) || 'réponse vide'));
+  }).catch(err => {
+    // Pas de réponse : la case a PEUT-ÊTRE été écrite (réseau lent) ; la liste est relue pour montrer l'état réel
+    LOUE.message('Pas de réponse du serveur (' + LOUE.messageClair(err) + ') : la liste est relue pour voir si la case est prise.', 8000);
+    chargerDemandes();
+  }).finally(() => { coche.disabled = false; caseC.classList.remove('envoi'); });
 }
 function choisirFiltre(tout) {
   TOUT = !!tout;

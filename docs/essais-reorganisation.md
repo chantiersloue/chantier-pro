@@ -12,13 +12,14 @@
 | B | « À commander » : trois choix et la case « Urgent » | 15 min | B1 à B6 à faire ; B7 et B8 peuvent sauter |
 | C | Le bordereau réduit | 10 min | C1 à C4 à faire |
 | D | « Suivi des demandes » et les anciens brouillons | 10 min | D1, D2 et D4 à faire |
+| E | **Essai court après les corrections du 15/12** (bordereau, case « Commandé ») | 15 min | tout à faire |
 
 ## Les empreintes à contrôler
 
 | Quoi | Version | Empreinte |
 |---|---|---|
-| Serveur de TEST (avec porte) | v11.13 | `6920f7a970` |
-| Pages de l'appli | 10.13 | `9982fdd0c3` |
+| Serveur de TEST (avec porte) | v11.13 | `6ab85079cb` |
+| Pages de l'appli | 10.13 | `f736d26ad7` |
 | Programme du planning (déjà en production) | Planning Loué 1.16 | `8a574fb813` |
 
 ## Bloc 1 — installation (5 minutes)
@@ -78,6 +79,22 @@ Avant **15 h 45** pour B2, B3 et B5 (sinon tout part dans le récapitulatif de d
 | D3 | Conducteur : coche B2 « Commandé » dans *Demandes*, recharge Suivi des demandes, filtre **En cours** | B2 n'apparaît plus ; **Tout** la remontre |
 | D4 | Poseur : Fiches → Bordereau → **Clés**, choisis le chantier du geste 1.1 | la bannière « Restaurer » propose le brouillon du geste 1.1 ; **Restaurer** : les lettres tapées sont là. Même chose pour **Matériaux du chantier** avec le brouillon de « Signaler » |
 | D5 | Un ancien favori ou une ancienne adresse `bordereau-orga.html?chantier=…` (si tu en as un) | il ouvre le bordereau Clés, chantier rempli |
+
+## Bloc E — essai court après les corrections du 15/12 (15 minutes)
+
+> Corrections de tes essais du 15/12 : « Bordereau » s'ouvre directement, les matériaux n'ont plus qu'une zone, la case « Commandé » est dans « Suivi des demandes ». Les blocs A4, C1, C2, C4, D1 et D3 ci-dessus sont **remplacés** par ce bloc.
+
+| N° | Geste | Ce que tu dois voir |
+|---|---|---|
+| E0 | Dans `chantier-pro-lot16` : `node outils\envoyer-test.js --avec-porte`, puis `node outils\publier-essai.js` ; recharge « Loué ESSAI » sur les deux téléphones | « Serveur de TEST : v11.13 », empreinte `6ab85079cb` ; pages `f736d26ad7` |
+| E1 | Poseur : Fiches → **Bordereau** | la fiche s'ouvre **tout de suite**, titre « Bordereau », **Clés** allumé en haut ; plus de cartes « Bordereau Orga » / « Bordereau Mat. » dans la grille |
+| E2 | Clés : **Envoyer le bordereau** sans rien remplir | « À compléter : chantier, nom du preneur, entreprise ou « Particulier », quoi, combien, signature du preneur » (comme avant) |
+| E3 | Touche **Matériaux** en haut | plus de « Quoi ? » ni de « Combien ? » ; « Remis à » et l'entreprise marqués **(facultatif)** ; une seule case **« Ce qui est remis »** ; Envoyer sans rien : seulement « chantier, ce qui est remis, signature du preneur » |
+| E4 | Matériaux : chantier, deux lignes dans « Ce qui est remis » (« 2 × vis inox », « mousse »), **sans** preneur ni entreprise, signe, Envoyer | accepté ; le PDF a le même aspect : « déclare par la présente avoir remis : » puis tes deux lignes en gras ; pas de « — × — » |
+| E5 | Poseur : À commander → Quincaillerie, une demande (Envoyer) | partie |
+| E6 | Conducteur : accueil → **Suivi des demandes** | **d'abord** « Quincaillerie et outils », avec E5 et une case **« Commandé »** à droite ; **ensuite** « Signalements » |
+| E7 | Coche **Commandé** sur E5 | « Envoi… », puis la ligne se grise et dit « ✓ Commandé » ; dans le Sheet de TEST, onglet *Demandes*, la case de E5 est cochée ; le poseur, dans À commander, voit « ✓ Commandé » |
+| E8 | Décoche-la | la ligne redevient normale ; la case du Sheet est décochée |
 
 ## Fin de séance
 

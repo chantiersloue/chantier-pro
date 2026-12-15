@@ -258,6 +258,21 @@ test('PDF : « Matériaux remis » sous la ligne Nombre × Type, texte échappé
   assert.ok(M.modele_bordereau({ type: 'bordereau-orga', listeMateriaux: 'x' }, esc).indexOf('Matériaux remis') < 0, 'jamais pour l’organigramme');
 });
 
+test('10.13 (essais du 15/12) — matériaux sans « Quoi » ni « Combien » : la liste est la ligne en gras, sans « Matériaux remis » ; sans preneur ni entreprise, la phrase ne nomme personne', () => {
+  const html = M.modele_bordereau({ type: 'bordereau-materiaux', listeMateriaux: '20 × Vis <inox>\n1 × Mousse' }, esc);
+  assert.ok(/<strong style="[^"]*pre-wrap">20 × Vis &lt;inox&gt;\n1 × Mousse<\/strong>/.test(html), html);
+  assert.ok(html.indexOf('Matériaux remis') < 0 && html.indexOf('— × —') < 0);
+  assert.ok(/déclare par la présente avoir remis :<br>/.test(html) && html.indexOf('en main propre') < 0);
+  const avecPreneur = M.modele_bordereau({ type: 'bordereau-materiaux', preneur: 'Paul M.', listeMateriaux: 'Mousse' }, esc);
+  assert.ok(/avoir remis en main propre à <strong>Paul M\.<\/strong> :/.test(avecPreneur), avecPreneur);
+  assert.ok(/avoir remis à <strong>Dupont SARL<\/strong> :/.test(M.modele_bordereau({ type: 'bordereau-materiaux', entreprise: 'Dupont SARL', listeMateriaux: 'Mousse' }, esc)), 'entreprise seule : pas de « — »');
+  assert.ok(/<strong style="[^"]*pre-wrap">Mousse<\/strong>/.test(M.modele_bordereau({ type: 'bordereau-materiaux', nombre: '2', listeMateriaux: 'Mousse' }, esc)), 'ancien brouillon avec Combien seul : la liste reste la ligne en gras');
+  // un brouillon d'avant le 15/12 (Quoi et Combien remplis) : comme avant
+  assert.ok(/1 × Kit<\/strong>.*Matériaux remis/s.test(M.modele_bordereau({ type: 'bordereau-materiaux', nombre: '1', typeDoc: 'Kit', listeMateriaux: 'Vis' }, esc)));
+  // les clés ne changent pas
+  assert.ok(/avoir remis en main propre à <strong>—<\/strong> :<br><strong>2 × Clé<\/strong>/.test(M.modele_bordereau({ type: 'bordereau-orga', nombre: '2', typeDoc: 'Clé' }, esc)));
+});
+
 test('serveur : le bordereau matériaux envoyé contient la liste', () => {
   const g = environnement();
   const recus = moteurPdf(g, 0);

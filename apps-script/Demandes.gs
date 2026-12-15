@@ -306,6 +306,42 @@ function demEnvoyerUrgent_(sh, numero, ligne, recap) {
 
 // ── « Mes demandes » : celles du compte, 90 jours, les plus récentes d'abord ──
 // v11.13 : avecPoseur → le nom du poseur en plus (« Suivi des demandes » des conducteurs)
+// v11.13 (essais de Franck du 15/12) : la case « Commandé » cochée ou décochée depuis « Suivi des demandes ».
+// Conducteur ou admin seulement. La ligne est retrouvée par son N° de fiche, sous verrou (l'onglet peut avoir été trié).
+// C'est la même case que celle de l'onglet « Demandes » : rien d'autre n'est écrit.
+function cocherDemande_(compte, corps) {
+  const REFUS = { ok: false, code: 'INTERDIT', message: 'Demande introuvable, ou tu ne peux pas la cocher.' };
+  if (!compte.conducteur) return avecJeton_(REFUS, compte);
+  if (typeof corps.commande !== 'boolean') return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'Case « Commandé » illisible' }, compte);
+  if (typeof corps.id !== 'string' || !idValide_(corps.id)) return avecJeton_(REFUS, compte);
+  let sh;
+  try { sh = demFeuilleLue_(); }
+  catch (err) { if (err && err.occupe) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: err.message }, compte); throw err; }
+  if (!sh) return avecJeton_(REFUS, compte);
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(15000)) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'Serveur occupé : réessaie dans un instant.' }, compte);
+  try {
+    const ligne = demChercher_(sh, corps.id);
+    if (!ligne) return avecJeton_(REFUS, compte);
+    const cellule = sh.getRange(ligne, COL_DEM.commande);
+    // Une ligne tapée à la main n'a pas toujours sa case : elle est posée d'abord (sinon « FAUX » s'écrirait en texte).
+    // Une autre règle posée à la main sur la cellule (liste OUI / NON…) : rien n'est écrit, Franck coche dans le Sheet.
+    let regle = null;
+    try { regle = cellule.getDataValidation(); } catch (e) { regle = null; }
+    if (!regle) { try { cellule.insertCheckboxes(); } catch (e) { console.error('case Commandé :', e.message); } }
+    else {
+      let caseACocher = true;
+      try { caseACocher = regle.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX; } catch (e) { caseACocher = true; }
+      if (!caseACocher) return avecJeton_({ ok: false, code: 'DONNEES_INVALIDES', message: 'La cellule « Commandé » de cette ligne n’est pas une case à cocher : coche-la dans l’onglet « Demandes ».' }, compte);
+    }
+    cellule.setValue(corps.commande);
+    SpreadsheetApp.flush();
+    const r = sh.getRange(ligne, 1, 1, DEM_ENTETES.length).getValues()[0];
+    // L'onglet trié à la main pendant ces quelques instants : la ligne écrite n'est plus celle de la demande
+    if (String(r[COL_DEM.fiche - 1]) !== corps.id) return avecJeton_({ ok: false, code: 'SERVEUR_OCCUPE', message: 'L’onglet « Demandes » a bougé pendant l’écriture : vérifie la case « Commandé » dans le Sheet.' }, compte);
+    return avecJeton_({ ok: true, code: 'OK', message: corps.commande ? 'Noté « Commandé »' : 'Remis « à commander »', data: demObjet_(r, true) }, compte);
+  } finally { verrou.releaseLock(); }
+}
 function demObjet_(r, avecPoseur) {
   const recap = demRecapTexte_(r[COL_DEM.recap - 1]), commande = demCommande_(r[COL_DEM.commande - 1]), urgent = demUrgentDu_(recap);
   return { id: String(r[COL_DEM.fiche - 1]), date: demMs_(r[COL_DEM.date - 1]), sorte: demSorte_(r[COL_DEM.type - 1]), type: String(r[COL_DEM.type - 1] || ''),
