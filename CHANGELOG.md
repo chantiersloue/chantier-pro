@@ -2,6 +2,12 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.18 (15/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** : « Jours » et « Reste » calculés sur les séries prévues et « ⏳ » ; colonne « Cdt ✎ » modifiable sur toutes les lignes et sur « ➕ » (écrite dans la nouvelle colonne AG de SÉRIES, liste des conducteurs, effacée → celui de l'appli).
+- **Pourquoi** : retours de Franck du 15/12 après la 1.17 en production.
+- **Comment déployer** : seul le planning change. Publication d'abord, puis planning, F5, « Vérifier l'atelier » (il ajoute AG et refait la grille une fois, titre « Cdt ✎ »).
+
 ## Planning 1.17 (15/12, après la mise en production) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

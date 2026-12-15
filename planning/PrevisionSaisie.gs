@@ -414,7 +414,9 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       // (planning 1.18) le conducteur, dans la colonne AG (celui de l'appli n'est jamais touché) ; vidé → celui de l'appli revient
       if (!reg.aCdt) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE_CDT + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
       if (vide(x.valeur)) { reg.sh.getRange(ligne, SR_Q.cdt).clearContent(); faits++; return; }
-      poser(SR_Q.cdt, court(x.valeur).replace(/^[=+\s]+/, ''), '@'); faits++;
+      const cd = paCdtPropre_(x.valeur);
+      if (!cd) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un prénom (attendu : Franck, ou F)'); return; }
+      poser(SR_Q.cdt, cd, '@'); faits++;
     } else if (x.colonne === PA_G.colQte) {
       // (planning 1.15) un nombre seul, dans la colonne AE (la quantité de la fiche, « Quantités », n'est jamais touchée) ; vidée → celle de la fiche
       if (!reg.aQte) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
@@ -509,7 +511,7 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   // (planning 1.16) les heures aussi vont dans la colonne AF : les effacer ensuite dans la grille les retire vraiment
   if (heures !== '' && !reg.aHeures) return refus('la colonne « ' + SR_Q_TITRE_HEURES + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface les heures.');
   // (planning 1.18) le conducteur tapé sur la ligne « ➕ » (« ➕ P »), écrit dans la colonne AG de SÉRIES
-  const cdtB = paCdtBrouillon_(b[PA_G.colCdt - 1]);
+  const cdtB = paEstBrouillon_(b[PA_G.colCdt - 1]) ? paCdtBrouillon_(b[PA_G.colCdt - 1]) : paCdtPropre_(b[PA_G.colCdt - 1]);
   if (cdtB && !reg.aCdt) return refus('la colonne « ' + SR_Q_TITRE_CDT + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface le conducteur.');
   const precision = paPrecisionTapee_(type.valeur, b[PA_G.colDesignation - 1]).slice(0, PA_PRECISION_MAX);
   const attente = paEnAttente_(reg.lignes);
@@ -662,15 +664,14 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       if (!memes(tete, gauche(Math.max(1, sh.getLastRow())))) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
       // (planning 1.11) LA LIGNE « ➕ » : ses cases blanches sont un brouillon (gardé tel quel, rien à calculer) ; « ok » dans sa
       // colonne « N° » crée la série. Tout le reste de cette ligne est remis comme avant.
-      let ligneB = tete.findIndex((r, i) => i >= lig1 - 1 && paEstBrouillon_(r[PA_G.colCdt - 1])) + 1;
-      // (planning 1.18) un conducteur tapé dans la case « ➕ » remplace son signe : la ligne est celle qui vient d'être tapée — une seule
-      // case de « Cdt », plus aucun « ➕ » dans l'onglet, une case « N° » vide (pas une série), et Google dit qu'elle contenait le signe
+      // (planning 1.18) la case « Cdt » de la ligne « ➕ » a pu être tapée ou recopiée par-dessus : la ligne est aussi reconnue à sa place
+      let ligneB = paLigneBrouillon_(tete, lig1);
       if (!ligneB && nl === 1 && nc === 1 && c1 === PA_G.colCdt && l1 >= lig1 && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1])
         && (effacee === undefined || paEstBrouillon_(effacee))) ligneB = l1;
       if (ligneB && nl === 1 && l1 === ligneB && c1 + nc - 1 <= PA_G.nbGauche) {
         // (planning 1.18) « Cdt » de la ligne « ➕ » : gardé dans la case, derrière le signe (« ➕ P ») ; repris par « ok »
         if (nc === 1 && c1 === PA_G.colCdt) {
-          const v = saisie ? saisie[0][0] : '', c = paEstBrouillon_(v) ? paCdtBrouillon_(v) : plTexte_(v instanceof Date ? '' : v);
+          const v = saisie ? saisie[0][0] : '', c = paEstBrouillon_(v) ? paCdtBrouillon_(v) : paCdtPropre_(v);
           sh.getRange(ligneB, PA_G.colCdt).setValue(paTexteBrouillon_(c));
           return 'brouillon';
         }

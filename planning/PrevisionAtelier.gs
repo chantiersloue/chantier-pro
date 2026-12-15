@@ -30,7 +30,7 @@ const PA_G = { ligTitre: 1, ligSemaines: 2, ligDates: 3, ligJours: 4, ligCharge:
 // (planning 1.12) PLUS DE COLONNE « Alerte » : l'alerte d'une ligne est la NOTE de sa case « N° » (elle se lit en passant la souris),
 // et cette case est orange. Les colonnes de chiffres sont plus étroites et écrites plus petit : plus de semaines à l'écran.
 // « Reste (j) » s'appelle « Reste » : c'est aussi à ce titre que le programme reconnaît la disposition d'aujourd'hui.
-// « ✎ » : les colonnes qui se tapent ICI (désignation, délai, heures, faite) ; elles sont sur fond blanc, les autres sont grisées
+// « ✎ » : les colonnes qui se tapent ICI (conducteur, désignation, délai, quantité, heures, faite) ; elles sont sur fond blanc, les autres sont grisées
 const PA_TITRES = ['Cdt ✎', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté ✎', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎'];
 const PA_MODIFIABLES = [1, 4, 5, 6, 9, 12];      // (planning 1.18) « Cdt ✎ » aussi      // (planning 1.15) « Qté ✎ » aussi
 const PA_LARGEURS = [40, 130, 100, 150, 42, 36, 56, 54, 46, 32, 34, 42];      // 1 098 points en 1.11, 756 ici : environ 13 jours de plus à l'écran
@@ -40,9 +40,9 @@ const PA_FAITE_JOURS = 15;               // une série faite reste dans la grill
 const PA_BROUILLON = '➕', PA_ATTENTE = '⏳', PA_REF_PLANNING = 'PLN-', PA_ATTENTE_MAX = 20;
 const PA_BROUILLON_SAISIE = [2, 3, 4, 5, 6, 9];      // chantier, type, désignation, délai, quantité (1.15), heures : ce qui se tape sur la ligne « ➕ »
 const PA_BROUILLON_BLANCHES = [1, 2, 3, 4, 5, 6, 7, 9];      // (planning 1.18) « Cdt » aussi (« ➕ P »)      // (planning 1.17) la Qté aussi // … et la case « N° », où l'on tape « ok »
-const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, quantité, heures si tu les as), puis tape ok dans « N° ». Pour la noter sans demander de numéro : tape prévue (ou p) au lieu de ok.';
-const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 à 20 minutes ; plus vite : bouton de la page Séries de l’appli). Elle se place déjà : tape les initiales dans ses jours ; sa désignation, son délai, sa quantité et ses heures se modifient ici. Pour annuler : efface son « ⏳ » dans N°.';
-const PA_PREVUE_AIDE = 'Série prévue : notée sans numéro, gardée aussi longtemps qu’il faut. Elle se modifie (désignation, délai, quantité, heures) et se place comme les autres. Pour la lancer : tape ok dans « N° » (elle recevra son numéro). Pour l’annuler : efface « N° ».';
+const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, quantité, heures si tu les as), puis tape ok dans « N° ». Pour la noter sans demander de numéro : tape prévue (ou p) au lieu de ok. Le conducteur se tape dans cette case (« ➕ P »).';
+const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 à 20 minutes ; plus vite : bouton de la page Séries de l’appli). Elle se place déjà : tape les initiales dans ses jours ; son conducteur, sa désignation, son délai, sa quantité et ses heures se modifient ici. Pour annuler : efface son « ⏳ » dans N°.';
+const PA_PREVUE_AIDE = 'Série prévue : notée sans numéro, gardée aussi longtemps qu’il faut. Elle se modifie (conducteur, désignation, délai, quantité, heures) et se place comme les autres. Pour la lancer : tape ok dans « N° » (elle recevra son numéro). Pour l’annuler : efface « N° ».';
 // (planning 1.17) les colonnes qui se tapent sur une ligne sans numéro (« ⏳ » ou « prévue ») : désignation, délai, quantité, heures
 const PA_SANS_NUMERO_MODIFIABLES = [1, 4, 5, 6, 9];      // (planning 1.18) le conducteur aussi
 const PA_MOTS_PREVUE = ['prevue', 'prevu', 'p'];
@@ -471,7 +471,7 @@ function paGrille_(o) {
       return ra !== rb ? ra - rb : ta !== tb ? (ta < tb ? -1 : 1) : da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0);
     })
     .slice(0, PA_MAX.series);
-  // (planning 1.18, demande de Franck du 16/12/2026) « Jours » et « Reste » d'une série sans numéro : comme pour une série numérotée
+  // (planning 1.18, demande de Franck du 15/12/2026) « Jours » et « Reste » d'une série sans numéro : comme pour une série numérotée
   // — jours = heures ÷ heures par jour (au demi-jour), reste = jours − jours placés (comptés comme dans la charge, sinon un par case)
   const joursSansNumero = x => {
     const h = pvNombre_(x.heures);
@@ -961,9 +961,21 @@ function pagConducteurs_(ss) {
   return o;
 }
 // (planning 1.18) LA LIGNE « ➕ » porte son signe dans « Cdt » : « ➕ », ou « ➕ P » quand un conducteur y est tapé
+// (relecture 1.18) LA LIGNE « ➕ » dans une photo de l'onglet (valeurs, première ligne des séries lig1) : celle dont la case « Cdt »
+// commence par « ➕ » ; sinon — sa case « Cdt » vient d'être tapée ou recopiée par-dessus — la ligne juste sous la dernière série
+// (la dernière case « N° » remplie), si sa case « N° » est vide. Rend son numéro de ligne (1, 2…), ou 0.
+function paLigneBrouillon_(v, lig1) {
+  let b = -1, dernier = lig1 - 2;
+  for (let i = Math.max(0, lig1 - 1); i < (v || []).length; i++) { if (paEstBrouillon_((v[i] || [])[PA_G.colCdt - 1])) b = i; if (plTexte_((v[i] || [])[PA_G.colNumero - 1])) dernier = i; }
+  if (b > -1) return b + 1;
+  const i = dernier + 1;
+  return lig1 >= 1 && i >= lig1 - 1 && i < v.length && !plTexte_((v[i] || [])[PA_G.colNumero - 1]) ? i + 1 : 0;
+}
 function paEstBrouillon_(v) { return typeof v === 'string' && plTexte_(v).indexOf(PA_BROUILLON) === 0; }
 function paCdtBrouillon_(v) { return paEstBrouillon_(v) ? plTexte_(plTexte_(v).slice(PA_BROUILLON.length)) : ''; }
-function paTexteBrouillon_(cdt) { const c = plTexte_(cdt).replace(/^[=+\s]+/, '').slice(0, 20); return c ? PA_BROUILLON + ' ' + c : PA_BROUILLON; }
+function paTexteBrouillon_(cdt) { const c = paCdtPropre_(cdt); return c ? PA_BROUILLON + ' ' + c : PA_BROUILLON; }
+// (relecture 1.18) un conducteur : du texte, sans rien en tête qui ferait une formule (= + - @), 20 caractères au plus
+function paCdtPropre_(v) { return typeof v === 'string' || typeof v === 'number' ? plTexte_(String(v)).replace(/^[=+\-@\s]+/, '').slice(0, 20) : ''; }
 // la première ligne des séries (celle sous les titres), lue dans l'onglet ; 0 si les titres n'y sont pas
 function paLig1_(sh) {
   const n = Math.min(sh.getLastRow(), 120);
@@ -1041,9 +1053,10 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // la ligne « ➕ » : ce que Franck y a tapé (chantier, type, désignation, délai, heures) est remis tel quel, où que soit la ligne
   if (g.ligBrouillon && !ancienne && !(options && options.brouillonVide)) {
     let b = -1;
-    for (let i = PA_G.ligCharge; i < avant.length; i++) if (paEstBrouillon_(avant[i][PA_G.colCdt - 1])) b = i;
+    const titresAvant = avant.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => texte((r || [])[k]) === x));
+    if (titresAvant > -1) b = paLigneBrouillon_(avant, titresAvant + 2) - 1;
     if (b > -1) PA_BROUILLON_SAISIE.forEach(col => { const v = avant[b][col - 1]; g.valeurs[g.ligBrouillon - 1][col - 1] = v === null || v === undefined ? '' : v; });
-    if (b > -1) g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paCdtBrouillon_(avant[b][PA_G.colCdt - 1]));      // (planning 1.18)
+    if (b > -1) { const a = avant[b][PA_G.colCdt - 1]; g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : '')); }      // (planning 1.18)
   }
   // options.saisie : un rectangle, ou plusieurs (planning 1.9 : plusieurs saisies en file sont écrites en un seul passage)
   const rects = options && options.saisie ? (Array.isArray(options.saisie) ? options.saisie.slice() : [options.saisie]) : null;

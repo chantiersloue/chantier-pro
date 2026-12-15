@@ -2687,4 +2687,28 @@ test('(1.18) « Cdt ✎ » : tapé sur une série numérotée, une « ⏳ », un
   egal([reg().aCdt, p.erreurs()], [true, []]);
 });
 
+test('(1.18, relecture) la ligne « ➕ » est reconnue à sa place quand sa case « Cdt » a perdu son signe (frappe pas encore traitée, poignée qui déborde) : rien du brouillon n’est perdu', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, sh = p.ss.getSheetByName(PA);
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 7);
+  // la case « Cdt » remplacée par « P » (sa frappe attend encore le verrou), puis une autre case du brouillon est tapée
+  const lb = b.lb();
+  sh.getRange(lb, G.colCdt).setValue('P');
+  p.g.journal.length = 0; sh.getRange(lb, G.colQte).setValue(12); p.ctx.onEdit({ range: sh.getRange(lb, G.colQte), source: p.ss, value: '12' });
+  p.ctx.srgCalculer_(p.ss, '2026-11-20', { force: true });
+  egal(p.pa().lignes[lb - 1].slice(0, 9), ['➕ P', 'LES LILAS', 'Plinthes', 'Bât. A', '50', 12, '', '', 7]);
+  // une ligne « ⏳ » au-dessus, puis « Paul » recopié sur elle ET sur la ligne « ➕ » (deux cases d'un coup)
+  b.taper(G.colNumero, 'ok');
+  b.remplir('LES TILLEULS', 'Plinthes', 'Bât. B');
+  const la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1, lb2 = b.lb();
+  egal(lb2, la + 1);
+  const pl = sh.getRange(la, G.colCdt, 2, 1);
+  pl.setValues([['Paul'], ['Paul']]);
+  p.g.journal.length = 0; p.ctx.onEdit({ range: pl, source: p.ss });
+  egal([b.attente()[0][32], p.pa().lignes[lb2 - 1].slice(0, 4)], ['Paul', ['➕ Paul', 'LES TILLEULS', 'Plinthes', 'Bât. B']], j(p.toasts()));
+  // un texte qui ferait une formule est nettoyé ; une date est refusée
+  b.taper(G.colCdt, '=Paul', la);
+  egal(b.attente()[0][32], 'Paul');
+  egal(p.erreurs(), []);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
