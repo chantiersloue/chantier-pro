@@ -1160,4 +1160,21 @@ test('(relecture) une ligne annulée dans le planning PENDANT le passage (après
   egal([b2.numerotees.length, /^B\d{4}$/.test(se.lignes[se.lignes.length - 1][0])], [1, true], 'la bonne ligne n’attend pas derrière les dix refusées');
 });
 
+test('(planning 1.17) une série PRÉVUE (« prévue a3f9 » dans N°) n’est JAMAIS numérotée par le serveur, ni signalée ; lancée (« ⏳a3f9 »), elle reçoit son numéro', () => {
+  const g = environnement();
+  avecPrevision(g);
+  const se = g.classeurs.PLAN.feuilles['SÉRIES'];
+  const l = lignePln(REF_A); l[0] = 'prévue ' + REF_A.slice(4, 8);
+  se.lignes.push(l);
+  const n = se.lignes.length - 1, journal0 = journal(g).length, avant = JSON.stringify(se.lignes);
+  const b = g.ctx.serNumeroterPlanning_();
+  g.now += 11 * 60 * 1000;
+  g.ctx.seriesPassage_();
+  egal([b.numerotees.length, b.refusees.length, se.lignes[n][0], journal(g).length - journal0, JSON.stringify(se.lignes) === avant], [0, 0, 'prévue a3f9', 0, true], 'rien n’est écrit nulle part');
+  // lancée par le planning : son N° devient son étiquette, le passage suivant la numérote
+  se.lignes[n][0] = '⏳' + REF_A.slice(4, 8);
+  const b2 = g.ctx.serNumeroterPlanning_();
+  egal([b2.numerotees.length, /^B\d{4}$/.test(se.lignes[n][0]), se.lignes[n][16]], [1, true, REF_A]);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

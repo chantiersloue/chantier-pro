@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 8a574fb813
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 52da592bfa
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.16';
+const PL_VERSION = 'Planning Loué 1.17';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -1368,6 +1368,18 @@ function srLireNumero_(texte) {
 // a été retouchée à la main. Elle sert de numéro provisoire : une série peut être placée avant d'avoir son numéro.
 const SR_ETIQUETTE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}$'), SR_ETIQUETTE_TETE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])');
 function srLireAttente_(texte) { const t = plTexte_(texte); return SR_ETIQUETTE_RE.test(t) ? t : ''; }
+// (planning 1.17, demande de Franck du 15/12/2026) UNE SÉRIE PRÉVUE : notée dans le planning SANS demander de numéro. Sa case « N° »
+// porte « prévue a3f9 » (au lieu de « ⏳a3f9 ») : le serveur de l'appli ne numérote que les « ⏳ », il ne la touche donc jamais. Son
+// étiquette reste celle de sa référence (« ⏳a3f9 ») : ses jours placés sont gardés sous cette étiquette, comme ceux d'une « ⏳ », et ne
+// bougent pas quand elle est lancée (« ok » : sa case « N° » devient « ⏳a3f9 », puis le serveur lui donne son numéro).
+const SR_PREVUE = 'prévue', SR_PREVUE_RE = /^pr[ée]vue\s+([0-9a-f]{4})$/i;
+function srEstPrevue_(texte) { return SR_PREVUE_RE.test(plTexte_(texte)); }
+function srTextePrevue_(etiquette) { return SR_PREVUE + ' ' + plTexte_(etiquette).slice(SR_ATTENTE.length); }
+// L'étiquette que montre une case « N° » (de SÉRIES ou de la grille) : « ⏳a3f9 » → « ⏳a3f9 » ; « prévue a3f9 » → « ⏳a3f9 » ; sinon ''
+function srEtiquetteDeNumero_(texte) {
+  const t = plTexte_(texte), m = SR_PREVUE_RE.exec(t);
+  return m ? srLireAttente_(SR_ATTENTE + m[1].toLowerCase()) : srLireAttente_(t);
+}
 // (planning 1.13) Sa ligne dans une case de semaine, tant qu'elle attend son numéro : « ⏳a3f9 LES LILAS — Bât. A »
 function srTexteAttente_(serie) {
   const d = plTexte_(serie.precision).replace(/\s+/g, ' ');
@@ -1390,8 +1402,9 @@ function srEtiquettes_(lignes) {
     const etq = srEtiquetteDeRef_(r[SR_C.ref - 1]);
     if (!etq) return;
     const lu = srLireNumero_(r[SR_C.numero - 1]), numerotee = !!lu && !lu.reste;
-    if (!numerotee && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
-    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2, doubles: 1 };
+    const prevue = !numerotee && srEstPrevue_(r[SR_C.numero - 1]);      // (planning 1.17) une série prévue : lue comme une « ⏳ »
+    if (!numerotee && !prevue && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
+    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, prevue: prevue, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2, doubles: 1 };
     const rang = y => (y.ouverte ? 2 : 0) + (y.attente ? 0 : 1);
     if (!o[etq]) o[etq] = x;
     else { x.doubles = o[etq].doubles + 1; if (rang(x) > rang(o[etq])) o[etq] = x; else o[etq].doubles = x.doubles; }
@@ -1480,7 +1493,7 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine, sansFaiteL
     if (!r.some(x => plTexte_(x) !== '')) return;
     if (!lu || lu.reste) {
       // (planning 1.11) une série tapée dans PRÉVISION ATELIER, qui attend son numéro : ce n'est pas une faute
-      if (plTexte_(cel(SR_C.numero)).indexOf(SR_ATTENTE) === 0 && plTexte_(cel(SR_C.ref)).indexOf(SR_REF_PLANNING) === 0) return;
+      if ((plTexte_(cel(SR_C.numero)).indexOf(SR_ATTENTE) === 0 || srEstPrevue_(cel(SR_C.numero))) && plTexte_(cel(SR_C.ref)).indexOf(SR_REF_PLANNING) === 0) return;      // (1.17 : ou prévue)
       if (plTexte_(cel(SR_C.numero))) remarques.push('SÉRIES, ligne ' + ligne + ' : « ' + plTexte_(cel(SR_C.numero)).slice(0, 20) + ' » n’est pas un numéro de série.');
       else if (etat && !est(SR_ETATS.aValider) && !est(SR_ETATS.annulee)) remarques.push('SÉRIES, ligne ' + ligne + ' : état « ' + plTexte_(cel(SR_C.etat)) + ' » sans numéro. Seule l’appli donne un numéro (écran « Nouvelle série »).');
       return;
@@ -4031,9 +4044,16 @@ const PA_FAITE_JOURS = 15;               // une série faite reste dans la grill
 // La ligne « ➕ » (le brouillon d'une nouvelle série) et les lignes qui attendent leur numéro
 const PA_BROUILLON = '➕', PA_ATTENTE = '⏳', PA_REF_PLANNING = 'PLN-', PA_ATTENTE_MAX = 20;
 const PA_BROUILLON_SAISIE = [2, 3, 4, 5, 6, 9];      // chantier, type, désignation, délai, quantité (1.15), heures : ce qui se tape sur la ligne « ➕ »
-const PA_BROUILLON_BLANCHES = [2, 3, 4, 5, 7, 9]; // … et la case « N° », où l'on tape « ok »
+const PA_BROUILLON_BLANCHES = [2, 3, 4, 5, 6, 7, 9];      // (planning 1.17) la Qté aussi // … et la case « N° », où l'on tape « ok »
 const PA_BROUILLON_AIDE = 'Nouvelle série : remplis le chantier et le type (désignation, délai, quantité, heures si tu les as), puis tape ok dans « N° ».';
 const PA_ATTENTE_AIDE = '⏳ attend son numéro (10 à 20 minutes ; plus vite : bouton de la page Séries de l’appli). Elle se place déjà : tape les initiales dans ses jours. Pour annuler : efface son « ⏳ » dans N°.';
+const PA_PREVUE_AIDE = 'Série prévue : notée sans numéro, gardée aussi longtemps qu’il faut. Elle se modifie (désignation, délai, quantité, heures) et se place comme les autres. Pour la lancer : tape ok dans « N° » (elle recevra son numéro). Pour l’annuler : efface « N° ».';
+// (planning 1.17) les colonnes qui se tapent sur une ligne sans numéro (« ⏳ » ou « prévue ») : désignation, délai, quantité, heures
+const PA_SANS_NUMERO_MODIFIABLES = [4, 5, 6, 9];
+const PA_MOTS_PREVUE = ['prevue', 'prevu', 'p'];
+const PA_PREVUES_MAX = 40;            // (critique du plan 1.17) au plus 40 séries prévues à la fois
+// (critique du plan) Sheets peut compléter « p » tout seul (« prévue a3f9 », déjà tapé plus haut) : tout ce qui commence par « p » compte
+function paMotPrevue_(v) { const m = plNorm_(v); return PA_MOTS_PREVUE.indexOf(m) > -1 || /^prev/.test(m); }      // ce qui se tape dans « N° » de la ligne « ➕ » pour noter une série prévue (comparé sans accent ni majuscule)
 const PA_REFUS_SERVEUR = 'Numéro refusé';      // le début de ce que le serveur écrit dans « Remarque » quand il ne peut pas numéroter
 const PA_PRECISION_MAX = 80;             // la précision montrée dans la grille (au-delà : elle se change dans SÉRIES)
 const PA_TRAIT = '#666666';              // le trait à gauche de chaque lundi
@@ -4058,6 +4078,23 @@ const PA_FOND = { ferie: '#E0E0E0', delai: '#FFD400', fenetre: '#FFDDB5', faite:
 const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888', faite: '#434343' };
 const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
 const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', fenetre: 'en retard sur le délai', nonVerse: 'non versé', sansDelai: 'sans délai' };
+// (planning 1.17, demande de Franck du 15/12/2026) LA COULEUR DE LA CASE « N° » : celle de l'alerte la plus grave (dans l'ordre de
+// cette liste) ; toutes les alertes restent écrites dans la note de la case. La légende est écrite en haut de la grille.
+const PA_ALERTE_COULEURS = [
+  { mots: [PA_ALERTES.delai, PA_ALERTES.retard, PA_ALERTES.fenetre], couleur: '#F6A543', legende: 'en retard' },
+  { mots: [PA_ALERTES.materiel], couleur: '#EA9999', legende: 'matériel' },
+  { mots: [PA_ALERTES.sansDelai], couleur: '#D5C4F0', legende: 'sans délai' },
+  { mots: [PA_ALERTES.sansHeures], couleur: '#6FA8DC', legende: 'sans heures' },
+  { mots: [PA_ALERTES.nonVerse], couleur: '#CCCCCC', legende: 'non versé' }];
+const PA_FOND_PREVUE = '#D9EAD3';         // (planning 1.17) la case « N° » d'une série prévue (sans numéro)
+// la légende : [ligne, colonne, texte, fond] (lignes 3 et 4, à gauche des jours : des cases que rien d'autre n'utilise)
+const PA_LEGENDE = [[3, 2, 'Couleur de la case N° :', ''], [3, 3, 'en retard', '#F6A543'], [3, 4, 'matériel (commande)', '#EA9999'], [3, 7, 'prévue', PA_FOND_PREVUE],
+  [4, 3, 'sans délai', '#D5C4F0'], [4, 4, 'sans heures', '#6FA8DC'], [4, 7, 'non versé', '#CCCCCC']];
+function paCouleurAlerte_(alertes) {
+  const liste = Array.isArray(alertes) ? alertes : plTexte_(alertes).replace(CD_ALERTE, '').split('·').map(plTexte_).filter(Boolean);
+  for (let k = 0; k < PA_ALERTE_COULEURS.length; k++) if (PA_ALERTE_COULEURS[k].mots.some(m => liste.indexOf(m) > -1)) return PA_ALERTE_COULEURS[k].couleur;
+  return liste.length ? PA_FOND.alerte : '';
+}
 const PA_ETATS_OUVERTS = ['à planifier', 'planifiée', 'en cours'];
 const PA_TITRE = 'PRÉVISION ATELIER — tape l’initiale d’un gars dans la case d’un jour (« B+T » pour deux) ; efface pour retirer. Les colonnes « ✎ » se changent ici. Jaune : la semaine du délai ; orange pâle : les jours encore nécessaires avant.';
 const PA_RIEN = 'Rien à signaler.';
@@ -4404,6 +4441,7 @@ function paGrille_(o) {
   const ecarts = o.ecarts || [];
   valeurs[t][PA_G.colJour1 - 1] = ecarts.length ? CD_ALERTE + ' ' + ecarts.length + ' écart(s) : ' + ecarts.slice(0, 3).join(' ; ') + (ecarts.length > 3 ? ' ; … (menu « Vérifier l’atelier »)' : '') : PA_RIEN;
   if (ecarts.length) { couleurs[t][PA_G.colJour1 - 1] = PL_ROUGE; gras[t][PA_G.colJour1 - 1] = 'bold'; }
+  PA_LEGENDE.forEach(x => { valeurs[x[0] - 1][x[1] - 1] = x[2]; if (x[3]) fonds[x[0] - 1][x[1] - 1] = x[3]; else couleurs[x[0] - 1][x[1] - 1] = PA_TEXTE.gris; });
   valeurs[s][0] = 'Premier lundi (ne pas modifier) :'; valeurs[s][PA_G.colLundi - 1] = lundi0; couleurs[s][0] = PA_TEXTE.gris; couleurs[s][PA_G.colLundi - 1] = PA_TEXTE.gris;
   couleurs[s][PA_G.colEmpreinte - 1] = PA_TEXTE.gris;
   lundis.forEach((lundi, k) => {
@@ -4444,6 +4482,13 @@ function paGrille_(o) {
     const code = plNomOnglet_(lundi);
     let total = 0;
     series.forEach(x => { if (!x.faite && plTexte_(x.delai) && plTexte_(x.delai) <= code && typeof x.reste === 'number') total += x.reste; });
+    // (planning 1.17, critique du plan) les séries sans numéro (« ⏳ » et prévues) aussi : leurs heures moins leurs jours déjà placés
+    (o.enAttente || []).forEach(x => {
+      const h = pvNombre_(x.heures), d = plTexte_(x.delai);
+      if (!d || d > code || h === null || h <= 0 || !o.heuresJour) return;
+      const places = (o.placements && o.placements[x.etiquette]) || [];
+      total += Math.max(0, pvJours_(h, o.heuresJour) - places.length);
+    });
     valeurs[rst][col(k, 0)] = total ? pvFr_(pvDixieme_(total)) : '';
   });
   // les titres
@@ -4497,7 +4542,7 @@ function paGrille_(o) {
     gauche.forEach((v, c) => { valeurs[i][c] = v; if (faite) { fonds[i][c] = PA_FOND.faite; couleurs[i][c] = PA_TEXTE.faite; } else if (PA_MODIFIABLES.indexOf(c + 1) < 0) fonds[i][c] = PA_FOND.programme; });
     gras[i][PA_G.colNumero - 1] = 'bold';
     // (planning 1.12) l'alerte : la note de la case « N° », sur fond orange
-    if (alertes.length) { notes[i] = CD_ALERTE + ' ' + alertes.join(' · '); fonds[i][PA_G.colNumero - 1] = PA_FOND.alerte; }
+    if (alertes.length) { notes[i] = CD_ALERTE + ' ' + alertes.join(' · '); fonds[i][PA_G.colNumero - 1] = paCouleurAlerte_(alertes); }
     lundis.forEach((lundi, k) => {
       const code = plNomOnglet_(lundi);
       for (let j = 0; j < 5; j++) {
@@ -4523,14 +4568,16 @@ function paGrille_(o) {
     const placesA = srLireAttente_(etq) ? ((o.placements && o.placements[etq]) || []) : [], codeA = nom => { const g = parNom[plNorm_(nom)]; return g ? g.code : plTexte_(nom).slice(0, 3); }, codesA = [];
     placesA.forEach(p => { const c = codeA(p.nom); if (codesA.indexOf(c) < 0) codesA.push(c); });
     numeros.push(srLireAttente_(etq));
-    ['', plTexte_(x.chantier), plTexte_(x.type), plTexte_(x.precision).slice(0, PA_PRECISION_MAX), paDelaiCourt_(x.delai, o.aujourdhui), '', etq, codesA.join(', '),
+    ['', plTexte_(x.chantier), plTexte_(x.type), plTexte_(x.precision).slice(0, PA_PRECISION_MAX), paDelaiCourt_(x.delai, o.aujourdhui), x.qte || '', x.prevue ? srTextePrevue_(etq) : etq, codesA.join(', '),
       x.heures === null || x.heures === undefined ? '' : x.heures, '', '', ''
-    ].forEach((v, c) => { valeurs[i][c] = v; fonds[i][c] = PA_FOND.programme; });
+    ].forEach((v, c) => { valeurs[i][c] = v; fonds[i][c] = PA_SANS_NUMERO_MODIFIABLES.indexOf(c + 1) > -1 ? PA_FOND.blanc : PA_FOND.programme; });      // (1.17) ✎ en blanc
+    gras[i][PA_G.colNumero - 1] = 'bold';
     // (relecture du 11/12/2026) un refus du serveur, ou une attente de plus d'un jour, se lit ici, sans attendre « Vérifier l'atelier »
     // (planning 1.12 : dans la note de la case « N° », orange quand quelque chose ne va pas)
-    notes[i] = x.refus ? '⚠ ' + x.refus + ' Corrige-la dans ' + SR_ONGLETS.series + ' (le numéro viendra au passage suivant) ; pour l’annuler, efface son « ⏳ » dans N° (ses jours placés sont alors retirés).'
+    if (x.prevue) { notes[i] = PA_PREVUE_AIDE; fonds[i][PA_G.colNumero - 1] = PA_FOND_PREVUE; }
+    else notes[i] = x.refus ? '⚠ ' + x.refus + ' Corrige-la dans ' + SR_ONGLETS.series + ' (le numéro viendra au passage suivant) ; pour l’annuler, efface son « ⏳ » dans N° (ses jours placés sont alors retirés).'
         : (x.depuis && o.aujourdhui && x.depuis < o.aujourdhui ? '⚠ attend son numéro depuis le ' + x.depuis.slice(8, 10) + '/' + x.depuis.slice(5, 7) + ' : essaie le bouton « Numéroter… » de la page Séries de l’appli. Pour annuler : efface son « ⏳ » dans N°.' : PA_ATTENTE_AIDE);
-    if (x.refus || (x.depuis && o.aujourdhui && x.depuis < o.aujourdhui)) fonds[i][PA_G.colNumero - 1] = PA_FOND.alerte;
+    if (!x.prevue && (x.refus || (x.depuis && o.aujourdhui && x.depuis < o.aujourdhui))) fonds[i][PA_G.colNumero - 1] = PA_FOND.alerte;
     lundis.forEach((lundi, k) => {
       const code = plNomOnglet_(lundi);
       for (let j = 0; j < 5; j++) {
@@ -4560,17 +4607,19 @@ function paGrille_(o) {
 // (planning 1.11) Les lignes de SÉRIES qui attendent leur numéro : créées par le planning (« Réf. » qui commence par « PLN- »), leur
 // case « N° » porte une étiquette « ⏳a3f9 ». Une ligne annulée n'attend plus. Rend [{ etiquette, ref, chantier, type, precision, delai, heures, ligne }].
 // (planning 1.16) tapees : les heures tapées (colonne AF, reg.heuresTapees), dans l'ordre des lignes ; elles l'emportent sur la fiche
-function paEnAttente_(lignes, tapees) {
+function paEnAttente_(lignes, tapees, qtes) {
   const liste = [], etq = srEtiquettes_(lignes);
   (lignes || []).forEach((r, i) => {
     const n = plTexte_(r[SR_C.numero - 1]), ref = plTexte_(r[SR_C.ref - 1]);
-    if (n.indexOf(PA_ATTENTE) !== 0 || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
+    const prevue = srEstPrevue_(n);      // (planning 1.17) une série prévue est lue avec celles qui attendent, avec son drapeau
+    if ((n.indexOf(PA_ATTENTE) !== 0 && !prevue) || ref.indexOf(PA_REF_PLANNING) !== 0 || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
     // (relecture du 12/12) une ligne recopiée à la main : une seule ligne « ⏳ » par étiquette, celle que garde le registre
     const e = srEtiquetteDeRef_(ref);
     if (e && etq[e] && etq[e].ligne !== i + 2) return;
     const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(plTexte_(r[SR_C.demandee - 1]));
-    liste.push({ etiquette: srEtiquetteDeRef_(ref) || n, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
+    liste.push({ etiquette: srEtiquetteDeRef_(ref) || srEtiquetteDeNumero_(n) || n, prevue: prevue, ref: ref, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]),
       delai: plTexte_(r[SR_C.semaine - 1]), heures: (h => (h !== null && h > 0 ? h : pvNombre_(r[SR_P.heuresFiche - 1])))(pvNombre_((tapees || [])[i])), ligne: i + 2, depuis: m ? m[3] + '-' + m[2] + '-' + m[1] : '',
+      qte: (q => (typeof q === 'number' && q > 0 ? q : ''))(paQteTapee_((qtes || [])[i])),      // (planning 1.17) la Qté tapée (colonne AE)
       refus: (rq => { const k = rq.indexOf(PA_REFUS_SERVEUR); return k < 0 ? '' : rq.slice(k).split(' — ')[0].slice(0, 140); })(plTexte_(r[SR_C.remarque - 1])) });
   });
   return liste;
@@ -4956,7 +5005,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // (planning 1.11) LA GRILLE EST-ELLE ENCORE DANS LA DISPOSITION D'AVANT (11 colonnes à gauche) ? Le programme de publication ATTEND :
   // c'est le programme du planning qui la refait (présentation comprise), à son premier dessin.
   if (typeof pubNuit_ === 'function' && pagAncienne_(sh)) return { ecrit: false, attend: true };
-  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees), brouillon: true,
+  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes), brouillon: true,
     placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, ecarts: ecarts });
   const nb = g.valeurs.length, avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
   // (planning 1.9) un onglet créé pour moins de semaines : les colonnes ajoutées reçoivent la présentation des autres, et tout est réécrit
@@ -5134,14 +5183,14 @@ function pagAJour_(ss) {
     if (faite) aFermer++;            // « Faite le » rempli, état pas encore « faite » : le calcul doit passer
     voulues[lu.numero] = cle(r, faite);
   });
-  paEnAttente_(reg.lignes).forEach(x => { if (!voulues[x.etiquette]) voulues[x.etiquette] = cle(reg.lignes[x.ligne - 2], ''); });
+  paEnAttente_(reg.lignes, reg.heuresTapees, reg.qtes).forEach(x => { if (!voulues[x.etiquette]) voulues[x.etiquette] = cle(reg.lignes[x.ligne - 2], '') + (x.prevue ? '|prévue' : ''); });
   const nb = sh.getLastRow(), grille = nb >= PA_G.ligCharge ? sh.getRange(1, 1, nb, PA_G.nbGauche).getValues() : [];
   const entetes = grille.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => plTexte_(r[k]) === x));
   const vues = {};
   for (let i = entetes + 1; entetes >= 0 && i < grille.length; i++) {
     const lu = srLireNumero_(grille[i][PA_G.colNumero - 1]), n = plTexte_(grille[i][PA_G.colNumero - 1]);
-    const k = lu && !lu.reste ? lu.numero : (n.indexOf(PA_ATTENTE) === 0 ? n : '');
-    if (k) vues[k] = [PA_G.colChantier, PA_G.colType, PA_G.colDesignation, PA_G.colDelai, PA_G.colFaite].map(c => plTexte_(grille[i][c - 1])).join('|');
+    const k = lu && !lu.reste ? lu.numero : srEtiquetteDeNumero_(n);      // (planning 1.17 : « prévue a3f9 » aussi)
+    if (k) vues[k] = [PA_G.colChantier, PA_G.colType, PA_G.colDesignation, PA_G.colDelai, PA_G.colFaite].map(c => plTexte_(grille[i][c - 1])).join('|') + (srEstPrevue_(n) ? '|prévue' : '');
   }
   const cles = Object.keys(voulues).sort();
   const ok = entetes >= 0 && !aFermer && cles.length === Object.keys(vues).length && cles.every(k => vues[k] === voulues[k]);
@@ -5180,7 +5229,7 @@ function pagAlertes_(ss) {
     const lu = srLireNumero_(grille[i][0]);
     if (!lu || lu.reste || plTexte_(grille[i][PA_G.colFaite - PA_G.colNumero])) continue;      // (une série faite n'a plus d'alerte)
     const note = plTexte_((notes[i] || [])[0]), voulu = paAlerteMateriel_(note, !!materiel[lu.numero]);
-    if (voulu !== note) { sh.getRange(i + 1, PA_G.colNumero).setNote(voulu).setBackground(voulu ? PA_FOND.alerte : PA_FOND.programme); ecrites++; }
+    if (voulu !== note) { sh.getRange(i + 1, PA_G.colNumero).setNote(voulu).setBackground(voulu ? paCouleurAlerte_(voulu) : PA_FOND.programme); ecrites++; }
   }
   // (relecture du 12/12) les notes ne sont plus celles du dernier dessin : l'empreinte des notes (après « N » en C2) est oubliée,
   // le dessin suivant les réécrit toutes
@@ -6340,11 +6389,20 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
   reg.lignes.forEach((r, i) => { const lu = srLireNumero_(r[SR_C.numero - 1]); if (lu && !lu.reste && !ligneDe[lu.numero]) ligneDe[lu.numero] = i + 2; });
   const vide = v => !(v instanceof Date) && plTexte_(v) === '';
   const court = v => plTexte_(v instanceof Date ? srIso_(v) : v).slice(0, 20);
+  // (planning 1.17) une série sans numéro (« ⏳ » ou « prévue ») : sa ligne est celle de sa RÉFÉRENCE (« PLN-… »), jamais sa place ; si
+  // le numéro arrive pendant la frappe, c'est la même ligne : la saisie y est écrite.
+  const etqs = srEtiquettes_(reg.lignes);
   (cellules || []).forEach(x => {
-    const ligne = ligneDe[x.numero];
+    const sansNumero = !!srLireAttente_(x.numero), ligne = sansNumero ? (etqs[x.numero] && etqs[x.numero].ouverte ? etqs[x.numero].ligne : 0) : ligneDe[x.numero];
     if (!ligne) { refus.push(x.numero + ' : cette série n’est plus dans le registre'); return; }
+    if (sansNumero) {
+      const a = reg.sh.getRange(ligne, 1, 1, SR_C.ref).getValues()[0];
+      if (srEtiquetteDeRef_(a[SR_C.ref - 1]) !== x.numero || plNorm_(a[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) { refus.push(x.numero + ' : le registre a bougé, retape ta saisie'); return; }
+      if (PA_SANS_NUMERO_MODIFIABLES.indexOf(x.colonne) < 0) { refus.push(x.numero + ' : cette colonne ne se tape pas sur une série sans numéro'); return; }
+    } else {
     const lu = srLireNumero_(reg.sh.getRange(ligne, SR_C.numero).getValue());
     if (!lu || lu.reste || lu.numero !== x.numero) { refus.push(x.numero + ' : le registre a bougé, retape ta saisie'); return; }
+    }
     const poser = (col, v, format) => { const p = reg.sh.getRange(ligne, col); if (format) p.setNumberFormat(format); p.setValue(v); };
     if (x.colonne === PA_G.colDelai) {
       if (vide(x.valeur)) { poser(SR_C.semaine, '', '@'); faits++; return; }
@@ -6393,7 +6451,8 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
 // le donne à son passage (10 minutes au plus), ou tout de suite par le bouton de la page Séries.
 //   b : les cases de gauche de la ligne « ➕ ». Rend { ok, message, etiquette }. L'appelant tient le verrou du document.
 // ══════════════════════════════════════════════════════════
-function pagCreerSerie_(ss, b, aujourdhui) {
+function pagCreerSerie_(ss, b, aujourdhui, o) {
+  const prevue = !!(o && o.prevue);
   const refus = m => ({ ok: false, message: m });
   const reg = srgRegistre_(ss);
   if (!reg) return refus('le registre ' + SR_ONGLETS.series + ' est introuvable.');
@@ -6451,9 +6510,11 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   if (heures !== '' && !reg.aHeures) return refus('la colonne « ' + SR_Q_TITRE_HEURES + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface les heures.');
   const precision = paPrecisionTapee_(type.valeur, b[PA_G.colDesignation - 1]).slice(0, PA_PRECISION_MAX);
   const attente = paEnAttente_(reg.lignes);
-  if (attente.length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
+  // (planning 1.17) une série prévue ne demande pas de numéro : elle ne compte pas dans le plafond des séries en attente
+  if (prevue && attente.filter(x => x.prevue).length >= PA_PREVUES_MAX) return refus(PA_PREVUES_MAX + ' séries sont déjà prévues : lance ou annule celles qui ne servent plus.');
+  if (!prevue && attente.filter(x => !x.prevue).length >= PA_ATTENTE_MAX) return refus(PA_ATTENTE_MAX + ' séries attendent déjà leur numéro : attends qu’elles l’aient reçu (10 minutes), ou regarde si le serveur de l’appli passe bien.');
   if (attente.some(x => plNorm_(x.chantier) === plNorm_(chantier.valeur) && plNorm_(x.type) === plNorm_(type.valeur) && plNorm_(x.precision) === plNorm_(precision)))
-    return refus('la même série (même chantier, même type, même désignation) attend déjà son numéro, plus haut dans la grille.');
+    return refus('la même série (même chantier, même type, même désignation) est déjà plus bas dans la grille (prévue, ou qui attend son numéro).');
   // (relecture du 12/12) l'étiquette ne doit être portée par AUCUNE autre ligne « PLN- » de SÉRIES (même numérotée, faite ou
   // annulée : ses placements iraient à cette autre série), ni par un placement gardé. 8 tirages ; après, la création est refusée.
   const prises = srEtiquettes_(reg.lignes), memoire = pagMemoireLire_(ss), dejaGardee = e => !!memoire && memoire.lignes.some(r => plTexte_(r[PA_M.colNumero - 1]) === e);
@@ -6463,7 +6524,7 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   if (!libre(etiquette)) return refus('aucune étiquette libre n’a pu être tirée (essaie encore une fois).');
   const l = new Array(Math.min(heures !== '' ? SR_Q.heures : (qte !== '' ? SR_Q.qte : SR_X.nb), reg.sh.getMaxColumns())).fill('');
   const p = aujourdhui.split('-');
-  l[SR_C.numero - 1] = etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
+  l[SR_C.numero - 1] = prevue ? srTextePrevue_(etiquette) : etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
   l[SR_C.demandee - 1] = 'Planning (tapée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')'; l[SR_C.ref - 1] = SR_REF_PLANNING + uuid;
   if (heures !== '') l[SR_Q.heures - 1] = heures;
   l[SR_P.precision - 1] = precision;
@@ -6472,9 +6533,24 @@ function pagCreerSerie_(ss, b, aujourdhui) {
   for (let k = 0; k < l.length; k++) if (typeof l[k] === 'string') l[k] = l[k].replace(/^[=+\s]+/, '');
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)
   SpreadsheetApp.flush();
-  return { ok: true, etiquette: etiquette, message: 'Série ajoutée : ' + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
-    + '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).'
+  return { ok: true, etiquette: etiquette, prevue: prevue, message: (prevue ? 'Série prévue notée (sans numéro) : ' : 'Série ajoutée : ') + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
+    + (prevue ? '. Elle reste prévue tant que tu ne la lances pas : ok dans sa case « N° ».' : '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).')
     + (horsListe ? ' ℹ « ' + chantier.valeur + ' » n’est pas dans la liste des chantiers : gardé tel quel, sans numéro de chantier.' : ''), horsListe: horsListe };
+}
+// (planning 1.17) LANCER UNE SÉRIE PRÉVUE (« ok » dans sa case « N° ») : sa case « N° » de SÉRIES devient son étiquette « ⏳a3f9 » ; le
+// serveur de l'appli lui donne son numéro à son passage. Même étiquette : ses jours placés ne bougent pas. Rend { ok, message }.
+function pagLancerPrevue_(ss, etiquette, aujourdhui) {
+  const reg = srgRegistre_(ss), toutes = reg ? paEnAttente_(reg.lignes) : [], x = toutes.filter(a => a.etiquette === etiquette && a.prevue)[0];
+  if (!x) return { ok: false, message: 'Cette série n’est plus prévue (elle est déjà lancée, ou annulée) : rien n’a changé.' };
+  const lu = reg.sh.getRange(x.ligne, 1, 1, SR_C.ref).getValues()[0];
+  if (!srEstPrevue_(lu[SR_C.numero - 1]) || plTexte_(lu[SR_C.ref - 1]) !== x.ref) return { ok: false, message: 'Cette série n’est plus prévue : rien n’a changé.' };
+  if (!x.chantier || !x.type) return { ok: false, message: 'Série pas lancée : son chantier ou son type est vide dans ' + SR_ONGLETS.series + '.' };
+  if (toutes.filter(a => !a.prevue).length >= PA_ATTENTE_MAX) return { ok: false, message: 'Série pas lancée : ' + PA_ATTENTE_MAX + ' séries attendent déjà leur numéro. Attends qu’elles l’aient reçu (10 minutes), puis retape ok.' };
+  const p = aujourdhui.split('-');
+  reg.sh.getRange(x.ligne, SR_C.demandee).setValue('Planning (lancée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')');
+  reg.sh.getRange(x.ligne, SR_C.numero).setNumberFormat('@').setValue(etiquette);
+  SpreadsheetApp.flush();
+  return { ok: true, message: 'Série lancée : ' + x.chantier + ' — ' + x.type + (x.precision ? ' — ' + x.precision : '') + '. Son numéro arrive tout seul, en 10 à 20 minutes ; ses jours placés restent.' };
 }
 // Annuler une série qui attend encore son numéro (son étiquette « ⏳ » a été effacée dans la colonne N° de la grille) : sa ligne de SÉRIES passe « annulée »
 // (jamais supprimée). Si le numéro vient d'arriver, rien n'est annulé ici. Rend { ok, message }.
@@ -6556,7 +6632,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         const cellules = [];
         saisie.forEach((r, i) => r.forEach((v, k) => { if (l1 + i >= lig1 && c1 + k >= PA_G.colJour1) cellules.push({ ligne: l1 + i, colonne: c1 + k, texte: v instanceof Date ? '' : plTexte_(v) }); }));
         // (planning 1.12) une ligne « ⏳ » (série qui attend son numéro) se place aussi : son étiquette lui sert de numéro
-        const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : srLireAttente_(r[PA_G.colNumero - 1]); });
+        const numeros = tete.slice(lig1 - 1).map(r => { const lu = srLireNumero_(r[PA_G.colNumero - 1]); return lu && !lu.reste ? lu.numero : srEtiquetteDeNumero_(r[PA_G.colNumero - 1]); });
         entree = { t: new Date().getTime(), lundi0: lundi0, rect: rect, cases: paCases_(cellules, lig1, numeros, lundi0, PA_SEMAINES) };
         // (planning 1.10) la couleur de chaque gars est lue dans la grille (une petite lecture : la colonne A des lignes de la charge)
         let fondsGars = null;
@@ -6583,8 +6659,9 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       // colonne « N° » crée la série. Tout le reste de cette ligne est remis comme avant.
       const ligneB = tete.findIndex((r, i) => i >= lig1 - 1 && plTexte_(r[PA_G.colCdt - 1]) === PA_BROUILLON) + 1;
       if (ligneB && nl === 1 && l1 === ligneB && c1 + nc - 1 <= PA_G.nbGauche) {
-        if (nc === 1 && c1 === PA_G.colNumero && saisie && plNorm_(saisie[0][0]) === 'ok') {
-          const cree = pagCreerSerie_(ss, sh.getRange(ligneB, 1, 1, PA_G.nbGauche).getValues()[0], aujourdhui);
+        const motB = nc === 1 && c1 === PA_G.colNumero && saisie ? plNorm_(saisie[0][0]) : '', prevueB = !!motB && paMotPrevue_(motB);
+        if (motB === 'ok' || prevueB) {      // (planning 1.17) « prévue » : la série est notée sans numéro
+          const cree = pagCreerSerie_(ss, sh.getRange(ligneB, 1, 1, PA_G.nbGauche).getValues()[0], aujourdhui, { prevue: prevueB });
           if (cree.ok) { srgCalculer_(ss, aujourdhui, { saisie: rect, brouillonVide: true }); dire(cree.message); return { creee: cree.etiquette }; }
           refaire(); dire('Série pas créée : ' + cree.message); return { refus: [cree.message], brouillon: true };
         }
@@ -6596,14 +6673,20 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       // … et une série qui attend son numéro (« ⏳ ») : son étiquette effacée dans « N° » = elle est annulée ; rien d'autre ne s'y
       // tape (relecture du 11/12/2026 : pas le chantier — juste après « ok », cette ligne est à la place exacte du brouillon)
       if (nl === 1 && nc === 1 && l1 >= lig1 && saisie) {
-        let etiquette = plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]);
+        const vuN = plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]);
+        let etiquette = srEtiquetteDeNumero_(vuN);
+        // (planning 1.17) « ok » tapé dans le N° d'une série PRÉVUE : elle est lancée (son N° devient « ⏳… », le serveur la numérote).
+        // Elle est reconnue par ce que Google dit avoir été remplacé (« prévue a3f9 ») : jamais par sa place.
+        if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && srEstPrevue_(effacee)) {
+          const l = pagLancerPrevue_(ss, srEtiquetteDeNumero_(effacee), aujourdhui); refaire(); dire(l.message); return { lancee: l.ok ? srEtiquetteDeNumero_(effacee) : '' };
+        }
         // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à sa place — les
         // lignes en attente sont juste au-dessus de la ligne « ➕ », dans l'ordre de SÉRIES — et à son chantier et son type
         if (!etiquette && c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '' && ligneB > 0 && l1 < ligneB) {
           // (planning 1.12, critique du plan) jamais par sa PLACE (une ligne a pu recevoir son numéro depuis le dernier dessin) : par
           // l'étiquette que Google dit avoir été effacée, sinon par ce que la ligne montre — chantier, type ET désignation (deux
           // séries en attente n'ont jamais les trois pareils). Au moindre doute, rien n'est annulé.
-          const regA = srgRegistre_(ss), att = regA ? paEnAttente_(regA.lignes) : [], r = tete[l1 - 1] || [], ancienne = srLireAttente_(effacee);
+          const regA = srgRegistre_(ss), att = regA ? paEnAttente_(regA.lignes) : [], r = tete[l1 - 1] || [], ancienne = srEtiquetteDeNumero_(effacee);
           const memes = att.filter(x => plTexte_(r[PA_G.colChantier - 1]) === x.chantier && plTexte_(r[PA_G.colType - 1]) === x.type && plTexte_(r[PA_G.colDesignation - 1]) === x.precision.slice(0, PA_PRECISION_MAX));
           if (ancienne) { if (att.some(x => x.etiquette === ancienne)) etiquette = ancienne; }
           else if (memes.length === 1) etiquette = memes[0].etiquette;
@@ -6613,7 +6696,14 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         }
         if (etiquette.indexOf(PA_ATTENTE) === 0) {
           if (c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '') { const a = pagAnnulerAttente_(ss, etiquette, aujourdhui); refaire(); dire(a.message); return { annulee: a.ok ? etiquette : '' }; }
-          refaire(); dire('Cette série attend son numéro : elle se modifiera quand elle l’aura (10 à 20 minutes). Pour l’annuler : efface son « ⏳ » dans la colonne N°.'); return 'en attente';
+          // (planning 1.17, demande de Franck du 15/12/2026) désignation, délai, quantité et heures se tapent aussi sur une ligne sans numéro
+          if (PA_SANS_NUMERO_MODIFIABLES.indexOf(c1) < 0) {
+            refaire();
+            dire(c1 === PA_G.colFaite ? 'Cette série n’a pas encore de numéro : « Faite » se tape quand elle l’a.'
+              : c1 === PA_G.colNumero ? (srEstPrevue_(effacee) ? 'Dans « N° » d’une série prévue : ok pour la lancer, rien pour l’annuler.' : 'Cette série attend son numéro. Pour l’annuler : efface son « ⏳ » dans la colonne N°.')
+              : 'Sur une série sans numéro, seules la désignation, le délai, la quantité et les heures se tapent.');
+            return 'sans numéro';
+          }
         }
       }
       // planning 1.9 : à gauche des jours, le délai et les heures d'une série se tapent ici (le reste est redessiné tel qu'il était) ;
@@ -6621,7 +6711,9 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       const aGauche = [];
       if (saisie) saisie.forEach((r, i) => r.forEach((v, k) => {
         const L = l1 + i, C = c1 + k, lu = L >= lig1 ? srLireNumero_((tete[L - 1] || [])[PA_G.colNumero - 1]) : null;
+        const etq = L >= lig1 && !lu ? srEtiquetteDeNumero_((tete[L - 1] || [])[PA_G.colNumero - 1]) : '';
         if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) aGauche.push({ numero: lu.numero, colonne: C, valeur: v });
+        else if (etq && PA_SANS_NUMERO_MODIFIABLES.indexOf(C) > -1) aGauche.push({ numero: etq, colonne: C, valeur: v });      // (planning 1.17)
       }));
       if (!aGauche.length) { refaire(); return 'hors des jours'; }
       // une seule case : si elle ne contient déjà plus ce qui a été tapé, l'onglet a été redessiné avant la photo
@@ -8496,7 +8588,10 @@ function plgVerifierAtelier_(ss) {
     + 'Rien d’autre n’a été vérifié. Relance « Vérifier l’atelier » ; si ce message revient, ne touche à rien dans ' + SR_ONGLETS.series + ' et dis-le à Claude.' };
   // … et les séries tapées dans PRÉVISION ATELIER qui attendent leur numéro
   try {
-    const reg0 = srgRegistre_(ss), attente = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [];
+    const reg0 = srgRegistre_(ss), toutes = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [], attente = toutes.filter(x => !x.prevue);
+    // (planning 1.17) les séries prévues n'attendent rien : elles sont seulement comptées
+    const prevues = toutes.length - attente.length;
+    if (prevues) installe.push('• ' + prevues + ' série(s) prévue(s) dans ' + PA_ONGLETS.prevision + ' (sans numéro : ok dans leur case « N° » pour les lancer).');
     if (attente.length) {
       const hier = plDecaler_(plgAujourdhui_(), -1), vieilles = attente.filter(x => x.depuis && x.depuis < hier).length;
       installe.push((vieilles ? '⚠ ' : '• ') + attente.length + ' série(s) tapée(s) dans ' + PA_ONGLETS.prevision + ' attendent leur numéro'

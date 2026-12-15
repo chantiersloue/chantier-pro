@@ -152,6 +152,18 @@ function srLireNumero_(texte) {
 // a été retouchée à la main. Elle sert de numéro provisoire : une série peut être placée avant d'avoir son numéro.
 const SR_ETIQUETTE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}$'), SR_ETIQUETTE_TETE_RE = new RegExp('^' + SR_ATTENTE + '[0-9a-f]{4}(?![0-9A-Za-zÀ-ÿ])');
 function srLireAttente_(texte) { const t = plTexte_(texte); return SR_ETIQUETTE_RE.test(t) ? t : ''; }
+// (planning 1.17, demande de Franck du 15/12/2026) UNE SÉRIE PRÉVUE : notée dans le planning SANS demander de numéro. Sa case « N° »
+// porte « prévue a3f9 » (au lieu de « ⏳a3f9 ») : le serveur de l'appli ne numérote que les « ⏳ », il ne la touche donc jamais. Son
+// étiquette reste celle de sa référence (« ⏳a3f9 ») : ses jours placés sont gardés sous cette étiquette, comme ceux d'une « ⏳ », et ne
+// bougent pas quand elle est lancée (« ok » : sa case « N° » devient « ⏳a3f9 », puis le serveur lui donne son numéro).
+const SR_PREVUE = 'prévue', SR_PREVUE_RE = /^pr[ée]vue\s+([0-9a-f]{4})$/i;
+function srEstPrevue_(texte) { return SR_PREVUE_RE.test(plTexte_(texte)); }
+function srTextePrevue_(etiquette) { return SR_PREVUE + ' ' + plTexte_(etiquette).slice(SR_ATTENTE.length); }
+// L'étiquette que montre une case « N° » (de SÉRIES ou de la grille) : « ⏳a3f9 » → « ⏳a3f9 » ; « prévue a3f9 » → « ⏳a3f9 » ; sinon ''
+function srEtiquetteDeNumero_(texte) {
+  const t = plTexte_(texte), m = SR_PREVUE_RE.exec(t);
+  return m ? srLireAttente_(SR_ATTENTE + m[1].toLowerCase()) : srLireAttente_(t);
+}
 // (planning 1.13) Sa ligne dans une case de semaine, tant qu'elle attend son numéro : « ⏳a3f9 LES LILAS — Bât. A »
 function srTexteAttente_(serie) {
   const d = plTexte_(serie.precision).replace(/\s+/g, ' ');
@@ -174,8 +186,9 @@ function srEtiquettes_(lignes) {
     const etq = srEtiquetteDeRef_(r[SR_C.ref - 1]);
     if (!etq) return;
     const lu = srLireNumero_(r[SR_C.numero - 1]), numerotee = !!lu && !lu.reste;
-    if (!numerotee && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
-    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2, doubles: 1 };
+    const prevue = !numerotee && srEstPrevue_(r[SR_C.numero - 1]);      // (planning 1.17) une série prévue : lue comme une « ⏳ »
+    if (!numerotee && !prevue && plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) !== 0) return;      // ni numéro, ni étiquette : la ligne n'est pas lue
+    const x = { numero: numerotee ? lu.numero : etq, attente: !numerotee, prevue: prevue, ouverte: fermes.indexOf(plNorm_(r[SR_C.etat - 1])) < 0, ligne: i + 2, doubles: 1 };
     const rang = y => (y.ouverte ? 2 : 0) + (y.attente ? 0 : 1);
     if (!o[etq]) o[etq] = x;
     else { x.doubles = o[etq].doubles + 1; if (rang(x) > rang(o[etq])) o[etq] = x; else o[etq].doubles = x.doubles; }
@@ -264,7 +277,7 @@ function srCalculer_(lignes, placements, aujourdhui, premiereSemaine, sansFaiteL
     if (!r.some(x => plTexte_(x) !== '')) return;
     if (!lu || lu.reste) {
       // (planning 1.11) une série tapée dans PRÉVISION ATELIER, qui attend son numéro : ce n'est pas une faute
-      if (plTexte_(cel(SR_C.numero)).indexOf(SR_ATTENTE) === 0 && plTexte_(cel(SR_C.ref)).indexOf(SR_REF_PLANNING) === 0) return;
+      if ((plTexte_(cel(SR_C.numero)).indexOf(SR_ATTENTE) === 0 || srEstPrevue_(cel(SR_C.numero))) && plTexte_(cel(SR_C.ref)).indexOf(SR_REF_PLANNING) === 0) return;      // (1.17 : ou prévue)
       if (plTexte_(cel(SR_C.numero))) remarques.push('SÉRIES, ligne ' + ligne + ' : « ' + plTexte_(cel(SR_C.numero)).slice(0, 20) + ' » n’est pas un numéro de série.');
       else if (etat && !est(SR_ETATS.aValider) && !est(SR_ETATS.annulee)) remarques.push('SÉRIES, ligne ' + ligne + ' : état « ' + plTexte_(cel(SR_C.etat)) + ' » sans numéro. Seule l’appli donne un numéro (écran « Nouvelle série »).');
       return;

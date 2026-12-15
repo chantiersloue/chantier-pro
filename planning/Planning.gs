@@ -989,7 +989,10 @@ function plgVerifierAtelier_(ss) {
     + 'Rien d’autre n’a été vérifié. Relance « Vérifier l’atelier » ; si ce message revient, ne touche à rien dans ' + SR_ONGLETS.series + ' et dis-le à Claude.' };
   // … et les séries tapées dans PRÉVISION ATELIER qui attendent leur numéro
   try {
-    const reg0 = srgRegistre_(ss), attente = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [];
+    const reg0 = srgRegistre_(ss), toutes = reg0 && typeof paEnAttente_ === 'function' ? paEnAttente_(reg0.lignes) : [], attente = toutes.filter(x => !x.prevue);
+    // (planning 1.17) les séries prévues n'attendent rien : elles sont seulement comptées
+    const prevues = toutes.length - attente.length;
+    if (prevues) installe.push('• ' + prevues + ' série(s) prévue(s) dans ' + PA_ONGLETS.prevision + ' (sans numéro : ok dans leur case « N° » pour les lancer).');
     if (attente.length) {
       const hier = plDecaler_(plgAujourdhui_(), -1), vieilles = attente.filter(x => x.depuis && x.depuis < hier).length;
       installe.push((vieilles ? '⚠ ' : '• ') + attente.length + ' série(s) tapée(s) dans ' + PA_ONGLETS.prevision + ' attendent leur numéro'

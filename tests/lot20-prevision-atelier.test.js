@@ -129,7 +129,7 @@ test('la grille : les titres, une ligne par série triée par type puis par dél
   egal(g.valeurs[9].slice(0, 12), ['', 'LES TILLEULS', 'Huisseries', '', 'S48', 8, 'B0012', 'P, Inc', 21, 3, 1, '']);
   // (planning 1.12) l'alerte : la note de la case « N° », orange ; une ligne par note, vide sans alerte
   egal([g.notes.length, g.notes[8], g.notes[9], g.notes[7], g.fonds[8][G.colNumero - 1], g.fonds[9][G.colNumero - 1], g.fonds[8][G.colGars - 1]],
-    [10, '⚠ sans heures', '⚠ après délai · matériel · non versé', '', r.lire('PA_FOND').alerte, '#F6A543', r.lire('PA_FOND').programme]);
+    [10, '⚠ sans heures', '⚠ après délai · matériel · non versé', '', '#6FA8DC', '#F6A543', r.lire('PA_FOND').programme]);      // (1.17) bleu = sans heures ; orange = en retard l'emporte
   const c = iso => J1 + Math.floor((Date.parse(iso) - Date.parse('2026-11-16')) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
   egal([g.valeurs[9][c('2026-11-24')], g.fonds[9][c('2026-11-24')], g.couleurs[9][c('2026-11-24')]], ['P', '#BDD7EE', '#000000']);
   egal([g.valeurs[9][c('2026-12-01')], g.couleurs[9][c('2026-12-01')], g.gras[9][c('2026-12-01')]], ['+P+Inc', r.lire('PL_ROUGE'), 'bold'], 'placée après son délai : en rouge');
@@ -185,7 +185,8 @@ function installe(options) {
   // (planning 1.12) l'alerte d'une ligne est la NOTE de sa case « N° » : p.de('B0012', 'colAlerte') la rend ; p.orange(numero) dit si la case est orange
   p.note = ligne => p.pa().notes[ligne + ':' + p.G.colNumero] || '';
   p.de = (numero, nom) => nom === 'colAlerte' ? p.note(p.ligne(numero)) : p.gauche(numero)[p.G[nom] - 1];
-  p.orange = numero => p.pa().fonds[p.ligne(numero) + ':' + p.G.colNumero] === ctx.lire('PA_FOND').alerte;
+  // (planning 1.17) « orange » = la case a la couleur d'une alerte (orange, rouge clair, violet, bleu ou gris selon la plus grave)
+  p.orange = numero => { const f = p.pa().fonds[p.ligne(numero) + ':' + p.G.colNumero]; return f === ctx.lire('PA_FOND').alerte || ctx.lire('PA_ALERTE_COULEURS').some(x => x.couleur === f); };
   p.ligTitres = () => p.pa().lignes.findIndex(x => x[p.G.colNumero - 1] === 'N°') + 1;
   // une frappe dans la grille : la case est écrite (comme le fait Sheets), puis onEdit est appelé avec ce qui a été tapé
   p.ecrire = (numero, iso, texte) => { ss.getSheetByName(PA).getRange(p.ligne(numero), p.col(iso)).setValue(texte); };
@@ -755,7 +756,7 @@ test('« Faite le » rempli dans SÉRIES : la série passe « faite » et (plann
   taper(new Date(2026, 10, 19));
   egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['faite', 11, '19/11', F.faite, ''], 'faite aujourd’hui : sa ligne reste, en gris moyen, sans alerte');
   taper('');
-  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['à planifier', 11, '', F.alerte, '⚠ sans heures'], 'rouverte : sa ligne n’est plus grisée, son alerte revient (case « N° » orange)');
+  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['à planifier', 11, '', '#6FA8DC', '⚠ sans heures'], 'rouverte : sa ligne n’est plus grisée, son alerte revient (case « N° » orange)');
   taper('bientôt');
   egal(p.serie('B0103')[4], 'à planifier');
   assert.ok(p.calculer().remarques.some(x => /B0103\) : « Faite le » n’est pas une date lisible/.test(x)));
@@ -2007,16 +2008,18 @@ test('(1.11) « ok » dans « N° » de la ligne « ➕ » : UNE ligne est ajout
   egal([p.series.lignes.length, p.pa().lignes[b.lb() - 1][G.colNumero - 1]], [avant + 1, ''], 'le « ok » refusé est effacé');
   // la même série une seconde fois : refusée
   b.remplir('LES LILAS', 'Plinthes', 'Bât. A, RDC');
-  assert.ok(/attend déjà son numéro/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
+  assert.ok(/est déjà plus bas dans la grille/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
   egal(p.series.lignes.length, avant + 1);
   // un calcul, « Vérifier l'atelier » : la ligne attend toujours, sans remarque « n'est pas un numéro », et c'est dit
   const v = p.ctx.plgVerifierAtelier_(p.ss);
   assert.ok(!/n’est pas un numéro de série/.test(j(v)), j(v.remarques));
   assert.ok(/1 série\(s\) tapée\(s\) dans PRÉVISION ATELIER attendent leur numéro \(le serveur/.test(j(v)), j(v).slice(0, 600));
   egal(b.attente().length, 1);
-  // elle ne se place pas et ne se modifie pas tant qu'elle attend
-  assert.ok(/attend son numéro/.test(b.taper(G.colDelai, '51', la)[0]), j(p.toasts()));
-  egal(l[3], '2026-S50');
+  // (planning 1.17, demande de Franck du 15/12) son délai se modifie pendant qu'elle attend ; son chantier, non
+  b.taper(G.colDelai, '51', la);
+  egal(l[3], '2026-S51');
+  assert.ok(/seules la désignation, le délai, la quantité et les heures/.test(b.taper(G.colChantier, 'LES TILLEULS', la)[0]), j(p.toasts()));
+  egal(l[1], 'LES LILAS');
   // LE SERVEUR DE L'APPLI donne le numéro (il écrit « N° » et l'état) : la série devient une série comme les autres
   l[0] = 'B0200'; l[4] = 'à planifier'; l[12] = 'Planning';
   p.calculer();
@@ -2047,7 +2050,7 @@ test('(1.11) une série qui attend son numéro s’annule en effaçant son « �
   b.taper(G.colNumero, 'ok');
   const n = p.series.lignes.length, la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
   // le chantier effacé n'annule rien (juste après « ok », cette ligne est à la place exacte du brouillon)
-  assert.ok(/attend son numéro.*efface son « ⏳ » dans la colonne N°/.test(b.taper(G.colChantier, '', la)[0]), j(p.toasts()));
+  assert.ok(/seules la désignation, le délai, la quantité et les heures se tapent/.test(b.taper(G.colChantier, '', la)[0]), j(p.toasts()));
   egal([p.series.lignes[n - 1][4], p.pa().lignes[la - 1][G.colChantier - 1]], ['', 'LES TILLEULS']);
   const dit = b.taper(G.colNumero, '', la);
   assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES TILLEULS — Huisseries — Bât\. C\.$/.test(dit[0]), j(dit));
@@ -2313,7 +2316,7 @@ test('(1.12) les étiquettes « ⏳ » : lues depuis la référence de la ligne 
     L('⏳c0c0', 'annulée', 'PLN-c0c0aaaa-1'), L('B0016', 'faite', 'PLN-d1d1aaaa-1'), L('texte libre', '', 'PLN-e2e2aaaa-1')];
   const e = r.srEtiquettes_(lignes);
   egal([e['⏳a3f9'], e['⏳b7c1'], e['⏳c0c0'].ouverte, e['⏳d1d1'].numero + ' ' + e['⏳d1d1'].ouverte, e['⏳e2e2']],
-    [{ numero: '⏳a3f9', attente: true, ouverte: true, ligne: 3, doubles: 1 }, { numero: 'B0015', attente: false, ouverte: true, ligne: 4, doubles: 2 }, false, 'B0016 false', undefined]);
+    [{ numero: '⏳a3f9', attente: true, prevue: false, ouverte: true, ligne: 3, doubles: 1 }, { numero: 'B0015', attente: false, prevue: false, ouverte: true, ligne: 4, doubles: 2 }, false, 'B0016 false', undefined]);
   // (relecture du 12/12) une copie qui attend l'emporte sur son original annulé ; une copie annulée ne l'emporte jamais
   const e2 = r.srEtiquettes_([L('⏳f0f0', 'annulée', 'PLN-f0f0aaaa-1'), L('⏳f0f0', '', 'PLN-f0f0aaaa-1'), L('B0020', 'à planifier', 'PLN-a1a1aaaa-1'), L('⏳a1a1', 'annulée', 'PLN-a1a1aaaa-1')]);
   egal([e2['⏳f0f0'].ligne, e2['⏳f0f0'].ouverte, e2['⏳f0f0'].doubles, e2['⏳a1a1'].numero], [3, true, 2, 'B0020']);
@@ -2539,6 +2542,93 @@ test('(1.12, relecture) « x » dans « Faite ✎ » d’une série encore plac�
   p.g.journal.length = 0; c.setValue('x'); p.ctx.onEdit({ range: c, source: p.ss, value: 'x' });
   assert.ok(p.toasts().some(x => /B0012 est faite mais encore placée dans 2 jour\(s\) à venir : menu « Vérifier l’atelier » pour les retirer\./.test(x)), j(p.toasts()));
   egal(p.serie('B0012')[4], 'faite');
+});
+
+// ══════════════════════════════════════════════════════════
+console.log('\nPlanning 1.17 — la Qté sur la ligne « ➕ », les séries prévues (sans numéro), la couleur de la case N° selon l’alerte');
+// une frappe dans « N° » avec ce que Google dit avoir été remplacé (e.oldValue)
+const tapeN = (p, ligne, v, ancien) => { p.g.journal.length = 0; const x = p.ss.getSheetByName(PA).getRange(ligne, p.G.colNumero); x.setValue(v);
+  p.ctx.onEdit({ range: x, source: p.ss, value: v === '' ? undefined : String(v), oldValue: ancien }); return p.toasts(); };
+const ligneN = (p, texte) => p.pa().lignes.findIndex(x => String(x[p.G.colNumero - 1]) === texte) + 1;
+
+test('(1.17) la Qté tapée sur la ligne « ➕ » avant « ok » est gardée : écrite dans SÉRIES (AE) et montrée sur la ligne « ⏳ » ; la case Qté de « ➕ » est blanche', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  egal(p.pa().fonds[b.lb() + ':' + G.colQte], p.ctx.lire('PA_FOND').blanc);
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 12);
+  b.taper(G.colQte, 28);
+  b.taper(G.colNumero, 'ok');
+  const l = b.attente()[0], la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
+  egal([l[30], p.pa().lignes[la - 1][G.colQte - 1], p.pa().fonds[la + ':' + G.colQte], p.pa().fonds[la + ':' + G.colChantier]], [28, 28, p.ctx.lire('PA_FOND').blanc, p.ctx.lire('PA_FOND').programme]);
+  // (demande du matin) sur la ligne « ⏳ » : Qté, heures, désignation se modifient ; « Faite » non
+  b.taper(G.colQte, 30, la); b.taper(G.colHeures, '7,5', la); b.taper(G.colDesignation, 'Bât. B', la);
+  egal([l[30], l[31], l[25]], [30, 7.5, 'Bât. B']);
+  assert.ok(/pas encore de numéro/.test(b.taper(G.colFaite, 'x', la)[0]), j(p.toasts()));
+  egal(p.erreurs(), []);
+});
+
+test('(1.17) une série PRÉVUE : « prévue » dans N° de « ➕ » → notée sans numéro (« prévue a3f9 »), modifiable, plaçable, dans « Reste à placer » ; « ok » la lance (« ⏳ », ses jours restent) ; le numéro arrive ; une autre s’annule en effaçant N°', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, F = p.ctx.lire('PA_FOND');
+  const avant = p.series.lignes.length;
+  const resteS50 = () => { const k = p.pa().lignes.findIndex(x => /^Reste à placer/.test(String(x[1]))); return Number(String(p.pa().lignes[k][p.col('2026-12-07') - 1] || '0').replace(',', '.')); };
+  const base = resteS50();
+  b.remplir('LES TILLEULS', 'Plinthes', 'Bât. C', '49', 14);
+  b.taper(G.colQte, 12);
+  const dit = b.taper(G.colNumero, 'Prévue');
+  assert.ok(/^Série prévue notée \(sans numéro\) : LES TILLEULS — Plinthes — Bât\. C\./.test(dit[0]), j(dit));
+  egal(p.series.lignes.length, avant + 1);
+  const l = p.series.lignes[avant], etq = '⏳' + l[0].slice(7);
+  egal([/^prévue [0-9a-f]{4}$/.test(l[0]), l[4], l[30], l[31], l[3]], [true, '', 12, 14, '2026-S49']);
+  egal(b.attente().length, 0, 'elle n’attend AUCUN numéro');
+  // dans la grille : N° « prévue a3f9 », fond vert pâle, son aide
+  let lp = ligneN(p, l[0]);
+  egal([lp > 0, p.pa().fonds[lp + ':' + G.colNumero], p.note(lp), p.pa().lignes[lp - 1][G.colQte - 1], p.pa().lignes[b.lb() - 1].slice(0, 7)],
+    [true, p.ctx.lire('PA_FOND_PREVUE'), p.ctx.lire('PA_PREVUE_AIDE'), 12, ['➕', '', '', '', '', '', '']]);
+  // modifiable : délai, désignation
+  b.taper(G.colDelai, '50', lp); b.taper(G.colDesignation, 'Bât. D', lp);
+  egal([l[3], l[25]], ['2026-S50', 'Bât. D']);
+  // « Reste à placer » la compte : 14 h = 2 jours de 7 h, délai S50
+  egal(resteS50() - base, 2);
+  // plaçable : une initiale dans un jour de sa ligne
+  lp = ligneN(p, l[0]);
+  const sh = p.ss.getSheetByName(PA), c = p.col('2026-11-24');
+  p.g.journal.length = 0; sh.getRange(lp, c).setValue('t'); p.ctx.onEdit({ range: sh.getRange(lp, c), source: p.ss, value: 't' });
+  const dansS48 = () => p.cases('2026-S48', 'Thomas R.')[1];      // la semaine S48 existe : le jour y est écrit, comme pour une « ⏳ »
+  egal([dansS48().indexOf(etq) > -1, String(p.pa().lignes[ligneN(p, l[0]) - 1][c - 1])], [true, 'T'], j([p.toasts(), dansS48()]));
+  egal(resteS50() - base, 1, 'un jour placé : il reste 1 jour');
+  // « Vérifier l'atelier » : comptée, pas « n'est pas un numéro », pas « attend son numéro »
+  const v = j(p.ctx.plgVerifierAtelier_(p.ss));
+  assert.ok(/1 série\(s\) prévue\(s\)/.test(v) && !/n’est pas un numéro de série/.test(v) && !/attendent leur numéro/.test(v), v.slice(0, 600));
+  // « ok » dans son N° : lancée
+  p.g.maintenant = Date.UTC(2026, 10, 20, 8, 0);
+  lp = ligneN(p, l[0]);
+  const lance = tapeN(p, lp, 'ok', l[0]);
+  assert.ok(/^Série lancée : LES TILLEULS — Plinthes — Bât\. D\. Son numéro arrive/.test(lance[0]), j(lance));
+  egal([l[0], l[12], b.attente().length, ligneN(p, etq) > 0, dansS48().indexOf(etq) > -1], [etq, 'Planning (lancée le 20/11/2026)', 1, true, true]);
+  egal(p.ligne(etq) > 0 && String(p.pa().lignes[p.ligne(etq) - 1][c - 1]), 'T', 'lancée : son jour est toujours là');
+  // le serveur donne le numéro : ses jours sont ceux de la série
+  l[0] = 'B0201'; l[4] = 'à planifier'; l[12] = 'Planning';
+  p.calculer();
+  egal([p.ligne('B0201') > 0, p.caseDe('B0201', '2026-11-24'), p.de('B0201', 'colQte')], [true, 'T', 12]);
+  // une autre prévue, annulée en effaçant son N°
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. E');
+  b.taper(G.colNumero, 'p');
+  const l2 = p.series.lignes[p.series.lignes.length - 1];
+  const annule = tapeN(p, ligneN(p, l2[0]), '', l2[0]);
+  assert.ok(/^Série annulée/.test(annule[0]), j(annule));
+  egal([l2[4], ligneN(p, l2[0])], ['annulée', 0]);
+  egal(p.erreurs(), []);
+});
+
+test('(1.17) la couleur de la case N° : celle de l’alerte la plus grave (en retard, matériel, sans délai, sans heures, non versé) ; la légende en haut de la grille', () => {
+  const r = R(), c = r.lire('PA_ALERTE_COULEURS').map(x => x.couleur), A = r.lire('PA_ALERTES');
+  egal([r.paCouleurAlerte_([A.sansHeures]), r.paCouleurAlerte_([A.sansDelai, A.sansHeures]), r.paCouleurAlerte_([A.materiel, A.sansDelai]), r.paCouleurAlerte_([A.fenetre, A.materiel]),
+    r.paCouleurAlerte_([A.nonVerse]), r.paCouleurAlerte_('⚠ après délai · matériel'), r.paCouleurAlerte_([]), r.paCouleurAlerte_('')],
+    [c[3], c[2], c[1], c[0], c[4], c[0], '', '']);
+  egal(c, ['#F6A543', '#EA9999', '#D5C4F0', '#6FA8DC', '#CCCCCC']);
+  const p = installe(), lg = r.lire('PA_LEGENDE');
+  egal(lg.map(x => [String(p.pa().lignes[x[0] - 1][x[1] - 1]), x[3] ? p.pa().fonds[x[0] + ':' + x[1]] : '']), lg.map(x => [x[2], x[3]]));
+  // B0103 n'a pas d'heures : bleu moyen
+  egal([p.de('B0103', 'colAlerte'), p.pa().fonds[p.ligne('B0103') + ':' + p.G.colNumero]], ['⚠ sans heures', '#6FA8DC']);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
