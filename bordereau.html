@@ -142,7 +142,7 @@
 
   <!-- SIGNATURES -->
   <div class="section">
-    <div class="section-head" style="color:var(--green)">Signature du preneur <span class="oblig">*</span></div>
+    <div class="section-head" style="color:var(--green)">Signature du preneur <span class="oblig" id="signature-oblig">*</span></div>
     <div class="section-body">
       <div class="sig-row">
         <div class="sig-box" hidden>
@@ -221,6 +221,8 @@ if (!ORGA) {
   document.getElementById('declaration').textContent = 'Déclare par la présente avoir remis :';
   // « Quoi ? » ne se montre plus que pour un ancien brouillon : il n'est plus obligatoire
   document.querySelector('#label-type .oblig').hidden = true;
+  // Réponse de Franck du 15/12 : pour les matériaux, la signature du preneur est facultative (personne n'est toujours là)
+  const s = document.getElementById('signature-oblig'); s.className = ''; s.textContent = '(facultative)';
 }
 document.getElementById('mention-orga').hidden = !ORGA;
 document.getElementById('champ-reperes').hidden = !ORGA;
@@ -403,7 +405,8 @@ async function envoyer() {
     }
   }
   obligatoires.forEach(([id, nom]) => { if (!champ(id).value.trim()) { champ(id).classList.add('error'); erreurs.push(nom + ' manquant'); } });
-  if (SIG.preneur.estVide()) erreurs.push('signature du preneur manquante');   // 10.13 : la photo devient facultative, la signature du preneur obligatoire
+  // 10.13 : la photo est facultative ; la signature du preneur obligatoire pour les clés seulement (réponse de Franck du 15/12)
+  if (ORGA && SIG.preneur.estVide()) erreurs.push('signature du preneur manquante');
   const bandeau = document.getElementById('valBanner');
   if (erreurs.length) {
     bandeau.textContent = 'À compléter : ' + erreurs.join(', ') + '.';
