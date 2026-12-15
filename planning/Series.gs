@@ -53,10 +53,11 @@ const SR_X_TITRES = ['Suivi commande portes (écrit par le programme)', 'Suivi c
 // Lue seulement si elle porte son titre ; posée par « Vérifier l'atelier », juste à droite des quatre colonnes du suivi.
 // (planning 1.16, réponse de Franck du 15/12/2026) AF : LES HEURES TAPÉES dans « Heures ✎ », de la même façon : elles COMPTENT (elles
 // l'emportent sur la fiche et sur le calcul), sans rien effacer ; vidées, les heures de la fiche (ou le calcul) reviennent.
-const SR_Q = { qte: 31, heures: 32, nb: 32 };
+const SR_Q = { qte: 31, heures: 32, cdt: 33, nb: 33 };      // (planning 1.18) AG : le conducteur tapé dans « Cdt ✎ »
 const SR_Q_TITRE = 'Quantité (tapée dans le planning)';
 const SR_Q_TITRE_HEURES = 'Heures (tapées dans le planning)';
-const SR_Q_TITRES = [SR_Q_TITRE, SR_Q_TITRE_HEURES];
+const SR_Q_TITRE_CDT = 'Conducteur (tapé dans le planning)';
+const SR_Q_TITRES = [SR_Q_TITRE, SR_Q_TITRE_HEURES, SR_Q_TITRE_CDT];
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -510,6 +511,9 @@ function srgRegistre_(ss) {
   const aQte = aSuivi && plTexte_(titres[SR_Q.qte - 1]) === SR_Q_TITRE, aHeures = aQte && plTexte_(titres[SR_Q.heures - 1]) === SR_Q_TITRE_HEURES;
   const qtes = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aQte ? r[SR_Q.qte - 1] : ''));
   const heuresTapees = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aHeures ? r[SR_Q.heures - 1] : ''));
+  // (planning 1.18) le conducteur tapé dans « Cdt ✎ » (colonne AG) : il passe avant celui de l'appli, sans l'effacer
+  const aCdt = aHeures && plTexte_(titres[SR_Q.cdt - 1]) === SR_Q_TITRE_CDT;
+  const cdts = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aCdt ? plTexte_(r[SR_Q.cdt - 1]) : ''));
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -523,7 +527,7 @@ function srgRegistre_(ss) {
     if (!x.attente) { if (parNumero[x.numero]) parNumero[e] = parNumero[x.numero]; }
     else parNumero[e] = { numero: e, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), attente: true };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, aHeures: aHeures, heuresTapees: heuresTapees, semaines: srSemainesLues_(lignes) };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, aHeures: aHeures, heuresTapees: heuresTapees, aCdt: aCdt, cdts: cdts, semaines: srSemainesLues_(lignes) };
 }
 // (planning 1.12) LA SEMAINE SOUHAITÉE EST LUE PAREIL PARTOUT : « 2026-S51 ». Une case tapée à la main dans SÉRIES (« 51 », « s51 »,
 // « 2027-s51 », une date) est comprise comme dans PRÉVISION ATELIER et dans COMMANDES (cdSemaine_ : l'année d'un numéro seul est
@@ -818,7 +822,8 @@ function srgSuivi_(ss) {
   // (elles peuvent aussi se taper ici), aucun avertissement.
   try {
     const avant = [SR_X_TITRES[SR_X_TITRES.length - 1]].concat(SR_Q_TITRES);
-    [[SR_Q.qte, 'AE', 'la quantité tapée dans « Qté ✎ »', '0', 'la quantité'], [SR_Q.heures, 'AF', 'les heures tapées dans « Heures ✎ »', '0.##', 'les heures']].forEach((x, i) => {
+    [[SR_Q.qte, 'AE', 'la quantité tapée dans « Qté ✎ »', '0', 'la quantité'], [SR_Q.heures, 'AF', 'les heures tapées dans « Heures ✎ »', '0.##', 'les heures'],
+      [SR_Q.cdt, 'AG', 'le conducteur tapé dans « Cdt ✎ »', '@', 'le conducteur']].forEach((x, i) => {
       if (se.getMaxColumns() < x[0] - 1 || plTexte_(se.getRange(1, x[0] - 1).getValue()) !== avant[i]) return;
       if (se.getMaxColumns() < x[0]) se.insertColumnsAfter(se.getMaxColumns(), x[0] - se.getMaxColumns());
       const lu = plTexte_(se.getRange(1, x[0]).getValue());
@@ -830,7 +835,7 @@ function srgSuivi_(ss) {
       } else if (lu !== SR_Q_TITRES[i]) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne ' + x[1] + ' porte déjà autre chose. Vide son titre (ligne 1), puis relance « Vérifier l’atelier » : '
         + 'sans elle, ' + x[4] + ' ne se tape pas dans ' + 'PRÉVISION ATELIER' + '.');
     });
-  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes de la quantité et des heures tapées n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes de la quantité, des heures et du conducteur tapés n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];

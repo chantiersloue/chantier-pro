@@ -410,6 +410,11 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       const n = x.valeur instanceof Date ? null : pvNombre_(x.valeur);
       if (n === null || n <= 0 || n > 5000) { refus.push(x.numero + ' : « ' + court(x.valeur) + ' » n’est pas un nombre d’heures (attendu : 12 ou 7,5)'); return; }
       poser(SR_Q.heures, n); faits++;
+    } else if (x.colonne === PA_G.colCdt) {
+      // (planning 1.18) le conducteur, dans la colonne AG (celui de l'appli n'est jamais touché) ; vidé → celui de l'appli revient
+      if (!reg.aCdt) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE_CDT + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
+      if (vide(x.valeur)) { reg.sh.getRange(ligne, SR_Q.cdt).clearContent(); faits++; return; }
+      poser(SR_Q.cdt, court(x.valeur).replace(/^[=+\s]+/, ''), '@'); faits++;
     } else if (x.colonne === PA_G.colQte) {
       // (planning 1.15) un nombre seul, dans la colonne AE (la quantité de la fiche, « Quantités », n'est jamais touchée) ; vidée → celle de la fiche
       if (!reg.aQte) { refus.push(x.numero + ' : la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »)'); return; }
@@ -503,6 +508,9 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   if (qte !== '' && !reg.aQte) return refus('la colonne « ' + SR_Q_TITRE + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface la quantité.');
   // (planning 1.16) les heures aussi vont dans la colonne AF : les effacer ensuite dans la grille les retire vraiment
   if (heures !== '' && !reg.aHeures) return refus('la colonne « ' + SR_Q_TITRE_HEURES + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface les heures.');
+  // (planning 1.18) le conducteur tapé sur la ligne « ➕ » (« ➕ P »), écrit dans la colonne AG de SÉRIES
+  const cdtB = paCdtBrouillon_(b[PA_G.colCdt - 1]);
+  if (cdtB && !reg.aCdt) return refus('la colonne « ' + SR_Q_TITRE_CDT + ' » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Vérifier l’atelier »), ou efface le conducteur.');
   const precision = paPrecisionTapee_(type.valeur, b[PA_G.colDesignation - 1]).slice(0, PA_PRECISION_MAX);
   const attente = paEnAttente_(reg.lignes);
   // (planning 1.17) une série prévue ne demande pas de numéro : elle ne compte pas dans le plafond des séries en attente
@@ -517,13 +525,14 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   let uuid = '', etiquette = '';
   for (let k = 0; k < 8 && !libre(etiquette); k++) { uuid = Utilities.getUuid(); etiquette = SR_ATTENTE + uuid.replace(/-/g, '').slice(0, 4).toLowerCase(); }
   if (!libre(etiquette)) return refus('aucune étiquette libre n’a pu être tirée (essaie encore une fois).');
-  const l = new Array(Math.min(heures !== '' ? SR_Q.heures : (qte !== '' ? SR_Q.qte : SR_X.nb), reg.sh.getMaxColumns())).fill('');
+  const l = new Array(Math.min(cdtB ? SR_Q.cdt : (heures !== '' ? SR_Q.heures : (qte !== '' ? SR_Q.qte : SR_X.nb)), reg.sh.getMaxColumns())).fill('');
   const p = aujourdhui.split('-');
   l[SR_C.numero - 1] = prevue ? srTextePrevue_(etiquette) : etiquette; l[SR_C.chantier - 1] = chantier.valeur; l[SR_C.type - 1] = type.valeur; l[SR_C.semaine - 1] = semaine;
   l[SR_C.demandee - 1] = 'Planning (tapée le ' + p[2] + '/' + p[1] + '/' + p[0] + ')'; l[SR_C.ref - 1] = SR_REF_PLANNING + uuid;
   if (heures !== '') l[SR_Q.heures - 1] = heures;
   l[SR_P.precision - 1] = precision;
   if (qte !== '') l[SR_Q.qte - 1] = qte;
+  if (cdtB) l[SR_Q.cdt - 1] = cdtB;
   // (relecture du 11/12/2026) rien de ce qui est ajouté ne peut être pris pour une formule
   for (let k = 0; k < l.length; k++) if (typeof l[k] === 'string') l[k] = l[k].replace(/^[=+\s]+/, '');
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)
@@ -653,8 +662,18 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       if (!memes(tete, gauche(Math.max(1, sh.getLastRow())))) { refaire(); dire('L’onglet a changé pendant ta saisie (une série est arrivée ou partie) : rien n’a été pris, retape ta saisie.'); return 'bougé'; }
       // (planning 1.11) LA LIGNE « ➕ » : ses cases blanches sont un brouillon (gardé tel quel, rien à calculer) ; « ok » dans sa
       // colonne « N° » crée la série. Tout le reste de cette ligne est remis comme avant.
-      const ligneB = tete.findIndex((r, i) => i >= lig1 - 1 && plTexte_(r[PA_G.colCdt - 1]) === PA_BROUILLON) + 1;
+      let ligneB = tete.findIndex((r, i) => i >= lig1 - 1 && paEstBrouillon_(r[PA_G.colCdt - 1])) + 1;
+      // (planning 1.18) un conducteur tapé dans la case « ➕ » remplace son signe : la ligne est celle qui vient d'être tapée — une seule
+      // case de « Cdt », plus aucun « ➕ » dans l'onglet, une case « N° » vide (pas une série), et Google dit qu'elle contenait le signe
+      if (!ligneB && nl === 1 && nc === 1 && c1 === PA_G.colCdt && l1 >= lig1 && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1])
+        && (effacee === undefined || paEstBrouillon_(effacee))) ligneB = l1;
       if (ligneB && nl === 1 && l1 === ligneB && c1 + nc - 1 <= PA_G.nbGauche) {
+        // (planning 1.18) « Cdt » de la ligne « ➕ » : gardé dans la case, derrière le signe (« ➕ P ») ; repris par « ok »
+        if (nc === 1 && c1 === PA_G.colCdt) {
+          const v = saisie ? saisie[0][0] : '', c = paEstBrouillon_(v) ? paCdtBrouillon_(v) : plTexte_(v instanceof Date ? '' : v);
+          sh.getRange(ligneB, PA_G.colCdt).setValue(paTexteBrouillon_(c));
+          return 'brouillon';
+        }
         const motB = nc === 1 && c1 === PA_G.colNumero && saisie ? plNorm_(saisie[0][0]) : '', prevueB = !!motB && paMotPrevue_(motB);
         if (motB === 'ok' || prevueB) {      // (planning 1.17) « prévue » : la série est notée sans numéro
           const cree = pagCreerSerie_(ss, sh.getRange(ligneB, 1, 1, PA_G.nbGauche).getValues()[0], aujourdhui, { prevue: prevueB });
@@ -701,7 +720,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
             refaire();
             dire(c1 === PA_G.colFaite ? 'Cette série n’a pas encore de numéro : « Faite » se tape quand elle l’a.'
               : c1 === PA_G.colNumero ? (srEstPrevue_(effacee) ? 'Dans « N° » d’une série prévue : tape ok pour la lancer, ou efface la case pour l’annuler.' : 'Cette série attend son numéro. Pour l’annuler : efface son « ⏳ » dans la colonne N°.')
-              : 'Sur une série sans numéro, seules la désignation, le délai, la quantité et les heures se tapent.');
+              : 'Sur une série sans numéro, seuls le conducteur, la désignation, le délai, la quantité et les heures se tapent.');
             return 'sans numéro';
           }
         }

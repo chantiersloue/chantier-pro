@@ -121,8 +121,8 @@ test('la grille : les titres, une ligne par série triée par type puis par dél
   egal(g.valeurs[1][1], '2026-11-16');
   assert.ok(/1 écart\(s\) : B0012 Paul M\./.test(g.valeurs[0][J1]), g.valeurs[0][J1]);
   egal(g.valeurs[1][J1], 'S47 · 16/11');
-  egal([G.nbGauche, G.colJour1, G.colAlerte, r.lire('PA_MODIFIABLES')], [12, 13, undefined, [4, 5, 6, 9, 12]]);      // (planning 1.12) plus de colonne « Alerte »
-  egal(r.lire('PA_TITRES'), ['Cdt', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté ✎', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎']);
+  egal([G.nbGauche, G.colJour1, G.colAlerte, r.lire('PA_MODIFIABLES')], [12, 13, undefined, [1, 4, 5, 6, 9, 12]]);      // (planning 1.18) « Cdt ✎ » aussi      // (planning 1.12) plus de colonne « Alerte »
+  egal(r.lire('PA_TITRES'), ['Cdt ✎', 'Chantier', 'Type', 'Désignation ✎', 'Délai ✎', 'Qté ✎', 'N°', 'Gars', 'Heures ✎', 'Jours', 'Reste', 'Faite ✎']);
   egal(g.valeurs[7].slice(0, 12), r.lire('PA_TITRES'));
   egal(g.valeurs[7][12], '', 'rien après les 12 titres');
   egal(g.valeurs[8].slice(0, 12), ['Franck', 'LES LILAS', 'Étagères', '', 'S49', 12, 'B0203', '', '', '', '', '']);
@@ -724,7 +724,7 @@ test('le délai et les heures se tapent dans la grille et sont écrits dans SÉR
   // les colonnes « ✎ » (désignation, délai, heures, faite) sont blanches, les autres grisées
   const l = p.ligne('B0012'), fonds = [];
   for (let c = 1; c <= G.nbGauche; c++) fonds.push(p.pa().fonds[l + ':' + c] === '#FFFFFF' ? 'blanc' : (p.pa().fonds[l + ':' + c] === '#F3F3F3' ? 'gris' : p.pa().fonds[l + ':' + c]));
-  egal(fonds, ['gris', 'gris', 'gris', 'blanc', 'blanc', 'blanc', p.ctx.lire('PA_FOND').alerte, 'gris', 'blanc', 'gris', 'gris', 'blanc'], '(planning 1.12) la case « N° » est orange : la ligne a une alerte (sa note)');
+  egal(fonds, ['blanc', 'gris', 'gris', 'blanc', 'blanc', 'blanc', p.ctx.lire('PA_FOND').alerte, 'gris', 'blanc', 'gris', 'gris', 'blanc'], '(planning 1.12) la case « N° » est orange : la ligne a une alerte (sa note)');
   assert.ok(/en retard sur le délai/.test(p.de('B0012', 'colAlerte')) && !/sans heures/.test(p.de('B0012', 'colAlerte')), p.de('B0012', 'colAlerte'));      // (1.16) les heures de la fiche sont revenues
   egal(p.erreurs(), []);
 });
@@ -777,7 +777,7 @@ test('une série « faite » dont l’État est remis à la main sur un état ou
   egal([p.de('B0103', 'colFaite'), p.pa().fonds[p.ligne('B0103') + ':1']], ['19/11', p.ctx.lire('PA_FOND').faite], '(planning 1.11) faite : grisée dans la grille');
   taper(5, 'en cours');
   egal([p.serie('B0103')[4], p.serie('B0103')[14] || ''], ['en cours', '']);
-  egal([p.ligne('B0103') > 0, p.de('B0103', 'colFaite'), p.pa().fonds[p.ligne('B0103') + ':1']], [true, '', p.ctx.lire('PA_FOND').programme], 'rouverte : sa ligne n’est plus grisée');
+  egal([p.ligne('B0103') > 0, p.de('B0103', 'colFaite'), p.pa().fonds[p.ligne('B0103') + ':1']], [true, '', p.ctx.lire('PA_FOND').blanc], 'rouverte : sa ligne n’est plus grisée');
 });
 test('SÉRIES en onglet de suivi : titres remis (un titre changé à la main est gardé), colonnes grisées avec avertissement, « Matériaux » cachée ; relancé : rien de plus ; le serveur reconnaît toujours l’onglet', () => {
   const p = installe(), t = p.series.lignes[0], SUIVI = p.ctx.lire('SR_PROTECTION_SUIVI');
@@ -1678,7 +1678,7 @@ test('(1.11) une série FAITE reste dans la grille : toute sa ligne en gris moye
   for (let c = 1; c <= 12; c++) { if (textes.indexOf(p.pa().textes[lg + ':' + c]) < 0) textes.push(p.pa().textes[lg + ':' + c]); }
   egal([fonds, textes], [['#B7B7B7'], ['#434343']], 'toute la ligne : les 12 colonnes de gauche et tous les jours (ni jaune du délai, ni orange, ni couleur du gars)');
   egal([p.caseDe('B0012', '2026-11-19'), p.pa().textes[lg + ':' + p.col('2026-11-19')]], ['P', '#434343'], 'le jour où elle a été faite se lit encore, en gris');
-  egal([p.de('B0103', 'colAlerte'), p.pa().fonds[p.ligne('B0103') + ':1'], p.temoin()], ['⚠ sans heures', F.programme, 'Rien à signaler.'], 'les autres lignes ne changent pas');
+  egal([p.de('B0103', 'colAlerte'), p.pa().fonds[p.ligne('B0103') + ':1'], p.temoin()], ['⚠ sans heures', F.blanc, 'Rien à signaler.'], 'les autres lignes ne changent pas');
   // 14 jours après (jeudi 03/12) : encore là ; 16 jours après (samedi 05/12) : partie
   p.g.maintenant = Date.UTC(2026, 11, 3, 8, 0); p.calculer();
   egal([p.pa().lignes[1][1], p.ligne('B0012') > 0, p.de('B0012', 'colFaite')], ['2026-11-30', true, '19/11']);
@@ -1703,7 +1703,7 @@ test('(1.11) « Faite ✎ » se tape dans la grille : « x » = aujourd’hui, �
   egal(vu('B0103'), ['faite', '2026-11-19', '19/11', F.faite]);
   // case vidée : « Faite le » est effacé dans SÉRIES, la série redevient « à planifier »
   egal(taperGauche(p, 'B0103', 'colFaite', ''), []);
-  egal(vu('B0103'), ['à planifier', '', '', F.programme]);
+  egal(vu('B0103'), ['à planifier', '', '', F.blanc]);
   // une date, courte puis entière
   egal(taperGauche(p, 'B0103', 'colFaite', '12/11'), []);
   egal(vu('B0103'), ['faite', '2026-11-12', '12/11', F.faite]);
@@ -1712,12 +1712,12 @@ test('(1.11) « Faite ✎ » se tape dans la grille : « x » = aujourd’hui, �
   // une date future : refusée, rien n'est écrit, la case est remise
   const futur = taperGauche(p, 'B0012', 'colFaite', '20/11');
   assert.ok(futur.length === 1 && /B0012 : le 20\/11 n’est pas encore passé/.test(futur[0]), j(futur));
-  egal(vu('B0012'), ['à planifier', '', '', F.programme]);
+  egal(vu('B0012'), ['à planifier', '', '', F.blanc]);
   assert.ok(/n’est pas encore passé/.test(taperGauche(p, 'B0012', 'colFaite', '25/11/2026').join(' ')));
   // un texte illisible : refusé, et dit
   const illisible = taperGauche(p, 'B0012', 'colFaite', 'bientôt');
   assert.ok(illisible.length === 1 && /B0012 : « bientôt » n’est pas une date/.test(illisible[0]), j(illisible));
-  egal([vu('B0012'), vu('B0103')], [['à planifier', '', '', F.programme], ['faite', '2026-11-13', '13/11', F.faite]]);
+  egal([vu('B0012'), vu('B0103')], [['à planifier', '', '', F.blanc], ['faite', '2026-11-13', '13/11', F.faite]]);
   egal(p.erreurs(), []);
 });
 test('(1.11) la fenêtre de fabrication, la règle : les jours encore nécessaires en orange pâle, à rebours depuis le vendredi d’avant la semaine du délai ; fériés, vendredis fermés, jours déjà placés et jours passés sautés ; pas assez de jours : « en retard sur le délai »', () => {
@@ -1802,7 +1802,7 @@ test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tap
   egal([brouillon(), p.note(lb())], [['➕', '', '', '', '', '', '', '', '', '', '', ''], p.ctx.lire('PA_BROUILLON_AIDE')]);
   // (planning 1.12) ses listes de choix : le chantier (LISTES) et le type (RÉGLAGES ATELIER), sur CETTE ligne seulement, texte libre accepté
   const choix = () => p.pa().validations.map(x => [x.r, x.c, x.nr, x.nc]);
-  egal(choix(), [[12, G.colChantier, 1, 1], [12, G.colType, 1, 1]]);
+  egal(choix(), [[12, G.colChantier, 1, 1], [12, G.colType, 1, 1], [10, G.colCdt, 2, 1]]);      // (planning 1.18) la liste des conducteurs, lignes des séries
   const series = p.series.lignes.length;
   const taper = (colonne, v) => { p.g.journal.length = 0; const x = sh.getRange(lb(), colonne); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: String(v) }); return p.toasts(); };
   egal([taper(G.colChantier, 'LES LILAS'), taper(G.colType, 'Plinthes'), taper(G.colDesignation, 'Bât. A'), taper(G.colDelai, 'S50'), taper(G.colHeures, 12)], [[], [], [], [], []]);
@@ -1822,7 +1822,7 @@ test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tap
   p.series.lignes.push(SERIE('B0104', 'LES LILAS', 'Huisseries', '2026-S49'), SERIE('B0105', 'LES LILAS', 'Socles', '2026-S51'));
   p.calculer();
   egal([lb(), p.pa().lignes.length, brouillon()], [14, 14, attendu]);
-  egal([choix(), p.note(14), p.note(12)], [[[14, G.colChantier, 1, 1], [14, G.colType, 1, 1]], p.ctx.lire('PA_BROUILLON_AIDE'), ''], 'la ligne a bougé : ses listes de choix et son aide la suivent');
+  egal([choix(), p.note(14), p.note(12)], [[[14, G.colChantier, 1, 1], [14, G.colType, 1, 1], [10, G.colCdt, 4, 1]], p.ctx.lire('PA_BROUILLON_AIDE'), ''], 'la ligne a bougé : ses listes de choix et son aide la suivent');
   p.serie('B0104')[4] = 'annulée'; p.serie('B0105')[4] = 'annulée'; p.serie('B0103')[4] = 'annulée'; p.calculer();
   egal([lb(), p.pa().lignes.filter(l => l.some(v => v !== '' && v !== undefined)).length, brouillon()], [11, 11, attendu]);
   egal([p.series.lignes.length, p.series.lignes.some(l => l[1] === 'LES LILAS' && l[2] === 'Plinthes'), p.erreurs()], [series + 2, false, []], 'le brouillon n’est qu’un dessin : aucune série n’est créée');
@@ -1836,7 +1836,7 @@ const remettreEn111 = p => {
   f.lignes = f.lignes.map((l, i) => {
     const x = l.slice();
     x.splice(12, 0, i === titres - 1 ? 'Alerte' : (i >= titres ? (f.notes[(i + 1) + ':' + G.colNumero] || '') : ''));
-    if (i === titres - 1) { x[10] = 'Reste (j)'; x[5] = 'Qté'; }
+    if (i === titres - 1) { x[10] = 'Reste (j)'; x[5] = 'Qté'; x[0] = 'Cdt'; }
     return x;
   });
   f.notes = {}; f.validations = [];
@@ -1863,7 +1863,7 @@ test('(1.12) une grille restée dans la disposition du planning 1.11 (13 colonne
   egal([p.ligne('B0012'), p.ligne('B0103'), l[11][0], l.length], [10, 11, '➕', 12]);
   egal(p.gauche('B0012'), ['Franck', 'LES TILLEULS', 'Huisseries', 'Bât. B', 'S48', '', 'B0012', 'P', 21, 3, 2, '']);
   // l'alerte est redevenue la note de la case « N° », orange ; la ligne « ➕ » a son aide et ses listes de choix
-  egal([p.de('B0103', 'colAlerte'), p.orange('B0103'), p.de('B0012', 'colAlerte'), p.orange('B0012'), p.note(12), p.pa().validations.length], ['⚠ sans heures', true, '', false, p.ctx.lire('PA_BROUILLON_AIDE'), 2]);
+  egal([p.de('B0103', 'colAlerte'), p.orange('B0103'), p.de('B0012', 'colAlerte'), p.orange('B0012'), p.note(12), p.pa().validations.length], ['⚠ sans heures', true, '', false, p.ctx.lire('PA_BROUILLON_AIDE'), 3]);
   // les jours ont glissé d'une colonne vers la gauche : la 13e colonne est le premier lundi, et rien ne dépasse à droite
   egal([l[1].slice(11, 13), l[2].slice(11, 17), l[3].slice(11, 17)], [['', 'S47 · 16/11'], ['', '16', '17', '18', '19', '20'], ['', 'L', 'M', 'M', 'J', 'V']]);
   egal([f.maxColonnes, Math.max.apply(null, l.map(x => x.length))], [132, 132], 'la 133e colonne (le dernier vendredi de l’ancienne grille) est retirée');
@@ -1980,7 +1980,7 @@ test('(1.11) pagAJour_ reconnaît la ligne des titres à TOUS ses titres : un se
 console.log('\nPlanning 1.11 — une série tapée dans la grille (« ok » sur la ligne « ➕ ») ; « Faite le » en 9e colonne de SÉRIES');
 const brouillon111 = p => {
   const sh = p.ss.getSheetByName(PA), G = p.G;
-  const lb = () => p.pa().lignes.findIndex(x => x[0] === '➕') + 1;
+  const lb = () => p.pa().lignes.findIndex(x => String(x[0]).indexOf('➕') === 0) + 1;
   const taper = (colonne, v, ligne) => { p.g.journal.length = 0; const x = sh.getRange(ligne || lb(), colonne); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: String(v) }); return p.toasts(); };
   const remplir = (chantier, type, designation, delai, heures) => { taper(G.colChantier, chantier); taper(G.colType, type); if (designation) taper(G.colDesignation, designation); if (delai) taper(G.colDelai, delai); if (heures) taper(G.colHeures, heures); };
   const attente = () => p.series.lignes.filter(r => String(r[0]).indexOf('⏳') === 0);
@@ -2018,7 +2018,7 @@ test('(1.11) « ok » dans « N° » de la ligne « ➕ » : UNE ligne est ajout
   // (planning 1.17, demande de Franck du 15/12) son délai se modifie pendant qu'elle attend ; son chantier, non
   b.taper(G.colDelai, '51', la);
   egal(l[3], '2026-S51');
-  assert.ok(/seules la désignation, le délai, la quantité et les heures/.test(b.taper(G.colChantier, 'LES TILLEULS', la)[0]), j(p.toasts()));
+  assert.ok(/seuls le conducteur, la désignation, le délai, la quantité et les heures/.test(b.taper(G.colChantier, 'LES TILLEULS', la)[0]), j(p.toasts()));
   egal(l[1], 'LES LILAS');
   // LE SERVEUR DE L'APPLI donne le numéro (il écrit « N° » et l'état) : la série devient une série comme les autres
   l[0] = 'B0200'; l[4] = 'à planifier'; l[12] = 'Planning';
@@ -2050,7 +2050,7 @@ test('(1.11) une série qui attend son numéro s’annule en effaçant son « �
   b.taper(G.colNumero, 'ok');
   const n = p.series.lignes.length, la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
   // le chantier effacé n'annule rien (juste après « ok », cette ligne est à la place exacte du brouillon)
-  assert.ok(/seules la désignation, le délai, la quantité et les heures se tapent/.test(b.taper(G.colChantier, '', la)[0]), j(p.toasts()));
+  assert.ok(/seuls le conducteur, la désignation, le délai, la quantité et les heures se tapent/.test(b.taper(G.colChantier, '', la)[0]), j(p.toasts()));
   egal([p.series.lignes[n - 1][4], p.pa().lignes[la - 1][G.colChantier - 1]], ['', 'LES TILLEULS']);
   const dit = b.taper(G.colNumero, '', la);
   assert.ok(/^Série annulée \(elle n’aura pas de numéro\) : LES TILLEULS — Huisseries — Bât\. C\.$/.test(dit[0]), j(dit));
@@ -2207,7 +2207,7 @@ test('(1.12) un chantier hors liste (SAV, travail ponctuel) tapé sur la ligne �
 });
 test('(1.16) « Heures ✎ » : tapées, elles l’emportent sur la fiche sans l’effacer ; effacées, les heures de la fiche reviennent ; la quantité tapée ne change rien aux heures', () => {
   const p = installe(), G = p.G;
-  egal(p.series.lignes[0].slice(30, 32), p.ctx.lire('SR_Q_TITRES'), 'AE et AF posées à l’installation');
+  egal(p.series.lignes[0].slice(30, 33), p.ctx.lire('SR_Q_TITRES'), 'AE, AF et AG (1.18) posées à l’installation');
   p.serie('B0012')[18] = 20; p.calculer();
   egal(p.de('B0012', 'colHeures'), 20, 'les heures de la fiche');
   egal(taperGauche(p, 'B0012', 'colHeures', 7.5), []);
@@ -2632,6 +2632,59 @@ test('(1.17) la couleur de la case N° : celle de l’alerte la plus grave (en r
   egal(lg.map(x => [String(p.pa().lignes[x[0] - 1][x[1] - 1]), x[3] ? p.pa().fonds[x[0] + ':' + x[1]] : '']), lg.map(x => [x[2], x[3]]));
   // B0103 n'a pas d'heures : bleu moyen
   egal([p.de('B0103', 'colAlerte'), p.pa().fonds[p.ligne('B0103') + ':' + p.G.colNumero]], ['⚠ sans heures', '#6FA8DC']);
+});
+
+// ══════════════════════════════════════════════════════════
+console.log('\nPlanning 1.18 — « Jours » et « Reste » des séries sans numéro ; « Cdt ✎ »');
+
+test('(1.18) une série PRÉVUE (ou « ⏳ ») a ses « Jours » et son « Reste » comme une série numérotée (51 h → 7,5 j ; un jour placé → 6,5)', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES TILLEULS', 'Plinthes', 'Bât. C', '50', 51);
+  b.taper(G.colNumero, 'p');
+  const l = p.series.lignes[p.series.lignes.length - 1], vu = () => { const x = p.pa().lignes.find(r => String(r[G.colNumero - 1]) === l[0]); return [x[G.colJours - 1], x[G.colReste - 1]]; };
+  egal(vu(), [7.5, 7.5]);
+  const lp = p.pa().lignes.findIndex(r => String(r[G.colNumero - 1]) === l[0]) + 1, sh = p.ss.getSheetByName(PA), c = p.col('2026-11-24');
+  p.g.journal.length = 0; sh.getRange(lp, c).setValue('t'); p.ctx.onEdit({ range: sh.getRange(lp, c), source: p.ss, value: 't' });
+  egal(vu(), [7.5, 6.5], j(p.toasts()));
+  // les heures effacées : plus de jours ni de reste
+  b.taper(G.colHeures, '', lp);
+  egal(vu(), ['', '']);
+  egal(p.erreurs(), []);
+});
+
+test('(1.18) « Cdt ✎ » : tapé sur une série numérotée, une « ⏳ », une prévue ou la ligne « ➕ » → écrit dans SÉRIES (AG) et montré ; effacé → le conducteur de l’appli revient ; une liste de choix sur les lignes des séries', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, F = p.ctx.lire('PA_FOND');
+  const reg = () => p.ctx.srgRegistre_(p.ss), ligneSerie = n => p.series.lignes.findIndex(r => r[0] === n);
+  egal([p.series.lignes[0][32], p.gauche('B0012')[0], p.pa().fonds[p.ligne('B0012') + ':' + G.colCdt]], ['Conducteur (tapé dans le planning)', 'Franck', F.blanc]);
+  // une série numérotée
+  b.taper(G.colCdt, 'Paul', p.ligne('B0012'));
+  egal([p.series.lignes[ligneSerie('B0012')][32], p.gauche('B0012')[0]], ['Paul', 'Paul'], j(p.toasts()));
+  b.taper(G.colCdt, '', p.ligne('B0012'));
+  egal([p.series.lignes[ligneSerie('B0012')][32], p.gauche('B0012')[0]], ['', 'Franck'], 'effacé : celui de l’appli revient');
+  // la ligne « ➕ » : « ➕ P », gardé d'un dessin à l'autre, repris par « ok » ; le brouillon revient à « ➕ »
+  b.taper(G.colCdt, 'Kévin');
+  egal(p.pa().lignes[b.lb() - 1][0], '➕ Kévin');
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 7);
+  egal(p.pa().lignes[b.lb() - 1][0], '➕ Kévin', 'gardé pendant qu’on remplit le reste');
+  b.taper(G.colNumero, 'ok');
+  const l = b.attente()[0], la = p.pa().lignes.findIndex(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0) + 1;
+  egal([l[32], p.pa().lignes[la - 1][0], p.pa().lignes[b.lb() - 1][0], p.pa().fonds[la + ':' + G.colCdt]], ['Kévin', 'Kévin', '➕', F.blanc]);
+  // sur la ligne « ⏳ » : changé, puis effacé (le conducteur du chantier LES LILAS revient)
+  b.taper(G.colCdt, 'Paul', la);
+  egal([l[32], p.pa().lignes[la - 1][0]], ['Paul', 'Paul']);
+  b.taper(G.colCdt, '', la);
+  egal(l[32], '');
+  // une prévue
+  b.remplir('LES TILLEULS', 'Plinthes', 'Bât. D');
+  b.taper(G.colNumero, 'prévue');
+  const l2 = p.series.lignes[p.series.lignes.length - 1], lp = p.pa().lignes.findIndex(r => String(r[G.colNumero - 1]) === l2[0]) + 1;
+  egal(p.pa().lignes[lp - 1][0], 'Franck', 'sans conducteur tapé : celui du chantier');
+  b.taper(G.colCdt, 'Thomas', lp);
+  egal([l2[32], p.pa().lignes[p.pa().lignes.findIndex(r => String(r[G.colNumero - 1]) === l2[0])][0]], ['Thomas', 'Thomas']);
+  // la liste de choix : sur les lignes des séries (pas la charge, pas la ligne « ➕ »)
+  const regle = p.pa().validations.filter(x => x.c === G.colCdt)[0];
+  egal([regle && regle.r, regle && regle.r + regle.nr, regle && regle.v && regle.v.invalide], [p.ligTitres() + 1, b.lb(), true]);
+  egal([reg().aCdt, p.erreurs()], [true, []]);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
