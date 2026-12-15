@@ -2201,6 +2201,25 @@ test('(1.12) un chantier hors liste (SAV, travail ponctuel) tapé sur la ligne �
   egal([p.series.lignes.length, p.series.lignes[p.series.lignes.length - 1][1]], [avant + 3, 'SOMME(A1)']);
   egal(p.erreurs(), []);
 });
+test('(1.14) la ligne « ➕ » : les chantiers sont proposés avec leur numéro (« 903 LES LILAS ») ; « 901 » seul suffit ; un numéro seul hors liste est refusé ; un SAV qui commence par un nombre reste accepté', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, avant = p.series.lignes.length;
+  const regle = p.pa().validations.filter(x => x.c === G.colChantier)[0];
+  egal([regle && regle.r, regle && regle.v && regle.v.liste, regle && regle.v && regle.v.invalide], [b.lb(), ['901 LES TILLEULS', '903 LES LILAS'], true], 'la liste porte les numéros ; texte libre accepté');
+  const dernier = () => p.series.lignes[p.series.lignes.length - 1];
+  b.remplir('903 LES LILAS', 'Plinthes');
+  assert.ok(!/gardé tel quel/.test(b.taper(G.colNumero, 'ok')[0] || ''), j(p.toasts()));
+  egal([p.series.lignes.length, dernier()[1]], [avant + 1, 'LES LILAS'], 'SÉRIES garde le nom seul, comme avant');
+  b.remplir(901, 'Plinthes', 'Bât. B');
+  b.taper(G.colNumero, 'ok');
+  egal([p.series.lignes.length, dernier()[1]], [avant + 2, 'LES TILLEULS'], '« 901 » seul (même lu comme un nombre)');
+  b.remplir('427', 'Plinthes');
+  assert.ok(/le chantier n° 427 n’est pas dans la liste des chantiers/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
+  egal(p.series.lignes.length, avant + 2, 'rien n’est créé');
+  b.remplir('12 rue des Pins SAV', 'Plinthes');
+  assert.ok(/« 12 rue des Pins SAV » n’est pas dans la liste des chantiers : gardé tel quel/.test(b.taper(G.colNumero, 'ok')[0]), j(p.toasts()));
+  egal([p.series.lignes.length, dernier()[1]], [avant + 3, '12 rue des Pins SAV']);
+  egal(p.erreurs(), []);
+});
 test('(1.12) l’alerte d’une ligne est la note de sa case « N° » : elle suit la série quand les lignes bougent, part quand l’alerte part, et n’est réécrite que si elle change', () => {
   const p = installe();
   egal([p.de('B0103', 'colAlerte'), p.orange('B0103')], ['⚠ sans heures', true]);

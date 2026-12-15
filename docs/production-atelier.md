@@ -16,8 +16,8 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 | Fichier (dossier `chantier-pro-lot16`) | Version | Empreinte |
 |---|---|---|
-| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.13 | `c75a2a75ea` |
-| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.13 | `52b5e27e0e` |
+| `A-COLLER-PLANNING/1-Programme-du-planning.gs` | Planning Loué 1.14 | `80b72c18da` |
+| `A-COLLER-PLANNING/2-Programme-de-publication.gs` | Planning Loué 1.14 | `2a5ffc9a2c` |
 | `A-COLLER-DANS-APPS-SCRIPT/Code.gs` (sans outils d'essai) | v11.12 | `1d87ca792b` |
 | Pages de l'appli | 10.12 | `9c38524b3e` |
 
@@ -44,9 +44,9 @@ Une « empreinte » est le numéro écrit en haut de chaque fichier fabriqué : 
 
 ## Marche 4 — le planning (20 minutes) — à faire en premier
 
-- [ ] **Projet de publication de production, EN PREMIER** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. En haut du fichier : empreinte `52b5e27e0e`. (La grille de PRÉVISION ATELIER change de colonnes : collé en second, l'ancien programme de publication attendrait sans la redessiner.)
+- [ ] **Projet de publication de production, EN PREMIER** : Ctrl+A, colle `A-COLLER-PLANNING/2-Programme-de-publication.gs`, Ctrl+S. En haut du fichier : empreinte `2a5ffc9a2c`. (La grille de PRÉVISION ATELIER change de colonnes : collé en second, l'ancien programme de publication attendrait sans la redessiner.)
 - [ ] Dans le projet de publication : lance **`verifierPublication`** (liste en haut → ▶). Une seule autorisation nouvelle est attendue : **envoyer des mails** (le point atelier du lundi, éteint). Toute autre : n'accepte pas, dis-le-moi.
-- [ ] **Vrai planning, tout de suite après** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. Empreinte `c75a2a75ea`.
+- [ ] **Vrai planning, tout de suite après** : *Extensions → Apps Script*, Ctrl+A, colle `A-COLLER-PLANNING/1-Programme-du-planning.gs`, Ctrl+S. Empreinte `80b72c18da`.
 - [ ] Recharge le Sheet (F5). Menu **Planning Loué → À propos** : « Planning Loué **1.13** ».
 - [ ] Menu **Installer les séries d'atelier (une seule fois)**. Vérifie dans RÉGLAGES ATELIER : environnement « **PRODUCTION** ».
 - [ ] Menu **Installer les commandes d'atelier (une seule fois)**.

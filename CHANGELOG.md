@@ -2,6 +2,12 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.14 (15/12/2026) — la ligne « ➕ » : les chantiers avec leur numéro
+
+**Quoi** : dans PRÉVISION ATELIER, la liste des chantiers de la ligne « ➕ » montre « 395 CAP WEST — TALMONT », comme les semaines et COMMANDES. Taper le numéro seul (« 395 ») suffit ; un numéro seul qui n'est pas dans la liste est refusé (faute de frappe) ; un chantier hors liste (SAV) reste accepté. SÉRIES garde le nom seul, comme avant.
+**Pourquoi** : demande de Franck, pendant la mise en production du planning (taper « 427 » ne trouvait rien).
+**Comment déployer** : recoller les deux programmes du planning (publication `2a5ffc9a2c` d'abord, puis planning `80b72c18da`), F5, « Vérifier l'atelier ». Serveur et appli inchangés.
+
 ## Lot 24 — Réorganisation de l'appli (serveur v11.13, appli 10.13 ; planning 1.13 inchangé) — **construit et testé contre le faux Google ; rien sur TEST, rien en production ; rien n'a tourné chez Google**
 
 **Quoi**

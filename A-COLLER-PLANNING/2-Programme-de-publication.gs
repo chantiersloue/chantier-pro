@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 52b5e27e0e
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 2a5ffc9a2c
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.13';
+const PL_VERSION = 'Planning Loué 1.14';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -5191,14 +5191,22 @@ function pagInstaller_(ss) {
   }
   return faits;
 }
-// (planning 1.12) LES LISTES DE CHOIX DE LA LIGNE « ➕ » : le chantier (les noms de l'onglet LISTES) et le type (RÉGLAGES ATELIER), avec
+// (planning 1.12) LES LISTES DE CHOIX DE LA LIGNE « ➕ » : le chantier (onglet LISTES) et le type (RÉGLAGES ATELIER), avec
 // la saisie prédictive de Sheets. Un texte hors liste reste accepté (un SAV, un travail ponctuel) : Sheets le marque d'un coin rouge.
-// Les deux listes suivent leurs onglets toutes seules. Les autres lignes de ces deux colonnes n'ont aucune liste.
+// (planning 1.14, demande de Franck du 15/12/2026) le chantier est proposé AVEC SON NUMÉRO (« 395 CAP WEST — TALMONT », comme dans
+// les semaines) : taper « 395 » le trouve. La liste est reprise de LISTES à chaque dessin complet de la grille (« Vérifier l'atelier »,
+// une série qui arrive ou part) ; le type suit son onglet tout seul. Les autres lignes de ces deux colonnes n'ont aucune liste.
 function pagChoixBrouillon_(ss, sh, ligne) {
   sh.getRange(PA_G.ligCharge, PA_G.colChantier, Math.max(1, sh.getMaxRows() - PA_G.ligCharge + 1), 2).clearDataValidations();
   const li = ss.getSheetByName(PL_ONGLETS.listes), re = ss.getSheetByName(SR_ONGLETS.reglages);
   const choix = plage => SpreadsheetApp.newDataValidation().requireValueInRange(plage, true).setAllowInvalid(true).build();
-  if (li) sh.getRange(ligne, PA_G.colChantier).setDataValidation(choix(li.getRange(PL_L.lig1, PL_L.colNom, PL_L.max, 1)));
+  if (li) {
+    // Sheets n'accepte pas plus de 500 choix dans une liste tapée
+    const n = Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1));
+    const lus = (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] }));
+    const libelles = plIndex_(lus, [], []).libelles.slice(0, 500);
+    if (libelles.length) sh.getRange(ligne, PA_G.colChantier).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(libelles, true).setAllowInvalid(true).build());
+  }
   if (re) sh.getRange(ligne, PA_G.colType).setDataValidation(choix(re.getRange(SR_R.lig1, SR_R.colType, SR_R.max, 1)));
   return true;
 }

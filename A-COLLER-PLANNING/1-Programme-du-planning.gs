@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte c75a2a75ea
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 80b72c18da
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.13';
+const PL_VERSION = 'Planning Loué 1.14';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -5194,14 +5194,22 @@ function pagInstaller_(ss) {
   }
   return faits;
 }
-// (planning 1.12) LES LISTES DE CHOIX DE LA LIGNE « ➕ » : le chantier (les noms de l'onglet LISTES) et le type (RÉGLAGES ATELIER), avec
+// (planning 1.12) LES LISTES DE CHOIX DE LA LIGNE « ➕ » : le chantier (onglet LISTES) et le type (RÉGLAGES ATELIER), avec
 // la saisie prédictive de Sheets. Un texte hors liste reste accepté (un SAV, un travail ponctuel) : Sheets le marque d'un coin rouge.
-// Les deux listes suivent leurs onglets toutes seules. Les autres lignes de ces deux colonnes n'ont aucune liste.
+// (planning 1.14, demande de Franck du 15/12/2026) le chantier est proposé AVEC SON NUMÉRO (« 395 CAP WEST — TALMONT », comme dans
+// les semaines) : taper « 395 » le trouve. La liste est reprise de LISTES à chaque dessin complet de la grille (« Vérifier l'atelier »,
+// une série qui arrive ou part) ; le type suit son onglet tout seul. Les autres lignes de ces deux colonnes n'ont aucune liste.
 function pagChoixBrouillon_(ss, sh, ligne) {
   sh.getRange(PA_G.ligCharge, PA_G.colChantier, Math.max(1, sh.getMaxRows() - PA_G.ligCharge + 1), 2).clearDataValidations();
   const li = ss.getSheetByName(PL_ONGLETS.listes), re = ss.getSheetByName(SR_ONGLETS.reglages);
   const choix = plage => SpreadsheetApp.newDataValidation().requireValueInRange(plage, true).setAllowInvalid(true).build();
-  if (li) sh.getRange(ligne, PA_G.colChantier).setDataValidation(choix(li.getRange(PL_L.lig1, PL_L.colNom, PL_L.max, 1)));
+  if (li) {
+    // Sheets n'accepte pas plus de 500 choix dans une liste tapée
+    const n = Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1));
+    const lus = (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] }));
+    const libelles = plIndex_(lus, [], []).libelles.slice(0, 500);
+    if (libelles.length) sh.getRange(ligne, PA_G.colChantier).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(libelles, true).setAllowInvalid(true).build());
+  }
   if (re) sh.getRange(ligne, PA_G.colType).setDataValidation(choix(re.getRange(SR_R.lig1, SR_R.colType, SR_R.max, 1)));
   return true;
 }
@@ -6345,7 +6353,15 @@ function pagCreerSerie_(ss, b, aujourdhui) {
     return { plusieurs: proches.length > 1, erreur: proches.length ? '« ' + brut.slice(0, 30) + ' » correspond à plusieurs ' + quoi + ' (' + proches.slice(0, 3).map(x => x.valeur).join(', ') + (proches.length > 3 ? '…' : '') + ') : écris-le plus précisément.'
       : '« ' + brut.slice(0, 30) + ' » n’est pas dans la liste des ' + quoi + '.' };
   };
-  let chantier = choisir(brutChantier, plgListes_(ss).chantiers.filter(c => c.nom).map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
+  const chantiersListe = plgListes_(ss).chantiers.filter(c => c.nom);
+  // (planning 1.14, demande de Franck du 15/12/2026) LE NUMÉRO DU CHANTIER, comme dans les semaines : « 395 » seul, ou « 395 » suivi
+  // de n'importe quel texte (« 395 CAP WEST — TALMONT », choisi dans la liste) désigne le chantier 395. Un numéro seul qui n'est pas
+  // dans la liste est refusé (une faute de frappe, pas un SAV) ; un numéro en double dans LISTES aussi (lequel ?).
+  const tapeNum = /^(\d+)(?:\s|$)/.exec(brutChantier.trim()), parNumero = tapeNum ? chantiersListe.filter(c => plNorm_(c.numero) === plNorm_(tapeNum[1])) : [];
+  if (parNumero.length > 1) return refus('le numéro de chantier ' + tapeNum[1] + ' est en double dans l’onglet ' + PL_ONGLETS.listes + ' : écris le nom du chantier.');
+  if (tapeNum && !parNumero.length && /^\d+$/.test(brutChantier.trim())) return refus('le chantier n° ' + tapeNum[1] + ' n’est pas dans la liste des chantiers (onglet ' + PL_ONGLETS.listes + ').');
+  let chantier = parNumero.length === 1 ? { valeur: parNumero[0].nom }
+    : choisir(brutChantier, chantiersListe.map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court), plNorm_(c.numero + ' ' + c.nom)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
   // (planning 1.12) UN CHANTIER HORS LISTE (un SAV, un travail ponctuel) est accepté tel qu'il est tapé, sans numéro de chantier : un
   // petit avertissement, pas de refus. Seul un texte qui correspond à PLUSIEURS chantiers de la liste est refusé (lequel ?).
   let horsListe = false;

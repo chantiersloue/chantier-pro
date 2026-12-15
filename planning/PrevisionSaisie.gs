@@ -446,7 +446,15 @@ function pagCreerSerie_(ss, b, aujourdhui) {
     return { plusieurs: proches.length > 1, erreur: proches.length ? '« ' + brut.slice(0, 30) + ' » correspond à plusieurs ' + quoi + ' (' + proches.slice(0, 3).map(x => x.valeur).join(', ') + (proches.length > 3 ? '…' : '') + ') : écris-le plus précisément.'
       : '« ' + brut.slice(0, 30) + ' » n’est pas dans la liste des ' + quoi + '.' };
   };
-  let chantier = choisir(brutChantier, plgListes_(ss).chantiers.filter(c => c.nom).map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
+  const chantiersListe = plgListes_(ss).chantiers.filter(c => c.nom);
+  // (planning 1.14, demande de Franck du 15/12/2026) LE NUMÉRO DU CHANTIER, comme dans les semaines : « 395 » seul, ou « 395 » suivi
+  // de n'importe quel texte (« 395 CAP WEST — TALMONT », choisi dans la liste) désigne le chantier 395. Un numéro seul qui n'est pas
+  // dans la liste est refusé (une faute de frappe, pas un SAV) ; un numéro en double dans LISTES aussi (lequel ?).
+  const tapeNum = /^(\d+)(?:\s|$)/.exec(brutChantier.trim()), parNumero = tapeNum ? chantiersListe.filter(c => plNorm_(c.numero) === plNorm_(tapeNum[1])) : [];
+  if (parNumero.length > 1) return refus('le numéro de chantier ' + tapeNum[1] + ' est en double dans l’onglet ' + PL_ONGLETS.listes + ' : écris le nom du chantier.');
+  if (tapeNum && !parNumero.length && /^\d+$/.test(brutChantier.trim())) return refus('le chantier n° ' + tapeNum[1] + ' n’est pas dans la liste des chantiers (onglet ' + PL_ONGLETS.listes + ').');
+  let chantier = parNumero.length === 1 ? { valeur: parNumero[0].nom }
+    : choisir(brutChantier, chantiersListe.map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court), plNorm_(c.numero + ' ' + c.nom)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
   // (planning 1.12) UN CHANTIER HORS LISTE (un SAV, un travail ponctuel) est accepté tel qu'il est tapé, sans numéro de chantier : un
   // petit avertissement, pas de refus. Seul un texte qui correspond à PLUSIEURS chantiers de la liste est refusé (lequel ?).
   let horsListe = false;
