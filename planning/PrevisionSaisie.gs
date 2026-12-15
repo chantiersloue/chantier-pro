@@ -648,16 +648,103 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         cle = pagFileAjouter_(entree);
       }
     }
+    // ── (planning 1.19) UNE SAISIE À GAUCHE : traitée, ou mise en file, AVANT d'attendre le verrou ──
+    let cleG = '', entreeG = null;
+    if (!dansJours && grilleOk && saisie && l1 >= lig1 && c1 + nc - 1 <= PA_G.nbGauche) {
+      let ligneB0 = paLigneBrouillon_(tete, lig1);
+      if (!ligneB0 && nl === 1 && nc === 1 && c1 === PA_G.colCdt && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]) && (effacee === undefined || paEstBrouillon_(effacee))) ligneB0 = l1;
+      if (ligneB0 && nl === 1 && l1 === ligneB0) {
+        // LA LIGNE « ➕ » : rien n'est écrit dans SÉRIES avant « ok » — pas de verrou à attendre, pas de recalcul (le dessin d'une
+        // autre frappe recopie ces cases telles qu'il les lit). « ok » / « prévue » dans « N° » passe par le verrou, plus bas.
+        if (nc === 1 && c1 === PA_G.colCdt) {
+          const v = saisie[0][0], c = paEstBrouillon_(v) ? paCdtBrouillon_(v) : paCdtPropre_(v);
+          sh.getRange(ligneB0, PA_G.colCdt).setValue(paTexteBrouillon_(c));
+          pagMesure_('brouillon', t0, {});
+          return 'brouillon';
+        }
+        let blanches = true;
+        for (let c = c1; c < c1 + nc; c++) if (PA_BROUILLON_SAISIE.indexOf(c) < 0) blanches = false;
+        if (blanches) { pagMesure_('brouillon', t0, {}); return 'brouillon'; }
+      } else if (!ligneB0 || l1 + nl - 1 < ligneB0) {
+        // LES LIGNES DES SÉRIES : chaque case est désignée par sa SÉRIE (jamais par sa ligne) ; la saisie est grisée tout de suite
+        // (« reçue ») et mise en file ; celui qui tient le verrou écrit toute la file, puis UN seul recalcul pour plusieurs frappes
+        const cellulesG = [];
+        let toutes = true;
+        saisie.forEach((r, i) => r.forEach((v, k) => {
+          const L = l1 + i, C = c1 + k, n = (tete[L - 1] || [])[PA_G.colNumero - 1], lu = srLireNumero_(n), etq = lu ? '' : srEtiquetteDeNumero_(n);
+          if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) cellulesG.push({ numero: lu.numero, colonne: C, valeur: v });
+          else if (etq && PA_SANS_NUMERO_MODIFIABLES.indexOf(C) > -1) cellulesG.push({ numero: etq, colonne: C, valeur: v });
+          else toutes = false;
+        }));
+        const redessinee = seule && Object.prototype.toString.call(saisie[0][0]) !== '[object Date]' && plTexte_(tapee).replace(',', '.') !== plTexte_(saisie[0][0]).replace(',', '.');
+        if (toutes && cellulesG.length && !redessinee) {
+          entreeG = { t: new Date().getTime(), lundi0: lundi0, rect: rect, cellules: cellulesG };
+          try { plage.setFontColor(PA_TEXTE.gris); SpreadsheetApp.flush(); } catch (err) { /* l'accusé n'est qu'un signe */ }
+          cleG = pagFileGAjouter_(entreeG);
+        }
+      }
+    }
+    const tVerrou = new Date().getTime();
     verrou = LockService.getDocumentLock();
     if (!verrou.tryLock(15000)) {
       verrou = null;
       // (relecture) le passage qui tenait le verrou a pu écrire cette saisie pendant l'attente : elle n'est plus en file, rien à dire
       if (cle) { const f = pagFileLire_(lundi0, new Date().getTime()); if (f && !f.some(e => e.cle === cle)) return 'déjà écrite'; }
+      if (cleG) {
+        const f = pagFileGLire_(lundi0, new Date().getTime());
+        if (f && !f.some(e => e.cle === cleG)) return 'déjà écrite';
+        dire('Plusieurs saisies à la fois : celle-ci est reçue (en gris), pas encore écrite. Elle le sera dans quelques secondes, avec la saisie en cours ; si elle reste grise plus d’une minute, retape-la.');
+        return 'en file';
+      }
       dire(cle ? 'Plusieurs saisies à la fois : celle-ci est reçue, pas encore écrite (initiale grise). Elle le sera dans quelques secondes, ou avec ta prochaine saisie dans cet onglet ; si elle reste grise plus d’une minute, retape-la.'
         : 'Trop de saisies à la fois, ou quelqu’un d’autre écrit : cette saisie n’est pas prise (même si son initiale est grise). Retape-la dans une minute.');
       return cle ? 'en file' : 'occupé';
     }
     if (!grilleOk) { srgCalculer_(ss, aujourdhui, { force: true }); dire('L’onglet vient d’être remis à jour (nouvelle semaine, ou onglet abîmé) : retape ta saisie.'); return 'redessiné'; }
+    const attenteVerrou = new Date().getTime() - tVerrou;
+    // (planning 1.19) LA FILE DES SAISIES DE GAUCHE : toutes celles qui attendent sont écrites dans SÉRIES, puis UN seul recalcul ;
+    // Qté et Cdt ne changent aucun calcul : sans recalcul du tout. Jusqu'à 3 tours tant qu'il reste du temps (30 s par frappe).
+    const traiterGauche = premiere => {
+      let liste = premiere, tours = 0;
+      const bilanG = { faits: 0, refus: [], faites: [], lourd: false };
+      const m = { verrou: attenteVerrou, ecriture: 0, calcul: 0 };
+      while (liste && liste.length && tours < 3) {
+        tours++;
+        const cellules = [].concat.apply([], liste.map(e => e.cellules)), rects = liste.map(e => e.rect);
+        let t1 = new Date().getTime();
+        const fait = pagSaisieGauche_(ss, cellules, aujourdhui);
+        pagFileRetirer_(liste.map(e => e.cle));
+        m.ecriture += new Date().getTime() - t1; t1 = new Date().getTime();
+        const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x));
+        if (lourd) { bilanG.lourd = true; srgCalculer_(ss, aujourdhui, { saisie: rects }); }
+        else rects.forEach(r => pagRemettreTexte_(sh, r));      // la case garde ce qui est tapé : seul le gris est retiré
+        m.calcul += new Date().getTime() - t1;
+        bilanG.faits += fait.faits; bilanG.refus = bilanG.refus.concat(fait.refus); bilanG.faites = bilanG.faites.concat(fait.faites || []);
+        const fin = new Date().getTime();
+        if (fin - t0 > PA_FILE.tourMs) break;
+        liste = pagFileGLire_(lundi0, fin);
+      }
+      if (bilanG.lourd && new Date().getTime() - t0 < PA_FILE.commandesMs) commandes();
+      pagMesure_('gauche', t0, m);
+      return bilanG;
+    };
+    const direGauche = b => {
+      if (b.refus.length) dire('Pas pris : ' + b.refus.slice(0, 3).join(' ; ') + (b.refus.length > 3 ? ' ; … (' + b.refus.length + ' en tout)' : '') + '.');
+      else if (b.faites.length) {
+        try {
+          const encore = pagFermees_(ss, aujourdhui, false).liste.filter(x => b.faites.indexOf(x.numero) > -1);
+          if (encore.length) dire(encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
+        } catch (err) { console.error('prévision atelier, série faite encore placée :', err && err.message); }
+      }
+    };
+    if (entreeG) {
+      let liste = cleG ? pagFileGLire_(lundi0, new Date().getTime()) : null;
+      if (cleG && liste && !liste.some(e => e.cle === cleG)) return 'déjà écrite';      // un passage qui avait le verrou l'a écrite
+      if (!liste) liste = [Object.assign({ cle: cleG }, entreeG)];
+      const b = traiterGauche(liste);
+      direGauche(b);
+      return { faits: b.faits, refus: b.refus, gauche: true, file: true };
+    }
     if (!dansJours) {
       // APRÈS LE VERROU : les lignes sont-elles toujours celles de la photo ? (une autre saisie, traitée pendant l'attente, a pu
       // redessiner l'onglet avec une série en plus ou en moins : la saisie ne serait plus sur la bonne ligne)
@@ -812,6 +899,8 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       if (!reste || !reste.length || fin - t0 > PA_FILE.tourMs || (fin - t0) + (fin - debutTour) > PA_FILE.limiteMs) break;
       liste = reste;
     }
+    // (planning 1.19) des saisies de gauche arrivées pendant ce passage attendent : elles sont écrites ici, s'il reste du temps
+    if (new Date().getTime() - t0 < PA_FILE.tourMs) { const fg = pagFileGLire_(lundi0, new Date().getTime()); if (fg && fg.length) direGauche(traiterGauche(fg)); }
     // les commandes ne sont recalculées que par la dernière saisie d'une rafale : pas tant qu'une saisie toute fraîche (son passage
     // est en route) attend encore dans la file
     const maintenant = new Date().getTime();
@@ -891,6 +980,60 @@ function pagFileLire_(lundi0, maintenant) {
     perimees.forEach(k => { try { store.deleteProperty(k); } catch (err) { /* elle sera retirée au passage suivant */ } });
     return bonnes.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.cle < b.cle ? -1 : 1)));
   } catch (err) { console.error('prévision atelier, file (lecture) :', err && err.message); return null; }
+}
+// (planning 1.19) LA FILE DES SAISIES DE GAUCHE (Qté, heures, délai, désignation, Cdt, faite des lignes des séries), à côté de celle
+// des initiales : une propriété par saisie, « PA_GAUCHE_<heure>_<hasard> » = { t, lundi0, rect, cellules: [[numéro, colonne, valeur]] }.
+// Une date tapée (« 12/12 » que Sheets a lu comme une date) est gardée en date. Même durée de vie que les initiales.
+const PA_FILE_G = 'PA_GAUCHE_';
+const PA_SAISIES_LEGERES = [PA_G.colQte, PA_G.colCdt];      // elles ne changent aucun calcul : écrites sans recalcul
+function pagFileGAjouter_(entree) {
+  try {
+    const val = v => (Object.prototype.toString.call(v) === '[object Date]' ? { d: v.getTime() } : v);
+    const texte = JSON.stringify({ t: entree.t, lundi0: entree.lundi0, rect: entree.rect, cellules: entree.cellules.map(c => [c.numero, c.colonne, val(c.valeur)]) });
+    if (texte.length > PA_FILE.taille) return '';
+    const cle = PA_FILE_G + entree.t + '_' + Math.floor(Math.random() * 1000000);
+    PropertiesService.getDocumentProperties().setProperty(cle, texte);
+    return cle;
+  } catch (err) { console.error('prévision atelier, file de gauche (ajout) :', err && err.message); return ''; }
+}
+function pagFileGLire_(lundi0, maintenant) {
+  try {
+    const store = PropertiesService.getDocumentProperties(), tout = store.getProperties(), bonnes = [], perimees = [];
+    const val = v => (v && typeof v === 'object' && typeof v.d === 'number' ? new Date(v.d) : v);
+    Object.keys(tout).filter(k => k.indexOf(PA_FILE_G) === 0).forEach(k => {
+      let e = null;
+      try { e = JSON.parse(tout[k]); } catch (err) { e = null; }
+      if (!e || !Array.isArray(e.cellules) || !e.rect || e.lundi0 !== lundi0 || !(maintenant - Number(e.t) < PA_FILE.dureeMs)) { perimees.push(k); return; }
+      bonnes.push({ cle: k, t: Number(e.t), rect: e.rect, cellules: e.cellules.map(c => ({ numero: plTexte_(c[0]), colonne: Number(c[1]), valeur: val(c[2]) })).filter(c => c.numero && c.colonne) });
+    });
+    perimees.forEach(k => { try { store.deleteProperty(k); } catch (err) { /* au passage suivant */ } });
+    return bonnes.sort((a, b) => (a.t !== b.t ? a.t - b.t : (a.cle < b.cle ? -1 : 1)));
+  } catch (err) { console.error('prévision atelier, file de gauche (lecture) :', err && err.message); return null; }
+}
+// les cases de gauche en file : { « numéro|colonne » : vrai } (le dessin ne les réécrit pas tant qu'elles attendent)
+function pagFileGCases_(lundi0) {
+  const o = {};
+  (pagFileGLire_(lundi0, new Date().getTime()) || []).forEach(e => e.cellules.forEach(c => { o[c.numero + '|' + c.colonne] = true; }));
+  return o;
+}
+// une saisie qui ne change aucun calcul : une quantité ou un conducteur TAPÉS (effacés, celui de la fiche ou de l'appli revient : il
+// faut redessiner), tels qu'ils seront écrits (« =Paul » devient « Paul » : redessiné aussi)
+function pagSaisieLegere_(x) {
+  const v = x.valeur;
+  if (PA_SAISIES_LEGERES.indexOf(x.colonne) < 0 || Object.prototype.toString.call(v) === '[object Date]' || v === null || v === undefined || plTexte_(String(v)) === '') return false;
+  if (x.colonne === PA_G.colCdt) return typeof v === 'string' && paCdtPropre_(v) === plTexte_(v);
+  return typeof v === 'number' || /^\d+([.,]\d+)?$/.test(plTexte_(String(v)));
+}
+// une saisie de gauche écrite sans recalcul : le gris de l'accusé est retiré (la couleur du texte de la colonne « Chantier » de la ligne)
+function pagRemettreTexte_(sh, r) {
+  try {
+    const n = r.l2 - r.l1 + 1, ref = sh.getRange(r.l1, PA_G.colChantier, n, 1).getFontColors();
+    sh.getRange(r.l1, r.c1, n, r.c2 - r.c1 + 1).setFontColors(ref.map(x => new Array(r.c2 - r.c1 + 1).fill(x[0] || PA_TEXTE.noir)));
+  } catch (err) { console.error('prévision atelier, saisie de gauche :', err && err.message); }
+}
+// (planning 1.19) LA MESURE : la durée de chaque étape d'une frappe, dans le journal des exécutions (Apps Script → Exécutions)
+function pagMesure_(quoi, t0, m) {
+  try { console.log('prévision atelier, frappe (' + quoi + ') : ' + (new Date().getTime() - t0) + ' ms en tout' + Object.keys(m || {}).map(k => ', ' + k + ' ' + m[k] + ' ms').join('')); } catch (err) { /* rien */ }
 }
 function pagFileRetirer_(cles) {
   (cles || []).filter(Boolean).forEach(k => { try { PropertiesService.getDocumentProperties().deleteProperty(k); } catch (err) { console.error('prévision atelier, file (retrait) :', err && err.message); } });

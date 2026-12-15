@@ -2711,4 +2711,62 @@ test('(1.18, relecture) la ligne « ➕ » est reconnue à sa place quand sa cas
   egal(p.erreurs(), []);
 });
 
+// (planning 1.19) LA SAISIE RAPIDE À GAUCHE (demande de Franck du 15/12/2026 : « environ 10 secondes avant de pouvoir taper la case suivante »)
+const saisirG = (p, numero, colonne, v) => { const sh = p.ss.getSheetByName(PA), x = sh.getRange(p.ligne(numero), p.G[colonne]); x.setValue(v); return p.ctx.pagSurEdition_(p.ss, sh, x, v === '' ? undefined : String(v)); };
+const fileG = p => Object.keys(p.g.proprietesDoc).filter(k => k.indexOf('PA_GAUCHE_') === 0);
+test('(1.19) trois saisies à gauche tapées très vite (heures, quantité, conducteur) : toutes prises, en UN passage, UNE seule remise à jour de la grille ; la durée de chaque étape est notée', () => {
+  const p = installe(), logs = [];
+  let calculs = 0;
+  const srg = p.ctx.srgCalculer_;
+  p.ctx.srgCalculer_ = function () { calculs++; return srg.apply(this, arguments); };
+  p.ctx.console.log = (...a) => logs.push(a.join(' '));
+  let r3 = null, r2 = null;
+  // la 2e et la 3e frappe arrivent pendant que la 1re attend le verrou : celle qui l'obtient écrit les trois
+  p.g.pendantVerrou = () => { p.g.pendantVerrou = () => { r3 = saisirG(p, 'B0103', 'colCdt', 'Paul'); }; r2 = saisirG(p, 'B0012', 'colQte', 28); };
+  const r1 = saisirG(p, 'B0012', 'colHeures', 14);
+  egal([r1, r2, r3.faits, r3.refus, calculs], ['déjà écrite', 'déjà écrite', 3, [], 1]);
+  egal([p.serie('B0012')[31], p.serie('B0012')[30], p.serie('B0103')[32]], [14, 28, 'Paul']);
+  egal([p.de('B0012', 'colHeures'), p.de('B0012', 'colQte'), p.de('B0103', 'colCdt'), fileG(p), p.erreurs()], [14, 28, 'Paul', [], []]);
+  assert.ok(logs.some(l => /frappe \(gauche\) : \d+ ms en tout, verrou \d+ ms, ecriture \d+ ms, calcul \d+ ms/.test(l)), j(logs));
+  // une quantité seule : écrite sans aucun calcul, le gris de l'accusé est retiré ; effacée : la grille est refaite (celle de la fiche revient)
+  calculs = 0;
+  egal([saisirG(p, 'B0012', 'colQte', 30).faits, calculs, p.serie('B0012')[30], p.de('B0012', 'colQte')], [1, 0, 30, 30]);
+  assert.ok(p.pa().textes[p.ligne('B0012') + ':' + p.G.colQte] !== GRIS);
+  saisirG(p, 'B0012', 'colQte', '');
+  egal([calculs, p.serie('B0012')[30] || ''], [1, '']);
+  // « =Paul » est nettoyé : écrit « Paul », la grille est refaite
+  calculs = 0;
+  saisirG(p, 'B0103', 'colCdt', '=Thomas');
+  egal([calculs, p.serie('B0103')[32], p.de('B0103', 'colCdt')], [1, 'Thomas', 'Thomas']);
+});
+test('(1.19) une saisie à gauche qui n’a pas eu le verrou reste en file, en gris, et le dit ; un autre dessin ne l’efface pas ; la frappe suivante (même une initiale) l’écrit', () => {
+  const p = installe();
+  p.g.verrouOccupe = true; p.g.journal.length = 0;
+  egal(saisirG(p, 'B0012', 'colHeures', 9), 'en file');
+  assert.ok(/reçue \(en gris\)/.test(p.toasts()[0]), j(p.toasts()));
+  egal([p.pa().textes[p.ligne('B0012') + ':' + p.G.colHeures], fileG(p).length], [GRIS, 1]);
+  p.g.verrouOccupe = false;
+  // un autre passage redessine la grille (une autre frappe) : la case en file garde ce qui a été tapé
+  p.ctx.srgCalculer_(p.ss, p.ctx.plgAujourdhui_(), { saisie: { l1: 1, c1: 1, l2: 1, c2: 1 } });
+  egal([p.de('B0012', 'colHeures'), p.serie('B0012')[31] || '', p.pa().textes[p.ligne('B0012') + ':' + p.G.colHeures]], [9, '', GRIS]);
+  // la frappe suivante est une initiale : elle écrit aussi la saisie en file
+  p.ecrire('B0012', '2026-11-24', 'p');
+  saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([p.serie('B0012')[31], p.de('B0012', 'colHeures'), fileG(p), p.erreurs()], [9, 9, [], []]);
+});
+test('(1.19) la ligne « ➕ » n’attend plus le verrou : une case tapée est gardée telle quelle, même verrou occupé ; une réécriture complète de la grille la relit avant d’écrire', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, sh = b.sh;
+  p.g.verrouOccupe = true;
+  let x = sh.getRange(b.lb(), G.colChantier); x.setValue('LES LILAS');
+  egal(p.ctx.pagSurEdition_(p.ss, sh, x, 'LES LILAS'), 'brouillon');
+  x = sh.getRange(b.lb(), G.colCdt); x.setValue('P');
+  egal([p.ctx.pagSurEdition_(p.ss, sh, x, 'P'), p.pa().lignes[b.lb() - 1][0]], ['brouillon', '➕ P']);
+  p.g.verrouOccupe = false;
+  // une case de la ligne « ➕ » tapée sans être traitée, puis une réécriture complète (Vérifier l'atelier) : la case est gardée
+  sh.getRange(b.lb(), G.colType).setValue('Plinthes');
+  p.calculer({ force: true });
+  egal(p.pa().lignes[b.lb() - 1].slice(0, 3), ['➕ P', 'LES LILAS', 'Plinthes']);
+  egal(p.erreurs(), []);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -1051,12 +1051,17 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const ancienne = avantLignes >= PA_G.ligCharge && !paDisposition_(avant);
   if (ancienne) { try { pagPresenter_(sh, true); } catch (err) { console.error('prévision atelier, nouvelle disposition :', err && err.message); } }
   // la ligne « ➕ » : ce que Franck y a tapé (chantier, type, désignation, délai, heures) est remis tel quel, où que soit la ligne
+  let brouillonAvant = -1;
+  const reprendreBrouillon = ligne => {
+    PA_BROUILLON_SAISIE.forEach(col => { const v = ligne[col - 1]; g.valeurs[g.ligBrouillon - 1][col - 1] = v === null || v === undefined ? '' : v; });
+    const a = ligne[PA_G.colCdt - 1];
+    g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : ''));      // (planning 1.18)
+  };
   if (g.ligBrouillon && !ancienne && !(options && options.brouillonVide)) {
     let b = -1;
     const titresAvant = avant.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => texte((r || [])[k]) === x));
     if (titresAvant > -1) b = paLigneBrouillon_(avant, titresAvant + 2) - 1;
-    if (b > -1) PA_BROUILLON_SAISIE.forEach(col => { const v = avant[b][col - 1]; g.valeurs[g.ligBrouillon - 1][col - 1] = v === null || v === undefined ? '' : v; });
-    if (b > -1) { const a = avant[b][PA_G.colCdt - 1]; g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : '')); }      // (planning 1.18)
+    if (b > -1) { reprendreBrouillon(avant[b]); brouillonAvant = b; }
   }
   // options.saisie : un rectangle, ou plusieurs (planning 1.9 : plusieurs saisies en file sont écrites en un seul passage)
   const rects = options && options.saisie ? (Array.isArray(options.saisie) ? options.saisie.slice() : [options.saisie]) : null;
@@ -1085,6 +1090,22 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const attendues = [];
   if (memesLignes && !force && rects) {
     for (let i = g.lig1 - 1; i < nb; i++) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (!dansSaisie(i, k) && texte(g.valeurs[i][k]) !== texte(avant[i][k])) attendues.push([i, k]);
+  }
+  // (planning 1.19) LES SAISIES DE GAUCHE EN FILE (Qté, heures, délai…, pas encore écrites dans SÉRIES) : la case garde ce qui a été
+  // tapé, en gris, jusqu'à ce que son tour vienne — retrouvée par sa SÉRIE (la ligne a pu bouger), jamais par sa place
+  if (rects && !force && typeof pagFileGCases_ === 'function') {
+    let enFile = {};
+    try { enFile = pagFileGCases_(g.lundi0); } catch (err) { enFile = {}; }
+    if (Object.keys(enFile).length) {
+      const cle = v => { const lu = srLireNumero_(v); return lu && !lu.reste ? lu.numero : srEtiquetteDeNumero_(v); };
+      const ligneAvant = {};
+      for (let i = PA_G.ligCharge; i < avant.length; i++) { const n = cle(avant[i][PA_G.colNumero - 1]); if (n && ligneAvant[n] === undefined) ligneAvant[n] = i; }
+      for (let i = g.lig1 - 1; i < nb; i++) {
+        const n = cle(g.valeurs[i][PA_G.colNumero - 1]), ia = n ? ligneAvant[n] : undefined;
+        if (ia === undefined) continue;
+        for (let k = 0; k < PA_G.nbGauche; k++) if (enFile[n + '|' + (k + 1)] && !dansSaisie(i, k)) { g.valeurs[i][k] = avant[ia][k]; g.couleurs[i][k] = PA_TEXTE.gris; }
+      }
+    }
   }
   // (relecture du 10/12/2026) la minute ne court que si ce sont LES MÊMES cases qui attendent : pendant une longue série de
   // frappes, les cases en attente changent à chaque passage, et rien n'est remis à zéro sous les doigts de Franck.
@@ -1152,6 +1173,9 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     try { sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@'); sh.getRange(1, PA_G.colFaite, sh.getMaxRows(), 1).setNumberFormat('@'); }
     catch (err) { console.error('prévision atelier, format :', err && err.message); }
   }
+  // (planning 1.19) une réécriture complète relit la ligne « ➕ » juste avant d'écrire : une case tapée pendant ce passage (la ligne
+  // « ➕ » n'attend plus le verrou) n'est pas effacée
+  if (complet && brouillonAvant > -1) { try { reprendreBrouillon(sh.getRange(brouillonAvant + 1, 1, 1, g.nbCol).getValues()[0]); } catch (err) { console.error('prévision atelier, ligne ➕ :', err && err.message); } }
   if (complet) zone.setValues(g.valeurs);
   else morceaux.forEach(m => sh.getRange(m[0], m[1], m[2].length, m[2][0].length).setValues(m[2]));
   // (planning 1.12) les alertes : les notes de la colonne « N° » (une ligne partie perd la sienne)
