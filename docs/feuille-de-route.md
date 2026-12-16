@@ -5,6 +5,13 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 octodecies. 16/12/2026 (nuit) : planning 1.24 dans ton dossier
+
+- **Planning 1.23 en production** (recollé par toi) : titres et regroupement par type OK.
+- **Planning 1.24** (branche `lot-30`, dans `chantier-pro-lot16`) : « ok » affiche « ⏳ » tout de suite, la série est écrite sans attendre le rangement de la grille ; une largeur de colonne réglée à la main n'est plus changée (PRÉVISION ATELIER, SÉRIES). Empreintes : publication `fe468e1106`, planning `30d9ff0016`. Relecture indépendante faite, corrigée.
+- **À faire par Franck** : recoller la 1.24 (`docs/production-planning.md`, encadré « Planning 1.24 »), « Vérifier l'atelier », régler ses largeurs, puis publier la semaine.
+- **En attente de sa réponse : la désignation après « Type » dans SÉRIES.** A (conseillé) : la montrer dans la case « Type » par le format d'affichage, sans toucher au serveur. B : déplacer vraiment « Précision » entre C et D : nouvelle version du serveur d'abord.
+
 ## 0 septdecies. 16/12/2026 (nuit) : planning 1.23 dans ton dossier
 
 - **Planning 1.22 en production** (recollé par toi) : titres visibles, colonne Cdt remplie, `verifierPublication` tout vert (46 lignes).
