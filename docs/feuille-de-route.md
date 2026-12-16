@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 septdecies. 16/12/2026 (nuit) : planning 1.23 dans ton dossier
+
+- **Planning 1.22 en production** (recollé par toi) : titres visibles, colonne Cdt remplie, `verifierPublication` tout vert (46 lignes).
+- **Planning 1.23** (branche `lot-30`, dans `chantier-pro-lot16`) : titres de type 30 % plus hauts ; séries sans numéro rangées dans leur type. Empreintes : publication `3e162f12f1`, planning `426b5e6c0a`.
+- **À faire par Franck** : recoller la 1.23 (`docs/production-planning.md`, encadré « Planning 1.23 »), « Vérifier l'atelier », puis publier la semaine.
+
 ## 0 sexdecies. 16/12/2026 (nuit) : planning 1.22 dans ton dossier
 
 - **Planning 1.21 en production** (recollé par toi) : conducteurs ✅, grille à jour. Tu corriges toi-même deux noms dans l'appli, et tu poses la formule de la colonne E.
