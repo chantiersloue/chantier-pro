@@ -278,5 +278,6 @@ Pour les absences **connues d'avance** (formation, école des apprentis, congés
 | « ⚠ Pas encore publié (…) : nouvel essai dans 10 minutes » | Google a eu un raté : attends. Au 3e échec la case se décoche : recoche plus tard, ou dépose le PDF à la main dans le dossier *Planning* |
 | « ⚠ Onglet illisible, pas publié : la ligne 14 (« … ») n'est pas une ligne du planning » | quelque chose a été tapé sous le tableau : efface cette ligne. S'il dit que les repères ont été effacés : restaure l'onglet (historique des versions) |
 | « ⚠ Trop tôt » | tu as coché « Publier » sur une semaine à plus de 5 semaines : recoche plus tard |
+| La colonne **Cdt** est vide, ou *LISTES* dit « ⚠ conducteurs : … » (case N1) | lance `verifierPublication` (projet de publication) : sa ligne « Conducteurs » remplit la colonne P tout de suite, ou dit pourquoi elle ne peut pas (classeur lu, colonne lue) |
 | Dans *LISTES*, « ⚠ pas mise à jour le … » | la liste des chantiers n'a pas pu être relue dans l'appli : l'ancienne est gardée ; elle se remettra à jour la nuit suivante, ou coche « Mettre à jour maintenant » |
 | Un chantier manque dans la liste | il n'a pas de numéro dans l'onglet *Chantiers* de l'appli, ou il est « Terminé » |

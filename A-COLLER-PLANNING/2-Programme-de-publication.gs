@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 0ba33e3be6
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 9bb320ac4f
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.19';
+const PL_VERSION = 'Planning Loué 1.20';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -3404,6 +3404,12 @@ const FR_VERSION = 'Fournisseurs 1.1';
 const FR_TITRES = ['Fournisseur', 'Famille(s)', 'Contact(s)', 'Adresse mail', 'Téléphone', 'Mode de commande', 'Délai habituel (semaines)', 'À consulter', 'Remarque'];
 const FR_C = { nom: 1, familles: 2, contacts: 3, mail: 4, tel: 5, mode: 6, delai: 7, consulter: 8, remarque: 9, nb: 9 };
 const FR_MODES = ['bon joint', 'texte du mail', 'site', 'devis signé'];
+// (planning 1.20) les DEUX côtés sont comparés sans accents, sans majuscules et sans espaces insécables : avant, « devis signé » tapé
+// perdait son accent, pas celui de la liste — il était toujours refusé
+function frModeConnu_(mode) {
+  const net = v => plNorm_(String(v === null || v === undefined ? '' : v).replace(/[\u00a0\u2007\u202f]/g, ' '));
+  return FR_MODES.some(m => net(m) === net(mode));
+}
 const FR_LIGNES_MAX = 500;         // lignes lues dans FOURNISSEURS, au plus
 
 // ── Les règles (aucun service de Google) ──
@@ -3457,7 +3463,7 @@ function frIndex_(lignes, familles) {
     const lues = frFamilles_(r[FR_C.familles - 1]).map(f => cdFamille_(f, familles));
     lues.filter(f => !cdFamilleConnue_(f, familles)).forEach(f => problemes.push(ou + 'la famille « ' + f.slice(0, 40) + ' » n’est pas dans la liste de RÉGLAGES ATELIER (plusieurs familles : séparées par une virgule).'));
     const mode = plTexte_(r[FR_C.mode - 1]);
-    if (mode && FR_MODES.indexOf(plNorm_(mode)) < 0) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
+    if (mode && !frModeConnu_(mode)) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
     if (frMailsMalEcrits_(r[FR_C.mail - 1]).length) problemes.push(ou + 'l’adresse mail semble mal écrite.');
     const delais = frDelais_(r[FR_C.delai - 1]);
     if (delais.probleme) problemes.push(ou + 'le délai habituel « ' + delais.probleme.slice(0, 25) + ' » n’est pas lisible (un nombre de semaines, ou par famille : « Portes 6, Vitrage 3 »).');
@@ -6703,9 +6709,12 @@ function pubPassage_() {
   const li = shListes ? { sh: shListes, demande: listes ? listes.demande : shListes.getRange(PL_L.lig1, PL_L.colEtat).getValue() === true } : null;
   if (li && li.demande) {
     let r = '';
-    try { r = pubListe_(ss); } catch (err) { r = '⚠ ' + pubMessage_(err); }      // l'échec est écrit dans la case d'état de la liste
+    const sortie = {};
+    try { r = pubListe_(ss, sortie); } catch (err) { r = '⚠ ' + pubMessage_(err); }      // l'échec est écrit dans la case d'état de la liste
     bilan.push('liste : ' + r);
     li.sh.getRange(PL_L.lig1, PL_L.colEtat).setValue(false);
+    // (planning 1.20) les conducteurs ont changé : la grille de PRÉVISION ATELIER les montre tout de suite (colonne Cdt)
+    if (sortie.conducteurs && sortie.conducteurs.change) pubMontrerConducteurs_(ss);
   }
   // Lot 16 C3 : la boîte des commandes (Boite.gs), éteinte tant que ses deux propriétés sont vides. Une panne de la boîte ne
   // touche pas à la publication : elle est seulement dite dans le bilan du passage.
@@ -6759,6 +6768,10 @@ function pubAtelier_(ss, etat) {
   pubAtelierDire_(ss, panne);
   if (!r.attend) console.error('Atelier, grille pas à jour :', panne);      // (la disposition d'avant : attendu juste après un collage, pas une panne)
   return '⚠ grille pas à jour : ' + raison;
+}
+function pubMontrerConducteurs_(ss) {
+  try { if (typeof srgCalculer_ === 'function') { const r = srgCalculer_(ss, pubAujourdhui_(), { memoireLue: true }); return !(r && r.pasDessine); } return true; }
+  catch (err) { console.error('Atelier, conducteurs :', pubMessage_(err)); return false; }
 }
 function pubAtelierDire_(ss, texte) {
   try {
@@ -6979,24 +6992,92 @@ function pubNuit_() {
 
 // SEULE fonction qui ouvre le Sheet de l'appli, et elle ne fait que LIRE (un test le vérifie) : les lignes d'un onglet, sans
 // sa ligne de titres. facultatif : un onglet absent rend une liste vide au lieu d'une erreur.
-function pubLireAppli_(onglet, nbCol, facultatif) {
+// infos (facultatif) : reçoit { classeur, titres, affiches } — le nom du classeur lu, ses titres, et les valeurs telles qu'affichées
+function pubLireAppli_(onglet, nbCol, facultatif, infos) {
   const id = pubProp_(PUB_PROP.appli);
   if (!id) throw new Error('réglage ' + PUB_PROP.appli + ' absent');
-  const sh = SpreadsheetApp.openById(id).getSheetByName(onglet);
+  const classeur = SpreadsheetApp.openById(id), sh = classeur.getSheetByName(onglet);
   if (!sh) { if (facultatif) return []; throw new Error('onglet ' + onglet + ' absent du Sheet de l’appli'); }
   const n = sh.getLastRow() - 1;
+  if (infos) {
+    infos.classeur = classeur.getName();
+    infos.titres = sh.getRange(1, 1, 1, nbCol).getValues()[0].map(plTexte_);
+    infos.affiches = n > 0 ? sh.getRange(2, 1, n, nbCol).getDisplayValues() : [];
+  }
   return n > 0 ? sh.getRange(2, 1, n, nbCol).getValues() : [];
 }
-// La liste des chantiers : recopiée depuis l'onglet Chantiers du Sheet de l'appli
-function pubLireChantiersAppli_() { return pubLireAppli_('Chantiers', 6, false); }
-function pubListe_(ss) {
+// La liste des chantiers : recopiée depuis l'onglet Chantiers du Sheet de l'appli.
+// (planning 1.20) Le conducteur (4e colonne) : si la valeur lue est vide alors que la case affiche un nom, c'est l'affichage qui sert.
+function pubLireChantiersAppli_(infos) {
+  const i = infos || {}, lignes = pubLireAppli_('Chantiers', 6, false, i);
+  return lignes.map((r, k) => { if (plTexte_(r[3])) return r; const x = r.slice(); const a = plTexte_((i.affiches[k] || [])[3]);
+    x[3] = /^#|^(chargement|loading)/i.test(a) ? '' : a; return x; });
+}
+// (planning 1.20) LES CONDUCTEURS, colonne P de LISTES : une étape À PART, qui ne dépend plus de l'écriture de la liste. Chaque ligne de
+// LISTES est retrouvée par le N° du chantier (à défaut son nom) ; ce qui est écrit est RELU. Rien n'est effacé si aucun conducteur
+// n'est lu (anciens = { N° : conducteur } d'avant la réécriture de la liste : chacun est remis en face de SON chantier). Rend { lus, ecrits, change, probleme } : « probleme » dit à Franck ce qui bloque (avant, une panne ici ne se voyait nulle part).
+function pubConducteurs_(ss, lignesAppli, infos, anciens) {
+  const li = ss.getSheetByName(PL_ONGLETS.listes), r = { lus: 0, ecrits: 0, change: false, probleme: '' };
+  const ou = 'l’onglet Chantiers (4e colonne' + (infos && infos.titres && infos.titres[3] ? ' « ' + infos.titres[3].slice(0, 25) + ' »' : '') + ') du classeur « ' + ((infos && infos.classeur) || '?') + ' »';
+  const parNumero = {}, parNom = {};
+  (lignesAppli || []).forEach(l => {
+    // (relecture) les mêmes lignes que la liste (plListeChantiers_) : un chantier « Terminé » ne donne pas son conducteur à un autre ;
+    // pour un N° en double, la première ligne, même sans conducteur
+    const c = plTexte_(l[3]), num = plNorm_(l[4]), nom = plNorm_(l[0]);
+    if (!num || !nom || plTexte_(l[2]) === 'Terminé' || parNumero[num] !== undefined) return;
+    parNumero[num] = c;
+    if (c) { r.lus++; if (!parNom[nom]) parNom[nom] = c; }
+  });
+  if (!r.lus) r.probleme = 'aucun conducteur lu dans ' + ou;
+  if (!r.lus && !anciens) return r;
+  try {
+    const n = Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1)), P = PL_L.colConducteur;
+    if (!n) { r.probleme = r.probleme || 'LISTES n’a aucun chantier'; return r; }
+    if (li.getMaxColumns() < P) li.insertColumnsAfter(li.getMaxColumns(), P - li.getMaxColumns());
+    const chantiers = li.getRange(PL_L.lig1, PL_L.colNumero, n, 2).getValues(), avant = li.getRange(PL_L.lig1, P, n, 1).getValues();
+    const voulus = chantiers.map(c => {
+      const num = plNorm_(c[0]);
+      if (!r.lus) return (num && anciens[num]) || '';
+      return num && parNumero[num] !== undefined ? parNumero[num] : parNom[plNorm_(c[1])] || '';      // par le nom : seulement si le N° est inconnu de l'appli
+    });
+    r.ecrits = voulus.filter(Boolean).length;
+    if (!r.ecrits && !r.lus) return r;
+    if (!r.ecrits) { r.probleme = r.lus + ' conducteur(s) lu(s) dans ' + ou + ', mais aucun ne correspond à un chantier de LISTES (N° ou nom)'; return r; }
+    r.change = voulus.some((v, i) => v !== plTexte_(avant[i][0]));
+    li.getRange(1, P).setValue('Conducteur (écrit par le programme)');
+    if (r.change) {
+      li.getRange(PL_L.lig1, P, n, 1).setValues(voulus.map(v => [v]));
+      SpreadsheetApp.flush();
+      const relus = li.getRange(PL_L.lig1, P, n, 1).getValues().filter((x, i) => voulus[i] && plTexte_(x[0]) === voulus[i]).length;
+      if (relus !== r.ecrits) r.probleme = 'colonne P de LISTES : ' + relus + ' conducteur(s) relu(s) sur ' + r.ecrits + ' écrit(s)';
+    }
+  } catch (err) { r.change = false; r.probleme = 'colonne P de LISTES pas écrite : ' + pubMessage_(err); }
+  return r;
+}
+function pubListe_(ss, sortie) {
   const li = ss.getSheetByName(PL_ONGLETS.listes);
   if (!li) throw new Error('onglet ' + PL_ONGLETS.listes + ' absent du planning');
   const dire = t => { li.getRange(1, PL_L.colEtat).setValue(t); };
+  const infos = {};
+  let lus = null, cdtAvant = null;
+  // les conducteurs, même si l'écriture de la liste a échoué ; une panne ici ne touche pas la liste, mais elle est DITE (case N1)
+  const conducteurs = () => {
+    if (!lus) return '';
+    const c = pubConducteurs_(ss, lus, infos, cdtAvant || undefined);
+    if (sortie) sortie.conducteurs = c;
+    if (c.probleme) console.error('liste des chantiers, conducteurs :', c.probleme);
+    return c.probleme ? ' ; ⚠ conducteurs : ' + c.probleme : '';
+  };
   try {
     const n = Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1));
     const anciens = (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] })).filter(a => plTexte_(a.numero));
-    const liste = plListeChantiers_(pubLireChantiersAppli_(), anciens).slice(0, PL_L.max);
+    // l'ancien couple N° → conducteur, relevé AVANT de réécrire la liste (un chantier ajouté décale toutes les lignes)
+    if (n && li.getMaxColumns() >= PL_L.colConducteur) {
+      const p = li.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
+      cdtAvant = {};
+      li.getRange(PL_L.lig1, PL_L.colNumero, n, 1).getValues().forEach((x, i) => { const k = plNorm_(x[0]), c = plTexte_(p[i][0]); if (k && c && !cdtAvant[k]) cdtAvant[k] = c; });
+    }
+    const liste = plListeChantiers_((lus = pubLireChantiersAppli_(infos)), anciens).slice(0, PL_L.max);
     // Une liste vide alors qu'il y en avait une : c'est une panne de lecture, pas une vraie liste. L'ancienne est gardée.
     if (!liste.length && anciens.length) throw new Error('la liste lue dans l’appli est vide');
     const casLus = (n ? li.getRange(PL_L.lig1, PL_L.colCas, n, 1).getValues() : []).map(r => plTexte_(r[0])).filter(Boolean);
@@ -7008,18 +7089,12 @@ function pubListe_(ss) {
     if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colNumero, PL_L.max - liste.length, 3).clearContent();
     if (choix.length) li.getRange(PL_L.lig1, PL_L.colChoix, choix.length, 1).setValues(choix.map(c => [c]));
     if (choix.length < PL_L.max) li.getRange(PL_L.lig1 + choix.length, PL_L.colChoix, PL_L.max - choix.length, 1).clearContent();
-    // Planning 1.6 : le conducteur de chaque chantier (colonne P), pour l'onglet PRÉVISION ATELIER. Écrit À PART : une panne ici ne
-    // touche pas la liste.
-    try {
-      if (li.getMaxColumns() < PL_L.colConducteur) li.insertColumnsAfter(li.getMaxColumns(), PL_L.colConducteur - li.getMaxColumns());
-      li.getRange(1, PL_L.colConducteur).setValue('Conducteur (écrit par le programme)');
-      if (liste.length) li.getRange(PL_L.lig1, PL_L.colConducteur, liste.length, 1).setValues(liste.map(c => [c.conducteur]));
-      if (liste.length < PL_L.max) li.getRange(PL_L.lig1 + liste.length, PL_L.colConducteur, PL_L.max - liste.length, 1).clearContent();
-    } catch (err) { console.error('liste des chantiers, conducteurs :', pubMessage_(err)); }
-    dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)');
+    const suite = conducteurs();
+    dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)' + suite);
     return liste.length + ' chantiers';
   } catch (err) {
-    dire('⚠ pas mise à jour le ' + pubQuand_() + ' (' + pubMessage_(err) + ') : l’ancienne liste est gardée');
+    const suite = conducteurs();
+    dire('⚠ pas mise à jour le ' + pubQuand_() + ' (' + pubMessage_(err) + ') : l’ancienne liste est gardée' + suite);
     throw err;
   }
 }
@@ -7081,16 +7156,31 @@ function redemanderAutorisations() {
   ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   return 'Autorisations Google : toutes données';
 }
-// Vérifie les réglages et dit ce qui manque. Ne modifie rien, sauf UNE case technique du planning : la version de ce programme
+// Vérifie les réglages et dit ce qui manque. N'écrit que dans le planning : les conducteurs (LISTES, colonne P ; planning 1.20) et UNE
+// case technique, la version de ce programme
 // (planning 1.6 : le programme du planning sait ainsi, sans attendre la nuit, que les deux programmes ont été recollés).
 function verifierPublication() {
   const droits = redemanderAutorisations();   // d'abord : un droit manquant (envoyer des mails…) fait revenir l'écran de Google
   const lignes = [PL_VERSION + ' — programme de publication', '✅ ' + droits];
-  const voir = (nom, f) => { try { lignes.push('✅ ' + nom + ' : ' + f()); } catch (err) { lignes.push('❌ ' + nom + ' : ' + pubMessage_(err)); } };
+  const voir = (nom, f) => { try { const r = String(f()); lignes.push(r.indexOf('⚠⚠ ') === 0 ? '❌ ' + nom + ' : ' + r.slice(3) : '✅ ' + nom + ' : ' + r); } catch (err) { lignes.push('❌ ' + nom + ' : ' + pubMessage_(err)); } };
   voir('Planning (' + PUB_PROP.planning + ')', () => { const ss = SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)); return '« ' + ss.getName() + ' », ' + pubOngletsSemaine_(ss).length + ' semaine(s)'; });
   voir('Version signée dans le planning', () => (pagSigner_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)), pubAujourdhui_()) ? '« ' + PL_VERSION + ' »'
     : 'pas encore possible : l’onglet ' + PA_ONGLETS.memoire + ' n’existe pas. Dans le planning, menu « Vérifier l’atelier », puis relance ce contrôle'));
-  voir('Sheet de l’appli (' + PUB_PROP.appli + '), lu seulement', () => pubLireChantiersAppli_().length + ' ligne(s) dans l’onglet Chantiers');
+  voir('Sheet de l’appli (' + PUB_PROP.appli + '), lu seulement', () => { const i = {}; return pubLireChantiersAppli_(i).length + ' ligne(s) dans l’onglet Chantiers du classeur « ' + i.classeur + ' »'; });
+  // (planning 1.20) les conducteurs : recopiés ICI aussi, avec le compte de ce qui est lu et écrit, ou la raison exacte
+  // (sous le verrou du passage des 10 minutes : jamais deux calculs en même temps)
+  voir('Conducteurs (LISTES, colonne P)', () => {
+    const verrou = LockService.getScriptLock();
+    if (!verrou.tryLock(20000)) throw new Error('un passage du programme est en cours : relance ce contrôle dans une minute');
+    let c = null, montre = true;
+    try {
+      const ss = SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)), i = {};
+      c = pubConducteurs_(ss, pubLireChantiersAppli_(i), i);
+      if (c.change) montre = pubMontrerConducteurs_(ss);
+    } finally { verrou.releaseLock(); }
+    if (c.probleme) return '⚠⚠ ' + c.probleme;      // en entier (un message d'erreur est coupé à 140 caractères)
+    return c.lus + ' lu(s) dans Chantiers, ' + c.ecrits + ' chantier(s) de LISTES avec un conducteur' + (c.change ? ' (colonne P remplie à l’instant' + (montre ? ')' : ' ; dans le planning, lance « Vérifier l’atelier » pour les voir dans la grille)') : ' (déjà à jour)');
+  });
   voir('Dossier « Planning » de l’appli (' + PUB_PROP.dossier + ')', () => '« ' + DriveApp.getFolderById(pubProp_(PUB_PROP.dossier)).getName() + ' »');
   const sauv = pubProp_(PUB_PROP.sauvegarde);
   if (!sauv) lignes.push('• Copie de sauvegarde (' + PUB_PROP.sauvegarde + ') : pas réglée (facultatif)');

@@ -1156,10 +1156,17 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.19'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.20'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
+});
+
+test('(1.20) FOURNISSEURS : « devis signé » est accepté, quels que soient l’accent (composé ou non), les majuscules et l’espace insécable ; un vrai inconnu est dit', () => {
+  const l = (nom, mode) => [nom, '', '', '', '', mode, '', false, ''];
+  const dire = modes => R.frIndex_(modes.map((m, i) => l('FOURNISSEUR ' + i, m)), []).problemes.filter(x => /mode de commande/.test(x));
+  egal(dire(['devis signé', 'devis signé', 'Devis signé', 'DEVIS SIGNÉ', 'devis signe', 'bon joint', 'texte du mail', 'site', '']), []);
+  egal(dire(['pigeon']).length, 1);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

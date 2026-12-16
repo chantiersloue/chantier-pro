@@ -2,6 +2,14 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.20 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **Conducteurs (LISTES, colonne P)** : étape à part, retrouvée par le N° du chantier, relue après écriture, faite aussi par `verifierPublication` (résultat tout de suite). Une panne ou une lecture vide est dite en clair (case N1 de LISTES et `verifierPublication`, avec le nom du classeur lu) ; avant, elle ne se voyait nulle part. La grille est redessinée quand les conducteurs changent.
+  - **FOURNISSEURS** : « devis signé » n'est plus refusé (le programme retirait l'accent de la saisie, pas celui de sa liste).
+- **Pourquoi** : retours de Franck du 16/12. La cause exacte de la colonne P vide en production n'est PAS prouvée : la panne ne se reproduit pas sur le faux Google ; la ligne « Conducteurs » de `verifierPublication` la dira.
+- **Comment déployer** : publication d'abord, puis planning, F5, `verifierPublication`, « Vérifier l'atelier ».
+
 ## Planning 1.19 (15/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

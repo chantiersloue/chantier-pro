@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte bca0780668
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte c8cfd578c2
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.19';
+const PL_VERSION = 'Planning Loué 1.20';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -3407,6 +3407,12 @@ const FR_VERSION = 'Fournisseurs 1.1';
 const FR_TITRES = ['Fournisseur', 'Famille(s)', 'Contact(s)', 'Adresse mail', 'Téléphone', 'Mode de commande', 'Délai habituel (semaines)', 'À consulter', 'Remarque'];
 const FR_C = { nom: 1, familles: 2, contacts: 3, mail: 4, tel: 5, mode: 6, delai: 7, consulter: 8, remarque: 9, nb: 9 };
 const FR_MODES = ['bon joint', 'texte du mail', 'site', 'devis signé'];
+// (planning 1.20) les DEUX côtés sont comparés sans accents, sans majuscules et sans espaces insécables : avant, « devis signé » tapé
+// perdait son accent, pas celui de la liste — il était toujours refusé
+function frModeConnu_(mode) {
+  const net = v => plNorm_(String(v === null || v === undefined ? '' : v).replace(/[\u00a0\u2007\u202f]/g, ' '));
+  return FR_MODES.some(m => net(m) === net(mode));
+}
 const FR_LIGNES_MAX = 500;         // lignes lues dans FOURNISSEURS, au plus
 
 // ── Les règles (aucun service de Google) ──
@@ -3460,7 +3466,7 @@ function frIndex_(lignes, familles) {
     const lues = frFamilles_(r[FR_C.familles - 1]).map(f => cdFamille_(f, familles));
     lues.filter(f => !cdFamilleConnue_(f, familles)).forEach(f => problemes.push(ou + 'la famille « ' + f.slice(0, 40) + ' » n’est pas dans la liste de RÉGLAGES ATELIER (plusieurs familles : séparées par une virgule).'));
     const mode = plTexte_(r[FR_C.mode - 1]);
-    if (mode && FR_MODES.indexOf(plNorm_(mode)) < 0) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
+    if (mode && !frModeConnu_(mode)) problemes.push(ou + 'le mode de commande « ' + mode.slice(0, 30) + ' » n’est pas dans la liste (' + FR_MODES.join(', ') + ').');
     if (frMailsMalEcrits_(r[FR_C.mail - 1]).length) problemes.push(ou + 'l’adresse mail semble mal écrite.');
     const delais = frDelais_(r[FR_C.delai - 1]);
     if (delais.probleme) problemes.push(ou + 'le délai habituel « ' + delais.probleme.slice(0, 25) + ' » n’est pas lisible (un nombre de semaines, ou par famille : « Portes 6, Vitrage 3 »).');

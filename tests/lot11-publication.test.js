@@ -236,7 +236,7 @@ test('le Sheet de l’appli est SEULEMENT LU : aucune écriture, jamais, quoi qu
   // dans le programme : une seule fonction ouvre le Sheet de l'appli
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Publication.gs'), 'utf8').replace(/\/\/.*$/gm, '');
   egal((code.match(/pubProp_\(PUB_PROP\.appli\)/g) || []).length, 1);
-  assert.ok(/function pubLireAppli_\(onglet, nbCol, facultatif\) \{[^}]*pubProp_\(PUB_PROP\.appli\)/.test(code));
+  assert.ok(/function pubLireAppli_\(onglet, nbCol, facultatif, infos\) \{[^}]*pubProp_\(PUB_PROP\.appli\)/.test(code));
   // lot 17 : UN seul envoi de mail dans tout le programme (le point atelier du lundi), à l'adresse du réglage, sans pièce jointe
   assert.ok(!/GmailApp/.test(code), 'jamais par Gmail');
   egal((code.match(/MailApp\.sendEmail/g) || []).length, 1);
@@ -349,6 +349,54 @@ test('verifierPublication : les droits Google manquants sont redemandés d’abo
   egal(appels.length, 2, 'un réveil ne redemande rien : personne n’est là pour répondre');
   S.requireAllScopes = () => { throw new Error('autorisation demandée'); };
   assert.throws(() => m.ctx.verifierPublication(), /autorisation demandée/);
+});
+
+console.log('\nPlanning 1.20 — les conducteurs (LISTES, colonne P)');
+const colP = m => [1, 2, 3, 4, 5].map(i => String((m.f('LISTES').lignes[i] || [])[15] || ''));
+test('(1.20) case N2 cochée : les conducteurs arrivent en colonne P, en face de leur chantier ; la case d’état ne dit rien de plus', () => {
+  const m = monde(); m.f('LISTES').lignes[1][13] = true;
+  m.ctx.passagePublication();
+  const l = m.f('LISTES').lignes;
+  egal([l[0][15], l[1][1], l[1][15], l[2][1], l[2][15]], ['Conducteur (écrit par le programme)', 'CHANTIER TEST 1', 'Sébastien ESSAI', 'CHANTIER TEST 2', 'Franck ESSAI']);
+  assert.ok(!/⚠/.test(l[0][13]), l[0][13]);
+});
+test('(1.20) aucun conducteur lu : la case d’état et « verifierPublication » disent où le programme a regardé ; la colonne P déjà remplie n’est pas vidée', () => {
+  const m = monde(); m.f('LISTES').lignes[1][13] = true; m.ctx.passagePublication();
+  m.g.onglet('APPLI', 'Chantiers').lignes.forEach((r, i) => { if (i) r[3] = ''; });
+  m.f('LISTES').lignes[1][13] = true; m.ctx.passagePublication();
+  assert.ok(/⚠ conducteurs : aucun conducteur lu dans l’onglet Chantiers \(4e colonne « Conducteur »\) du classeur « ChantierPro »/.test(m.f('LISTES').lignes[0][13]), m.f('LISTES').lignes[0][13]);
+  egal(colP(m).slice(0, 2), ['Sébastien ESSAI', 'Franck ESSAI']);
+  assert.ok(/❌ Conducteurs \(LISTES, colonne P\) : aucun conducteur lu/.test(m.ctx.verifierPublication()));
+});
+test('(1.20, relecture) N° en double : le chantier « Terminé » ne donne pas son conducteur à l’actif ; aucun conducteur lu et un chantier ajouté en tête : chaque ancien conducteur reste en face de SON chantier ; la raison n’est pas coupée', () => {
+  const m = monde(), ap = m.g.onglet('APPLI', 'Chantiers').lignes;
+  ap.splice(1, 0, ['VIEUX', 'X', 'Terminé', 'Ancien ESSAI', '0501', ''], ['CHANTIER NEUF', 'X', 'Terminé', 'Ancien ESSAI', '0777', '']);
+  const maj = () => { m.f('LISTES').lignes[1][13] = true; m.ctx.passagePublication(); };
+  const cdt = () => { const o = {}; m.f('LISTES').lignes.slice(1).forEach(r => { if (r && r[0]) o[r[0]] = String(r[15] || ''); }); return o; };
+  maj();
+  egal(['0501', '0502', '0510', '901'].map(k => cdt()[k]), ['Sébastien ESSAI', 'Franck ESSAI', '', '']);
+  ap.forEach((r, i) => { if (i) r[3] = ''; }); ap.push(['TOUT NEUF', 'X', 'En cours', '', '0100', '']);
+  maj();
+  egal([cdt()['0100'], cdt()['0501'], cdt()['0502']], ['', 'Sébastien ESSAI', 'Franck ESSAI']);
+  m.g.classeurs.APPLI.nom = 'Un classeur au nom très long, pour être sûr que la raison affichée à Franck n’est pas coupée au milieu de la phrase par le programme FIN';
+  assert.ok(/programme FIN »/.test(m.ctx.verifierPublication()), m.ctx.verifierPublication());
+});
+test('(1.20) « verifierPublication » remplit la colonne P tout de suite et compte ; relancé, « déjà à jour » ; il nomme le classeur de l’appli', () => {
+  const m = monde(), t = m.ctx.verifierPublication();
+  assert.ok(/✅ Conducteurs \(LISTES, colonne P\) : 2 lu\(s\) dans Chantiers, 2 chantier\(s\) de LISTES avec un conducteur \(colonne P remplie/.test(t), t);
+  assert.ok(/ligne\(s\) dans l’onglet Chantiers du classeur « ChantierPro »/.test(t), t);
+  egal(colP(m).slice(0, 2), ['Sébastien ESSAI', 'Franck ESSAI']);
+  assert.ok(/déjà à jour/.test(m.ctx.verifierPublication()));
+  egal(m.ecrituresAppli(), 0);
+});
+test('(1.20) la liste elle-même ne peut pas être écrite : les conducteurs des chantiers déjà là arrivent quand même ; la colonne P qui refuse l’écriture est dite', () => {
+  const m = monde(); m.ctx.plChoix_ = () => { throw new Error('panne simulée'); };
+  m.f('LISTES').lignes[1][13] = true; m.ctx.passagePublication();
+  egal(colP(m).slice(0, 2), ['Sébastien ESSAI', 'Franck ESSAI']);
+  assert.ok(/⚠ pas mise à jour .*panne simulée/.test(m.f('LISTES').lignes[0][13]));
+  const infos = {}, lus = m.ctx.pubLireChantiersAppli_(infos);
+  const faux = { getSheetByName: () => ({ getLastRow: () => 3, getMaxColumns: () => 26, getRange: (l, c) => ({ getValues: () => (c === 1 ? [['0501', 'X'], ['0502', 'Y']] : [[''], ['']]), setValue: () => {}, setValues: () => { throw new Error('plage protégée'); } }) }) };
+  assert.ok(/colonne P de LISTES pas écrite : .*plage protégée/.test(m.ctx.pubConducteurs_(faux, lus, infos).probleme));
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
