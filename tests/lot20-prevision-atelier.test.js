@@ -466,7 +466,7 @@ test('« Vérifier l’atelier » : installe ce qui manque, redessine en entier 
   assert.ok(/B0012 Zoé X\. mer\. 25\/11 : pas encore versé dans sa semaine \(Zoé X\. n’est pas dans l’atelier de la semaine 2026-S48\)/.test(r.message), r.message);
   assert.ok(new RegExp('n’a pas encore signé sa version « ' + VERSION(p) + ' » dans le planning .*lance « verifierPublication »').test(r.message), r.message);
   // le programme de publication passe (même Sheet, sans les fichiers du programme du planning) : il signe, et ne verse rien
-  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
+  const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs;      // un autre projet Apps Script, le même classeur
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   p.frappe('B0103', '2026-12-08', 't');
   const nuit = pub.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
@@ -572,7 +572,7 @@ test('un seul des deux programmes recollé : le témoin de la grille le dit (le 
   m.getRange(1, 6).setValue('Planning Loué 1.5 — 2026-11-20'); p.calculer();
   assert.ok(new RegExp('est en « Planning Loué 1\\.5 », pas en « ' + VERSION(p) + ' »').test(p.temoin()), p.temoin());
   // « verifierPublication » (lancée à la main après avoir recollé le programme de publication) signe tout de suite
-  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+  const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   egal(pub.pagSigner_(p.ss, '2026-11-20'), true);
   p.calculer();
@@ -656,7 +656,7 @@ test('une série créée ou annulée par l’appli (aucune frappe) : la grille n
   egal([a.ok, a.manquantes], [false, ['B0104']]);
   egal(p.ligne('B0104'), 0, 'pas encore dans la grille');
   // le programme de publication (un autre projet Apps Script, le même classeur) : son passage redessine
-  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+  const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   const etat = { semaines: {}, echecs: {} };
   // PLACEMENTS À VENIR est seulement LU par ce passage : une ligne que le calcul du planning retirerait (série faite) y reste
@@ -1307,7 +1307,7 @@ test('6 gars à l’atelier : « Vérifier l’atelier » fixe l’initiale et l
   assert.ok(/l’initiale « b » de Benoît R\. est déjà celle d’un autre gars/.test(dit2), dit2);
   egal(salaries(p)[ligneDe('Benoît R.') - 1][4], 'b');
   // le programme de publication (calcul de nuit) lit les mêmes initiales et les mêmes couleurs
-  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+  const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   const pub = charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs']));
   egal(pub.pagLire_(p.ss, '2026-11-19').gars, p.ctx.pagLire_(p.ss, '2026-11-19').gars);
   egal(p.erreurs(), []);
@@ -1612,7 +1612,7 @@ const SERIE = (numero, chantier, type, delai) => [numero, chantier, type, delai,
 const taperGauche = (p, numero, colonne, v) => { p.g.journal.length = 0; const x = p.ss.getSheetByName(PA).getRange(p.ligne(numero), p.G[colonne]); x.setValue(v);
   p.ctx.onEdit({ range: x, source: p.ss, value: v === '' ? undefined : String(v) }); return p.toasts(); };
 // le programme de PUBLICATION : un autre projet Apps Script (la fonction pubNuit_ y existe), le même classeur. Rend [ses fonctions, son faux Google]
-const publication = p => { const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+const publication = p => { const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
   return [charger(g2, COMMUNS.concat(['Point.gs', 'Onglets.gs', 'Affiche.gs', 'Boite.gs', 'Publication.gs'])), g2]; };
 // les jours (AAAA-MM-JJ) dont la case porte ce fond, sur la ligne d'une série
 const joursAuFond = (p, numero, fond) => { const jours = [], lundi = String(p.pa().lignes[1][1]);
@@ -2750,6 +2750,20 @@ test('(1.19) une saisie à gauche qui n’a pas eu le verrou reste en file, en g
   p.ctx.srgCalculer_(p.ss, p.ctx.plgAujourdhui_(), { saisie: { l1: 1, c1: 1, l2: 1, c2: 1 } });
   egal([p.de('B0012', 'colHeures'), p.serie('B0012')[31] || '', p.pa().textes[p.ligne('B0012') + ':' + p.G.colHeures]], [9, '', GRIS]);
   // la frappe suivante est une initiale : elle écrit aussi la saisie en file
+  p.ecrire('B0012', '2026-11-24', 'p');
+  saisir(p, 'B0012', '2026-11-24', 'p');
+  egal([p.serie('B0012')[31], p.de('B0012', 'colHeures'), fileG(p), p.erreurs()], [9, 9, [], []]);
+});
+test('(1.21 bis) LE PROGRAMME DE PUBLICATION n’a pas de « propriétés du document » : son passage redessine la grille sans erreur dans le journal ; une saisie de gauche en file n’est pas perdue', () => {
+  const p = installe();
+  p.g.verrouOccupe = true;
+  egal(saisirG(p, 'B0012', 'colHeures', 9), 'en file');
+  p.g.verrouOccupe = false;
+  const [pub, g2] = publication(p);
+  egal(pub.lire('PropertiesService.getDocumentProperties()'), null);
+  pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} });
+  egal([g2.journal.filter(x => x[0] === 'console').map(x => x[2]), fileG(p).length], [[], 1]);
+  // la frappe suivante écrit la saisie en file, et la grille la montre
   p.ecrire('B0012', '2026-11-24', 'p');
   saisir(p, 'B0012', '2026-11-24', 'p');
   egal([p.serie('B0012')[31], p.de('B0012', 'colHeures'), fileG(p), p.erreurs()], [9, 9, [], []]);

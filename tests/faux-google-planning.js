@@ -288,11 +288,13 @@ function creerFaux(options = {}) {
   const verrou = () => ({ tryLock: () => { if (g.pendantVerrou) { const fn = g.pendantVerrou; g.pendantVerrou = null; fn(); } return !g.verrouOccupe; }, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
     SpreadsheetApp: {
-      getActiveSpreadsheet: () => g.classeurs[options.actif].api,
+      // options.autonome (planning 1.21 bis) : un projet Apps Script À PART (le programme de publication), attaché à aucun Sheet. Comme chez
+      // Google : pas de classeur actif, pas de propriétés ni de verrou du document (null), pas de fenêtre possible
+      getActiveSpreadsheet: () => (options.autonome ? null : g.classeurs[options.actif].api),
       openById: id => { const c = g.classeurs[id]; if (!c || c.enPanne) throw new Error('Document ' + id + ' is missing (perhaps it was deleted, or you don’t have read access?)'); c.ouvertures++; return c.api; },
       create: nom => { const id = 'classeur' + (++compteur); const c = creerClasseur(id, nom, { 'Feuille 1': [] }); g.crees.push(id);
         g.fichiers[id] = { id: id, nom: nom, contenu: '', mime: 'application/vnd.google-apps.spreadsheet', corbeille: false, dossier: '' }; return c.api; },
-      flush: () => { g.flush++; }, getUi: () => ui, newDataValidation: validation, newRichTextValue: richTexte, newTextStyle: styleTexte,
+      flush: () => { g.flush++; }, getUi: () => { if (options.autonome) throw new Error('Cannot call SpreadsheetApp.getUi() from this context.'); return ui; }, newDataValidation: validation, newRichTextValue: richTexte, newTextStyle: styleTexte,
       // Lot 16 : une règle de mise en forme conditionnelle (la formule et les plages sont gardées pour les tests)
       BorderStyle: { SOLID: 'SOLID' }, ProtectionType: { RANGE: 'RANGE', SHEET: 'SHEET' },
       newConditionalFormatRule: () => { const r = { formule: '', plages: [] };
@@ -309,11 +311,11 @@ function creerFaux(options = {}) {
       newTrigger: fn => { const t = { fonction: fn, regle: [] }; const b = { timeBased: () => b, everyMinutes: n => { t.regle.push('minutes:' + n); return b; }, atHour: h => { t.regle.push('heure:' + h); return b; },
         everyDays: n => { t.regle.push('jours:' + n); return b; }, create: () => { g.declencheurs.push(t); return t; } }; return b; } },
     MailApp: { sendEmail: m => { if (g.mailPanne) throw new Error(g.mailPanne); g.mails.push(m); }, getRemainingDailyQuota: () => g.quotaMails },
-    PropertiesService: { getDocumentProperties: () => { if (g.proprietesDocPanne) throw new Error(g.proprietesDocPanne); return { getProperties: () => Object.assign({}, g.proprietesDoc),
+    PropertiesService: { getDocumentProperties: () => { if (options.autonome) return null; if (g.proprietesDocPanne) throw new Error(g.proprietesDocPanne); return { getProperties: () => Object.assign({}, g.proprietesDoc),
         getProperty: k => (k in g.proprietesDoc ? g.proprietesDoc[k] : null), setProperty: (k, v) => { g.proprietesDoc[k] = String(v); }, deleteProperty: k => { delete g.proprietesDoc[k]; } }; },
       getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
     HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
-    LockService: { getScriptLock: verrou, getDocumentLock: verrou },
+    LockService: { getScriptLock: verrou, getDocumentLock: options.autonome ? () => null : verrou },
     Utilities: { formatDate: formatDate, getUuid: () => { g.uuids = (g.uuids || 0) + 1; const h = ('0000000' + (g.uuids * 2654435761 % 4294967296).toString(16)).slice(-8); return h + '-0000-4000-8000-' + ('000000000000' + g.uuids).slice(-12); } },
     Session: { getScriptTimeZone: () => 'Europe/Paris' },
     Logger: { log: () => {} }, console: { log: () => {}, error: (...a) => { g.journal.push(['console', 'error', a.join(' ')]); } },

@@ -125,7 +125,7 @@ mesurer('Ouverture du Sheet, la première du jour', 30, p, () => p.ctx.onOpen())
 p.g.maintenant += 4 * 86400000;
 mesurer('Ouverture du Sheet, grille restée sur la semaine passée', 30, p, () => p.ctx.onOpen());
 // le programme de publication (un autre projet, le même classeur)
-const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
+const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = p.g.classeurs; g2.maintenant = p.g.maintenant;
 const pub = charger(g2, PUBLICATION);
 const etat = { semaines: {}, echecs: {} };
 mesurer('Passage des 10 minutes, partie atelier (rien n’a changé)', 360, p, () => String(pub.pubAtelier_(p.ss, etat) || 'rien à faire'), g2);

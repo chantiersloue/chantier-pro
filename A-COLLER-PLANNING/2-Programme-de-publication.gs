@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 4bbfd92171
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte f9248dc719
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.21';
+const PL_VERSION = 'Planning Loué 1.21 bis';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -4839,12 +4839,16 @@ function pagLignesCalendrier_(ss) {
   } catch (err) { console.error('prévision atelier, calendrier des absences :', err && err.message); return []; }
 }
 // (planning 1.19) LES FILES DES SAISIES (initiales et cases de gauche) : connues des deux programmes, pour que tout dessin de la grille
-// — celui de la publication compris — laisse en place une case de gauche qui attend son tour (planning/PrevisionSaisie.gs les remplit)
+// laisse en place une case de gauche qui attend son tour (planning/PrevisionSaisie.gs les remplit). (planning 1.21 bis) Le programme de
+// PUBLICATION, lui, est un projet à part : il n'a pas de « propriétés du document » (Google rend null) et ne voit donc pas la file.
+// Rien n'est perdu : la saisie reste en file, et le planning l'écrit et la remet dans sa case à son passage (pagRemettreGauche_).
 const PA_FILE = { prefixe: 'PA_FILE_', dureeMs: 45000, tourMs: 16000, vivanteMs: 16000, taille: 8000, limiteMs: 21000, commandesMs: 23000, departMs: 12000 };
 const PA_FILE_G = 'PA_GAUCHE_';
 function pagFileGLire_(lundi0, maintenant) {
   try {
-    const store = PropertiesService.getDocumentProperties(), tout = store.getProperties(), bonnes = [], perimees = [];
+    const store = PropertiesService.getDocumentProperties();
+    if (!store) return null;      // le programme de publication : pas de file à lire, et ce n'est pas une panne
+    const tout = store.getProperties(), bonnes = [], perimees = [];
     const val = v => (v && typeof v === 'object' && typeof v.d === 'number' ? new Date(v.d) : v);
     Object.keys(tout).filter(k => k.indexOf(PA_FILE_G) === 0).forEach(k => {
       let e = null;

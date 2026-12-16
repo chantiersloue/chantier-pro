@@ -409,7 +409,7 @@ test('(1.21) COMME EN PRODUCTION : colonnes Statut et N° vides, le N° au débu
   L[1][13] = true; m.ctx.passagePublication();
   egal([1, 2, 3, 4].map(i => [L[i][0], L[i][1], L[i][2], L[i][15]]), [['501', 'CHANTIER TEST — VILLE', 'Court', 'Franck ESSAI'], ['502', 'AUTRE — VILLE', '', 'Sébastien ESSAI'], ['510', 'NEUF', '', 'Franck ESSAI'], ['850', 'PARTI', '', '']]);
   assert.ok(/à jour du .*\(4 chantiers\) ; gardés, mais absents de l’appli : 850$/.test(L[0][13]), L[0][13]);
-  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = m.g.classeurs;
+  const g2 = creerFaux({ classeurs: {}, autonome: true }); g2.classeurs = m.g.classeurs;
   const o = charger(g2, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs']);
   egal(['501-CHANTIER TEST — VILLE', 'CHANTIER TEST — VILLE', '510-NEUF', '510 NEUF', 'INCONNU'].map(x => o.paConducteurDe_(o.pagConducteurs_(m.ss), x)), ['Franck', 'Franck', 'Franck', 'Franck', '']);
 });
