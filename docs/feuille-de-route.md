@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 quaterdecies. 16/12/2026 : planning 1.20 dans ton dossier
+
+- Planning 1.19 en production (recollé par toi le 16/12).
+- **Planning 1.20** (branche `lot-28`, dans `chantier-pro-lot16`) : conducteurs (LISTES, colonne P) recopiés à part et panne dite en clair ; « devis signé » accepté. Empreintes : publication `9bb320ac4f`, planning `c8cfd578c2`.
+- **À confirmer par toi** : la ligne « Conducteurs » de `verifierPublication` (la cause de la colonne P vide n'est pas prouvée). Ensuite : publier la semaine pour les gars.
+
 ## 0 terdecies. 15/12/2026 (soir) : planning 1.18 et 1.19 construits, dans ton dossier
 
 - **Planning 1.18** (branche `lot-26`) : « Jours » et « Reste » sur les séries prévues et « ⏳ » ; « Cdt ✎ » partout (colonne AG de SÉRIES).
