@@ -88,6 +88,13 @@ function creerFaux(options = {}) {
           const blocs = Array.from({ length: nr }, (_, i) => ({ i: i, b: Array.from({ length: nc }, (_, j) => cel(r + i, c + j)) }));
           blocs.sort((x, y) => { const a = x.b[col], d = y.b[col]; if (vide(a) || vide(d)) return vide(a) === vide(d) ? x.i - y.i : (vide(a) ? 1 : -1); return a < d ? -1 : (a > d ? 1 : x.i - y.i); });
           blocs.forEach((x, i) => x.b.forEach((v, j) => { if (cel(r + i, c + j) !== v) ecrire(r + i, c + j, v); })); g.journal.push(['Range', 'sort', col + c]); return p; },
+        // (planning 1.24) copier une plage sur une autre de même taille : valeurs, allure et listes de choix (comme Range.copyTo chez Google)
+        copyTo: cible => {
+          if (cible.getNumRows() !== nr || cible.getNumColumns() !== nc) throw new Error('faux Google : copyTo, plages de tailles différentes');
+          const dl = cible.getRow() - r, dk = cible.getColumn() - c, v = Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cel(r + i, c + j)));
+          chaque((l, k, i, j) => { ecrire(l + dl, k + dk, v[i][j]); [f.fonds, f.textes, f.tailles, f.notes, f.texteBrut, f.gras || {}, f.formats || {}].forEach(o => { const a = l + ':' + k, b = (l + dl) + ':' + (k + dk); if (a in o) o[b] = o[a]; else delete o[b]; }); });
+          f.validations.filter(x => x.nr === 1 && x.r >= r && x.r < r + nr && x.c >= c && x.c + x.nc <= c + nc).forEach(x => f.validations.push({ r: x.r + dl, c: x.c + dk, nr: x.nr, nc: x.nc, v: x.v }));
+          return p; },
         insertCheckboxes: () => { chaque((l, k) => { f.cases[l + ':' + k] = true; if (typeof cel(l, k) !== 'boolean') ecrire(l, k, false); }); return p; },
         setDataValidation: v => { f.validations.push({ r, c, nr, nc, v }); return p; },
         clearDataValidations: () => { chaque((l, k) => { delete f.cases[l + ':' + k]; }); f.validations = f.validations.filter(x => x.r + x.nr - 1 < r || x.r > r + nr - 1 || x.c + x.nc - 1 < c || x.c > c + nc - 1); return p; },
@@ -316,7 +323,8 @@ function creerFaux(options = {}) {
         getProperty: k => (k in g.proprietesDoc ? g.proprietesDoc[k] : null), setProperty: (k, v) => { g.proprietesDoc[k] = String(v); }, deleteProperty: k => { delete g.proprietesDoc[k]; } }; },
       getScriptProperties: () => ({ getProperty: k => (k in g.proprietes ? g.proprietes[k] : null), setProperty: (k, v) => { g.proprietes[k] = String(v); }, deleteProperty: k => { delete g.proprietes[k]; } }) },
     HtmlService: { createHtmlOutput: html => { const o = { html: String(html), largeur: 0, hauteur: 0, setWidth: n => { o.largeur = n; return o; }, setHeight: n => { o.hauteur = n; return o; } }; return o; } },
-    LockService: { getScriptLock: verrou, getDocumentLock: options.autonome ? () => null : verrou },
+    // (planning 1.24) g.verrouScriptOccupe (vrai ou faux) : le verrou du SCRIPT, à part de celui du document ; absent : les deux n'en font qu'un, comme avant
+    LockService: { getScriptLock: () => { const v = verrou(); return 'verrouScriptOccupe' in g ? Object.assign(v, { tryLock: () => { if (g.pendantVerrouScript) { const fn = g.pendantVerrouScript; g.pendantVerrouScript = null; fn(); } return !g.verrouScriptOccupe; } }) : v; }, getDocumentLock: options.autonome ? () => null : verrou },
     Utilities: { formatDate: formatDate, getUuid: () => { g.uuids = (g.uuids || 0) + 1; const h = ('0000000' + (g.uuids * 2654435761 % 4294967296).toString(16)).slice(-8); return h + '-0000-4000-8000-' + ('000000000000' + g.uuids).slice(-12); } },
     Session: { getScriptTimeZone: () => 'Europe/Paris' },
     Logger: { log: () => {} }, console: { log: () => {}, error: (...a) => { g.journal.push(['console', 'error', a.join(' ')]); } },

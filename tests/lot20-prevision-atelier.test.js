@@ -157,7 +157,7 @@ const PA = 'PRÉVISION ATELIER', MEM = 'PLACEMENTS À VENIR';
 function installe(options) {
   const o = options || {};
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' });
-  g.onglet('PLANNING', 'LISTES').maxColonnes = 26;
+  g.onglet('PLANNING', 'LISTES').maxColonnes = 26; g.verrouScriptOccupe = false;      // (planning 1.24) deux verrous distincts, comme chez Google
   const ctx = charger(g, FICHIERS), ss = g.classeurs.PLANNING.api;
   const p = { g: g, ctx: ctx, ss: ss };
   (o.semaines || [['2026-S47', '2026-11-16'], ['2026-S48', '2026-11-23']]).forEach(x => { const sh = ss.insertSheet(x[0], 0); ctx.plgEcrireSemaine_(ss, sh, semaine(x[1]), ctx.plgListes_(ss)); });
@@ -1483,7 +1483,9 @@ test('planning 1.10 — la largeur d’un jour suit son contenu : « +Pa+T » é
   grille.unshift(gauche().concat(['Lundi très long', '', '', '', '']));      // une ligne du haut : jamais comptée
   egal(r.paJoursLarges_(grille, 5), [[NG + 3, 48], [NG + 5, 69]], '4 caractères ou moins : rien ; au-delà : 6 + 7 par caractère');
   egal(NG, 12);
-  egal([r.paLargesTexte_([[16, 48], [18, 69]]), r.paLargesLire_('16:48,18:69'), r.paLargesLire_(''), r.paLargesTexte_([])], ['16:48,18:69', { 16: 48, 18: 69 }, {}, '']);
+  // (planning 1.24) ce qui est retenu : le besoin, la largeur posée, celle d'avant ; l'écriture courte du planning 1.23 se relit
+  const etat = { 16: { besoin: 48, posee: 48, avant: 30 }, 18: { besoin: 69, posee: 0, avant: 0 } };
+  egal([r.paLargesTexte_(etat), r.paLargesLire_('16:48:48:30,18:69:0:0'), r.paLargesLire_('16:48'), r.paLargesLire_(''), r.paLargesTexte_({})], ['16:48:48:30,18:69:0:0', etat, { 16: { besoin: 48, posee: 48, avant: 26 } }, {}, '']);
   egal(r.paJoursLarges_([gauche().concat(['x'.repeat(40)])], 1), [[NG + 1, 100]], 'jamais plus de 100');
   // dans la grille : Paul M. reçoit l'initiale « Pa » (SALARIÉS, colonne E), puis « pa+t » est tapé un mardi
   const p = installe(), ss = p.ss;
@@ -1500,14 +1502,13 @@ test('planning 1.10 — la largeur d’un jour suit son contenu : « +Pa+T » é
   egal([largeur(c), largeur(c + 1)], [J, J]);
   egal(p.frappe('B0012', '2026-11-24', 'pa+t'), []);
   egal([p.caseDe('B0012', '2026-11-24'), largeur(c), largeur(c - 1), largeur(c + 1), reglages], ['+Pa+T', 41, J, J, 1], 'cette colonne seulement, en un seul réglage');
-  assert.ok(/ L\d+:41$/.test(String(p.pa().lignes[1][2])), String(p.pa().lignes[1][2]));
-  // « Vérifier l'atelier » ne change rien ; la case vidée : la colonne revient à 26, et la grille ne retient plus rien
-  // « Vérifier l'atelier » remet une largeur changée à la main
-  sh.setColumnWidth(c, 26); reglages = 0;
+  assert.ok(/ L\d+:41:41:26$/.test(String(p.pa().lignes[1][2])), String(p.pa().lignes[1][2]));
+  // « Vérifier l'atelier » ne règle rien ; la case vidée : la colonne revient à 26, et la grille ne retient plus rien
+  reglages = 0;
   p.ctx.plgVerifierAtelier_(ss);
-  egal([largeur(c), reglages], [41, 1]);
+  egal([largeur(c), reglages], [41, 0]);
   egal(p.frappe('B0012', '2026-11-24', ''), []);
-  egal([largeur(c), / L/.test(String(p.pa().lignes[1][2])), reglages], [J, false, 2], 'un seul réglage de plus : le retour à 26');
+  egal([largeur(c), / L/.test(String(p.pa().lignes[1][2])), reglages], [J, false, 1], 'un seul réglage de plus : le retour à 26');
   egal(p.erreurs(), []);
 });
 test('l’affiche A3 et les semaines : 6 puis 8 lignes d’atelier tiennent toujours sur la feuille (le texte baisse à chaque gars ajouté, jamais sous 7 points)', () => {
@@ -3068,6 +3069,140 @@ test('(1.23) dans le Sheet : une prévue rangée parmi les huisseries se place, 
   egal(frapper(ou(s1), '', etq), { annulee: etq });
   egal([s1[4], ou(s2), p.ligne('B0012'), p.ligne('B0103'), titres122(p).map(x => x[0])], ['annulée', 12, 11, 14, [10, 13]]);
   egal(p.erreurs(), []);
+});
+
+console.log('\nPlanning 1.24 — « ok » tout de suite, les largeurs de Franck');
+const GRIS_T = R().lire('PA_TEXTE').gris;
+// (1.24) une frappe « ok » telle que Google la donne : la valeur tapée, rien avant ; ligne = celle de la ligne « ➕ » par défaut
+const okPlus = (p, b, mot, ligne) => { p.g.journal.length = 0; const x = b.sh.getRange(ligne || b.lb(), b.G.colNumero); x.setValue(mot || 'ok'); return p.ctx.pagSurEdition_(p.ss, b.sh, x, mot || 'ok', undefined); };
+const numeroDe = (p, l) => String(p.pa().lignes[l - 1][p.G.colNumero - 1] || '');
+test('(1.24) « ok » : « ⏳ » et la ligne en gris AVANT toute création ; la série est écrite et montrée (avec une ligne « ➕ » vide dessous) même si un autre dessin tient le verrou', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12);
+  const l = b.lb(), vus = [];
+  p.g.surAppel = nom => { if (nom === 'Sheet.appendRow') vus.push([numeroDe(p, l), p.pa().textes[l + ':' + G.colChantier]]); };
+  p.g.verrouOccupe = true;
+  const r = okPlus(p, b); p.g.surAppel = null;
+  const s = b.attente();
+  egal([vus, s.length, r], [[['⏳', GRIS_T]], 1, { creee: p.ctx.srEtiquetteDeNumero_(s[0][0]) }]);
+  egal([p.pa().lignes[l - 1].slice(1, 5), numeroDe(p, l), p.pa().textes[l + ':' + G.colChantier], b.lb(), numeroDe(p, l + 1)], [['LES LILAS', 'Huisseries', 'Bât. A', 'S50'], s[0][0], GRIS_T, l + 1, '']);
+  assert.ok(/Sa ligne reste grise/.test(p.toasts().join(' ')), j(p.toasts()));
+  // le verrou rendu : la frappe suivante range la série dans le groupe de son type, en noir ; rien n'est doublé
+  p.g.verrouOccupe = false;
+  p.frappe('B0012', '2026-11-24', 't'); p.calculer();
+  egal([ligneN(p, s[0][0]), p.ligne('B0012'), titres122(p), b.attente().length, p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [12, 11, [[10, 'HUISSERIES'], [13, 'ÉTAGÈRES']], 1, true, []]);
+});
+test('(1.24) trois « ok » qui s’enchaînent pendant que le premier attend son dessin : trois séries, une seule fois chacune ; un seul dessin les range toutes', () => {
+  const p = installe(), b = brouillon111(p);
+  const faire = (nom, delai) => { b.remplir('LES LILAS', 'Plinthes', nom, delai, 7); p.g.maintenant += 1000; return okPlus(p, b); };
+  let dessins = 0; const vrai = p.ctx.paGrille_; p.ctx.paGrille_ = c => { dessins++; return vrai(c); };
+  p.g.pendantVerrou = () => { p.g.maintenant += 1000; p.g.pendantVerrou = () => { p.g.maintenant += 1000; faire('Bât. C', '49'); }; faire('Bât. B', '50'); };
+  faire('Bât. A', '51');
+  egal([b.attente().map(r => r[25]), dessins], [['Bât. A', 'Bât. B', 'Bât. C'], 1], j(p.toasts()));
+  const l = p.pa().lignes, h = l.findIndex(x => x[1] === 'PLINTHES');
+  egal([l.slice(h + 1, h + 4).map(x => x[3]), l.length, b.lb(), p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [['Bât. C', 'Bât. B', 'Bât. A'], b.lb(), b.lb(), true, []]);
+});
+test('(1.24) « ok » pendant qu’une autre frappe redessine la grille : ni la série créée, ni ce qui est déjà tapé pour la suivante ne sont effacés', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, vrai = p.ctx.paGrille_;
+  b.remplir('LES LILAS', 'Gaines techniques', 'Bât. A', '50', 12);
+  // un dessin complet (une série vient d'arriver dans SÉRIES), la grille déjà calculée, pas encore écrite
+  p.series.lignes.push(['B0200', 'LES LILAS', 'Huisseries', '2026-S49', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0200-aaaa', '']);
+  p.ctx.paGrille_ = c => { const g = vrai(c); p.ctx.paGrille_ = vrai; p.g.verrouOccupe = true; okPlus(p, b); b.sh.getRange(b.lb(), G.colChantier).setValue('LES TILLEULS'); p.g.verrouOccupe = false; return g; };
+  p.calculer();
+  const s = b.attente();
+  egal([s.length, ligneN(p, s[0][0]) > 0, p.ligne('B0200') > 0, p.pa().lignes[b.lb() - 1][1], b.lb()], [1, true, true, 'LES TILLEULS', p.pa().lignes.length]);
+  // le dessin suivant : tout est rangé, et la suite tapée est toujours là
+  p.calculer();
+  egal([ligneN(p, s[0][0]) > 0, p.pa().lignes[b.lb() - 1][1], p.pa().lignes.filter(x => String(x[G.colNumero - 1]) === s[0][0]).length, p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [true, 'LES TILLEULS', 1, true, []]);
+});
+test('(1.24) un « ok » effacé, ou une ligne « ➕ » déplacée, par le dessin d’avant : ce que Google dit avoir été tapé compte ; le même « ok » donné deux fois ne crée rien de plus', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 12);
+  const x = b.sh.getRange(b.lb() - 1, G.colNumero);      // la ligne « ➕ » est descendue d'un cran ; la case, remise par le dessin, ne dit plus « ok »
+  egal(Object.keys(p.ctx.pagSurEdition_(p.ss, b.sh, x, 'ok', undefined)), ['creee']);
+  egal(b.attente().length, 1);
+  p.ctx.pagSurEdition_(p.ss, b.sh, x, 'ok', undefined);
+  egal(b.attente().length, 1, 'le brouillon est vide : rien à créer');
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. B', '50', 12);
+  const y = b.sh.getRange(b.lb(), G.colNumero); y.setValue('⏳');
+  egal([p.ctx.pagSurEdition_(p.ss, b.sh, y, 'ok', undefined), b.attente().length, p.erreurs()], ['déjà reçue', 1, []]);
+});
+test('(1.24) « ok » refusé, ou trop de « ok » à la fois : rien n’est créé, le « ⏳ » s’en va, ce qui est tapé reste en noir ; retapé, il passe', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', '', 'Bât. A', '50', 12);
+  const reste = () => [b.attente().length, p.pa().lignes[b.lb() - 1].slice(1, 5).map(String), numeroDe(p, b.lb()), p.pa().textes[b.lb() + ':' + G.colChantier]];
+  const avant = p.pa().lignes[b.lb() - 1].slice(1, 5).map(String);
+  assert.ok(okPlus(p, b).refus, 'sans type : refusé');
+  egal(reste(), [0, avant, '', NOIR]);
+  b.taper(G.colType, 'Plinthes');
+  p.g.verrouScriptOccupe = true;
+  egal(okPlus(p, b), 'occupé');
+  egal([reste()[0], reste()[2], reste()[3]], [0, '', NOIR]);
+  assert.ok(/rien n’a été créé\. Retape-le/.test(p.toasts().join(' ')), j(p.toasts()));
+  p.g.verrouScriptOccupe = false;
+  okPlus(p, b);
+  egal([b.attente().length, p.erreurs()], [1, []]);
+});
+test('(1.24) « ok » sur une série prévue : « ⏳ » tout de suite, lancée même pendant un autre dessin ; pas pris : elle redevient « prévue »', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12); okPlus(p, b, 'prévue');
+  const s = p.series.lignes[p.series.lignes.length - 1], prevue = s[0], etq = p.ctx.srEtiquetteDeNumero_(prevue), l = ligneN(p, prevue);
+  const lancer = () => { p.g.journal.length = 0; const x = b.sh.getRange(l, G.colNumero); x.setValue('ok'); return p.ctx.pagSurEdition_(p.ss, b.sh, x, 'ok', prevue); };
+  p.g.verrouScriptOccupe = true;
+  egal([lancer(), s[0], numeroDe(p, l), p.pa().textes[l + ':2']], ['occupé', prevue, prevue, NOIR]);
+  p.g.verrouScriptOccupe = false; p.g.verrouOccupe = true;
+  egal([lancer(), s[0], numeroDe(p, l), p.pa().textes[l + ':2']], [{ lancee: etq }, etq, etq, GRIS_T]);
+  p.g.verrouOccupe = false; p.calculer();
+  egal([ligneN(p, etq), p.series.lignes.filter(r => p.ctx.srEtiquetteDeNumero_(r[0]) === etq).length, p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [l, 1, true, []]);
+});
+test('(1.24) une panne : création impossible, le brouillon reste ; dessin impossible après la création, la série est bien dans SÉRIES et c’est dit', () => {
+  const p = installe(), b = brouillon111(p), creer = p.ctx.pagCreerSerie_, calcul = p.ctx.srgCalculer_;
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 12);
+  p.ctx.pagCreerSerie_ = () => { throw new Error('panne'); };
+  egal([okPlus(p, b), b.attente().length, p.pa().lignes[b.lb() - 1][1], numeroDe(p, b.lb())], ['erreur', 0, 'LES LILAS', '']);
+  p.ctx.pagCreerSerie_ = creer; p.ctx.srgCalculer_ = () => { throw new Error('panne'); };
+  egal([okPlus(p, b), b.attente().length], ['erreur', 1]);
+  assert.ok(/bien enregistrée dans SÉRIES/.test(p.toasts().join(' ')), j(p.toasts()));
+  p.ctx.srgCalculer_ = calcul; p.calculer();
+  egal([ligneN(p, b.attente()[0][0]) > 0, p.ctx.pagAJour_(p.ss).ok], [true, true]);
+});
+test('(1.24) le passage des 10 minutes entre la création et le dessin, puis plusieurs « ok » : la ligne « ➕ » garde ses listes de choix et reste la dernière', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, [pub, g2] = publication(p);
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. A', '50', 12);
+  p.g.pendantVerrou = () => { g2.maintenant = p.g.maintenant += 1000; pub.pubAtelier_(p.ss, { semaines: {}, echecs: {} }); p.g.maintenant += 1000; };
+  okPlus(p, b);
+  b.remplir('LES LILAS', 'Plinthes', 'Bât. B', '49', 12); p.g.maintenant += 1000; okPlus(p, b);
+  const liste = (l, c) => p.pa().validations.some(x => x.r <= l && x.r + x.nr > l && x.c <= c && x.c + x.nc > c);
+  egal([b.attente().length, p.pa().lignes.filter(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0).length, b.lb(), p.ctx.pagAJour_(p.ss).ok], [2, 2, p.pa().lignes.length, true]);
+  egal([liste(b.lb(), G.colChantier), liste(b.lb(), G.colType), liste(b.lb() - 1, G.colChantier), p.erreurs()], [true, true, false, []]);
+});
+test('planning 1.24 — une largeur réglée à la main reste : à gauche, dans les jours et dans SÉRIES, après une frappe, « Vérifier l’atelier », une ligne de titres abîmée, la nuit ; seul un jour trop étroit pour « +Pa+T » est élargi, puis remis à SA largeur', () => {
+  const p = installe(), ss = p.ss, sh = ss.getSheetByName(PA), se = ss.getSheetByName('SÉRIES');
+  p.ctx.plgVerifierAtelier_(ss);
+  ss.getSheetByName('SALARIÉS').getRange(salaries(p).findIndex(l => l[0] === 'Paul M.') + 1, 5).setValue('Pa');
+  p.ctx.plgVerifierAtelier_(ss);
+  const c = p.col('2026-11-24'), e = p.col('2026-11-26'), t = p.col('2026-11-27');
+  const toutes = () => [Object.assign({}, p.pa().largeurs), Object.assign({}, p.series.largeurs)];
+  for (let k = 1; k <= 12; k++) sh.setColumnWidth(k, 200 + k);
+  sh.setColumnWidth(c, 33); sh.setColumnWidth(e, 90); sh.setColumnWidth(t, 20);
+  for (let k = 1; k <= 33; k++) se.setColumnWidth(k, 300 + k);
+  const mienne = toutes();
+  p.frappe('B0012', '2026-11-25', 't'); p.ctx.plgVerifierAtelier_(ss); p.calculer();
+  sh.getRange(p.ligTitres(), 3).setValue('abîmé'); p.ctx.plgVerifierAtelier_(ss);
+  egal(p.pa().lignes[p.ligTitres() - 1][2], p.ctx.lire('PA_TITRES')[2], 'la ligne des titres est remise');
+  const [pub] = publication(p); pub.pubAtelier_(ss, { semaines: {}, echecs: {} });
+  egal(toutes(), mienne, 'rien n’a bougé');
+  // un jour trop étroit est élargi, un jour assez large non ; vidés : chacun retrouve SA largeur
+  p.frappe('B0012', '2026-11-24', 'pa+t'); p.frappe('B0012', '2026-11-26', 'pa+t');
+  egal([sh.getColumnWidth(c), sh.getColumnWidth(e)], [41, 90]);
+  p.frappe('B0012', '2026-11-24', ''); p.frappe('B0012', '2026-11-26', '');
+  egal(toutes(), mienne);
+  // Franck change la largeur d'un jour élargi : la sienne reste, même plus étroite, et même quand la case est vidée
+  p.frappe('B0012', '2026-11-24', 'pa+t'); sh.setColumnWidth(c, 30);
+  p.ctx.plgVerifierAtelier_(ss); p.frappe('B0012', '2026-11-25', '');
+  egal(sh.getColumnWidth(c), 30);
+  p.frappe('B0012', '2026-11-24', '');
+  egal([sh.getColumnWidth(c), p.erreurs()], [30, []]);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

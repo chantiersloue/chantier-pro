@@ -29,7 +29,7 @@ function installer() {
   const listes = [['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie', '', 'Véhicule', 'Couleur', '', 'Autres cas', '', 'Tâches', '', 'Liste des chantiers', 'jamais mise à jour', '', 'Conducteur (écrit par le programme)']];
   CHANTIERS.forEach((c, i) => listes.push([c[0], c[1], '', '', '', 'Fourgon ' + (i + 1), '#FFE0B2', '', i ? 'Congés' : 'Absent', '', TYPES[i] || '', '', i ? '' : 'Mettre à jour maintenant', i ? '' : false, '', 'Franck Dupont']));
   const g = creerFaux({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': listes, 'SALARIÉS': [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’appli']] } } }, actif: 'PLANNING' });
-  g.onglet('PLANNING', 'LISTES').maxColonnes = 26;
+  g.onglet('PLANNING', 'LISTES').maxColonnes = 26; g.verrouScriptOccupe = false;
   const ctx = charger(g, FICHIERS), ss = g.classeurs.PLANNING.api;
   const semaine = lundi => ({ lundi: lundi, publier: false, etat: '',
     pose: POSEURS.map((nom, i) => ({ nom: nom, vehicule: 'Fourgon ' + (i % 6 + 1), jours: [1, 2, 3, 4, 5].map(() => CHANTIERS[i % 6].join(' ')), vehiculesJour: ['', '', '', '', ''] })),
@@ -112,6 +112,29 @@ mesurer('Quatre cases remplies d’un coup (poignée de recopie)', 30, p, () => 
 p.g.appels = {};
 mesurer('Un délai changé dans la grille', 30, p, () => p.gauche('B0048', p.G.colDelai, 'S02'));
 mesurer('Des heures tapées dans la grille', 30, p, () => p.gauche('B0049', p.G.colHeures, 12));
+// (planning 1.24) « ok » : combien d'appels à Google avant que Franck voie « ⏳ », avant que la série soit écrite dans SÉRIES, avant que sa ligne soit montrée
+const ok = (nom, ligne, mot, avant) => {
+  const sh = p.ss.getSheetByName('PRÉVISION ATELIER'), N = p.G.colNumero, nb = p.g.onglet('PLANNING', 'SÉRIES').lignes.length, vu = {};
+  const l = ligne(), x = sh.getRange(l, N), lire = k => String(((p.pa().lignes[k - 1] || [])[N - 1]) || '');
+  x.setValue(mot);
+  mesurer(nom, 30, p, () => {
+    const prec = p.g.surAppel; let n = 0;
+    p.g.surAppel = cle => {
+      const pose = (k, si) => { if (si && vu[k] === undefined) vu[k] = n; };
+      pose('accuse', lire(l).indexOf('⏳') === 0); pose('ecrite', p.g.onglet('PLANNING', 'SÉRIES').lignes.length > nb || (avant && !p.g.onglet('PLANNING', 'SÉRIES').lignes.some(r => r[0] === avant)));
+      pose('montree', p.pa().lignes.some(r => /^(⏳|prévue ).{4}/.test(String(r[N - 1] || '')) && String(r[N - 1]) !== avant));
+      if (!gratuits.test(cle)) n++; prec(cle);
+    };
+    p.ctx.onEdit({ range: x, source: p.ss, value: mot, oldValue: avant });
+    console.log('  ' + nom + ' : « ⏳ » visible après ' + vu.accuse + ' appels, série écrite après ' + vu.ecrite + ', sa ligne montrée après ' + vu.montree);
+  });
+};
+const plus = () => p.pa().lignes.findIndex(r => String(r[0]).indexOf('➕') === 0) + 1;
+const remplir = nom => [[p.G.colChantier, CHANTIERS[1][1]], [p.G.colType, TYPES[0]], [p.G.colDesignation, nom], [p.G.colDelai, 'S50'], [p.G.colHeures, 14]].forEach(c => { const r = p.ss.getSheetByName('PRÉVISION ATELIER').getRange(plus(), c[0]); r.setValue(c[1]); p.ctx.onEdit({ range: r, source: p.ss, value: String(c[1]) }); });
+remplir('BAT X'); ok('« ok » sur la ligne « ➕ »', plus, 'ok');
+remplir('BAT Y'); ok('« prévue » sur la ligne « ➕ »', plus, 'prévue');
+const prevue = String((p.g.onglet('PLANNING', 'SÉRIES').lignes.filter(r => /^prévue/.test(String(r[0])))[0] || [])[0] || '');
+ok('« ok » sur une série prévue', () => p.ligne(prevue), 'ok', prevue);
 mesurer('Une frappe dans un onglet de semaine (atelier)', 30, p, () => {
   const sh = p.ss.getSheetByName('2026-S48'), l = p.g.onglet('PLANNING', '2026-S48').lignes.findIndex(x => x[1] === 'Luc D.' && x[7] === 'A') + 1;
   sh.getRange(l, 5).setValue('Rangement'); return p.ctx.onEdit({ range: sh.getRange(l, 5), source: p.ss, value: 'Rangement' });

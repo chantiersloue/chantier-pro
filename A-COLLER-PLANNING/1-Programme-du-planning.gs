@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 426b5e6c0a
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ba92e40e6e
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.23';
+const PL_VERSION = 'Planning Loué 1.24';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -4289,12 +4289,38 @@ function paJoursLarges_(valeurs, lig1) {
   }
   return larges;
 }
-// Ces colonnes, écrites à la suite de l'empreinte des couleurs (« 12:48,17:41 ») et relues : { 12: 48, 17: 41 }
-function paLargesTexte_(larges) { return (larges || []).map(x => x[0] + ':' + x[1]).join(','); }
+// (planning 1.24, demande de Franck du 16/12/2026) UNE LARGEUR RÉGLÉE À LA MAIN N'EST JAMAIS CHANGÉE. Le programme n'élargit un jour que
+// s'il est trop étroit pour son contenu ; il retient la largeur d'avant, et la remet quand la case est vidée — sauf si Franck a
+// changé la largeur entre-temps : la sienne reste.
+// Ce qui est retenu, à la suite de l'empreinte des couleurs : « 14:41:41:26 » = colonne : largeur demandée par le contenu : largeur
+// posée par le programme (0 : rien posé, la colonne était assez large) : largeur d'avant. (Jusqu'au planning 1.23 : « 14:41 ».)
+function paLargesTexte_(etat) { return Object.keys(etat || {}).map(Number).sort((a, b) => a - b).map(c => [c, etat[c].besoin, etat[c].posee, etat[c].avant].join(':')).join(','); }
 function paLargesLire_(texte) {
   const o = {};
-  plTexte_(texte).split(',').forEach(x => { const m = x.match(/^(\d+):(\d+)$/); if (m) o[Number(m[1])] = Number(m[2]); });
+  plTexte_(texte).split(',').forEach(x => {
+    const m = x.match(/^(\d+):(\d+)(?::(\d+):(\d+))?$/);
+    if (m) o[Number(m[1])] = m[3] === undefined ? { besoin: Number(m[2]), posee: Number(m[2]), avant: PA_LARGEUR_JOUR } : { besoin: Number(m[2]), posee: Number(m[3]), avant: Number(m[4]) };
+  });
   return o;
+}
+// larges = paJoursLarges_ ; avant = ce qui était retenu ; largeurDe = colonne → sa largeur du moment (demandée seulement quand le besoin
+// d'une colonne change). Rend { etat (à retenir), regler: [[colonne, largeur]] }.
+function paLargeurs_(larges, avant, largeurDe, nbCol) {
+  const etat = {}, regler = [], voulues = {};
+  (larges || []).forEach(x => { voulues[x[0]] = x[1]; });
+  Object.keys(voulues).map(Number).forEach(c => {
+    const besoin = voulues[c], a = (avant || {})[c];
+    if (a && a.besoin === besoin) { etat[c] = a; return; }
+    const la = largeurDe(c), base = a && a.posee && la === a.posee ? a.avant : la;      // la largeur de Franck (ou celle d'origine)
+    if (base >= besoin) { etat[c] = { besoin: besoin, posee: 0, avant: 0 }; if (la !== base) regler.push([c, base]); }
+    else { etat[c] = { besoin: besoin, posee: besoin, avant: base }; if (la !== besoin) regler.push([c, besoin]); }
+  });
+  Object.keys(avant || {}).map(Number).forEach(c => {
+    const a = avant[c];
+    if (voulues[c] || !a.posee || c > nbCol) return;
+    if (largeurDe(c) === a.posee) regler.push([c, a.avant]);
+  });
+  return { etat: etat, regler: regler };
 }
 // Les gars tels que la grille les montre (les lignes de la charge : l'initiale en A, le nom en B), avec leur couleur — sans rien
 // relire d'autre. tete = les colonnes de gauche de la grille ; entetes = l'indice de la ligne des titres.
@@ -5194,7 +5220,8 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   if (typeof pubNuit_ === 'function' && pagAncienne_(sh)) return { ecrit: false, attend: true };
   const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes, c.reg.cdts).map(x => Object.assign(x, { cdt: x.cdtTape || cdt[plNorm_(x.chantier)] || '' })), brouillon: true,
     placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, poids: c.prevision.charge ? c.prevision.charge.poids : {}, ecarts: ecarts });
-  const nb = g.valeurs.length, avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
+  const avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
+  let nb = g.valeurs.length;
   // (planning 1.9) un onglet créé pour moins de semaines : les colonnes ajoutées reçoivent la présentation des autres, et tout est réécrit
   let etendu = false;
   if (manque > 0) {
@@ -5208,6 +5235,8 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const texte = v => (typeof v === 'number' ? String(pvCentieme_(v)) : (typeof v === 'string' ? plTexte_(v) : (srIso_(v) || plTexte_(v))));
   const force = !!(options && options.force);
   const ancienne = avantLignes >= PA_G.ligCharge && !paDisposition_(avant);
+  // (planning 1.24) une grille d'une VRAIE ancienne disposition a une colonne de plus ; sinon c'est un titre abîmé : les largeurs ne sont pas touchées
+  const migree = ancienne && sh.getMaxColumns() > g.nbCol;
   if (ancienne) { try { pagPresenter_(sh, true); } catch (err) { console.error('prévision atelier, nouvelle disposition :', err && err.message); } }
   // la ligne « ➕ » : ce que Franck y a tapé (chantier, type, désignation, délai, heures) est remis tel quel, où que soit la ligne
   let brouillonAvant = -1;
@@ -5216,7 +5245,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     const a = ligne[PA_G.colCdt - 1];
     g.valeurs[g.ligBrouillon - 1][PA_G.colCdt - 1] = paTexteBrouillon_(paEstBrouillon_(a) ? paCdtBrouillon_(a) : (typeof a === 'string' ? a : ''));      // (planning 1.18)
   };
-  if (g.ligBrouillon && !ancienne && !(options && options.brouillonVide)) {
+  if (g.ligBrouillon && !ancienne) {
     let b = -1;
     const titresAvant = avant.findIndex((r, i) => i >= PA_G.ligCharge - 1 && PA_TITRES.every((x, k) => texte((r || [])[k]) === x));
     if (titresAvant > -1) b = paLigneBrouillon_(avant, titresAvant + 2) - 1;
@@ -5291,7 +5320,8 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const empNotes = plEmpreinte_(JSON.stringify(g.notes));
   // (planning 1.10) à sa suite, après « L » : les colonnes de jours élargies. La grille retient ainsi ses largeurs : rien n'est relu, et
   // une largeur n'est réglée que le jour où elle doit changer (une frappe ordinaire ne coûte pas un appel de plus)
-  const larges = paJoursLarges_(g.valeurs, g.lig1), largesTexte = paLargesTexte_(larges);
+  const largeurs = paLargeurs_(paJoursLarges_(g.valeurs, g.lig1), migree ? {} : paLargesLire_(plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]).split(' L')[1] || ''),
+    col => { try { return Number(sh.getColumnWidth(col)) || PA_LARGEUR_JOUR; } catch (err) { return PA_LARGEUR_JOUR; } }, g.nbCol), largesTexte = paLargesTexte_(largeurs.etat);
   g.valeurs[PA_G.ligSemaines - 1][PA_G.colEmpreinte - 1] = empreinte + ' N' + empNotes + (largesTexte ? ' L' + largesTexte : '');
   const empAvant = plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]).split(' L')[0].split(' N');
   let morceaux = [];      // [ligne, colonne, lignes de valeurs]
@@ -5316,7 +5346,8 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   }
   // Lignes différentes (une série est arrivée ou partie, la semaine a changé) : TOUT est écrit, en UNE fois — une saisie en attente
   // voit soit toute l'ancienne grille, soit toute la nouvelle, jamais un mélange (pagSurEdition_ la refuse alors).
-  const complet = tout || !memesLignes || morceaux.length > PA_MAX.morceaux;
+  // options.entier (planning 1.24) : le dessin qui suit un « ok » (la ligne montrée en gris doit perdre ses listes de choix, son gris…)
+  const complet = tout || !memesLignes || morceaux.length > PA_MAX.morceaux || !!(options && options.entier);
   // une case de jour dont le TEXTE est réécrit (une initiale grise jamais écrite, remise à vide), ou une grille remise en entier :
   // les couleurs sont refaites aussi, même si l'empreinte dit qu'elles n'ont pas changé (l'accusé de réception les a changées)
   const joursChanges = morceaux.some(m => m[0] >= g.lig1 && m[1] + m[2][0].length - 1 >= PA_G.colJour1);
@@ -5330,20 +5361,39 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // couleur, une ligne de titre comprise) ; leur allure est remise, même si l'empreinte dit que rien n'a changé
   const aGauche = memeFormes ? (rects || []).map(r => ({ l1: Math.max(r.l1, g.lig1), l2: Math.min(r.l2, nb), c1: r.c1, c2: Math.min(r.c2, PA_G.nbGauche) })).filter(r => r.l2 >= r.l1 && r.c2 >= r.c1) : [];
   if (!complet && !morceaux.length && memeFormes && !bande && !aGauche.length) return { ecrit: false, grille: g, laissees: laissees };
+  // (planning 1.19) une réécriture complète relit la ligne « ➕ » juste avant d'écrire : une case tapée pendant ce passage (la ligne
+  // « ➕ » n'attend plus le verrou) n'est pas effacée. (planning 1.24) Toutes les cases de gauche sont relues : une série créée PENDANT ce
+  // passage (« ok » n'attend plus le verrou non plus) est gardée dans la grille telle qu'elle y est montrée, en gris ; et si la ligne
+  // « ➕ » est déjà à sa place, elle n'est pas réécrite du tout.
+  let plusIntacte = false, derniere = avantLignes;
+  if (complet && g.ligBrouillon && !ancienne && brouillonAvant > -1) {
+    try {
+      const frais = sh.getRange(1, 1, Math.min(sh.getMaxRows(), Math.max(nb, avantLignes) + PA_ARRIVEES), PA_G.nbGauche).getValues();
+      frais.forEach((r, i) => { if (r.some(v => v !== '')) derniere = Math.max(derniere, i + 1); });
+      if (pagArrivees_(ss, g, frais, c.reg)) nb = g.valeurs.length;
+      let b = -1;
+      for (let i = PA_G.ligCharge; i < frais.length; i++) if (paEstBrouillon_(frais[i][PA_G.colCdt - 1])) b = i;
+      const lue = b > -1 ? frais[b] : frais[brouillonAvant];
+      reprendreBrouillon(lue);
+      // (des cases de cette ligne où rien ne se tape portent quelque chose : elle est réécrite, pour les remettre à blanc)
+      const ailleurs = lue.some((v, k) => k + 1 !== PA_G.colCdt && k + 1 !== PA_G.colNumero && PA_BROUILLON_SAISIE.indexOf(k + 1) < 0 && texte(v) !== '') || (avant[b] || []).slice(PA_G.nbGauche).some(v => texte(v) !== '');
+      plusIntacte = !tout && b === g.ligBrouillon - 1 && b === nb - 1 && !ailleurs;
+      // un « ⏳ » ou un « ok » qui était déjà là au début de ce passage : sa frappe l'a lu depuis longtemps, il s'en va
+      if (plusIntacte && texte(lue[PA_G.colNumero - 1]) && texte((avant[b] || [])[PA_G.colNumero - 1]) === texte(lue[PA_G.colNumero - 1])) sh.getRange(b + 1, PA_G.colNumero).clearContent();
+    } catch (err) { console.error('prévision atelier, ligne ➕ :', err && err.message); }
+  }
   const zone = sh.getRange(1, 1, nb, g.nbCol), nbJours = g.nbCol - PA_G.nbGauche;
   // « Vérifier l'atelier » (force) : les cases des jours redeviennent du texte brut (un collage avec son format aurait pu en faire des formules)
   if (force) {
     try { sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@'); sh.getRange(1, PA_G.colFaite, sh.getMaxRows(), 1).setNumberFormat('@'); }
     catch (err) { console.error('prévision atelier, format :', err && err.message); }
   }
-  // (planning 1.19) une réécriture complète relit la ligne « ➕ » juste avant d'écrire : une case tapée pendant ce passage (la ligne
-  // « ➕ » n'attend plus le verrou) n'est pas effacée
-  if (complet && brouillonAvant > -1) { try { reprendreBrouillon(sh.getRange(brouillonAvant + 1, 1, 1, g.nbCol).getValues()[0]); } catch (err) { console.error('prévision atelier, ligne ➕ :', err && err.message); } }
-  if (complet) zone.setValues(g.valeurs);
+  if (complet && plusIntacte) sh.getRange(1, 1, nb - 1, g.nbCol).setValues(g.valeurs.slice(0, nb - 1));
+  else if (complet) zone.setValues(g.valeurs);
   else morceaux.forEach(m => sh.getRange(m[0], m[1], m[2].length, m[2][0].length).setValues(m[2]));
   // (planning 1.12) les alertes : les notes de la colonne « N° » (une ligne partie perd la sienne)
   if (!memesNotes) {
-    try { const h = Math.max(nb, avantLignes); sh.getRange(1, PA_G.colNumero, h, 1).setNotes(Array.from({ length: h }, (_, i) => [g.notes[i] || ''])); }
+    try { const h = Math.max(nb, derniere); sh.getRange(1, PA_G.colNumero, h, 1).setNotes(Array.from({ length: h }, (_, i) => [g.notes[i] || ''])); }
     catch (err) { console.error('prévision atelier, notes :', err && err.message); }
   }
   if (!memeFormes) { zone.setBackgrounds(g.fonds); zone.setFontColors(g.couleurs); zone.setFontWeights(g.gras); }
@@ -5356,7 +5406,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     zoneG.setFontColors(coupe(g.couleurs));
     if (r.l2 > r.l1) zoneG.setBackgrounds(coupe(g.fonds)).setFontWeights(coupe(g.gras));
   });
-  if (avantLignes > nb) sh.getRange(nb + 1, 1, avantLignes - nb, g.nbCol).clearContent().setBackground(PA_FOND.blanc).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
+  if (derniere > nb) sh.getRange(nb + 1, 1, derniere - nb, g.nbCol).clearContent().setBackground(PA_FOND.blanc).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
   // (planning 1.12) LA LIGNE « ➕ » a ses listes de choix (chantier, type) : reposées quand la ligne change de place
   if (g.ligBrouillon && complet) { try { pagChoixBrouillon_(ss, sh, g.ligBrouillon, g.titres); } catch (err) { console.error('prévision atelier, listes de choix :', err && err.message); } }
   // (planning 1.22) LA HAUTEUR DES LIGNES DE TITRE : réglée seulement quand elles changent de place (une série arrivée ou partie), donc
@@ -5369,15 +5419,9 @@ function pagDessiner_(ss, aujourdhui, c, options) {
       sh.getRange(g.lig1, PA_G.colJour1, Math.max(1, sh.getMaxRows() - g.lig1 + 1), nbJours).setHorizontalAlignment('center');
     } catch (err) { console.error('prévision atelier, alignement :', err && err.message); }
   }
-  // (planning 1.10) LA LARGEUR DES JOURS : seules les colonnes dont la largeur doit changer sont réglées (celles qui étaient larges et ne
-  // le sont plus reviennent à PA_LARGEUR_JOUR). Une grille remise en entier dans d'autres semaines : même règle, par colonne.
-  try {
-    // (une grille remise dans la nouvelle disposition : toutes les largeurs viennent d'être reposées, rien n'est repris de l'ancienne)
-    const avantL = ancienne ? {} : paLargesLire_((plTexte_((avant[PA_G.ligSemaines - 1] || [])[PA_G.colEmpreinte - 1]).split(' L')[1]) || ''), apresL = paLargesLire_(largesTexte);
-    Object.keys(avantL).forEach(c => { if (!apresL[c] && Number(c) <= g.nbCol) sh.setColumnWidth(Number(c), PA_LARGEUR_JOUR); });
-    // « Vérifier l'atelier » (force) : les colonnes larges sont toutes remises (une largeur changée à la main, un onglet présenté de nouveau)
-    Object.keys(apresL).forEach(c => { if (force || ancienne || avantL[c] !== apresL[c]) sh.setColumnWidth(Number(c), apresL[c]); });
-  } catch (err) { console.error('prévision atelier, largeur des jours :', err && err.message); }
+  // (planning 1.10) LA LARGEUR DES JOURS : seules les colonnes dont le contenu vient de changer de longueur sont réglées. (planning 1.24)
+  // Plus rien n'est remis de force, même par « Vérifier l'atelier » : une largeur réglée à la main reste.
+  largeurs.regler.forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (err) { console.error('prévision atelier, largeur des jours :', err && err.message); } });
   // (planning 1.9) LES TRAITS entre les semaines : remis sur les lignes de la saisie ; partout à « Vérifier l'atelier »
   try { if (force || etendu || ancienne) pagTraits_(sh); else if (bande && bande.l2 >= bande.l1) pagTraits_(sh, bande.l1, bande.l2); }
   catch (err) { console.error('prévision atelier, traits :', err && err.message); }
@@ -5385,6 +5429,51 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // 14 jusque-là — avec 8 gars à l'atelier, les titres sont à la ligne 15)
   try { const gel = g.ligEntetes <= 18 ? g.ligEntetes : PA_G.ligJours; if (sh.getFrozenRows() !== gel) sh.setFrozenRows(gel); } catch (err) { console.error('prévision atelier, lignes figées :', err && err.message); }
   return { ecrit: true, grille: g, complet: complet, laissees: laissees };
+}
+// (planning 1.24) LES SÉRIES ARRIVÉES PENDANT CE PASSAGE. « ok » écrit dans SÉRIES et montre la série (en gris, à la place de la ligne
+// « ➕ ») sans attendre le verrou : un dessin commencé AVANT ne la connaît pas, et l'effacerait jusqu'au dessin suivant. Juste avant
+// d'écrire, les cases de gauche sont relues (frais) : une étiquette que ce passage ne connaît pas, et que SÉRIES connaît bien
+// (relu à cet instant, seulement dans ce cas), garde sa ligne ; une série « prévue » lancée entre-temps garde son « ⏳ ».
+// g (la grille à écrire) est complétée sur place. Rend le nombre de lignes ajoutées ou changées.
+const PA_ARRIVEES = 12;                  // au plus : les lignes ajoutées sous la grille pendant un passage
+function pagArrivees_(ss, g, frais, reg) {
+  const N = PA_G.colNumero - 1, ici = {}, connues = (reg && reg.etiquettes) || {}, nouvelles = [], lancees = [];
+  for (let i = g.lig1 - 1; i < g.valeurs.length; i++) { const e = srEtiquetteDeNumero_(g.valeurs[i][N]); if (e) ici[e] = i; }
+  for (let i = PA_G.ligCharge; i < frais.length; i++) {
+    const e = srEtiquetteDeNumero_(frais[i][N]);
+    if (!e) continue;
+    if (ici[e] === undefined) { if (!connues[e] && !nouvelles.some(x => x.e === e)) nouvelles.push({ e: e, i: i }); }
+    else if (srEstPrevue_(g.valeurs[ici[e]][N]) && !srEstPrevue_(frais[i][N])) lancees.push(e);
+  }
+  if (!nouvelles.length && !lancees.length) return 0;
+  const reg2 = srgRegistre_(ss), etq = (reg2 && reg2.etiquettes) || {};
+  let n = 0;
+  lancees.forEach(e => {
+    if (!etq[e] || etq[e].prevue || !etq[e].attente) return;
+    const i = ici[e]; n++;
+    g.valeurs[i][N] = e; g.notes[i] = PA_ATTENTE_AIDE; g.fonds[i][N] = PA_FOND.programme;
+    for (let k = 0; k < PA_G.nbGauche; k++) g.couleurs[i][k] = PA_TEXTE.gris;
+  });
+  const inserer = (valeurs, fond, couleur) => {
+    const i = g.ligBrouillon - 1, v = new Array(g.nbCol).fill('');
+    valeurs.forEach((x, k) => { v[k] = x === null || x === undefined ? '' : x; });
+    g.valeurs.splice(i, 0, v); g.fonds.splice(i, 0, new Array(g.nbCol).fill(fond)); g.couleurs.splice(i, 0, new Array(g.nbCol).fill(couleur)); g.gras.splice(i, 0, new Array(g.nbCol).fill('normal'));
+    g.notes.splice(i, 0, ''); g.numeros.splice(g.numeros.length - 1, 0, ''); g.ligBrouillon++; n++;
+    return i;
+  };
+  nouvelles.forEach(x => {
+    if (!etq[x.e] || !etq[x.e].attente || !etq[x.e].ouverte) return;
+    const t = frais[x.i - 1], titre = paEstTitre_(t) ? plTexte_(t[PA_G.colChantier - 1]) : '';
+    if (titre && !g.titres.some(l => plTexte_(g.valeurs[l - 1][PA_G.colChantier - 1]) === titre)) {
+      const i = inserer(t, PA_TITRE_FOND, PA_TEXTE.noir);
+      g.titres.push(i + 1); g.gras[i][PA_G.colChantier - 1] = 'bold'; g.couleurs[i][N] = PA_TITRE_FOND;
+    }
+    const i = inserer(frais[x.i], PA_FOND.blanc, PA_TEXTE.gris), prevue = srEstPrevue_(frais[x.i][N]);
+    for (let k = 0; k < PA_G.nbGauche; k++) if (PA_SANS_NUMERO_MODIFIABLES.indexOf(k + 1) < 0) g.fonds[i][k] = PA_FOND.programme;
+    g.notes[i] = prevue ? PA_PREVUE_AIDE : PA_ATTENTE_AIDE; if (prevue) g.fonds[i][N] = PA_FOND_PREVUE;
+    g.numeros[g.numeros.length - 2] = x.e;
+  });
+  return n;
 }
 // PLANNING 1.9 — LA GRILLE DIT-ELLE BIEN LES SÉRIES OUVERTES DU REGISTRE ? Une série créée (ou annulée) par l'appli n'est pas une
 // frappe : rien ne relance le calcul. Cette comparaison, peu coûteuse (deux lectures), est faite à l'ouverture du Sheet et à
@@ -5564,10 +5653,15 @@ function pagPresenter_(sh, migration) {
   if (sh.getMaxColumns() < nbCol) sh.insertColumnsAfter(sh.getMaxColumns(), nbCol - sh.getMaxColumns());
   // (planning 1.12) une grille d'avant avait une colonne de plus à gauche : ce qui dépasse à droite des semaines est retiré (cet
   // onglet n'est qu'un dessin : rien ne s'y garde)
+  // (planning 1.24) les largeurs : seulement pour un onglet qui vient d'être créé, ou une vraie grille d'avant (ses colonnes changent de
+  // rôle). Une ligne de titres abîmée, remise par « Vérifier l'atelier », ne touche aucune largeur.
+  const poserLargeurs = !migration || sh.getMaxColumns() > nbCol;
   if (migration && sh.getMaxColumns() > nbCol) sh.deleteColumns(nbCol + 1, sh.getMaxColumns() - nbCol);
   if (sh.getMaxRows() < lignes) sh.insertRowsAfter(sh.getMaxRows(), lignes - sh.getMaxRows());
-  PA_LARGEURS.forEach((l, i) => sh.setColumnWidth(i + 1, l));
-  sh.setColumnWidths(PA_G.colJour1, 5 * PA_SEMAINES, PA_LARGEUR_JOUR);
+  if (poserLargeurs) {
+    PA_LARGEURS.forEach((l, i) => sh.setColumnWidth(i + 1, l));
+    sh.setColumnWidths(PA_G.colJour1, 5 * PA_SEMAINES, PA_LARGEUR_JOUR);
+  }
   sh.setFrozenColumns(PA_G.nbGauche);                    // (Franck peut en figer moins : le programme n'y revient pas)
   const tout = sh.getRange(1, 1, lignes, nbCol), jours = sh.getRange(1, PA_G.colJour1, lignes, 5 * PA_SEMAINES);
   tout.setFontSize(9).setVerticalAlignment('middle').setWrap(false);
@@ -7233,7 +7327,7 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   for (let k = 0; k < l.length; k++) if (typeof l[k] === 'string') l[k] = l[k].replace(/^[=+\s]+/, '');
   reg.sh.appendRow(l);      // (une opération entière chez Google : la ligne ne peut pas tomber sur celle que l'appli ajoute au même moment)
   SpreadsheetApp.flush();
-  return { ok: true, etiquette: etiquette, prevue: prevue, message: (prevue ? 'Série prévue notée (sans numéro) : ' : 'Série ajoutée : ') + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
+  return { ok: true, etiquette: etiquette, prevue: prevue, serie: { chantier: chantier.valeur, type: type.valeur, precision: precision, semaine: semaine, heures: heures, qte: qte, cdt: cdtB }, message: (prevue ? 'Série prévue notée (sans numéro) : ' : 'Série ajoutée : ') + chantier.valeur + ' — ' + type.valeur + (precision ? ' — ' + precision : '')
     + (prevue ? '. Elle reste prévue tant que tu ne la lances pas : ok dans sa case « N° ».' : '. Son numéro arrive tout seul, en 10 à 20 minutes (plus vite : page « Séries » de l’appli, bouton « Numéroter… »).')
     + (horsListe ? ' ℹ « ' + chantier.valeur + ' » n’est pas dans la liste des chantiers : gardé tel quel, sans numéro de chantier.' : ''), horsListe: horsListe };
 }
@@ -7351,7 +7445,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       if (!ligneB0 && nl === 1 && nc === 1 && c1 === PA_G.colCdt && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]) && (effacee === undefined || paEstBrouillon_(effacee))) ligneB0 = l1;
       if (ligneB0 && nl === 1 && l1 === ligneB0) {
         // LA LIGNE « ➕ » : rien n'est écrit dans SÉRIES avant « ok » — pas de verrou à attendre, pas de recalcul (le dessin d'une
-        // autre frappe recopie ces cases telles qu'il les lit). « ok » / « prévue » dans « N° » passe par le verrou, plus bas.
+        // autre frappe recopie ces cases telles qu'il les lit). « ok » / « prévue » dans « N° » : juste en dessous (pagOk_).
         if (nc === 1 && c1 === PA_G.colCdt) {
           const v = saisie[0][0], c = paEstBrouillon_(v) ? paCdtBrouillon_(v) : paCdtPropre_(v);
           sh.getRange(ligneB0, PA_G.colCdt).setValue(paTexteBrouillon_(c));
@@ -7380,6 +7474,18 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
           cleG = pagFileGAjouter_(entreeG);
         }
       }
+    }
+    // ── (planning 1.24) « ok » (ou « prévue ») DANS « N° » : accusé tout de suite, série écrite dans SÉRIES sans attendre le verrou du
+    // dessin, grille redessinée ensuite (pagOk_). Ce que Google dit avoir été TAPÉ compte, pas seulement ce que montre la case : un
+    // dessin en cours (celui du « ok » d'avant) a pu la remettre à blanc, ou déplacer la ligne « ➕ », avant la photo.
+    if (!dansJours && grilleOk && saisie && !surTitre && nl === 1 && nc === 1 && c1 === PA_G.colNumero && l1 >= lig1) {
+      const vu = plNorm_(saisie[0][0]), tape = seule ? plNorm_(tapee) : vu, estMot = m => m === 'ok' || (!!m && paMotPrevue_(m)), videAvant = plTexte_(effacee) === '';
+      const ligneP = paLigneBrouillon_(tete, lig1), base = { aujourdhui: aujourdhui, t0: t0, rect: rect, dire: dire };
+      if (ligneP && l1 === ligneP && vu === PA_ATTENTE) return 'déjà reçue';      // (« ok » tapé deux fois : le premier est en route)
+      const mot = l1 === ligneP && estMot(vu) ? vu : (vu !== tape && estMot(tape) && videAvant ? tape : '');
+      if (ligneP && mot) return pagOk_(ss, sh, Object.assign(base, { ligne: ligneP, contenu: tete[ligneP - 1], prevue: mot !== 'ok' }));
+      // « ok » dans le N° d'une série PRÉVUE : elle est reconnue par ce que Google dit avoir été remplacé (« prévue a3f9 »), jamais par sa place
+      if (tape === 'ok' && srEstPrevue_(effacee)) return pagOk_(ss, sh, Object.assign(base, { ligne: vu === 'ok' ? l1 : 0, lancer: srEtiquetteDeNumero_(effacee) }));
     }
     const tVerrou = new Date().getTime();
     verrou = LockService.getDocumentLock();
@@ -7475,12 +7581,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
           sh.getRange(ligneB, PA_G.colCdt).setValue(paTexteBrouillon_(c));
           return 'brouillon';
         }
-        const motB = nc === 1 && c1 === PA_G.colNumero && saisie ? plNorm_(saisie[0][0]) : '', prevueB = !!motB && paMotPrevue_(motB);
-        if (motB === 'ok' || prevueB) {      // (planning 1.17) « prévue » : la série est notée sans numéro
-          const cree = pagCreerSerie_(ss, sh.getRange(ligneB, 1, 1, PA_G.nbGauche).getValues()[0], aujourdhui, { prevue: prevueB });
-          if (cree.ok) { srgCalculer_(ss, aujourdhui, { saisie: rect, brouillonVide: true }); dire(cree.message); return { creee: cree.etiquette }; }
-          refaire(); dire('Série pas créée : ' + cree.message); return { refus: [cree.message], brouillon: true };
-        }
+        // (planning 1.24) « ok » / « prévue » dans « N° » : déjà traité plus haut, avant ce verrou (pagOk_)
         let blanches = true;
         for (let c = c1; c < c1 + nc; c++) if (PA_BROUILLON_SAISIE.indexOf(c) < 0) blanches = false;
         if (blanches) return 'brouillon';
@@ -7491,11 +7592,6 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       if (nl === 1 && nc === 1 && l1 >= lig1 && saisie) {
         const vuN = plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]);
         let etiquette = srEtiquetteDeNumero_(vuN);
-        // (planning 1.17) « ok » tapé dans le N° d'une série PRÉVUE : elle est lancée (son N° devient « ⏳… », le serveur la numérote).
-        // Elle est reconnue par ce que Google dit avoir été remplacé (« prévue a3f9 ») : jamais par sa place.
-        if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && srEstPrevue_(effacee)) {
-          const l = pagLancerPrevue_(ss, srEtiquetteDeNumero_(effacee), aujourdhui); refaire(); dire(l.message); return { lancee: l.ok ? srEtiquetteDeNumero_(effacee) : '' };
-        }
         // (relecture 1.17) « ok » collé, ou Google n'a pas dit ce que la case contenait : rien n'est lancé au hasard, et c'est dit
         if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && effacee === undefined && ligneB > 0 && l1 < ligneB) {
           refaire(); dire('Rien n’a été lancé : tape ok à la main dans la case « N° » de la série prévue (sans copier-coller), une seule case à la fois.'); return 'ok sans ancienne valeur';
@@ -7635,6 +7731,125 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     return 'erreur';
   }
   finally { if (verrou) verrou.releaseLock(); PL_MEMO = memoAvant; }
+}
+// ══════════════════════════════════════════════════════════
+// (planning 1.24, demande de Franck du 16/12/2026) « OK » SANS ATTENDRE. Avant : rien ne se voyait tant que la série n'était pas écrite
+// ET toute la grille redessinée (une dizaine de secondes, plus l'attente du verrou quand plusieurs « ok » se suivent). Maintenant :
+//   1. L'ACCUSÉ : « ⏳ » dans N°, la ligne en gris ;
+//   2. LA CRÉATION dans SÉRIES, tout de suite, sous un verrou À PART (celui du script), tenu une ou deux secondes : elle n'attend donc
+//      jamais un dessin en cours. Dès cet instant la série est écrite pour de bon : il n'y a pas de file, rien ne peut se perdre. Une
+//      ligne est AJOUTÉE (jamais déplacée) : c'est déjà ce que fait le serveur de l'appli, à tout moment, pendant les calculs ;
+//   3. LA LIGNE montre sa vraie étiquette (« ⏳a3f9 »), et une ligne « ➕ » vide est prête juste en dessous pour la série suivante ;
+//   4. LE DESSIN de la grille, sous le verrou du document, qui range la série dans le groupe de son type. Plusieurs « ok » de suite :
+//      un dessin commencé après la création la montre déjà, les suivants ne refont rien.
+//   o = { ligne, contenu (les cases de gauche de la ligne « ➕ »), prevue, lancer (l'étiquette d'une série prévue à lancer), aujourdhui, t0, rect, dire }
+// ══════════════════════════════════════════════════════════
+const PA_OK = { creationMs: 10000, dessinMs: 18000, cle: 'PA_DESSIN' };
+function pagOk_(ss, sh, o) {
+  const heure = () => new Date().getTime(), dire = o.dire, mesures = { accuse: 0, creation: 0, affichage: 0, verrou: 0, calcul: 0 };
+  let verrou = null, fait = null, t = heure();
+  const etape = nom => { const x = heure(); mesures[nom] = x - t; t = x; };
+  // la ligne redevient ce qu'elle était (la série n'est pas créée, ou pas lancée) : ce qui est tapé sur la ligne « ➕ » y reste
+  const rendre = () => { if (o.lancer) pagPoserNumero_(sh, o.ligne, o.lancer, srTextePrevue_(o.lancer), PA_TEXTE.noir); else pagRendreBrouillon_(sh); };
+  try {
+    if (o.ligne) {
+      try {
+        sh.getRange(o.ligne, 1, 1, PA_G.nbGauche).setFontColor(PA_TEXTE.gris);
+        sh.getRange(o.ligne, PA_G.colNumero).setValue(PA_ATTENTE);
+        SpreadsheetApp.flush();
+      } catch (err) { /* l'accusé n'est qu'un signe */ }
+    }
+    mesures.accuse = heure() - o.t0; t = heure();
+    verrou = LockService.getScriptLock();
+    if (!verrou.tryLock(PA_OK.creationMs)) { verrou = null; rendre(); dire('Plusieurs « ok » à la fois : celui-ci n’est pas pris, rien n’a été créé. Retape-le.'); return 'occupé'; }
+    fait = o.lancer ? pagLancerPrevue_(ss, o.lancer, o.aujourdhui) : pagCreerSerie_(ss, o.contenu, o.aujourdhui, { prevue: o.prevue });
+    const ecrite = heure();
+    etape('creation');
+    if (!fait.ok) {
+      rendre();
+      dire(o.lancer ? fait.message : 'Série pas créée : ' + fait.message);
+      return o.lancer ? { lancee: '' } : { refus: [fait.message], brouillon: true };
+    }
+    const rendu = o.lancer ? { lancee: o.lancer } : { creee: fait.etiquette };
+    const montrer = () => (o.lancer ? pagPoserNumero_(sh, o.ligne, o.lancer, o.lancer, PA_TEXTE.gris) : pagMontrerCreee_(sh, o.contenu, fait, o.aujourdhui));
+    try { montrer(); } catch (err) { console.error('prévision atelier, ok, affichage :', err && err.message); }
+    etape('affichage');
+    verrou.releaseLock(); verrou = null;
+    dire(fait.message);
+    // ── LE DESSIN ──
+    const plusTard = () => { dire(fait.message + ' Sa ligne reste grise : la grille sera rangée à ta prochaine saisie.'); return rendu; };
+    const doc = LockService.getDocumentLock();
+    if (!doc.tryLock(15000)) return plusTard();
+    verrou = doc;
+    etape('verrou');
+    let dernier = 0, store = null;
+    try { store = PropertiesService.getDocumentProperties(); dernier = Number(store.getProperty(PA_OK.cle)) || 0; } catch (err) { dernier = 0; }
+    if (dernier > ecrite) return rendu;      // le dessin d'un autre « ok », commencé après cette création, l'a déjà rangée
+    if (heure() - o.t0 > PA_OK.dessinMs) return plusTard();      // Google coupe une frappe à 30 secondes
+    // un dessin commencé avant la création a pu passer par-dessus la ligne grise : la ligne « ➕ » est alors remise à neuf
+    if (!o.lancer) { try { montrer(); } catch (err) { console.error('prévision atelier, ok, affichage :', err && err.message); } }
+    const debut = heure(), r = srgCalculer_(ss, o.aujourdhui, { saisie: o.rect, entier: true });
+    if (r && !r.pasDessine) { try { if (store) store.setProperty(PA_OK.cle, String(debut)); } catch (err) { /* un dessin de plus, rien d'autre */ } }
+    etape('calcul');
+    return rendu;
+  } catch (err) {
+    const raison = String(err && err.message).slice(0, 80);
+    console.error('prévision atelier, ok :', err && err.message);
+    if (fait && fait.ok) { dire('La série est bien enregistrée dans ' + SR_ONGLETS.series + ', mais la grille n’a pas pu être redessinée (' + raison + '). Menu « Vérifier l’atelier ».'); return 'erreur'; }
+    try { rendre(); } catch (e2) { /* le dessin suivant la remettra */ }
+    dire('Ton « ok » n’a pas pu être pris (' + raison + '). Retape-le ; s’il est refusé encore, menu « Vérifier l’atelier ».');
+    return 'erreur';
+  }
+  finally { if (verrou) { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } pagMesure_('ok', o.t0, mesures); }
+}
+// La ligne « ➕ » d'une photo des cases de gauche, par son signe seulement (la dernière) : sa ligne, ou 0
+function pagLignePlus_(v) { let b = 0; (v || []).forEach((r, i) => { if (i >= PA_G.ligCharge && paEstBrouillon_(r[PA_G.colCdt - 1])) b = i + 1; }); return b; }
+function pagGauche_(sh) { return sh.getRange(1, 1, Math.max(1, sh.getLastRow()), PA_G.nbGauche).getValues(); }
+// « ok » refusé : ce qui est tapé sur la ligne « ➕ » reste, le « ⏳ » s'en va
+function pagRendreBrouillon_(sh) {
+  const l = pagLignePlus_(pagGauche_(sh));
+  if (!l) return;
+  sh.getRange(l, 1, 1, PA_G.nbGauche).setFontColor(PA_TEXTE.noir);
+  sh.getRange(l, PA_G.colNumero).clearContent();
+}
+// La case « N° » d'une série prévue que l'on lance. Elle est retrouvée par son étiquette (un dessin a pu la remettre), sinon à la ligne
+// de la frappe si elle porte encore le « ⏳ » de l'accusé. Rien d'autre n'est écrit nulle part.
+function pagPoserNumero_(sh, ligne, etiquette, texte, couleur) {
+  const v = pagGauche_(sh), n = r => (r || [])[PA_G.colNumero - 1], i = v.findIndex((r, k) => k >= PA_G.ligCharge && srEtiquetteDeNumero_(n(r)) === etiquette);
+  const l = i > -1 ? i + 1 : (ligne && (plTexte_(n(v[ligne - 1])) === PA_ATTENTE || plNorm_(n(v[ligne - 1])) === 'ok') ? ligne : 0);
+  if (!l) return false;
+  sh.getRange(l, 1, 1, PA_G.nbGauche).setFontColor(couleur);
+  sh.getRange(l, PA_G.colNumero).setValue(texte);
+  SpreadsheetApp.flush();
+  return true;
+}
+// LA SÉRIE QUI VIENT D'ÊTRE CRÉÉE, montrée sans calcul : sa ligne (en gris) prend la place de la ligne « ➕ », et une ligne « ➕ » vide
+// est posée juste en dessous, avec ses listes de choix. Un type qui n'était pas encore dans la grille : sa ligne de titre aussi, pour
+// que la ligne « ➕ » soit déjà à sa place définitive (le dessin ne la déplacera pas sous les doigts de Franck).
+// Rien n'est touché si la série est déjà dans la grille, ni si la ligne « ➕ » porte autre chose que ce qui vient d'être créé.
+function pagMontrerCreee_(sh, contenu, fait, aujourdhui) {
+  const v = pagGauche_(sh), N = PA_G.colNumero - 1, x = fait.serie;
+  if (v.some((r, i) => i >= PA_G.ligCharge && srEtiquetteDeNumero_(r[N]) === fait.etiquette)) return 'déjà là';
+  const L = pagLignePlus_(v);
+  if (!L) return 'pas de ligne';
+  const net = c => srIso_(c) || plTexte_(c), cle = r => JSON.stringify(PA_BROUILLON_SAISIE.map(c => net(r[c - 1])).concat(paEstBrouillon_(r[PA_G.colCdt - 1]) ? paCdtBrouillon_(r[PA_G.colCdt - 1]) : paCdtPropre_(r[PA_G.colCdt - 1])));
+  if (cle(v[L - 1]) !== cle(contenu)) {      // Franck y tape déjà la suivante : on ne touche à rien (le dessin montrera la série créée)
+    if (plTexte_(v[L - 1][N]) === PA_ATTENTE) { sh.getRange(L, 1, 1, PA_G.nbGauche).setFontColor(PA_TEXTE.noir); sh.getRange(L, PA_G.colNumero).clearContent(); }
+    return 'autre';
+  }
+  const titre = paTitreType_(x.type), nouveau = !v.some((r, i) => i >= PA_G.ligCharge && paEstTitre_(r) && plTexte_(r[PA_G.colChantier - 1]) === titre);
+  const plus = nouveau ? 2 : 1, large = PA_G.nbGauche + 5 * PA_SEMAINES;
+  if (sh.getMaxRows() < L + plus) sh.insertRowsAfter(sh.getMaxRows(), 50);
+  sh.getRange(L, 1, 1, large).copyTo(sh.getRange(L + plus, 1, 1, large));
+  const vide = new Array(PA_G.nbGauche).fill(''); vide[PA_G.colCdt - 1] = PA_BROUILLON;
+  sh.getRange(L + plus, 1, 1, PA_G.nbGauche).setValues([vide]).setFontColor(PA_TEXTE.noir);
+  const gauche = new Array(PA_G.nbGauche).fill('');
+  [[PA_G.colCdt, x.cdt], [PA_G.colChantier, x.chantier], [PA_G.colType, x.type], [PA_G.colDesignation, x.precision], [PA_G.colDelai, paDelaiCourt_(x.semaine, aujourdhui)], [PA_G.colQte, x.qte], [PA_G.colHeures, x.heures],
+    [PA_G.colNumero, fait.prevue ? srTextePrevue_(fait.etiquette) : fait.etiquette]].forEach(c => { gauche[c[0] - 1] = c[1]; });
+  sh.getRange(L + plus - 1, 1, 1, PA_G.nbGauche).setValues([gauche]).setFontColor(PA_TEXTE.gris).setFontWeight('normal');
+  if (nouveau) pagRemettreTitre_(sh, L, titre, { l1: L, l2: L, c1: 1, c2: large });
+  SpreadsheetApp.flush();
+  return 'montrée';
 }
 // L'ACCUSÉ DE RÉCEPTION (planning 1.9) : dès la frappe, avant d'attendre son tour, les cases tapées montrent l'initiale en
 // majuscule, en GRIS, sur la couleur du gars (« reçue, pas encore écrite »). Le dessin d'après l'écriture la remet en noir.
