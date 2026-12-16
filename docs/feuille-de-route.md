@@ -5,6 +5,13 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 sexdecies. 16/12/2026 (nuit) : planning 1.22 dans ton dossier
+
+- **Planning 1.21 en production** (recollé par toi) : conducteurs ✅, grille à jour. Tu corriges toi-même deux noms dans l'appli, et tu poses la formule de la colonne E.
+- **Planning 1.22** (branche `lot-30`, dans `chantier-pro-lot16`) : une ligne de titre par type dans PRÉVISION ATELIER ; plus d'erreur « file de gauche » dans le journal de `verifierPublication` ; le gris d'une saisie de gauche s'en va une fois écrite. Empreintes : publication `462eb9ba79`, planning `04a7e9a91f`. Relecture indépendante faite, corrigée.
+- **À faire par Franck** : recoller la 1.22 (`docs/production-planning.md`, encadré « Planning 1.22 »), « Vérifier l'atelier », puis publier la semaine (colonne E remplie d'abord).
+- **Attendu de Franck** : la durée des saisies (Exécutions), les essais de `docs/essais-1-19.md`.
+
 ## 0 quindecies. 16/12/2026 (soir) : planning 1.21 dans ton dossier
 
 - **Planning 1.21** (branche `lot-29`, dans `chantier-pro-lot16`) : le N° d'un chantier est lu au début de son nom quand la colonne E de l'appli est vide ; c'était la cause de la colonne « Cdt » vide. LISTES n'est plus jamais renommée ni effacée. Empreintes : publication `4bbfd92171`, planning `95ed6a7fba`.
