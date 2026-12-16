@@ -2,6 +2,15 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.24 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **« ok » et « prévue »** (ligne « ➕ » ou série prévue) : « ⏳ » et la ligne grise s'affichent avant tout le reste ; la série est écrite dans SÉRIES sans attendre qu'un dessin de la grille se termine ; une ligne « ➕ » vide est prête juste en dessous ; la grille est rangée ensuite, une seule fois pour plusieurs « ok ».
+  - **Largeurs de colonnes** : le programme ne change plus une largeur réglée à la main dans PRÉVISION ATELIER ou SÉRIES, même par « Vérifier l'atelier ». Il règle seulement une colonne qu'il vient de créer, et un jour trop étroit pour deux initiales longues, remis ensuite à la largeur d'avant.
+- **Pourquoi** : retours de Franck du 16/12 sur la 1.23.
+- **Vitesse** (faux Google, 60 séries ouvertes) : « ⏳ » après 6 échanges avec Google ; avant, il fallait en attendre 65 à 71. Le rangement complet reste aussi long qu'avant.
+- **Comment déployer** : publication d'abord, puis planning, F5, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.24 »).
+
 ## Planning 1.23 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (PRÉVISION ATELIER seulement) :

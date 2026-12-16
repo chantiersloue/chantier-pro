@@ -3176,6 +3176,83 @@ test('(1.24) le passage des 10 minutes entre la création et le dessin, puis plu
   egal([b.attente().length, p.pa().lignes.filter(x => String(x[G.colNumero - 1]).indexOf('⏳') === 0).length, b.lb(), p.ctx.pagAJour_(p.ss).ok], [2, 2, p.pa().lignes.length, true]);
   egal([liste(b.lb(), G.colChantier), liste(b.lb(), G.colType), liste(b.lb() - 1, G.colChantier), p.erreurs()], [true, true, false, []]);
 });
+// pendant que SÉRIES reçoit la ligne (2 à 3 secondes chez Google) : ce que Franck tape à ce moment, avec sa propre exécution
+const pendantCreation = (p, fn) => { p.g.surAppel = nom => { if (nom === 'Sheet.appendRow') { p.g.surAppel = null; fn(); } }; };
+const frapperEn = (p, b, l, c, v) => { const x = b.sh.getRange(l, c); x.setValue(v); return p.ctx.pagSurEdition_(p.ss, b.sh, x, String(v), undefined); };
+test('(1.24, relecture) la série suivante tapée sous la ligne « ➕ » pendant la création passe sur la nouvelle ligne « ➕ » ; aussi si le type est nouveau, ou si un autre dessin passe à ce moment ; une case changée sur la ligne « ➕ » aussi', () => {
+  ['Huisseries', 'Plinthes'].forEach(type => [false, true].forEach(dessin => {
+    const p = installe(), b = brouillon111(p), G = b.G;
+    b.remplir('LES LILAS', type, 'Bât. A', '50', 12);
+    const l = b.lb();
+    pendantCreation(p, () => {
+      egal([frapperEn(p, b, l + 1, G.colChantier, 'LES TILLEULS'), frapperEn(p, b, l + 1, G.colCdt, 'Paul')], ['brouillon', 'brouillon']);
+      if (dessin) p.calculer({ entier: true });
+      b.sh.getRange(l, G.colQte).setValue(8);
+    });
+    okPlus(p, b);
+    const plus = p.pa().lignes[b.lb() - 1];
+    egal([b.attente().length, plus[G.colChantier - 1], plus[0], plus[G.colQte - 1], plus[G.colType - 1], b.lb()], [1, 'LES TILLEULS', '➕ Paul', 8, '', p.pa().lignes.length], type + ' ' + dessin);
+    egal([p.pa().textes[b.lb() + ':2'], p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [NOIR, true, []]);
+  }));
+});
+test('(1.24, relecture) un dessin qui remet sur la ligne « ➕ » la série déjà créée : elle en est retirée, même quand ce « ok » n’a plus de dessin à faire ; pas de deuxième série plus tard', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12);
+  p.g.pendantVerrou = () => {
+    [[G.colChantier, 'LES LILAS'], [G.colType, 'Huisseries'], [G.colDesignation, 'Bât. A'], [G.colDelai, '50'], [G.colHeures, 12]].forEach(c => b.sh.getRange(b.lb(), c[0]).setValue(c[1]));
+    p.g.maintenant += 1000; p.g.proprietesDoc.PA_DESSIN = String(p.g.maintenant); p.g.maintenant += 1000;
+  };
+  okPlus(p, b);
+  egal([b.attente().length, p.pa().lignes[b.lb() - 1].slice(1, 9).filter(x => x !== '' && x !== undefined), p.erreurs()], [1, [], []]);
+});
+test('(1.24, relecture) « Cdt » tapé en dernier puis « ok » aussitôt (le signe « ➕ » est couvert) : la série est créée, avec son conducteur', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12);
+  const l = b.lb(); b.sh.getRange(l, G.colCdt).setValue('Paul'); const x = b.sh.getRange(l, G.colNumero); x.setValue('ok');
+  egal(p.ctx.pagSurEdition_(p.ss, b.sh, b.sh.getRange(l, G.colCdt), 'Paul', '➕'), 'brouillon');
+  p.ctx.pagSurEdition_(p.ss, b.sh, x, 'ok', undefined);
+  egal([b.attente().length, b.attente()[0][32], b.lb(), p.pa().lignes[b.lb() - 1][0], p.ctx.pagAJour_(p.ss).ok, p.erreurs()], [1, 'Paul', p.pa().lignes.length, '➕', true, []]);
+});
+test('(1.24, relecture) un « ok » retapé sur une case qui porte déjà son étiquette ne crée pas la série suivante ; les lignes ont bougé : aucune autre série ne reçoit le « ⏳ »', () => {
+  const p = installe(), b = brouillon111(p), G = b.G;
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12); okPlus(p, b);
+  b.remplir('LES TILLEULS', 'Plinthes', 'Bât. B', '50', 12);
+  p.g.journal.length = 0;
+  const l = ligneN(p, b.attente()[0][0]);
+  egal([p.ctx.pagSurEdition_(p.ss, b.sh, b.sh.getRange(l, G.colNumero), 'ok', undefined), b.attente().length], ['déjà reçue', 1]);
+  assert.ok(/retape ok/.test(p.toasts().join(' ')), j(p.toasts()));
+  // l'accusé, donné avec une ligne qui n'est plus la bonne
+  const faux = p.ligne('B0103'), vus = [];
+  p.g.surAppel = () => { if (numeroDe(p, faux) !== 'B0103') vus.push(numeroDe(p, faux)); };
+  p.ctx.pagOk_(p.ss, b.sh, { ligne: faux, contenu: [], aujourdhui: '2026-11-19', t0: p.g.maintenant, rect: null, dire: () => {} }); p.g.surAppel = null;
+  egal([vus, numeroDe(p, faux), p.erreurs()], [[], 'B0103', []]);
+});
+test('(1.24, relecture) grille pas rangée (verrou occupé) : le passage des 10 minutes la range ; « ok » sur une prévue déjà numérotée : la grille montre son numéro', () => {
+  const p = installe(), b = brouillon111(p), G = b.G, [pub] = publication(p), etat = { semaines: {}, echecs: {} };
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. A', '50', 12);
+  p.g.verrouOccupe = true; okPlus(p, b); p.g.verrouOccupe = false;
+  const e = b.attente()[0][0];
+  egal([p.ctx.pagAJour_(p.ss).ok, p.pa().textes[ligneN(p, e) + ':2']], [false, GRIS_T]);
+  pub.pubAtelier_(p.ss, etat);
+  egal([p.ctx.pagAJour_(p.ss).ok, ligneN(p, e), p.pa().textes[ligneN(p, e) + ':2'], pub.pubAtelier_(p.ss, etat)], [true, 12, NOIR, '']);
+  b.remplir('LES LILAS', 'Huisseries', 'Bât. B', '50', 12); okPlus(p, b, 'prévue');
+  const s = p.series.lignes[p.series.lignes.length - 1], prevue = s[0], l = ligneN(p, prevue);
+  s[0] = 'B0201'; s[4] = 'à planifier';
+  const x = b.sh.getRange(l, G.colNumero); x.setValue('ok');
+  egal([p.ctx.pagSurEdition_(p.ss, b.sh, x, 'ok', prevue), p.ligne('B0201') > 0, ligneN(p, prevue), p.erreurs()], [{ lancee: '' }, true, 0, []]);
+});
+test('(1.24, relecture) une colonne insérée par erreur dans la grille, un titre effacé dans SÉRIES : « Vérifier l’atelier » répare sans remettre les largeurs du programme', () => {
+  const p = installe(), ss = p.ss, sh = ss.getSheetByName(PA), se = ss.getSheetByName('SÉRIES');
+  p.ctx.plgVerifierAtelier_(ss);
+  for (let k = 1; k <= 33; k++) se.setColumnWidth(k, 300 + k);
+  for (let k = 1; k <= 132; k++) sh.setColumnWidth(k, 60 + k);
+  se.getRange(1, 31).setValue(''); se.getRange(1, 33).setValue(''); se.getRange(1, 26).setValue('');
+  p.pa().maxColonnes = 133; p.pa().lignes.forEach(r => r.splice(2, 0, ''));
+  p.ctx.plgVerifierAtelier_(ss); p.ctx.plgVerifierAtelier_(ss);
+  const attendu = []; for (let k = 1; k <= 132; k++) attendu.push(60 + k);
+  egal([attendu.map((x, i) => sh.getColumnWidth(i + 1)), p.ligne('B0012') > 0, p.pa().maxColonnes], [attendu, true, 132]);
+  egal([26, 31, 33].map(k => se.getColumnWidth(k)), [326, 331, 333]);
+});
 test('planning 1.24 — une largeur réglée à la main reste : à gauche, dans les jours et dans SÉRIES, après une frappe, « Vérifier l’atelier », une ligne de titres abîmée, la nuit ; seul un jour trop étroit pour « +Pa+T » est élargi, puis remis à SA largeur', () => {
   const p = installe(), ss = p.ss, sh = ss.getSheetByName(PA), se = ss.getSheetByName('SÉRIES');
   p.ctx.plgVerifierAtelier_(ss);

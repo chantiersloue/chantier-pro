@@ -1173,9 +1173,10 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const texte = v => (typeof v === 'number' ? String(pvCentieme_(v)) : (typeof v === 'string' ? plTexte_(v) : (srIso_(v) || plTexte_(v))));
   const force = !!(options && options.force);
   const ancienne = avantLignes >= PA_G.ligCharge && !paDisposition_(avant);
-  // (planning 1.24) une grille d'une VRAIE ancienne disposition a une colonne de plus ; sinon c'est un titre abîmé : les largeurs ne sont pas touchées
-  const migree = ancienne && sh.getMaxColumns() > g.nbCol;
-  if (ancienne) { try { pagPresenter_(sh, true); } catch (err) { console.error('prévision atelier, nouvelle disposition :', err && err.message); } }
+  // (planning 1.24) une VRAIE grille d'avant (planning 1.11) se reconnaît à sa 13e colonne, « Alerte » ; sinon (titre abîmé, colonne
+  // insérée par erreur) les largeurs ne sont pas touchées
+  const migree = ancienne && avant.some((r, i) => i >= PA_G.ligCharge - 1 && plTexte_(r[PA_G.nbGauche]) === 'Alerte');
+  if (ancienne) { try { pagPresenter_(sh, true, migree); } catch (err) { console.error('prévision atelier, nouvelle disposition :', err && err.message); } }
   // la ligne « ➕ » : ce que Franck y a tapé (chantier, type, désignation, délai, heures) est remis tel quel, où que soit la ligne
   let brouillonAvant = -1;
   const reprendreBrouillon = ligne => {
@@ -1316,11 +1317,18 @@ function pagDessiner_(ss, aujourdhui, c, options) {
       // (des cases de cette ligne où rien ne se tape portent quelque chose : elle est réécrite, pour les remettre à blanc)
       const ailleurs = lue.some((v, k) => k + 1 !== PA_G.colCdt && k + 1 !== PA_G.colNumero && PA_BROUILLON_SAISIE.indexOf(k + 1) < 0 && texte(v) !== '') || (avant[b] || []).slice(PA_G.nbGauche).some(v => texte(v) !== '');
       plusIntacte = !tout && b === g.ligBrouillon - 1 && b === nb - 1 && !ailleurs;
-      // un « ⏳ » ou un « ok » qui était déjà là au début de ce passage : sa frappe l'a lu depuis longtemps, il s'en va
-      if (plusIntacte && texte(lue[PA_G.colNumero - 1]) && texte((avant[b] || [])[PA_G.colNumero - 1]) === texte(lue[PA_G.colNumero - 1])) sh.getRange(b + 1, PA_G.colNumero).clearContent();
+      // un « ok » est en route (« ⏳ ») : ce qui est déjà tapé juste en dessous, pour la série suivante, reste (pagMontrerCreee_ le reprend)
+      if (plusIntacte && texte(lue[PA_G.colNumero - 1]) === PA_ATTENTE) derniere = nb;
+      // un « ok » qui était déjà là au début de ce passage : sa frappe l'a lu depuis longtemps, il s'en va. Un « ⏳ » reste (relecture) :
+      // la série est en train d'être créée, l'effacer ferait retaper « ok »
+      else if (plusIntacte && texte(lue[PA_G.colNumero - 1]) && texte((avant[b] || [])[PA_G.colNumero - 1]) === texte(lue[PA_G.colNumero - 1])) sh.getRange(b + 1, PA_G.colNumero).clearContent();
     } catch (err) { console.error('prévision atelier, ligne ➕ :', err && err.message); }
   }
   const zone = sh.getRange(1, 1, nb, g.nbCol), nbJours = g.nbCol - PA_G.nbGauche;
+  // (planning 1.10) LA LARGEUR DES JOURS : seules les colonnes dont le contenu vient de changer de longueur sont réglées. (planning 1.24)
+  // Plus rien n'est remis de force, même par « Vérifier l'atelier » : une largeur réglée à la main reste. Réglées AVANT d'écrire la
+  // grille (qui les retient) : un passage coupé entre les deux ne laisse pas une colonne trop étroite pour toujours.
+  largeurs.regler.forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (err) { console.error('prévision atelier, largeur des jours :', err && err.message); } });
   // « Vérifier l'atelier » (force) : les cases des jours redeviennent du texte brut (un collage avec son format aurait pu en faire des formules)
   if (force) {
     try { sh.getRange(1, PA_G.colJour1, sh.getMaxRows(), nbJours).setNumberFormat('@'); sh.getRange(1, PA_G.colFaite, sh.getMaxRows(), 1).setNumberFormat('@'); }
@@ -1357,9 +1365,6 @@ function pagDessiner_(ss, aujourdhui, c, options) {
       sh.getRange(g.lig1, PA_G.colJour1, Math.max(1, sh.getMaxRows() - g.lig1 + 1), nbJours).setHorizontalAlignment('center');
     } catch (err) { console.error('prévision atelier, alignement :', err && err.message); }
   }
-  // (planning 1.10) LA LARGEUR DES JOURS : seules les colonnes dont le contenu vient de changer de longueur sont réglées. (planning 1.24)
-  // Plus rien n'est remis de force, même par « Vérifier l'atelier » : une largeur réglée à la main reste.
-  largeurs.regler.forEach(x => { try { sh.setColumnWidth(x[0], x[1]); } catch (err) { console.error('prévision atelier, largeur des jours :', err && err.message); } });
   // (planning 1.9) LES TRAITS entre les semaines : remis sur les lignes de la saisie ; partout à « Vérifier l'atelier »
   try { if (force || etendu || ancienne) pagTraits_(sh); else if (bande && bande.l2 >= bande.l1) pagTraits_(sh, bande.l1, bande.l2); }
   catch (err) { console.error('prévision atelier, traits :', err && err.message); }
@@ -1445,8 +1450,10 @@ function pagAJour_(ss) {
     if (k) vues[k] = [PA_G.colChantier, PA_G.colType, PA_G.colDesignation, PA_G.colDelai, PA_G.colFaite].map(c => plTexte_(grille[i][c - 1])).join('|') + (srEstPrevue_(n) ? '|prévue' : '');
   }
   const cles = Object.keys(voulues).sort();
-  const ok = entetes >= 0 && !aFermer && cles.length === Object.keys(vues).length && cles.every(k => vues[k] === voulues[k]);
-  return { ok: ok, signature: plEmpreinte_(JSON.stringify(cles.map(k => [k, voulues[k]])) + '|' + aFermer), manquantes: cles.filter(k => vues[k] === undefined) };
+  // (planning 1.24) un « ok » a créé sa série sans pouvoir ranger la grille (pagMarquer_) : elle est à refaire
+  const me = ss.getSheetByName(PA_ONGLETS.memoire), marquee = !!me && me.getMaxColumns() >= PA_M.colAttente && plTexte_(me.getRange(1, PA_M.colAttente).getValue()) === '1';
+  const ok = entetes >= 0 && !aFermer && !marquee && cles.length === Object.keys(vues).length && cles.every(k => vues[k] === voulues[k]);
+  return { ok: ok, signature: plEmpreinte_(JSON.stringify(cles.map(k => [k, voulues[k]])) + '|' + aFermer + (marquee ? '|1' : '')), manquantes: cles.filter(k => vues[k] === undefined) };
 }
 // (planning 1.11) La ligne des titres de la grille est-elle celle d'aujourd'hui ? (valeurs = la grille, ou sa partie gauche)
 function paDisposition_(valeurs) {
@@ -1586,14 +1593,14 @@ function pagHauteurs_(sh, g, avant, toutes) {
   if (poses.length) { poses.forEach(l => sh.setRowHeightsForced(l, 1, PA_HAUTEURS.titre)); noms(poses).setFontSize(PA_TAILLES.titre); }
 }
 // La présentation fixe de la grille (largeurs, colonnes figées, texte brut dans les cases des jours, traits entre les semaines)
-function pagPresenter_(sh, migration) {
+function pagPresenter_(sh, migration, migree) {
   const nbCol = PA_G.nbGauche + 5 * PA_SEMAINES, lignes = 400;
   if (sh.getMaxColumns() < nbCol) sh.insertColumnsAfter(sh.getMaxColumns(), nbCol - sh.getMaxColumns());
   // (planning 1.12) une grille d'avant avait une colonne de plus à gauche : ce qui dépasse à droite des semaines est retiré (cet
   // onglet n'est qu'un dessin : rien ne s'y garde)
   // (planning 1.24) les largeurs : seulement pour un onglet qui vient d'être créé, ou une vraie grille d'avant (ses colonnes changent de
   // rôle). Une ligne de titres abîmée, remise par « Vérifier l'atelier », ne touche aucune largeur.
-  const poserLargeurs = !migration || sh.getMaxColumns() > nbCol;
+  const poserLargeurs = !migration || !!migree;
   if (migration && sh.getMaxColumns() > nbCol) sh.deleteColumns(nbCol + 1, sh.getMaxColumns() - nbCol);
   if (sh.getMaxRows() < lignes) sh.insertRowsAfter(sh.getMaxRows(), lignes - sh.getMaxRows());
   if (poserLargeurs) {

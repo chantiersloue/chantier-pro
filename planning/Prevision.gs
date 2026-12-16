@@ -420,9 +420,9 @@ function pvgInstaller_(ss) {
       se.getRange(2, SR_P.heuresFiche, n, 1).setNumberFormat('0.##');
       se.getRange(2, SR_P.quantites, n, 2).setNumberFormat('@');
       se.getRange(2, SR_P.heures, n, 4).setNumberFormat('0.##');
-      se.getRange(2, SR_P.precision, n, 1).setNumberFormat('@'); se.setColumnWidth(SR_P.precision, 220);
+      se.getRange(2, SR_P.precision, n, 1).setNumberFormat('@'); srLargeur_(se, SR_P.precision, 220);
       se.getRange(2, SR_P.calcul, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([PV_MODES.fiche, PV_MODES.forfait], true).setAllowInvalid(true).build());
-      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100], [SR_P.reste, 100]].forEach(x => se.setColumnWidth(x[0], x[1]));
+      [[SR_P.heuresFiche, 110], [SR_P.quantites, 150], [SR_P.calcul, 110], [SR_P.heures, 110], [SR_P.jours, 100], [SR_P.places, 100], [SR_P.reste, 100]].forEach(x => srLargeur_(se, x[0], x[1]));
       se.getRange(1, SR_P.heures, se.getMaxRows(), 4).protect().setDescription('Séries : prévision de charge, écrite par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : présentation de la prévision incomplète (' + err.message + ').'); }
     faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : les huit colonnes de la prévision de charge sont ajoutées à droite (heures de la fiche, quantités, calcul ; heures, jours, jours placés, reste à placer ; précision).');
@@ -433,7 +433,7 @@ function pvgInstaller_(ss) {
       const manque = SR_P.reste - se.getMaxColumns();
       if (manque > 0) se.insertColumnsAfter(se.getMaxColumns(), manque);
       se.getRange(1, SR_P.reste).setValue(titreReste).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
-      try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); se.setColumnWidth(SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
+      try { se.getRange(2, SR_P.reste, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0.##'); srLargeur_(se, SR_P.reste, 100); } catch (err) { /* présentation seulement */ }
       faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Reste à placer » est ajoutée à droite de « Jours placés ».');
     } else if (lu !== titreReste) {
       faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne à droite de « Jours placés » est déjà occupée (« ' + lu.slice(0, 30) + ' ») : le « Reste à placer » n’y est pas écrit. Déplace cette colonne plus à droite, puis relance l’installation.');
@@ -444,7 +444,7 @@ function pvgInstaller_(ss) {
       const manqueP = SR_P.precision - se.getMaxColumns();
       if (manqueP > 0) se.insertColumnsAfter(se.getMaxColumns(), manqueP);
       se.getRange(1, SR_P.precision).setValue(titreP).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
-      try { se.getRange(2, SR_P.precision, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('@'); se.setColumnWidth(SR_P.precision, 220); } catch (err) { /* présentation seulement */ }
+      try { se.getRange(2, SR_P.precision, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('@'); srLargeur_(se, SR_P.precision, 220); } catch (err) { /* présentation seulement */ }
       faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : la colonne « Précision (bâtiment, étage, zone) » est ajoutée à droite de « Reste à placer » (l’appli la remplit pour les nouvelles fiches ; tape-la pour les séries déjà là).');
     } else if (luP !== titreP) {
       faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne à droite de « Reste à placer » est déjà occupée (« ' + luP.slice(0, 30) + ' ») : la « Précision » n’y est pas écrite. Déplace cette colonne plus à droite, puis relance l’installation.');

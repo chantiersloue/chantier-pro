@@ -800,6 +800,9 @@ function srgInstaller_(ss) {
 //   3. un AVERTISSEMENT (jamais un blocage) sur les colonnes grisées ;
 //   4. la colonne « Matériaux » est cachée.
 // Rend les lignes du bilan ([] si tout y était déjà).
+// (planning 1.24) La largeur d'une colonne ajoutée : seulement si elle a encore celle que Google donne à une colonne neuve (100).
+// Un titre effacé par erreur, puis remis par « Vérifier l'atelier », ne touche pas à la largeur réglée par Franck.
+function srLargeur_(sh, colonne, largeur) { if (sh.getColumnWidth(colonne) === 100) sh.setColumnWidth(colonne, largeur); }
 function srgSuivi_(ss) {
   const se = ss.getSheetByName(SR_ONGLETS.series), faits = [];
   if (!se) return faits;
@@ -811,7 +814,7 @@ function srgSuivi_(ss) {
       if (lus.every(x => !x)) {
         se.getRange(1, SR_X.suiviPortes, 1, SR_X_TITRES.length).setValues([SR_X_TITRES]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
         se.getRange(2, SR_X.suiviPortes, Math.max(1, se.getMaxRows() - 1), SR_X_TITRES.length).setNumberFormat('@');
-        try { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) se.setColumnWidth(k, 190); } catch (err) { /* largeur par défaut */ }
+        try { for (let k = SR_X.suiviPortes; k <= SR_X.nb; k++) srLargeur_(se, k, 190); } catch (err) { /* largeur par défaut */ }
         faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : quatre colonnes ajoutées tout à droite (le suivi des commandes de portes et de vitrage, écrit par le programme ; le type de portes et de vitrage à commander).');
       } else if (lus.some((x, i) => x !== SR_X_TITRES[i])) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes AA à AD portent déjà autre chose. Vide leurs titres (ligne 1), puis relance « Vérifier l’atelier » : '
         + 'sans elles, les cases à cocher des commandes ne sont pas posées.');
@@ -830,7 +833,7 @@ function srgSuivi_(ss) {
       if (!lu) {
         se.getRange(1, x[0]).setValue(SR_Q_TITRES[i]).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
         se.getRange(2, x[0], Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat(x[3]).setBackground('#FFFFFF');
-        try { se.setColumnWidth(x[0], 150); } catch (err) { /* largeur par défaut */ }
+        try { srLargeur_(se, x[0], 150); } catch (err) { /* largeur par défaut */ }
         faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : colonne ' + x[1] + ' « ' + SR_Q_TITRES[i] + ' » ajoutée tout à droite (' + x[2] + ' de ' + 'PRÉVISION ATELIER' + ').');
       } else if (lu !== SR_Q_TITRES[i]) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne ' + x[1] + ' porte déjà autre chose. Vide son titre (ligne 1), puis relance « Vérifier l’atelier » : '
         + 'sans elle, ' + x[4] + ' ne se tape pas dans ' + 'PRÉVISION ATELIER' + '.');
