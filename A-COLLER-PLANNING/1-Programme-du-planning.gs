@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte b76046f76d
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 04a7e9a91f
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -6030,7 +6030,8 @@ function cagSurEdition_(ss, sh, plage) {
     try { derniere = props.getProperty(CA_FRAPPE) === marque; aRefaire = aRefaire || props.getProperty(CA_A_REFAIRE) === '1'; } catch (err) { /* rien */ }
     let recalcule = false;
     if (aRefaire && (derniere || (gauche && gauche.lourd)) && ss.getSheetByName(SR_ONGLETS.series)) {
-      try { srgCalculer_(ss, aujourdhui); recalcule = true; props.deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
+      // (planning 1.22) les rectangles des saisies de la prévision écrites ici : leur gris « reçue » s'en va avec ce dessin
+      try { srgCalculer_(ss, aujourdhui, gauche && gauche.lourd ? { saisie: gauche.rects } : undefined); recalcule = true; props.deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
     } else if (aRefaire) { try { props.setProperty(CA_A_REFAIRE, '1'); } catch (err) { /* rien */ } }
     const lignes = r.lignes.slice();
     if (gauche && gauche.refus.length) lignes.push(PA_ONGLETS.prevision + ', pas pris : ' + gauche.refus.slice(0, 3).join(' ; ') + '.');
@@ -7368,6 +7369,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     verrou = LockService.getDocumentLock();
     if (!verrou.tryLock(15000)) {
       verrou = null;
+      if (surTitre) { dire('C’est la ligne de titre d’un type de séries : rien ne s’y écrit (elle sera remise au prochain dessin).'); return 'titre'; }
       // (relecture) le passage qui tenait le verrou a pu écrire cette saisie pendant l'attente : elle n'est plus en file, rien à dire
       if (cle) { const f = pagFileLire_(lundi0, new Date().getTime()); if (f && !f.some(e => e.cle === cle)) return 'déjà écrite'; }
       if (cleG) {
@@ -7384,8 +7386,10 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     const attenteVerrou = new Date().getTime() - tVerrou;
     if (surTitre) {
       // les lignes ont pu bouger pendant l'attente : alors toute la grille est remise (la case tapée n'est plus sur le titre)
-      const voulu = paTitreVoulu_(tete, l1 - 1);
-      if (!voulu || !memes(tete, gauche(Math.max(1, sh.getLastRow())))) refaire();
+      // (relecture) la saisie touche la colonne « N° » : le signe vient peut-être d'être COLLÉ sur une série (il ne se voit pas). Rien ne
+      // dit alors si la ligne est un titre ou une série : toute la grille est refaite d'après SÉRIES
+      const voulu = paTitreVoulu_(tete, l1 - 1), surNumero = c1 <= PA_G.colNumero && c1 + nc - 1 >= PA_G.colNumero;
+      if (surNumero || !voulu || !memes(tete, gauche(Math.max(1, sh.getLastRow())))) refaire();
       else pagRemettreTitre_(sh, l1, voulu, rect);
       dire('C’est la ligne de titre d’un type de séries : rien ne s’y écrit.');
       return 'titre';
@@ -7728,7 +7732,7 @@ function pagRemettreTitre_(sh, ligne, texte, rect) {
   if (dansJours) pagTraits_(sh, ligne, ligne);
 }
 // (relecture) LA FILE DE GAUCHE VIDÉE PAR UN AUTRE PASSAGE (une frappe dans le calendrier, qui tient le verrou) : sinon, une saisie
-// mise en file pendant ce temps attendrait la frappe suivante dans la prévision. Rend { faits, refus, lourd } ou null (rien en file).
+// mise en file pendant ce temps attendrait la frappe suivante dans la prévision. Rend { faits, refus, lourd, rects } ou null (rien en file).
 function pagViderFileG_(ss, aujourdhui) {
   const sh = ss.getSheetByName(PA_ONGLETS.prevision);
   if (!sh || sh.getLastRow() < PA_G.ligSemaines) return null;
@@ -7738,7 +7742,7 @@ function pagViderFileG_(ss, aujourdhui) {
   pagFileRetirer_(liste.map(e => e.cle));
   const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x)) || liste.some(pagSurUnTitre_);
   if (!lourd) pagRemettreGauche_(sh, cellules);
-  return { faits: fait.faits, refus: fait.refus, lourd: lourd };
+  return { faits: fait.faits, refus: fait.refus, lourd: lourd, rects: liste.map(e => e.rect) };
 }
 // (planning 1.19) LA MESURE : la durée de chaque étape d'une frappe, dans le journal des exécutions (Apps Script → Exécutions)
 function pagMesure_(quoi, t0, m) {

@@ -2912,7 +2912,7 @@ test('(1.19, relecture) une saisie de gauche mise en file pendant une frappe dan
   egal(saisirG(p, 'B0012', 'colHeures', 30), 'en file');
   p.g.verrouOccupe = false;
   k.taper('Paul M.', '2026-11-27', 'C');
-  egal([fileG(p).length, p.serie('B0012')[31]], [0, 30]);
+  egal([fileG(p).length, p.serie('B0012')[31], p.pa().textes[p.ligne('B0012') + ':' + p.G.colHeures]], [0, 30, NOIR]);
   egal(p.erreurs(), []);
 });
 
@@ -2948,12 +2948,38 @@ test('(1.22) une frappe SUR un titre (un jour, le nom, le signe caché, la case 
     assert.ok(p.toasts().length === 1 && /ligne de titre/.test(p.toasts()[0]), j(p.toasts()));
     propre122(p, 12, 'ÉTAGÈRES');
   });
-  egal([calculs, j(p.series.lignes) === series, j(p.sem('2026-S48').lignes) === semaines, file(p), fileG(p), p.erreurs()], [0, true, true, [], [], []]);
+  // … un recalcul seulement pour « N° » (deux frappes ici) : voir le test suivant
+  egal([calculs, j(p.series.lignes) === series, j(p.sem('2026-S48').lignes) === semaines, file(p), fileG(p), p.erreurs()], [2, true, true, [], [], []]);
+  // le verrou est occupé : le message est le même, rien n'est mis en file
+  p.g.verrouOccupe = true; p.g.journal.length = 0;
+  const o = sh.getRange(12, p.col('2026-11-25')); o.setValue('p');
+  egal([p.ctx.pagSurEdition_(p.ss, sh, o, 'p'), /ligne de titre/.test(p.toasts().join('')), file(p)], ['titre', true, []]);
+  p.g.verrouOccupe = false; p.calculer(); egal(p.pa().lignes[11].filter(v => v !== ''), ['ÉTAGÈRES', '▾']);
   // une série arrive pendant l'attente du verrou (les lignes glissent) : la grille entière est remise, aucune série n'est couverte par un titre
   const c = sh.getRange(12, p.col('2026-11-25')); c.setValue('p');
   p.g.pendantVerrou = () => { p.series.lignes.push(['B0104', 'LES LILAS', 'Huisseries', '2026-S49', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0004-aaaa', '']); p.calculer(); };
   egal(p.ctx.pagSurEdition_(p.ss, sh, c, 'p'), 'titre');
   egal([titres122(p), p.ligne('B0012'), p.ligne('B0104'), p.ligne('B0103')], [[[10, 'HUISSERIES'], [13, 'ÉTAGÈRES']], 11, 12, 14]);
+});
+test('(1.22, relecture) le signe invisible d’un titre COLLÉ sur une série (sa case « N° », ou toute la ligne de titre) : la série revient dans la grille', () => {
+  const p = installe(), sh = p.ss.getSheetByName(PA);
+  p.series.lignes.push(SERIE('B0104', 'LES LILAS', 'Huisseries', '2026-S49')); p.calculer();
+  const avant = j(p.pa().lignes), series = j(p.series.lignes);
+  [[p.G.colNumero, 1], [1, 132]].forEach(x => {
+    const c = sh.getRange(11, x[0], 1, x[1]);
+    c.setValues(sh.getRange(10, x[0], 1, x[1]).getValues());
+    egal(p.ctx.pagSurEdition_(p.ss, sh, c, undefined, undefined), 'titre');
+    egal([j(p.pa().lignes) === avant, j(p.series.lignes) === series, p.ligne('B0012')], [true, true, 11]);
+  });
+  egal(p.erreurs(), []);
+});
+test('(1.22, relecture) une saisie de gauche en file, écrite par une frappe dans le calendrier des absences : son gris s’en va aussi', () => {
+  const p = installe();
+  p.g.verrouOccupe = true; egal(saisirG(p, 'B0012', 'colHeures', 28), 'en file'); p.g.verrouOccupe = false;
+  const r = p.ctx.pagViderFileG_(p.ss, '2026-11-19');
+  egal([r.lourd, r.rects.length], [true, 1]);
+  p.ctx.srgCalculer_(p.ss, '2026-11-19', { saisie: r.rects });
+  egal([p.de('B0012', 'colHeures'), p.pa().textes[p.ligne('B0012') + ':' + p.G.colHeures]], [28, NOIR]);
 });
 test('(1.22) la poignée tirée PAR-DESSUS un titre : initiales, conducteur, heures vont aux séries du dessus et du dessous ; le titre est remis, sans gris', () => {
   const p = installe(), sh = p.ss.getSheetByName(PA);

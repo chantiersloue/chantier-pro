@@ -411,7 +411,8 @@ function cagSurEdition_(ss, sh, plage) {
     try { derniere = props.getProperty(CA_FRAPPE) === marque; aRefaire = aRefaire || props.getProperty(CA_A_REFAIRE) === '1'; } catch (err) { /* rien */ }
     let recalcule = false;
     if (aRefaire && (derniere || (gauche && gauche.lourd)) && ss.getSheetByName(SR_ONGLETS.series)) {
-      try { srgCalculer_(ss, aujourdhui); recalcule = true; props.deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
+      // (planning 1.22) les rectangles des saisies de la prévision écrites ici : leur gris « reçue » s'en va avec ce dessin
+      try { srgCalculer_(ss, aujourdhui, gauche && gauche.lourd ? { saisie: gauche.rects } : undefined); recalcule = true; props.deleteProperty(CA_A_REFAIRE); } catch (err) { console.error('calendrier, recalcul :', err && err.message); }
     } else if (aRefaire) { try { props.setProperty(CA_A_REFAIRE, '1'); } catch (err) { /* rien */ } }
     const lignes = r.lignes.slice();
     if (gauche && gauche.refus.length) lignes.push(PA_ONGLETS.prevision + ', pas pris : ' + gauche.refus.slice(0, 3).join(' ; ') + '.');

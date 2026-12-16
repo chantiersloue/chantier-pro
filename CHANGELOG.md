@@ -2,6 +2,16 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.22 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **PRÉVISION ATELIER, une ligne de titre par type** (« HUISSERIES », « GAINES TECHNIQUES »…) : fine, sur fond gris bleu, sans rien dans les jours. Les « ⏳ » et les « prévue » ont leur titre « SANS NUMÉRO » ; la ligne « ➕ » reste en bas. Un titre n'est pas une série : il ne compte nulle part, la poignée passe par-dessus, et une frappe dessus est retirée aussitôt.
+  - **Le gris « reçue »** d'une case de gauche (heures, délai, désignation) s'en va dès que la saisie est écrite ; depuis la 1.19, il pouvait rester.
+  - **Journal de `verifierPublication`** : plus d'erreur « file de gauche (lecture) » (le programme de publication, projet à part, n'a pas de propriétés du document ; il ne les cherche plus).
+- **Pourquoi** : retours de Franck du 16/12.
+- **Vitesse** (faux Google, 60 séries) : une initiale demande autant d'échanges avec Google qu'avant ; une saisie à gauche, 1 ou 2 de plus sur une centaine.
+- **Comment déployer** : publication d'abord, puis planning, F5, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.22 »).
+
 ## Planning 1.21 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :
