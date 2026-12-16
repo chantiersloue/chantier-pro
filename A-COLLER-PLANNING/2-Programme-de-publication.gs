@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 462eb9ba79
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 3e162f12f1
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.22';
+const PL_VERSION = 'Planning Loué 1.23';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -4129,16 +4129,16 @@ const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#D9C3E8', '#F7A8C4', '#8F
 // impression en noir et blanc ; il n'est posé que sur les cases VIDES de la semaine du délai (une initiale garde la couleur du gars)
 // fenetre (planning 1.11) : un orange pâle, sur les jours encore nécessaires avant la semaine du délai ; faite : gris moyen
 const PA_FOND = { ferie: '#E0E0E0', delai: '#FFD400', fenetre: '#FFDDB5', faite: '#B7B7B7', enCours: '#1F4E79', blanc: '#FFFFFF', inconnu: '#DDDDDD', programme: '#F3F3F3', alerte: '#F6A543' };
-// (planning 1.22, demande de Franck du 16/12/2026) UNE LIGNE DE TITRE PAR TYPE (« HUISSERIES », « GAINES TECHNIQUES »…), fine, sans rien dans
-// les jours. Sa case « N° » porte un signe (écrit de la couleur du fond : il ne se voit pas) : c'est à lui que les programmes la
+// (planning 1.22, demande de Franck du 16/12/2026) UNE LIGNE DE TITRE PAR TYPE (« HUISSERIES », « GAINES TECHNIQUES »…), sans rien dans
+// les jours. (planning 1.23) 30 % plus haute (16 → 21 points d'écran), son texte un peu plus grand (9 → 11). Sa case « N° » porte un signe (écrit de la couleur du fond : il ne se voit pas) : c'est à lui que les programmes la
 // reconnaissent, jamais à son texte. Ce n'est ni un numéro ni une étiquette : elle ne compte nulle part comme une série.
-const PA_TITRE_SIGNE = '▾', PA_TITRE_FOND = '#DCE3EC', PA_TITRE_ATTENTE = 'SANS NUMÉRO', PA_HAUTEURS = { ligne: 21, titre: 16 };
+const PA_TITRE_SIGNE = '▾', PA_TITRE_FOND = '#DCE3EC', PA_HAUTEURS = { ligne: 21, titre: 21 }, PA_TAILLES = { ligne: 9, titre: 11 };
 function paTitreType_(type) { return plTexte_(type).toUpperCase() || 'SANS TYPE'; }
 function paEstTitre_(ligne) { return plTexte_((ligne || [])[PA_G.colNumero - 1]) === PA_TITRE_SIGNE; }
 // Le titre que doit porter la ligne i (à partir de 0) d'une photo de la grille : celui de la série qui la suit ; '' s'il n'y en a pas
 function paTitreVoulu_(v, i) {
   const r = (v || [])[i + 1] || [], n = plTexte_(r[PA_G.colNumero - 1]), lu = srLireNumero_(n);
-  return lu && !lu.reste ? paTitreType_(r[PA_G.colType - 1]) : (srEtiquetteDeNumero_(n) ? PA_TITRE_ATTENTE : '');
+  return (lu && !lu.reste) || srEtiquetteDeNumero_(n) ? paTitreType_(r[PA_G.colType - 1]) : '';
 }
 const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888', faite: '#434343' };
 const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
@@ -4578,9 +4578,7 @@ function paGrille_(o) {
     valeurs[i][PA_G.colChantier - 1] = texte; gras[i][PA_G.colChantier - 1] = 'bold';
     valeurs[i][PA_G.colNumero - 1] = PA_TITRE_SIGNE; couleurs[i][PA_G.colNumero - 1] = PA_TITRE_FOND;
   };
-  let typeAvant = null;
-  series.forEach(x => {
-    if (plNorm_(x.type) !== typeAvant) { typeAvant = plNorm_(x.type); titrer(paTitreType_(x.type)); }
+  const dessinerSerie = x => {
     const i = ligne(), delai = plTexte_(x.delai), places = (o.placements && o.placements[x.numero]) || [], faite = plTexte_(x.faite);
     numeros.push(x.numero);
     const codeDe = nom => { const g = parNom[plNorm_(nom)]; return g ? g.code : plTexte_(nom).slice(0, 3); };
@@ -4641,11 +4639,9 @@ function paGrille_(o) {
         else if (fenetre[jour]) fonds[i][c] = PA_FOND.fenetre;
       }
     });
-  });
+  };
   // (planning 1.11) LES SÉRIES TAPÉES DANS LE PLANNING, qui attendent leur numéro (le serveur de l'appli le donne à son passage)
-  // (planning 1.22) sous leur propre titre : sans lui, elles sembleraient du dernier type
-  if ((o.enAttente || []).length) titrer(PA_TITRE_ATTENTE);
-  (o.enAttente || []).forEach(x => {
+  const dessinerAttente = x => {
     const i = ligne(), etq = plTexte_(x.etiquette), delaiA = plTexte_(x.delai);
     // (planning 1.12) elle se place avant son numéro : ses jours sont lus sous son étiquette
     const placesA = srLireAttente_(etq) ? ((o.placements && o.placements[etq]) || []) : [], codeA = nom => { const g = parNom[plNorm_(nom)]; return g ? g.code : plTexte_(nom).slice(0, 3); }, codesA = [];
@@ -4675,6 +4671,23 @@ function paGrille_(o) {
         else if (delaiA && code === delaiA) fonds[i][c] = PA_FOND.delai;
       }
     });
+  };
+  // (planning 1.23, demande de Franck du 16/12/2026) LES SÉRIES SANS NUMÉRO (« ⏳ » et prévues) sont dans le groupe de LEUR type, après
+  // les séries numérotées de ce type, par délai (sans délai : en bas), puis dans l'ordre de SÉRIES
+  const delaiDe = x => plTexte_(x.delai) || '9999';
+  const toutes = series.map((x, k) => ({ x: x, sans: 0, rang: k })).concat((o.enAttente || []).map((x, k) => ({ x: x, sans: 1, rang: k })));
+  toutes.sort((a, b) => {
+    const ra = rangDe(a.x), rb = rangDe(b.x), ta = plNorm_(a.x.type), tb = plNorm_(b.x.type);
+    if (ra !== rb) return ra - rb;
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    if (a.sans !== b.sans) return a.sans - b.sans;
+    const da = a.sans ? delaiDe(a.x) : '', db = b.sans ? delaiDe(b.x) : '';      // (les numérotées sont déjà triées : leur rang suffit)
+    return da < db ? -1 : da > db ? 1 : a.rang - b.rang;
+  });
+  let typeAvant = null;
+  toutes.forEach(e => {
+    if (plNorm_(e.x.type) !== typeAvant) { typeAvant = plNorm_(e.x.type); titrer(paTitreType_(e.x.type)); }
+    if (e.sans) dessinerAttente(e.x); else dessinerSerie(e.x);
   });
   // … et LA LIGNE « ➕ » : le brouillon d'une nouvelle série. Ce que Franck y a tapé est remis tel quel par pagDessiner_.
   let ligBrouillon = 0;
@@ -5531,13 +5544,16 @@ function pagChoixBrouillon_(ss, sh, ligne, titres) {
   if (lig1 && ligne > lig1 && noms.length && (titres || []).length) sh.getRangeList(titres.map(l => paColonneA1_(PA_G.colCdt) + l)).clearDataValidations();
   return true;
 }
-// (planning 1.22) les lignes de titre, fines ; une ligne qui n'en est plus une reprend la hauteur des autres. avant = la grille d'avant.
+// (planning 1.22) les lignes de titre : leur hauteur et la taille de leur texte ; une ligne qui n'en est plus une reprend celles des
+// autres. avant = la grille d'avant.
 function pagHauteurs_(sh, g, avant, toutes) {
   const etaient = [];
   (avant || []).forEach((r, i) => { if (paEstTitre_(r)) etaient.push(i + 1); });
-  if (toutes) sh.setRowHeights(g.lig1, Math.max(g.valeurs.length, (avant || []).length) - g.lig1 + 1, PA_HAUTEURS.ligne);
-  else etaient.filter(l => g.titres.indexOf(l) < 0).forEach(l => sh.setRowHeights(l, 1, PA_HAUTEURS.ligne));
-  g.titres.filter(l => toutes || etaient.indexOf(l) < 0).forEach(l => sh.setRowHeightsForced(l, 1, PA_HAUTEURS.titre));
+  const n = Math.max(g.valeurs.length, (avant || []).length) - g.lig1 + 1, partis = etaient.filter(l => l >= g.lig1 && g.titres.indexOf(l) < 0), poses = g.titres.filter(l => toutes || etaient.indexOf(l) < 0);
+  const noms = lignes => sh.getRangeList(lignes.map(l => paColonneA1_(PA_G.colChantier) + l));
+  if (toutes) { sh.setRowHeights(g.lig1, n, PA_HAUTEURS.ligne); sh.getRange(g.lig1, PA_G.colChantier, n, 1).setFontSize(PA_TAILLES.ligne); }
+  else if (partis.length) { partis.forEach(l => sh.setRowHeights(l, 1, PA_HAUTEURS.ligne)); noms(partis).setFontSize(PA_TAILLES.ligne); }
+  if (poses.length) { poses.forEach(l => sh.setRowHeightsForced(l, 1, PA_HAUTEURS.titre)); noms(poses).setFontSize(PA_TAILLES.titre); }
 }
 // La présentation fixe de la grille (largeurs, colonnes figées, texte brut dans les cases des jours, traits entre les semaines)
 function pagPresenter_(sh, migration) {

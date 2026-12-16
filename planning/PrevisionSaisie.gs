@@ -806,8 +806,8 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         if (c1 === PA_G.colNumero && plNorm_(saisie[0][0]) === 'ok' && effacee === undefined && ligneB > 0 && l1 < ligneB) {
           refaire(); dire('Rien n’a été lancé : tape ok à la main dans la case « N° » de la série prévue (sans copier-coller), une seule case à la fois.'); return 'ok sans ancienne valeur';
         }
-        // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à sa place — les
-        // lignes en attente sont juste au-dessus de la ligne « ➕ », dans l'ordre de SÉRIES — et à son chantier et son type
+        // l'étiquette vient d'être effacée dans « N° » (la photo est prise après la frappe) : la ligne est reconnue à l'étiquette que
+        // Google dit avoir été effacée, sinon à ce qu'elle montre
         if (!etiquette && c1 === PA_G.colNumero && plTexte_(saisie[0][0]) === '' && ligneB > 0 && l1 < ligneB) {
           // (planning 1.12, critique du plan) jamais par sa PLACE (une ligne a pu recevoir son numéro depuis le dernier dessin) : par
           // l'étiquette que Google dit avoir été effacée, sinon par ce que la ligne montre — chantier, type ET désignation (deux
@@ -1049,7 +1049,7 @@ function pagRemettreTitre_(sh, ligne, texte, rect) {
   if (dansJours) { const c = Math.max(rect.c1, PA_G.colJour1); sh.getRange(ligne, c, 1, rect.c2 - c + 1).clearContent(); }
   sh.getRange(ligne, 1, 1, PA_G.nbGauche + 5 * PA_SEMAINES).setBackground(PA_TITRE_FOND).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
   sh.getRange(ligne, 1, 1, PA_G.nbGauche).setValues([gauche]);
-  sh.getRange(ligne, PA_G.colChantier).setFontWeight('bold');
+  sh.getRange(ligne, PA_G.colChantier).setFontWeight('bold').setFontSize(PA_TAILLES.titre);
   sh.getRange(ligne, PA_G.colNumero).setFontColor(PA_TITRE_FOND);
   if (dansJours) pagTraits_(sh, ligne, ligne);
 }

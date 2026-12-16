@@ -294,7 +294,7 @@ Les autres onglets (*Journal*, *Mails en attente*, *Envois*, *Planifiés*, *Sér
 - **Le délai** : « 51 », « s51 » ou une date = la semaine 51 la plus proche ; une année tapée est gardée (« 2027-s51 »). Effacé : la série descend en bas de son type, « sans délai ».
 - **Qté ✎** : un nombre seul ; il remplace à l'écran la quantité de la fiche sans l'effacer et ne calcule pas d'heures. **Heures ✎** : ta valeur l'emporte sur la fiche et sur le calcul ; efface-la et elles reviennent.
 <!-- 1.17 -->
-- **L'ordre des lignes** : par type (ordre réglable, chapitre 9.1), puis par délai. En bas : les « ⏳ » et les « prévue », puis la ligne « ➕ ».
+- **L'ordre des lignes** : par type (ordre réglable, chapitre 9.1), puis par délai ; les séries sans numéro (« ⏳ » et « prévue ») viennent après les autres de leur type. Tout en bas : la ligne « ➕ ».
 <!-- fin 1.17 -->
 - **Placer** : l'**initiale** du gars dans la case du jour (« t » ; deux gars : « t+k ») ; copier-coller et poignée acceptés. **Retirer** : efface la case. **Changer de gars** : tape l'autre initiale. Initiale **grise** = reçue, **noire** = écrite dans la semaine ; grise après une demi-minute : retape-la (le témoin dit « ⏳ 1 case(s) en attente »).
 - **Refusé, avec un message en bas de l'écran** : un jour passé (corrige dans l'onglet de la semaine), un férié, un vendredi sans fabrication, un gars absent toute la journée, une initiale inconnue, une case qui a déjà 3 travaux.

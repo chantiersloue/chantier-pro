@@ -2,6 +2,15 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.23 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (PRÉVISION ATELIER seulement) :
+  - **Les lignes de titre** sont 30 % plus hautes, leur texte un peu plus grand.
+  - **Les séries sans numéro** (« ⏳ » et prévues) sont dans le groupe de leur type, après les séries numérotées, par délai. Le titre « SANS NUMÉRO » disparaît. Elles se tapent, se placent, se lancent et s'annulent comme avant.
+- **Pourquoi** : retours de Franck du 16/12 sur la 1.22.
+- **Vitesse** (faux Google) : aucune frappe ne demande plus d'échanges qu'en 1.22.
+- **Comment déployer** : publication d'abord, puis planning, F5, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.23 »).
+
 ## Planning 1.22 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

@@ -180,7 +180,7 @@ function creerFaux(options = {}) {
       getConditionalFormatRules: () => f.regles.slice(), setConditionalFormatRules: r => { f.regles = r.slice(); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
       setColumnWidths: (c, nb, l) => { for (let i = 0; i < nb; i++) f.largeurs[c + i] = l; return f.api; },
-      getRangeList: liste => { const rl = tolerant({ setBorder: (...a) => { f.bordures.push({ liste: liste.slice(), a: a }); return rl; }, clearDataValidations: () => { f.sansListe = liste.slice(); return rl; } }, 'RangeList'); return rl; },
+      getRangeList: liste => { const rl = tolerant({ setBorder: (...a) => { f.bordures.push({ liste: liste.slice(), a: a }); return rl; }, clearDataValidations: () => { f.sansListe = liste.slice(); return rl; }, setFontSize: n => { liste.forEach(x => { const m = /^([A-Z]+)(\d+)$/.exec(x); if (!m) throw new Error('RangeList.setFontSize : une case à la fois dans le faux (' + x + ')'); f.tailles[m[2] + ':' + m[1].split('').reduce((s, c) => s * 26 + c.charCodeAt(0) - 64, 0)] = n; }); return rl; } }, 'RangeList'); return rl; },
       getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
       setRowHeightsForced: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
