@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 quindecies. 16/12/2026 (soir) : planning 1.21 dans ton dossier
+
+- **Planning 1.21** (branche `lot-29`, dans `chantier-pro-lot16`) : le N° d'un chantier est lu au début de son nom quand la colonne E de l'appli est vide ; c'était la cause de la colonne « Cdt » vide. LISTES n'est plus jamais renommée ni effacée. Empreintes : publication `4bbfd92171`, planning `95ed6a7fba`.
+- **À faire par Franck** : recoller la 1.21 (`docs/production-planning.md`, premier encadré) ; remplir la colonne E « N° » de l'onglet *Chantiers* avec la formule **avant** de publier la semaine (sans elle, « Mes chantiers » ne se remplit pas).
+- **Attendu de Franck** : le résultat de `verifierPublication`, la durée des saisies de la 1.19 (Exécutions), les essais de `docs/essais-1-19.md`.
+
 ## 0 quaterdecies. 16/12/2026 : planning 1.20 dans ton dossier
 
 - Planning 1.19 en production (recollé par toi le 16/12).
