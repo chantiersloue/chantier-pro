@@ -221,7 +221,7 @@ test('la liste des chantiers est recopiée de l’appli : chantiers non terminé
 test('la liste est écrite par-dessus l’ancienne puis le reste effacé : une liste plus courte ne laisse aucune ligne d’avant', () => {
   const m = monde();
   m.ctx.passageDeNuit();
-  m.g.onglet('APPLI', 'Chantiers').lignes.length = 3;      // il ne reste que deux chantiers dans l'appli
+  m.g.onglet('APPLI', 'Chantiers').lignes.slice(3).forEach(l => { l[2] = 'Terminé'; });      // deux chantiers en cours (1.21 : un chantier ABSENT de l'appli, lui, est gardé)
   m.ctx.passageDeNuit();
   const li = m.f('LISTES').lignes;
   egal(li.slice(1, 5).map(l => [l[0] || '', l[3] || '']), [['0501', '0501 CHANTIER TEST 1'], ['0502', '0502 CHANTIER TEST 2'], ['', 'Absent'], ['', 'Congés']]);
@@ -397,6 +397,35 @@ test('(1.20) la liste elle-même ne peut pas être écrite : les conducteurs des
   const infos = {}, lus = m.ctx.pubLireChantiersAppli_(infos);
   const faux = { getSheetByName: () => ({ getLastRow: () => 3, getMaxColumns: () => 26, getRange: (l, c) => ({ getValues: () => (c === 1 ? [['0501', 'X'], ['0502', 'Y']] : [[''], ['']]), setValue: () => {}, setValues: () => { throw new Error('plage protégée'); } }) }) };
   assert.ok(/colonne P de LISTES pas écrite : .*plage protégée/.test(m.ctx.pubConducteurs_(faux, lus, infos).probleme));
+});
+
+test('(1.21) COMME EN PRODUCTION : colonnes Statut et N° vides, le N° au début du nom, LISTES collée à la main → liste à jour, conducteurs en colonne P, noms de LISTES gardés ; le contrôle dit que la colonne E manque', () => {
+  const m = monde(), ap = m.g.onglet('APPLI', 'Chantiers').lignes, L = m.f('LISTES').lignes;
+  ap.splice(1, ap.length, ['501-CHANTIER TEST', 'VILLE', '', 'Franck ESSAI', '', ''], ['502-AUTRE', 'VILLE', '', 'Sébastien ESSAI', '', ''], ['510-NEUF', '', '', 'Franck ESSAI', '', '']);
+  L[1][0] = '501'; L[1][1] = 'CHANTIER TEST — VILLE'; L[1][2] = 'Court'; L[2][0] = '502'; L[2][1] = 'AUTRE — VILLE'; L[3][0] = '850'; L[3][1] = 'PARTI';
+  const t = m.ctx.verifierPublication();
+  assert.ok(/✅ Conducteurs \(LISTES, colonne P\) : 3 lu\(s\) dans Chantiers, 2 chantier\(s\)/.test(t), t);
+  assert.ok(/⚠ N° des chantiers : la colonne E de l’onglet Chantiers est vide sur 3 chantier\(s\)/.test(t), t);
+  L[1][13] = true; m.ctx.passagePublication();
+  egal([1, 2, 3, 4].map(i => [L[i][0], L[i][1], L[i][2], L[i][15]]), [['501', 'CHANTIER TEST — VILLE', 'Court', 'Franck ESSAI'], ['502', 'AUTRE — VILLE', '', 'Sébastien ESSAI'], ['510', 'NEUF', '', 'Franck ESSAI'], ['850', 'PARTI', '', '']]);
+  assert.ok(/à jour du .*\(4 chantiers\) ; gardés, mais absents de l’appli : 850$/.test(L[0][13]), L[0][13]);
+  const g2 = creerFaux({ classeurs: {}, actif: 'PLANNING' }); g2.classeurs = m.g.classeurs;
+  const o = charger(g2, ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'PrevisionAtelier.gs']);
+  egal(['501-CHANTIER TEST — VILLE', 'CHANTIER TEST — VILLE', '510-NEUF', '510 NEUF', 'INCONNU'].map(x => o.paConducteurDe_(o.pagConducteurs_(m.ss), x)), ['Franck', 'Franck', 'Franck', 'Franck', '']);
+});
+
+test('(1.21, relecture) deux chantiers du même N° : chacun SON conducteur, par le nom ; un conducteur tapé en colonne P pour un chantier que l’appli ne connaît pas (ou sans conducteur) n’est jamais effacé ; ni nom ni ligne perdus', () => {
+  const m = monde(), ap = m.g.onglet('APPLI', 'Chantiers').lignes, L = m.f('LISTES').lignes;
+  ap.splice(1, ap.length, ['100-DIVERS', '', '', 'Franck ESSAI', '', ''], ['100-PARTICULIERS', '', '', 'Sébastien ESSAI', '', ''], ['984-ERABLES', '', '', 'Franck ESSAI', '', ''], ['985-SANS CDT', '', '', '', '', ''], ['050-TOUT NEUF', '', '', 'Franck ESSAI', '', '']);
+  const noms = [['100', 'DIVERS — X', 'Div'], ['100', 'PARTICULIERS — Y', 'Part'], ['984', 'LES ÉRABLES — VILLE', ''], ['985', 'SANS CDT', ''], ['986', 'INCONNU', '']];
+  while (L.length < 6) L.push(L[3].map(() => ''));
+  noms.forEach((r, i) => { r.forEach((v, k) => { L[i + 1][k] = v; }); while (L[i + 1].length < 16) L[i + 1].push(''); });
+  L[4][15] = 'Paul M.'; L[5][15] = 'Paul M.';
+  const voulu = [['100', 'DIVERS — X', 'Div', 'Franck ESSAI'], ['100', 'PARTICULIERS — Y', 'Part', 'Sébastien ESSAI'], ['984', 'LES ÉRABLES — VILLE', '', 'Franck ESSAI'], ['985', 'SANS CDT', '', 'Paul M.'], ['986', 'INCONNU', '', 'Paul M.']];
+  const vue = () => L.slice(1).filter(r => r && (r[0] || r[1])).map(r => [r[0], r[1], r[2], String(r[15] || '')]);
+  m.ctx.verifierPublication(); egal(vue(), voulu);
+  [1, 2].forEach(() => { L[1][13] = true; m.ctx.passagePublication(); egal(vue(), [['050', 'TOUT NEUF', '', 'Franck ESSAI']].concat(voulu)); });
+  assert.ok(/gardés, mais absents de l’appli : 986$/.test(L[0][13]), L[0][13]);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

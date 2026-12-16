@@ -523,6 +523,25 @@ test('liste des chantiers recopiée de l’appli : non « Terminé », avec num�
   const l = R.plListeChantiers_(lignes, [{ numero: '901', court: 'Tilleuls' }, { numero: '850', court: 'Vieux' }]);
   egal(l, [{ numero: '90', nom: 'ÉCOLE DU BOURG', court: 'École', conducteur: 'Élise' }, { numero: '901', nom: 'LES TILLEULS', court: 'Tilleuls', conducteur: 'Franck' }, { numero: '903', nom: 'LES LILAS', court: '', conducteur: '' }]);
 });
+test('(1.21) colonne N° vide : le N° est pris au début du nom (« 901-… ») ; CE QUI EST DÉJÀ DANS LISTES N’EST NI RENOMMÉ NI EFFACÉ ; ce qui est sorti, en double, illisible ou différent est dit', () => {
+  egal(['901-FOYER TEST', '901 – FOYER TEST', '12-14 RUE DES PINS', 'SAV 901-2', '932-09 ET 10', '100'].map(x => { const d = R.plDecoupeChantier_(x, ''); return [d.numero, d.nom]; }),
+    [['901', 'FOYER TEST'], ['901', 'FOYER TEST'], ['', '12-14 RUE DES PINS'], ['', 'SAV 901-2'], ['932', '09 ET 10'], ['', '100']]);
+  egal([R.plDecoupeChantier_('901-FOYER TEST', 901), R.plDecoupeChantier_('901-FOYER TEST', '903')], [{ numero: '901', nom: 'FOYER TEST' }, { numero: '903', nom: '901-FOYER TEST' }]);
+  const ap = [['901-TILLEULS', 'V', '', 'Franck', '', 'T'], ['903-LILAS', '', '', 'Seb', '', ''], ['100-DIVERS', '', '', '', '', ''], ['100-PARTICULIERS', '', '', '', '', ''], ['0905-ORME', '', 'Terminé', '', '', ''], ['SANS NUMERO', '', '', '', '', ''], ['910-NEUF', '', '', '', '', '']];
+  const anc = [{ numero: '901', nom: 'LES TILLEULS — VILLE', court: '' }, { numero: 903, nom: 'LILASERAIE', court: 'Lil' }, { numero: '905', nom: 'ORME', court: '' }, { numero: '850', nom: 'A', court: '' }, { numero: '850', nom: 'B', court: '' }, { numero: '', nom: 'LIBRE', court: 'x' }];
+  const b = {}, l = R.plListeChantiers_(ap, anc, b), vue = x => x.map(c => [c.numero, c.nom, c.court]);
+  egal(vue(l), [['100', 'DIVERS', ''], ['850', 'A', ''], ['850', 'B', ''], ['901', 'LES TILLEULS — VILLE', 'T'], ['903', 'LILASERAIE', 'Lil'], ['910', 'NEUF', ''], ['', 'LIBRE', 'x']]);
+  egal(b, { lisibles: 5, sansNumero: 6, illisibles: ['SANS NUMERO'], doubles: ['100 PARTICULIERS'], partis: ['905'], inconnus: ['850', '850'], differents: ['903 : « LILASERAIE » ici, « LILAS » dans l’appli'], sansLien: [] });
+  egal(vue(R.plListeChantiers_(ap, l)), vue(l), 'un deuxième passage ne change rien');
+  const deux = [{ numero: '100', nom: 'DIVERS — X', court: '' }, { numero: '100', nom: 'PARTICULIERS — Y', court: 'Part' }], b2 = {}, l2 = R.plListeChantiers_(ap.slice(2, 4), deux, b2);
+  egal([vue(l2), b2.doubles], [[['100', 'DIVERS — X', ''], ['100', 'PARTICULIERS — Y', 'Part']], []]);
+  egal(R.plChoix_(R.plIndex_(l2, ['Absent'])), ['100 DIVERS — X', '100 PARTICULIERS — Y', 'Absent']);
+  const b3 = {}; R.plListeChantiers_(ap.slice(2, 4), [deux[1]], b3); egal(b3.doubles, ['100 DIVERS'], 'c’est bien celui qui manque qui est nommé');
+  const fini = ap.slice(2, 4).map(r => r.slice()), b4 = {}; fini[0][2] = 'Terminé'; egal([vue(R.plListeChantiers_(fini, deux, b4)), b4.partis], [[['100', 'PARTICULIERS — Y', 'Part']], ['100']]);
+  const b5 = {}, l5 = R.plListeChantiers_([['905-PIN', '', '', '', '', ''], ['906-FRENE', '', '', '', '', ''], ['907-NEUF', '', '', '', '', '']], [{ numero: '', nom: 'PIN — VILLE', court: '' }, { numero: '850', nom: 'FRENE', court: '' }], b5);
+  egal([vue(l5), b5.sansLien], [[['850', 'FRENE', ''], ['907', 'NEUF', ''], ['', 'PIN — VILLE', '']], ['905 PIN', '906 FRENE']], 'déjà là sans son N° : pas ajouté à côté, mais dit');
+  egal(R.plListeChantiers_([['SANS NUMERO', '', '', '', '', '']], anc), [], 'rien de lisible : l’appelant garde l’ancienne liste');
+});
 test('la liste de saisie : tous les « N° NOM », puis les autres cas', () => {
   const choix = R.plChoix_(index);
   egal(choix.slice(0, 2), ['901 LES TILLEULS', '903 LES LILAS']);

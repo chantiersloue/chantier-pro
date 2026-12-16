@@ -279,5 +279,8 @@ Pour les absences **connues d'avance** (formation, école des apprentis, congés
 | « ⚠ Onglet illisible, pas publié : la ligne 14 (« … ») n'est pas une ligne du planning » | quelque chose a été tapé sous le tableau : efface cette ligne. S'il dit que les repères ont été effacés : restaure l'onglet (historique des versions) |
 | « ⚠ Trop tôt » | tu as coché « Publier » sur une semaine à plus de 5 semaines : recoche plus tard |
 | La colonne **Cdt** est vide, ou *LISTES* dit « ⚠ conducteurs : … » (case N1) | lance `verifierPublication` (projet de publication) : sa ligne « Conducteurs » remplit la colonne P tout de suite, ou dit pourquoi elle ne peut pas (classeur lu, colonne lue) |
+| `verifierPublication` dit « N° des chantiers : colonne E … vide » | le planning lit le N° au début du nom (« 901-NOM »), mais l'appli a besoin de la colonne E de l'onglet *Chantiers* : recopie la formule de la ligne du dessus (elle est dans `production-planning.md`, encadré 1.21) |
+| *LISTES* dit « gardés, mais absents de l'appli » (case N1) | ces chantiers sont dans ton planning mais pas dans l'onglet *Chantiers* : crée-les dans l'appli, ou vide leur ligne dans *LISTES* |
+| Un chantier renommé dans l'appli garde son ancien nom dans le planning | c'est voulu (tes séries et tes semaines portent ce nom) : change-le toi-même dans *LISTES*, colonne B |
 | Dans *LISTES*, « ⚠ pas mise à jour le … » | la liste des chantiers n'a pas pu être relue dans l'appli : l'ancienne est gardée ; elle se remettra à jour la nuit suivante, ou coche « Mettre à jour maintenant » |
 | Un chantier manque dans la liste | il n'a pas de numéro dans l'onglet *Chantiers* de l'appli, ou il est « Terminé » |

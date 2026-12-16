@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 9bb320ac4f
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 4bbfd92171
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.20';
+const PL_VERSION = 'Planning Loué 1.21';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -120,21 +120,21 @@ function plEntetes_(lundi) {
 // ── Les listes ──
 // chantiers = [{ numero, nom, court }] ; taches = les tâches de l'atelier ; rend ce qu'il faut pour compléter une saisie
 function plIndex_(chantiers, cas, taches) {
-  const parNumero = {}, libelles = [];
+  const parNumero = {}, libelles = [], doubles = [];
   (chantiers || []).forEach(c => {
     const numero = plTexte_(c.numero), nom = plTexte_(c.nom);
     if (!numero || !nom) return;
     const libelle = numero + ' ' + nom;
     // un numéro en double : aucun des deux ne sert à compléter (on ne devine pas)
     const deja = parNumero[plNorm_(numero)];
-    if (deja) { deja.double = true; const i = libelles.indexOf(deja.libelle); if (i > -1) libelles.splice(i, 1); return; }
+    if (deja) { if (!deja.double) doubles.push(deja.libelle); doubles.push(libelle); deja.double = true; const i = libelles.indexOf(deja.libelle); if (i > -1) libelles.splice(i, 1); return; }
     parNumero[plNorm_(numero)] = { numero: numero, nom: nom, court: plTexte_(c.court), libelle: libelle };
     libelles.push(libelle);
   });
   // les tâches de l'atelier (LISTES, colonne K), sans doublon ; la liste par défaut si la colonne est vide
   const vues = {}, listeTaches = [];
   (taches && taches.length ? taches : PL_TACHES).forEach(t => { const x = plTexte_(t); if (x && !vues[plNorm_(x)]) { vues[plNorm_(x)] = true; listeTaches.push(x); } });
-  return { parNumero: parNumero, libelles: libelles, cas: (cas || PL_CAS).slice(), taches: listeTaches };
+  return { parNumero: parNumero, libelles: libelles, doubles: doubles, cas: (cas || PL_CAS).slice(), taches: listeTaches };
 }
 // Le chantier de la liste dont un mot est exactement le numéro (« 90 » ≠ « 901 »), ou null. Un numéro en double ne désigne personne.
 function plChantier_(mot, index) {
@@ -938,19 +938,64 @@ function plLignesHistorique_(s) {
 // colonne A = nom, C = statut, E = numéro, F = nom court. Seuls les chantiers NON « Terminé » qui ont un numéro ; triés par numéro.
 // anciens = [{ numero, court }] : un « nom court » tapé à la main dans le planning est gardé (retrouvé par le numéro) ;
 // à défaut, c'est le nom court de l'appli (colonne F) qui sert.
-function plListeChantiers_(lignes, anciens) {
-  const courts = {};
-  (anciens || []).forEach(a => { if (plTexte_(a.numero) && plTexte_(a.court)) courts[plNorm_(a.numero)] = plTexte_(a.court); });
-  const liste = [], vus = {};
-  (lignes || []).forEach(r => {
-    const nom = plTexte_(r[0]), statut = plTexte_(r[2]), numero = plTexte_(r[4]);
-    if (!nom || !numero || statut === 'Terminé' || vus[plNorm_(numero)]) return;
-    vus[plNorm_(numero)] = true;
+// (planning 1.21) LE N° ÉCRIT AU DÉBUT DU NOM : « 901-LES LILAS » → { numero: '901', nom: 'LES LILAS' }. 3 ou 4 chiffres suivis d'un
+// tiret (« 12-14 rue des Pins » n'a pas de N°). numeroEcrit (colonne N°) l'emporte ; le même N° en tête du nom est retiré du nom.
+function plDecoupeChantier_(nom, numeroEcrit) {
+  const t = plTexte_(nom), num = plTexte_(numeroEcrit), m = /^(\d{3,4})\s*[-\u2010-\u2015]\s*(\S.*)$/.exec(t);
+  if (!m || (num && plNorm_(num) !== m[1] && num.replace(/^0+/, '') !== m[1].replace(/^0+/, ''))) return { numero: num, nom: t };
+  return { numero: num || m[1], nom: m[2] };
+}
+// La clé d'un N° : « 0501 » et 501 sont le même chantier
+function plCleNumero_(n) { return plNorm_(n).replace(/^0+(?=\d)/, ''); }
+// Deux noms qui peuvent être le même chantier : pareils à la ponctuation près, ou l'un contient l'autre (« LILAS » et « LES LILAS — VILLE »)
+function plMemeNom_(a, b) {
+  const net = x => ' ' + plNorm_(x).replace(/[^a-z0-9]+/g, ' ').trim() + ' ', x = net(a), y = net(b);
+  return !!x.trim() && !!y.trim() && (x.indexOf(y) > -1 || y.indexOf(x) > -1);
+}
+// (planning 1.21) CE QUI EST DÉJÀ DANS LISTES N'EST JAMAIS RENOMMÉ NI EFFACÉ (les séries, les commandes et les semaines portent ces noms) :
+// les chantiers de l'appli qui n'y sont pas sont AJOUTÉS ; un chantier ne sort que s'il est « Terminé » dans l'appli. Un nom ou un nom
+// court vide est complété. Rien de lisible dans l'appli : liste vide, l'appelant garde l'ancienne.
+// bilan (facultatif) reçoit { lisibles, sansNumero, illisibles: [noms], doubles: ['100 X'], partis: [N°], inconnus: [N°],
+// differents: ['901 : …'], sansLien: ['901 X' : déjà dans LISTES sous ce nom, mais sans N° ou avec un autre] }.
+function plListeChantiers_(lignes, anciens, bilan) {
+  const b = bilan || {}, appli = {}, liste = [], dejaLa = {}, vus = {}, orphelins = [];
+  Object.assign(b, { lisibles: 0, sansNumero: 0, illisibles: [], doubles: [], partis: [], inconnus: [], differents: [], sansLien: [] });
+  const lus = (lignes || []).map(r => { const d = plDecoupeChantier_(r[0], r[4]);
+    return { numero: d.numero, nom: d.nom, cle: plCleNumero_(d.numero), termine: plTexte_(r[2]) === 'Terminé', conducteur: plTexte_(r[3]), court: plTexte_(r[5]), colonne: !!plTexte_(r[4]) }; }).filter(x => x.nom);
+  lus.forEach(x => {
+    if (x.cle) (appli[x.cle] = appli[x.cle] || []).push(x);
+    if (x.termine) return;
+    if (!x.colonne) b.sansNumero++;
+    if (x.cle) b.lisibles++; else b.illisibles.push(x.nom);
+  });
+  if (!b.lisibles) return [];
+  (anciens || []).forEach(a => {
+    const numero = plTexte_(a.numero), nom = plTexte_(a.nom), k = plCleNumero_(numero), tous = (k && appli[k]) || [], actifs = tous.filter(x => !x.termine);
+    if (!numero && !nom) return;
+    // deux chantiers du même N° dans l'appli, dont un « Terminé » : c'est le nom qui dit lequel sort
+    const proches = tous.length > 1 ? tous.filter(y => plMemeNom_(y.nom, nom)) : [];
+    if (tous.length && (!actifs.length || (proches.length && proches.every(y => y.termine)))) { b.partis.push(numero); return; }
+    if (!tous.length && nom) orphelins.push({ numero: numero, nom: plDecoupeChantier_(nom, numero).nom });
+    if (k) dejaLa[k] = (dejaLa[k] || 0) + 1;
+    const x = actifs.length === 1 ? actifs[0] : actifs.filter(y => plMemeNom_(y.nom, nom))[0] || (nom ? null : actifs[0]) || null;
+    if (numero && !tous.length) b.inconnus.push(numero);
+    if (x && nom && !plMemeNom_(x.nom, plDecoupeChantier_(nom, numero).nom)) b.differents.push(numero + ' : « ' + nom + ' » ici, « ' + x.nom + ' » dans l’appli');
+    liste.push({ numero: numero, nom: nom || (x ? x.nom : ''), court: plTexte_(a.court) || (x ? x.court : ''), conducteur: x ? x.conducteur : '' });
+  });
+  lus.forEach(x => {
+    if (!x.cle || x.termine) return;
+    if (vus[x.cle] || dejaLa[x.cle]) {
+      if (appli[x.cle].filter(y => !y.termine).length > 1 && !liste.some(y => plCleNumero_(y.numero) === x.cle && plMemeNom_(y.nom, x.nom))) b.doubles.push(x.numero + ' ' + x.nom);
+      return;
+    }
+    // déjà dans LISTES sous ce nom, sans N° (ou avec un N° que l'appli ne connaît pas) : pas ajouté une deuxième fois, mais dit
+    if (orphelins.some(o => (o.numero ? plNorm_(o.nom) === plNorm_(x.nom) : plMemeNom_(plDecoupeChantier_(o.nom, '').nom, x.nom)))) { b.sansLien.push(x.numero + ' ' + x.nom); return; }
+    vus[x.cle] = 1;
     // planning 1.6 : le conducteur du chantier (colonne D de l'appli), pour l'onglet PRÉVISION ATELIER
-    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]), conducteur: plTexte_(r[3]) });
+    liste.push({ numero: x.numero, nom: x.nom, court: x.court, conducteur: x.conducteur });
   });
   const cle = c => { const n = parseFloat(c.numero.replace(',', '.')); return isNaN(n) ? Infinity : n; };
-  return liste.sort((a, b) => cle(a) - cle(b) || a.numero.localeCompare(b.numero));
+  return liste.sort((a, b) => { const x = cle(a), y = cle(b); return (x === y ? 0 : x - y) || a.numero.localeCompare(b.numero); });
 }
 
 // ── L'onglet LISTES : lignes et colonnes fixes ──
@@ -976,7 +1021,8 @@ const PL_COULEUR_DEFAUT = '#FFFFFF', PL_COULEUR_SECTION = '#1A4A8A', PL_COULEUR_
 const PL_COULEUR_CHANGEMENT = '#D9D9D9', PL_COULEUR_ABSENCE = '#666666', PL_TEXTE_ABSENCE = '#FFFFFF';
 
 // La liste de saisie (colonne D de LISTES) : tous les « N° NOM », puis les autres cas
-function plChoix_(index) { return index.libelles.concat(index.cas); }
+// (1.21 : et les chantiers de même N° : ils se choisissent dans la liste, mais leur N° seul ne complète rien)
+function plChoix_(index) { return index.libelles.concat(index.doubles || []).concat(index.cas); }
 function plCouleurVehicule_(nom, vehicules) {
   const n = plNorm_(nom), v = (vehicules || []).filter(x => plNorm_(x.nom) === n)[0];
   return v && /^#[0-9a-fA-F]{6}$/.test(plTexte_(v.couleur)) ? plTexte_(v.couleur).toUpperCase() : PL_COULEUR_DEFAUT;
@@ -5017,10 +5063,19 @@ function pagConducteurs_(ss) {
     if (!sh || sh.getMaxColumns() < PL_L.colConducteur) return o;
     const n = Math.min(PL_L.max, Math.max(0, sh.getLastRow() - PL_L.lig1 + 1));
     if (!n) return o;
-    const noms = sh.getRange(PL_L.lig1, PL_L.colNom, n, 1).getValues(), cdt = sh.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
+    const ab = sh.getRange(PL_L.lig1, PL_L.colNumero, n, 2).getValues(), noms = ab.map(r => [r[1]]), nums = ab.map(r => [r[0]]), cdt = sh.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
     noms.forEach((r, i) => { const nom = plNorm_(r[0]), c = plTexte_(cdt[i][0]); if (nom && c && !o[nom]) o[nom] = c.split(/\s+/)[0]; });
+    // (planning 1.21) et par N° (« #901 ») : une série venue de l'appli porte le nom de l'appli (« 901-… »), pas celui de LISTES.
+    // Un N° porté par deux lignes de LISTES ne sert pas.
+    const vus = {};
+    nums.forEach((r, i) => { const k = plCleNumero_(r[0]), c = plTexte_(cdt[i][0]); if (!k) return; if (vus[k]) { delete o['#' + k]; return; } vus[k] = true; if (c) o['#' + k] = c.split(/\s+/)[0]; });
   } catch (err) { console.error('prévision atelier, conducteurs :', err && err.message); }
   return o;
+}
+// Le conducteur du chantier d'une série : par son nom entier, puis par le N° du début (« 901-… », « 901 … »), puis par le nom sans ce N°
+function paConducteurDe_(carte, chantier) {
+  const n = plNorm_(chantier), m = /^(\d{3,4})(?:\s*[-‐-―]\s*|\s+)(\S.*)$/.exec(n);
+  return carte[n] || (m && (carte['#' + plCleNumero_(m[1])] || carte[m[2]])) || '';
 }
 // (planning 1.18) LA LIGNE « ➕ » porte son signe dans « Cdt » : « ➕ », ou « ➕ P » quand un conducteur y est tapé
 // (relecture 1.18) LA LIGNE « ➕ » dans une photo de l'onglet (valeurs, première ligne des séries lig1) : celle dont la case « Cdt »
@@ -5065,7 +5120,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const quantite = (q, numero) => { if (qteTapee[numero]) return qteTapee[numero]; let n = 0; pvQuantites_(q).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) n += m.quantite; }); return n || ''; };
   const series = (c.prevision.series || []).filter(s => s.numero && ouverts.indexOf(plNorm_(s.etat)) > -1).map(s => {
     const r = c.reg.parNumero[s.numero] || {};
-    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdtTape[s.numero] || cdt[plNorm_(r.chantier)] || '', qte: quantite(s.quantites, s.numero), heures: s.heures,
+    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdtTape[s.numero] || paConducteurDe_(cdt, r.chantier), qte: quantite(s.quantites, s.numero), heures: s.heures,
       jours: s.jours === '' ? null : s.jours, reste: s.reste === null || s.reste === undefined ? (typeof s.jours === 'number' ? s.jours : null) : s.reste,
       materiel: !!s.materiel, nonVerse: !!attente[s.numero], faite: srIso_((ligneReg[s.numero] || [])[colFaite - 1]) };
   });
@@ -5076,7 +5131,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     const r = ligneReg[numero], iso = srIso_(r[colFaite - 1]);
     if (dejaLa[numero] || !iso || iso < limite || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
     const chantier = plTexte_(r[SR_C.chantier - 1]);
-    series.push({ numero: numero, chantier: chantier, type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), delai: plTexte_(r[SR_C.semaine - 1]), cdt: cdtTape[numero] || cdt[plNorm_(chantier)] || '',
+    series.push({ numero: numero, chantier: chantier, type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), delai: plTexte_(r[SR_C.semaine - 1]), cdt: cdtTape[numero] || paConducteurDe_(cdt, chantier),
       qte: quantite(r[SR_P.quantites - 1], numero), heures: pvNombre_(r[SR_P.heures - 1]), jours: pvNombre_(r[SR_P.jours - 1]), reste: null, materiel: false, nonVerse: false, faite: iso });
   });
   let types = [];
@@ -7015,19 +7070,30 @@ function pubLireChantiersAppli_(infos) {
 }
 // (planning 1.20) LES CONDUCTEURS, colonne P de LISTES : une étape À PART, qui ne dépend plus de l'écriture de la liste. Chaque ligne de
 // LISTES est retrouvée par le N° du chantier (à défaut son nom) ; ce qui est écrit est RELU. Rien n'est effacé si aucun conducteur
-// n'est lu (anciens = { N° : conducteur } d'avant la réécriture de la liste : chacun est remis en face de SON chantier). Rend { lus, ecrits, change, probleme } : « probleme » dit à Franck ce qui bloque (avant, une panne ici ne se voyait nulle part).
+// n'est lu (anciens = { « N°|nom » : conducteur } d'avant la réécriture de la liste : chacun est remis en face de SON chantier). Rend { lus, ecrits, change, probleme } : « probleme » dit à Franck ce qui bloque (avant, une panne ici ne se voyait nulle part).
+function pubCleLigne_(r) { return plCleNumero_(r[0]) + '|' + plNorm_(r[1]); }      // une ligne de LISTES : son N° et son nom
 function pubConducteurs_(ss, lignesAppli, infos, anciens) {
   const li = ss.getSheetByName(PL_ONGLETS.listes), r = { lus: 0, ecrits: 0, change: false, probleme: '' };
   const ou = 'l’onglet Chantiers (4e colonne' + (infos && infos.titres && infos.titres[3] ? ' « ' + infos.titres[3].slice(0, 25) + ' »' : '') + ') du classeur « ' + ((infos && infos.classeur) || '?') + ' »';
-  const parNumero = {}, parNom = {};
-  (lignesAppli || []).forEach(l => {
-    // (relecture) les mêmes lignes que la liste (plListeChantiers_) : un chantier « Terminé » ne donne pas son conducteur à un autre ;
-    // pour un N° en double, la première ligne, même sans conducteur
-    const c = plTexte_(l[3]), num = plNorm_(l[4]), nom = plNorm_(l[0]);
-    if (!num || !nom || plTexte_(l[2]) === 'Terminé' || parNumero[num] !== undefined) return;
-    parNumero[num] = c;
-    if (c) { r.lus++; if (!parNom[nom]) parNom[nom] = c; }
-  });
+  // (planning 1.21) le N° vient de sa colonne, à défaut du début du nom (« 901-… ») : sa colonne vide écartait tous les chantiers.
+  // Un chantier « Terminé » ne donne pas son conducteur à un autre.
+  const tous = (lignesAppli || []).map(l => { const d = plDecoupeChantier_(l[0], l[4]); return { cle: plCleNumero_(d.numero), nom: d.nom, cdt: plTexte_(l[3]), termine: plTexte_(l[2]) === 'Terminé' }; }).filter(x => x.nom);
+  const actifs = tous.filter(x => !x.termine);
+  r.lus = actifs.filter(x => x.cdt).length;
+  // Le conducteur d'une ligne de LISTES : par le N° ; deux chantiers du même N° : le nom tranche (sauf s'ils ont le même conducteur) ;
+  // dans le doute, aucun. N° inconnu de l'appli : par le nom exact.
+  const trouver = (numero, nom) => {
+    const k = plCleNumero_(numero), net = plDecoupeChantier_(nom, numero).nom, memes = k ? actifs.filter(x => x.cle === k) : [];
+    const proches = k ? tous.filter(x => x.cle === k && plMemeNom_(x.nom, net)) : [];
+    if (proches.length && proches.every(x => x.termine)) return '';      // cette ligne est le chantier « Terminé », pas son voisin de N°
+    if (memes.length === 1) return memes[0].cdt;
+    if (memes.length) {
+      const exacts = memes.filter(x => plNorm_(x.nom) === plNorm_(net)), l = exacts.length ? exacts : memes.filter(x => plMemeNom_(x.nom, net)), q = l.length ? l : memes;
+      return q.every(x => x.cdt === q[0].cdt) ? q[0].cdt : '';
+    }
+    const n = actifs.filter(x => x.cdt && plNorm_(x.nom) === plNorm_(net));
+    return n.length && n.every(x => x.cdt === n[0].cdt) ? n[0].cdt : '';
+  };
   if (!r.lus) r.probleme = 'aucun conducteur lu dans ' + ou;
   if (!r.lus && !anciens) return r;
   try {
@@ -7035,14 +7101,17 @@ function pubConducteurs_(ss, lignesAppli, infos, anciens) {
     if (!n) { r.probleme = r.probleme || 'LISTES n’a aucun chantier'; return r; }
     if (li.getMaxColumns() < P) li.insertColumnsAfter(li.getMaxColumns(), P - li.getMaxColumns());
     const chantiers = li.getRange(PL_L.lig1, PL_L.colNumero, n, 2).getValues(), avant = li.getRange(PL_L.lig1, P, n, 1).getValues();
-    const voulus = chantiers.map(c => {
-      const num = plNorm_(c[0]);
-      if (!r.lus) return (num && anciens[num]) || '';
-      return num && parNumero[num] !== undefined ? parNumero[num] : parNom[plNorm_(c[1])] || '';      // par le nom : seulement si le N° est inconnu de l'appli
+    // rien trouvé dans l'appli : le conducteur déjà écrit en face de CE chantier reste (jamais effacé)
+    let trouves = 0;
+    const voulus = chantiers.map((c, i) => {
+      const t = r.lus ? trouver(c[0], c[1]) : '';
+      if (t) { trouves++; return t; }
+      return plTexte_(c[0]) || plTexte_(c[1]) ? (anciens ? anciens[pubCleLigne_(c)] || '' : plTexte_(avant[i][0])) : '';
     });
     r.ecrits = voulus.filter(Boolean).length;
     if (!r.ecrits && !r.lus) return r;
-    if (!r.ecrits) { r.probleme = r.lus + ' conducteur(s) lu(s) dans ' + ou + ', mais aucun ne correspond à un chantier de LISTES (N° ou nom)'; return r; }
+    if (r.lus && !trouves) r.probleme = r.lus + ' conducteur(s) lu(s) dans ' + ou + ', mais aucun ne correspond à un chantier de LISTES (N° ou nom)';
+    if (!r.ecrits) return r;
     r.change = voulus.some((v, i) => v !== plTexte_(avant[i][0]));
     li.getRange(1, P).setValue('Conducteur (écrit par le programme)');
     if (r.change) {
@@ -7054,11 +7123,17 @@ function pubConducteurs_(ss, lignesAppli, infos, anciens) {
   } catch (err) { r.change = false; r.probleme = 'colonne P de LISTES pas écrite : ' + pubMessage_(err); }
   return r;
 }
+// Ce que la case N1 de LISTES dit en plus : ce qui est sorti, et ce qui demande un regard
+function pubBilan_(b) {
+  const bref = t => t.slice(0, 8).join(', ') + (t.length > 8 ? '… (' + t.length + ')' : '');
+  return [['sortis (« Terminé » dans l’appli)', b.partis], ['gardés, mais absents de l’appli', b.inconnus], ['⚠ N° en double dans l’appli, pas ajoutés', b.doubles], ['⚠ déjà dans LISTES sans leur N° (colonne A à corriger)', b.sansLien], ['⚠ chantiers de l’appli sans N° lisible, pas ajoutés', b.illisibles]]
+    .map(x => (x[1] && x[1].length ? ' ; ' + x[0] + ' : ' + bref(x[1]) : '')).join('');
+}
 function pubListe_(ss, sortie) {
   const li = ss.getSheetByName(PL_ONGLETS.listes);
   if (!li) throw new Error('onglet ' + PL_ONGLETS.listes + ' absent du planning');
   const dire = t => { li.getRange(1, PL_L.colEtat).setValue(t); };
-  const infos = {};
+  const infos = {}, bilan = {};
   let lus = null, cdtAvant = null;
   // les conducteurs, même si l'écriture de la liste a échoué ; une panne ici ne touche pas la liste, mais elle est DITE (case N1)
   const conducteurs = () => {
@@ -7070,14 +7145,14 @@ function pubListe_(ss, sortie) {
   };
   try {
     const n = Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1));
-    const anciens = (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] })).filter(a => plTexte_(a.numero));
-    // l'ancien couple N° → conducteur, relevé AVANT de réécrire la liste (un chantier ajouté décale toutes les lignes)
+    const anciens = (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] })).filter(a => plTexte_(a.numero) || plTexte_(a.nom));
+    // l'ancien couple chantier → conducteur, relevé AVANT de réécrire la liste (un chantier ajouté décale toutes les lignes)
     if (n && li.getMaxColumns() >= PL_L.colConducteur) {
       const p = li.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
       cdtAvant = {};
-      li.getRange(PL_L.lig1, PL_L.colNumero, n, 1).getValues().forEach((x, i) => { const k = plNorm_(x[0]), c = plTexte_(p[i][0]); if (k && c && !cdtAvant[k]) cdtAvant[k] = c; });
+      li.getRange(PL_L.lig1, PL_L.colNumero, n, 2).getValues().forEach((x, i) => { const k = pubCleLigne_(x), c = plTexte_(p[i][0]); if (c && !cdtAvant[k]) cdtAvant[k] = c; });
     }
-    const liste = plListeChantiers_((lus = pubLireChantiersAppli_(infos)), anciens).slice(0, PL_L.max);
+    const liste = plListeChantiers_((lus = pubLireChantiersAppli_(infos)), anciens, bilan).slice(0, PL_L.max);
     // Une liste vide alors qu'il y en avait une : c'est une panne de lecture, pas une vraie liste. L'ancienne est gardée.
     if (!liste.length && anciens.length) throw new Error('la liste lue dans l’appli est vide');
     const casLus = (n ? li.getRange(PL_L.lig1, PL_L.colCas, n, 1).getValues() : []).map(r => plTexte_(r[0])).filter(Boolean);
@@ -7090,7 +7165,7 @@ function pubListe_(ss, sortie) {
     if (choix.length) li.getRange(PL_L.lig1, PL_L.colChoix, choix.length, 1).setValues(choix.map(c => [c]));
     if (choix.length < PL_L.max) li.getRange(PL_L.lig1 + choix.length, PL_L.colChoix, PL_L.max - choix.length, 1).clearContent();
     const suite = conducteurs();
-    dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)' + suite);
+    dire('à jour du ' + pubQuand_() + ' (' + liste.length + ' chantiers)' + pubBilan_(bilan) + suite);
     return liste.length + ' chantiers';
   } catch (err) {
     const suite = conducteurs();
@@ -7167,6 +7242,16 @@ function verifierPublication() {
   voir('Version signée dans le planning', () => (pagSigner_(SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)), pubAujourdhui_()) ? '« ' + PL_VERSION + ' »'
     : 'pas encore possible : l’onglet ' + PA_ONGLETS.memoire + ' n’existe pas. Dans le planning, menu « Vérifier l’atelier », puis relance ce contrôle'));
   voir('Sheet de l’appli (' + PUB_PROP.appli + '), lu seulement', () => { const i = {}; return pubLireChantiersAppli_(i).length + ' ligne(s) dans l’onglet Chantiers du classeur « ' + i.classeur + ' »'; });
+  // (planning 1.21) le N° sert aussi au SERVEUR : sans lui, la semaine publiée n'ajoute aucun chantier à « Mes chantiers » des gars
+  try {
+    const b = {}, li = SpreadsheetApp.openById(pubProp_(PUB_PROP.planning)).getSheetByName(PL_ONGLETS.listes), n = li ? Math.min(PL_L.max, Math.max(0, li.getLastRow() - PL_L.lig1 + 1)) : 0;
+    plListeChantiers_(pubLireChantiersAppli_(), (n ? li.getRange(PL_L.lig1, PL_L.colNumero, n, 3).getValues() : []).map(r => ({ numero: r[0], nom: r[1], court: r[2] })), b);
+    if (b.sansNumero) lignes.push('⚠ N° des chantiers : la colonne E de l’onglet Chantiers est vide sur ' + b.sansNumero + ' chantier(s). Le planning lit le N° au début du nom, mais l’appli, elle, a besoin de la colonne E.');
+    if (b.illisibles.length) lignes.push('⚠ Chantiers de l’appli sans N° lisible (ni colonne E, ni « 901-NOM ») : ' + b.illisibles.slice(0, 10).join(', ') + (b.illisibles.length > 10 ? '… (' + b.illisibles.length + ')' : ''));
+    if (b.doubles.length) lignes.push('⚠ N° en double dans l’onglet Chantiers, absents de LISTES : ' + b.doubles.slice(0, 8).join(', '));
+    if (b.sansLien.length) lignes.push('⚠ Chantiers déjà dans LISTES, mais sans leur N° (écris-le en colonne A) : ' + b.sansLien.slice(0, 10).join(', '));
+    if (b.differents.length) lignes.push('• Même N°, noms différents (LISTES n’est pas changé ; à regarder) : ' + b.differents.slice(0, 10).join(' ; ') + (b.differents.length > 10 ? '… (' + b.differents.length + ')' : ''));
+  } catch (err) { /* déjà dit plus haut : Sheet de l'appli */ }
   // (planning 1.20) les conducteurs : recopiés ICI aussi, avec le compte de ce qui est lu et écrit, ou la raison exacte
   // (sous le verrou du passage des 10 minutes : jamais deux calculs en même temps)
   voir('Conducteurs (LISTES, colonne P)', () => {

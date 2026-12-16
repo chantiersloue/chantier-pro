@@ -1004,10 +1004,19 @@ function pagConducteurs_(ss) {
     if (!sh || sh.getMaxColumns() < PL_L.colConducteur) return o;
     const n = Math.min(PL_L.max, Math.max(0, sh.getLastRow() - PL_L.lig1 + 1));
     if (!n) return o;
-    const noms = sh.getRange(PL_L.lig1, PL_L.colNom, n, 1).getValues(), cdt = sh.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
+    const ab = sh.getRange(PL_L.lig1, PL_L.colNumero, n, 2).getValues(), noms = ab.map(r => [r[1]]), nums = ab.map(r => [r[0]]), cdt = sh.getRange(PL_L.lig1, PL_L.colConducteur, n, 1).getValues();
     noms.forEach((r, i) => { const nom = plNorm_(r[0]), c = plTexte_(cdt[i][0]); if (nom && c && !o[nom]) o[nom] = c.split(/\s+/)[0]; });
+    // (planning 1.21) et par N° (« #901 ») : une série venue de l'appli porte le nom de l'appli (« 901-… »), pas celui de LISTES.
+    // Un N° porté par deux lignes de LISTES ne sert pas.
+    const vus = {};
+    nums.forEach((r, i) => { const k = plCleNumero_(r[0]), c = plTexte_(cdt[i][0]); if (!k) return; if (vus[k]) { delete o['#' + k]; return; } vus[k] = true; if (c) o['#' + k] = c.split(/\s+/)[0]; });
   } catch (err) { console.error('prévision atelier, conducteurs :', err && err.message); }
   return o;
+}
+// Le conducteur du chantier d'une série : par son nom entier, puis par le N° du début (« 901-… », « 901 … »), puis par le nom sans ce N°
+function paConducteurDe_(carte, chantier) {
+  const n = plNorm_(chantier), m = /^(\d{3,4})(?:\s*[-‐-―]\s*|\s+)(\S.*)$/.exec(n);
+  return carte[n] || (m && (carte['#' + plCleNumero_(m[1])] || carte[m[2]])) || '';
 }
 // (planning 1.18) LA LIGNE « ➕ » porte son signe dans « Cdt » : « ➕ », ou « ➕ P » quand un conducteur y est tapé
 // (relecture 1.18) LA LIGNE « ➕ » dans une photo de l'onglet (valeurs, première ligne des séries lig1) : celle dont la case « Cdt »
@@ -1052,7 +1061,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const quantite = (q, numero) => { if (qteTapee[numero]) return qteTapee[numero]; let n = 0; pvQuantites_(q).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) n += m.quantite; }); return n || ''; };
   const series = (c.prevision.series || []).filter(s => s.numero && ouverts.indexOf(plNorm_(s.etat)) > -1).map(s => {
     const r = c.reg.parNumero[s.numero] || {};
-    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdtTape[s.numero] || cdt[plNorm_(r.chantier)] || '', qte: quantite(s.quantites, s.numero), heures: s.heures,
+    return { numero: s.numero, chantier: r.chantier, type: r.type, precision: r.precision, delai: plTexte_(s.semaine), cdt: cdtTape[s.numero] || paConducteurDe_(cdt, r.chantier), qte: quantite(s.quantites, s.numero), heures: s.heures,
       jours: s.jours === '' ? null : s.jours, reste: s.reste === null || s.reste === undefined ? (typeof s.jours === 'number' ? s.jours : null) : s.reste,
       materiel: !!s.materiel, nonVerse: !!attente[s.numero], faite: srIso_((ligneReg[s.numero] || [])[colFaite - 1]) };
   });
@@ -1063,7 +1072,7 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     const r = ligneReg[numero], iso = srIso_(r[colFaite - 1]);
     if (dejaLa[numero] || !iso || iso < limite || plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee)) return;
     const chantier = plTexte_(r[SR_C.chantier - 1]);
-    series.push({ numero: numero, chantier: chantier, type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), delai: plTexte_(r[SR_C.semaine - 1]), cdt: cdtTape[numero] || cdt[plNorm_(chantier)] || '',
+    series.push({ numero: numero, chantier: chantier, type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), delai: plTexte_(r[SR_C.semaine - 1]), cdt: cdtTape[numero] || paConducteurDe_(cdt, chantier),
       qte: quantite(r[SR_P.quantites - 1], numero), heures: pvNombre_(r[SR_P.heures - 1]), jours: pvNombre_(r[SR_P.jours - 1]), reste: null, materiel: false, nonVerse: false, faite: iso });
   });
   let types = [];

@@ -2,6 +2,16 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.21 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **N° des chantiers** : quand la colonne E « N° » de l'onglet *Chantiers* est vide, le planning prend le numéro au début du nom (« 901-NOM »). Avant, chaque ligne sans N° en colonne E était écartée : ni liste, ni conducteurs.
+  - **LISTES** : le programme n'y renomme et n'y efface plus rien ; il ajoute les chantiers manquants, et seul un chantier « Terminé » dans l'appli sort. Un conducteur déjà écrit reste si l'appli n'en donne pas. La case N1 et `verifierPublication` disent ce qui est sorti, en double, sans N° ou différent.
+  - **Cdt** : une série est reliée à son chantier par le nom, à défaut par le N° écrit au début du nom (séries créées dans l'appli).
+  - `verifierPublication` prévient quand la colonne E est vide : le serveur, lui, en a besoin pour remplir « Mes chantiers » à la publication d'une semaine.
+- **Pourquoi** : colonne « Cdt » vide en production (retour de Franck du 16/12). La cause est reproduite et couverte par un test.
+- **Comment déployer** : publication d'abord, puis planning, F5, `verifierPublication`, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.21 »).
+
 ## Planning 1.20 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

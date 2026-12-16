@@ -18,7 +18,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.20';
+const PL_VERSION = 'Planning Loué 1.21';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -116,21 +116,21 @@ function plEntetes_(lundi) {
 // ── Les listes ──
 // chantiers = [{ numero, nom, court }] ; taches = les tâches de l'atelier ; rend ce qu'il faut pour compléter une saisie
 function plIndex_(chantiers, cas, taches) {
-  const parNumero = {}, libelles = [];
+  const parNumero = {}, libelles = [], doubles = [];
   (chantiers || []).forEach(c => {
     const numero = plTexte_(c.numero), nom = plTexte_(c.nom);
     if (!numero || !nom) return;
     const libelle = numero + ' ' + nom;
     // un numéro en double : aucun des deux ne sert à compléter (on ne devine pas)
     const deja = parNumero[plNorm_(numero)];
-    if (deja) { deja.double = true; const i = libelles.indexOf(deja.libelle); if (i > -1) libelles.splice(i, 1); return; }
+    if (deja) { if (!deja.double) doubles.push(deja.libelle); doubles.push(libelle); deja.double = true; const i = libelles.indexOf(deja.libelle); if (i > -1) libelles.splice(i, 1); return; }
     parNumero[plNorm_(numero)] = { numero: numero, nom: nom, court: plTexte_(c.court), libelle: libelle };
     libelles.push(libelle);
   });
   // les tâches de l'atelier (LISTES, colonne K), sans doublon ; la liste par défaut si la colonne est vide
   const vues = {}, listeTaches = [];
   (taches && taches.length ? taches : PL_TACHES).forEach(t => { const x = plTexte_(t); if (x && !vues[plNorm_(x)]) { vues[plNorm_(x)] = true; listeTaches.push(x); } });
-  return { parNumero: parNumero, libelles: libelles, cas: (cas || PL_CAS).slice(), taches: listeTaches };
+  return { parNumero: parNumero, libelles: libelles, doubles: doubles, cas: (cas || PL_CAS).slice(), taches: listeTaches };
 }
 // Le chantier de la liste dont un mot est exactement le numéro (« 90 » ≠ « 901 »), ou null. Un numéro en double ne désigne personne.
 function plChantier_(mot, index) {
@@ -934,19 +934,64 @@ function plLignesHistorique_(s) {
 // colonne A = nom, C = statut, E = numéro, F = nom court. Seuls les chantiers NON « Terminé » qui ont un numéro ; triés par numéro.
 // anciens = [{ numero, court }] : un « nom court » tapé à la main dans le planning est gardé (retrouvé par le numéro) ;
 // à défaut, c'est le nom court de l'appli (colonne F) qui sert.
-function plListeChantiers_(lignes, anciens) {
-  const courts = {};
-  (anciens || []).forEach(a => { if (plTexte_(a.numero) && plTexte_(a.court)) courts[plNorm_(a.numero)] = plTexte_(a.court); });
-  const liste = [], vus = {};
-  (lignes || []).forEach(r => {
-    const nom = plTexte_(r[0]), statut = plTexte_(r[2]), numero = plTexte_(r[4]);
-    if (!nom || !numero || statut === 'Terminé' || vus[plNorm_(numero)]) return;
-    vus[plNorm_(numero)] = true;
+// (planning 1.21) LE N° ÉCRIT AU DÉBUT DU NOM : « 901-LES LILAS » → { numero: '901', nom: 'LES LILAS' }. 3 ou 4 chiffres suivis d'un
+// tiret (« 12-14 rue des Pins » n'a pas de N°). numeroEcrit (colonne N°) l'emporte ; le même N° en tête du nom est retiré du nom.
+function plDecoupeChantier_(nom, numeroEcrit) {
+  const t = plTexte_(nom), num = plTexte_(numeroEcrit), m = /^(\d{3,4})\s*[-\u2010-\u2015]\s*(\S.*)$/.exec(t);
+  if (!m || (num && plNorm_(num) !== m[1] && num.replace(/^0+/, '') !== m[1].replace(/^0+/, ''))) return { numero: num, nom: t };
+  return { numero: num || m[1], nom: m[2] };
+}
+// La clé d'un N° : « 0501 » et 501 sont le même chantier
+function plCleNumero_(n) { return plNorm_(n).replace(/^0+(?=\d)/, ''); }
+// Deux noms qui peuvent être le même chantier : pareils à la ponctuation près, ou l'un contient l'autre (« LILAS » et « LES LILAS — VILLE »)
+function plMemeNom_(a, b) {
+  const net = x => ' ' + plNorm_(x).replace(/[^a-z0-9]+/g, ' ').trim() + ' ', x = net(a), y = net(b);
+  return !!x.trim() && !!y.trim() && (x.indexOf(y) > -1 || y.indexOf(x) > -1);
+}
+// (planning 1.21) CE QUI EST DÉJÀ DANS LISTES N'EST JAMAIS RENOMMÉ NI EFFACÉ (les séries, les commandes et les semaines portent ces noms) :
+// les chantiers de l'appli qui n'y sont pas sont AJOUTÉS ; un chantier ne sort que s'il est « Terminé » dans l'appli. Un nom ou un nom
+// court vide est complété. Rien de lisible dans l'appli : liste vide, l'appelant garde l'ancienne.
+// bilan (facultatif) reçoit { lisibles, sansNumero, illisibles: [noms], doubles: ['100 X'], partis: [N°], inconnus: [N°],
+// differents: ['901 : …'], sansLien: ['901 X' : déjà dans LISTES sous ce nom, mais sans N° ou avec un autre] }.
+function plListeChantiers_(lignes, anciens, bilan) {
+  const b = bilan || {}, appli = {}, liste = [], dejaLa = {}, vus = {}, orphelins = [];
+  Object.assign(b, { lisibles: 0, sansNumero: 0, illisibles: [], doubles: [], partis: [], inconnus: [], differents: [], sansLien: [] });
+  const lus = (lignes || []).map(r => { const d = plDecoupeChantier_(r[0], r[4]);
+    return { numero: d.numero, nom: d.nom, cle: plCleNumero_(d.numero), termine: plTexte_(r[2]) === 'Terminé', conducteur: plTexte_(r[3]), court: plTexte_(r[5]), colonne: !!plTexte_(r[4]) }; }).filter(x => x.nom);
+  lus.forEach(x => {
+    if (x.cle) (appli[x.cle] = appli[x.cle] || []).push(x);
+    if (x.termine) return;
+    if (!x.colonne) b.sansNumero++;
+    if (x.cle) b.lisibles++; else b.illisibles.push(x.nom);
+  });
+  if (!b.lisibles) return [];
+  (anciens || []).forEach(a => {
+    const numero = plTexte_(a.numero), nom = plTexte_(a.nom), k = plCleNumero_(numero), tous = (k && appli[k]) || [], actifs = tous.filter(x => !x.termine);
+    if (!numero && !nom) return;
+    // deux chantiers du même N° dans l'appli, dont un « Terminé » : c'est le nom qui dit lequel sort
+    const proches = tous.length > 1 ? tous.filter(y => plMemeNom_(y.nom, nom)) : [];
+    if (tous.length && (!actifs.length || (proches.length && proches.every(y => y.termine)))) { b.partis.push(numero); return; }
+    if (!tous.length && nom) orphelins.push({ numero: numero, nom: plDecoupeChantier_(nom, numero).nom });
+    if (k) dejaLa[k] = (dejaLa[k] || 0) + 1;
+    const x = actifs.length === 1 ? actifs[0] : actifs.filter(y => plMemeNom_(y.nom, nom))[0] || (nom ? null : actifs[0]) || null;
+    if (numero && !tous.length) b.inconnus.push(numero);
+    if (x && nom && !plMemeNom_(x.nom, plDecoupeChantier_(nom, numero).nom)) b.differents.push(numero + ' : « ' + nom + ' » ici, « ' + x.nom + ' » dans l’appli');
+    liste.push({ numero: numero, nom: nom || (x ? x.nom : ''), court: plTexte_(a.court) || (x ? x.court : ''), conducteur: x ? x.conducteur : '' });
+  });
+  lus.forEach(x => {
+    if (!x.cle || x.termine) return;
+    if (vus[x.cle] || dejaLa[x.cle]) {
+      if (appli[x.cle].filter(y => !y.termine).length > 1 && !liste.some(y => plCleNumero_(y.numero) === x.cle && plMemeNom_(y.nom, x.nom))) b.doubles.push(x.numero + ' ' + x.nom);
+      return;
+    }
+    // déjà dans LISTES sous ce nom, sans N° (ou avec un N° que l'appli ne connaît pas) : pas ajouté une deuxième fois, mais dit
+    if (orphelins.some(o => (o.numero ? plNorm_(o.nom) === plNorm_(x.nom) : plMemeNom_(plDecoupeChantier_(o.nom, '').nom, x.nom)))) { b.sansLien.push(x.numero + ' ' + x.nom); return; }
+    vus[x.cle] = 1;
     // planning 1.6 : le conducteur du chantier (colonne D de l'appli), pour l'onglet PRÉVISION ATELIER
-    liste.push({ numero: numero, nom: nom, court: courts[plNorm_(numero)] || plTexte_(r[5]), conducteur: plTexte_(r[3]) });
+    liste.push({ numero: x.numero, nom: x.nom, court: x.court, conducteur: x.conducteur });
   });
   const cle = c => { const n = parseFloat(c.numero.replace(',', '.')); return isNaN(n) ? Infinity : n; };
-  return liste.sort((a, b) => cle(a) - cle(b) || a.numero.localeCompare(b.numero));
+  return liste.sort((a, b) => { const x = cle(a), y = cle(b); return (x === y ? 0 : x - y) || a.numero.localeCompare(b.numero); });
 }
 
 // ── L'onglet LISTES : lignes et colonnes fixes ──
@@ -972,7 +1017,8 @@ const PL_COULEUR_DEFAUT = '#FFFFFF', PL_COULEUR_SECTION = '#1A4A8A', PL_COULEUR_
 const PL_COULEUR_CHANGEMENT = '#D9D9D9', PL_COULEUR_ABSENCE = '#666666', PL_TEXTE_ABSENCE = '#FFFFFF';
 
 // La liste de saisie (colonne D de LISTES) : tous les « N° NOM », puis les autres cas
-function plChoix_(index) { return index.libelles.concat(index.cas); }
+// (1.21 : et les chantiers de même N° : ils se choisissent dans la liste, mais leur N° seul ne complète rien)
+function plChoix_(index) { return index.libelles.concat(index.doubles || []).concat(index.cas); }
 function plCouleurVehicule_(nom, vehicules) {
   const n = plNorm_(nom), v = (vehicules || []).filter(x => plNorm_(x.nom) === n)[0];
   return v && /^#[0-9a-fA-F]{6}$/.test(plTexte_(v.couleur)) ? plTexte_(v.couleur).toUpperCase() : PL_COULEUR_DEFAUT;
