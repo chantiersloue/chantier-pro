@@ -625,9 +625,11 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     const lig1 = entetes + 2, grilleOk = plEstIso_(lundi0) && lundi0 === plLundi_(aujourdhui) && entetes >= 0;
     const dansJours = grilleOk && l1 + nl - 1 >= lig1 && c1 + nc - 1 >= PA_G.colJour1;
     const seule = nl === 1 && nc === 1 && tapee !== undefined && tapee !== null;
+    // (planning 1.22) UNE FRAPPE SUR LA LIGNE DE TITRE D'UN TYPE : rien n'est pris, rien n'est calculé, le titre est remis (plus bas)
+    const surTitre = grilleOk && nl === 1 && l1 >= lig1 && (paEstTitre_(tete[l1 - 1]) || (nc === 1 && c1 === PA_G.colNumero && plTexte_(effacee) === PA_TITRE_SIGNE));
     // ── UNE SAISIE DANS LES JOURS : la photo est contrôlée et traduite AVANT d'attendre le verrou ──
     let colonnesOk = true, stable = true, entree = null;
-    if (dansJours && saisie) {
+    if (dansJours && saisie && !surTitre) {
       // LES COLONNES SONT-ELLES À LEUR PLACE ? Une colonne insérée ou supprimée décalerait tous les jours : la date écrite en tête de
       // chaque colonne tapée est comparée au jour calculé.
       colonnesOk = pagColonnesEnPlace_(sh, lundi0, c1, c1 + nc - 1);
@@ -644,13 +646,13 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         // (planning 1.10) la couleur de chaque gars est lue dans la grille (une petite lecture : la colonne A des lignes de la charge)
         let fondsGars = null;
         try { if (entetes >= PA_G.ligCharge) fondsGars = sh.getRange(PA_G.ligCharge, 1, entetes - PA_G.ligCharge + 1, 1).getBackgrounds().map(x => x[0]); } catch (err) { fondsGars = null; }
-        pagAccuser_(sh, saisie, rect, lig1, numeros, paGarsEcrits_(tete, entetes, fondsGars));
+        pagAccuser_(sh, saisie, rect, lig1, numeros, paGarsEcrits_(tete, entetes, fondsGars), tete);
         cle = pagFileAjouter_(entree);
       }
     }
     // ── (planning 1.19) UNE SAISIE À GAUCHE : traitée, ou mise en file, AVANT d'attendre le verrou ──
     let entreeG = null;
-    if (!dansJours && grilleOk && saisie && l1 >= lig1 && c1 + nc - 1 <= PA_G.nbGauche) {
+    if (!dansJours && grilleOk && saisie && !surTitre && l1 >= lig1 && c1 + nc - 1 <= PA_G.nbGauche) {
       let ligneB0 = paLigneBrouillon_(tete, lig1);
       if (!ligneB0 && nl === 1 && nc === 1 && c1 === PA_G.colCdt && !plTexte_((tete[l1 - 1] || [])[PA_G.colNumero - 1]) && (effacee === undefined || paEstBrouillon_(effacee))) ligneB0 = l1;
       if (ligneB0 && nl === 1 && l1 === ligneB0) {
@@ -671,6 +673,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         const cellulesG = [];
         let toutes = true;
         saisie.forEach((r, i) => r.forEach((v, k) => {
+          if (paEstTitre_(tete[l1 + i - 1])) return;      // (planning 1.22) la poignée passe par-dessus le titre d'un type : il est sauté
           const L = l1 + i, C = c1 + k, n = (tete[L - 1] || [])[PA_G.colNumero - 1], lu = srLireNumero_(n), etq = lu ? '' : srEtiquetteDeNumero_(n);
           if (lu && !lu.reste && PA_MODIFIABLES.indexOf(C) > -1) cellulesG.push({ numero: lu.numero, colonne: C, valeur: v });
           else if (etq && PA_SANS_NUMERO_MODIFIABLES.indexOf(C) > -1) cellulesG.push({ numero: etq, colonne: C, valeur: v });
@@ -702,6 +705,14 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     }
     if (!grilleOk) { srgCalculer_(ss, aujourdhui, { force: true }); dire('L’onglet vient d’être remis à jour (nouvelle semaine, ou onglet abîmé) : retape ta saisie.'); return 'redessiné'; }
     const attenteVerrou = new Date().getTime() - tVerrou;
+    if (surTitre) {
+      // les lignes ont pu bouger pendant l'attente : alors toute la grille est remise (la case tapée n'est plus sur le titre)
+      const voulu = paTitreVoulu_(tete, l1 - 1);
+      if (!voulu || !memes(tete, gauche(Math.max(1, sh.getLastRow())))) refaire();
+      else pagRemettreTitre_(sh, l1, voulu, rect);
+      dire('C’est la ligne de titre d’un type de séries : rien ne s’y écrit.');
+      return 'titre';
+    }
     // (planning 1.19) LA FILE DES SAISIES DE GAUCHE : toutes celles qui attendent sont écrites dans SÉRIES, puis UN seul recalcul ;
     // Qté et Cdt ne changent aucun calcul : sans recalcul du tout. Jusqu'à 3 tours tant qu'il reste du temps (30 s par frappe).
     const traiterGauche = premiere => {
@@ -719,7 +730,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         const fait = pagSaisieGauche_(ss, cellules, aujourdhui);
         pagFileRetirer_(liste.map(e => e.cle));
         m.ecriture += new Date().getTime() - t1; t1 = new Date().getTime();
-        const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x));
+        const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x)) || liste.some(pagSurUnTitre_);
         if (lourd) { bilanG.lourd = true; srgCalculer_(ss, aujourdhui, { saisie: rects }); }
         else pagRemettreGauche_(sh, cellules);      // la valeur tapée, remise sur la ligne de SA série, sans le gris
         m.calcul += new Date().getTime() - t1;
@@ -931,7 +942,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
 // L'ACCUSÉ DE RÉCEPTION (planning 1.9) : dès la frappe, avant d'attendre son tour, les cases tapées montrent l'initiale en
 // majuscule, en GRIS, sur la couleur du gars (« reçue, pas encore écrite »). Le dessin d'après l'écriture la remet en noir.
 // Rien n'est montré si une des cases n'est pas lisible ou n'est pas sur une ligne de série (la saisie sera refusée, et dite).
-function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
+function pagAccuser_(sh, saisie, rect, lig1, numeros, gars, tete) {
   try {
     const la = Math.max(rect.l1, lig1), lb = Math.min(rect.l2, lig1 + numeros.length - 1);
     const ca = Math.max(rect.c1, PA_G.colJour1), cb = Math.min(rect.c2, PA_G.colJour1 + 5 * PA_SEMAINES - 1);
@@ -939,9 +950,9 @@ function pagAccuser_(sh, saisie, rect, lig1, numeros, gars) {
     const textes = [], fonds = [];
     let change = false;
     for (let l = la; l <= lb; l++) {
-      const lt = [], lf = [];
+      const lt = [], lf = [], titre = paEstTitre_((tete || [])[l - 1]);      // (planning 1.22) la ligne de titre d'un type reste vide
       for (let c = ca; c <= cb; c++) {
-        const v = saisie[l - rect.l1][c - rect.c1], a = numeros[l - lig1] && !(v instanceof Date) ? paAccuse_(v, gars) : null;
+        const v = saisie[l - rect.l1][c - rect.c1], a = titre ? { texte: '', fond: PA_TITRE_FOND } : numeros[l - lig1] && !(v instanceof Date) ? paAccuse_(v, gars) : null;
         if (!a) return false;
         lt.push(a.texte); lf.push(a.fond);
         if (a.texte !== String(v === null || v === undefined ? '' : v)) change = true;
@@ -1025,6 +1036,20 @@ function pagRemettreGauche_(sh, cellules) {
     });
   } catch (err) { console.error('prévision atelier, saisie de gauche :', err && err.message); }
 }
+// (planning 1.22) une saisie de gauche (poignée, collage) qui a couvert la ligne de titre d'un type : elle a moins de cases que son
+// rectangle. La grille est alors redessinée, pour remettre le titre.
+function pagSurUnTitre_(e) { return !!e.rect && e.cellules.length < (e.rect.l2 - e.rect.l1 + 1) * (e.rect.c2 - e.rect.c1 + 1); }
+// (planning 1.22) LA LIGNE DE TITRE D'UN TYPE, REMISE COMME ELLE ÉTAIT après une frappe dessus : sans aucun calcul
+function pagRemettreTitre_(sh, ligne, texte, rect) {
+  const gauche = new Array(PA_G.nbGauche).fill(''), dansJours = rect.c2 >= PA_G.colJour1;
+  gauche[PA_G.colChantier - 1] = texte; gauche[PA_G.colNumero - 1] = PA_TITRE_SIGNE;
+  if (dansJours) { const c = Math.max(rect.c1, PA_G.colJour1); sh.getRange(ligne, c, 1, rect.c2 - c + 1).clearContent(); }
+  sh.getRange(ligne, 1, 1, PA_G.nbGauche + 5 * PA_SEMAINES).setBackground(PA_TITRE_FOND).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
+  sh.getRange(ligne, 1, 1, PA_G.nbGauche).setValues([gauche]);
+  sh.getRange(ligne, PA_G.colChantier).setFontWeight('bold');
+  sh.getRange(ligne, PA_G.colNumero).setFontColor(PA_TITRE_FOND);
+  if (dansJours) pagTraits_(sh, ligne, ligne);
+}
 // (relecture) LA FILE DE GAUCHE VIDÉE PAR UN AUTRE PASSAGE (une frappe dans le calendrier, qui tient le verrou) : sinon, une saisie
 // mise en file pendant ce temps attendrait la frappe suivante dans la prévision. Rend { faits, refus, lourd } ou null (rien en file).
 function pagViderFileG_(ss, aujourdhui) {
@@ -1034,7 +1059,7 @@ function pagViderFileG_(ss, aujourdhui) {
   if (!liste || !liste.length) return null;
   const cellules = [].concat.apply([], liste.map(e => e.cellules)), fait = pagSaisieGauche_(ss, cellules, aujourdhui);
   pagFileRetirer_(liste.map(e => e.cle));
-  const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x));
+  const lourd = fait.refus.length > 0 || cellules.some(x => !pagSaisieLegere_(x)) || liste.some(pagSurUnTitre_);
   if (!lourd) pagRemettreGauche_(sh, cellules);
   return { faits: fait.faits, refus: fait.refus, lourd: lourd };
 }

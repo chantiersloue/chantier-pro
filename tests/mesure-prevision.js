@@ -49,10 +49,10 @@ function installer() {
     l[12] = 'poseur01'; l[13] = 'cond01'; l[16] = 'ref-' + String(i).padStart(4, '0') + '-aaaa'; l[18] = 7 * (1 + i % 4); l[25] = 'BAT ' + 'ABCDE'.charAt(i % 5) + ' R+' + (i % 4);
     series.lignes.push(l);
   }
-  const p = { g: g, ctx: ctx, ss: ss };
+  const p = { g: g, ctx: ctx, ss: ss, G: ctx.lire('PA_G') };
   p.pa = () => g.onglet('PLANNING', 'PRÉVISION ATELIER');
-  p.ligne = numero => p.pa().lignes.findIndex(x => x[5] === numero) + 1;
-  p.col = jour => 12 + Math.floor((Date.parse(jour) - Date.parse(String(p.pa().lignes[1][1]))) / 86400000 / 7) * 5 + (new Date(jour).getUTCDay() + 6) % 7;
+  p.ligne = numero => p.pa().lignes.findIndex(x => x[p.G.colNumero - 1] === numero) + 1;
+  p.col = jour => p.G.colJour1 + Math.floor((Date.parse(jour) - Date.parse(String(p.pa().lignes[1][1]))) / 86400000 / 7) * 5 + (new Date(jour).getUTCDay() + 6) % 7;
   p.frappe = (numero, jour, texte) => {
     const r = ss.getSheetByName('PRÉVISION ATELIER').getRange(p.ligne(numero), p.col(jour));
     r.setValue(texte); return ctx.onEdit({ range: r, source: ss, value: texte === '' ? undefined : texte });
@@ -110,8 +110,8 @@ mesurer('Quatre cases remplies d’un coup (poignée de recopie)', 30, p, () => 
   r.setValues([['b', 'b', 'b', 'b']]); return p.ctx.onEdit({ range: r, source: p.ss });
 });
 p.g.appels = {};
-mesurer('Un délai changé dans la grille', 30, p, () => p.gauche('B0048', 4, 'S02'));
-mesurer('Des heures tapées dans la grille', 30, p, () => p.gauche('B0049', 8, 12));
+mesurer('Un délai changé dans la grille', 30, p, () => p.gauche('B0048', p.G.colDelai, 'S02'));
+mesurer('Des heures tapées dans la grille', 30, p, () => p.gauche('B0049', p.G.colHeures, 12));
 mesurer('Une frappe dans un onglet de semaine (atelier)', 30, p, () => {
   const sh = p.ss.getSheetByName('2026-S48'), l = p.g.onglet('PLANNING', '2026-S48').lignes.findIndex(x => x[1] === 'Luc D.' && x[7] === 'A') + 1;
   sh.getRange(l, 5).setValue('Rangement'); return p.ctx.onEdit({ range: sh.getRange(l, 5), source: p.ss, value: 'Rangement' });

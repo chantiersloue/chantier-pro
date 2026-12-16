@@ -70,6 +70,17 @@ const PA_COULEURS = ['#BDD7EE', '#C6E0B4', '#F8CBAD', '#D9C3E8', '#F7A8C4', '#8F
 // impression en noir et blanc ; il n'est posé que sur les cases VIDES de la semaine du délai (une initiale garde la couleur du gars)
 // fenetre (planning 1.11) : un orange pâle, sur les jours encore nécessaires avant la semaine du délai ; faite : gris moyen
 const PA_FOND = { ferie: '#E0E0E0', delai: '#FFD400', fenetre: '#FFDDB5', faite: '#B7B7B7', enCours: '#1F4E79', blanc: '#FFFFFF', inconnu: '#DDDDDD', programme: '#F3F3F3', alerte: '#F6A543' };
+// (planning 1.22, demande de Franck du 16/12/2026) UNE LIGNE DE TITRE PAR TYPE (« HUISSERIES », « GAINES TECHNIQUES »…), fine, sans rien dans
+// les jours. Sa case « N° » porte un signe (écrit de la couleur du fond : il ne se voit pas) : c'est à lui que les programmes la
+// reconnaissent, jamais à son texte. Ce n'est ni un numéro ni une étiquette : elle ne compte nulle part comme une série.
+const PA_TITRE_SIGNE = '▾', PA_TITRE_FOND = '#DCE3EC', PA_TITRE_ATTENTE = 'SANS NUMÉRO', PA_HAUTEURS = { ligne: 21, titre: 16 };
+function paTitreType_(type) { return plTexte_(type).toUpperCase() || 'SANS TYPE'; }
+function paEstTitre_(ligne) { return plTexte_((ligne || [])[PA_G.colNumero - 1]) === PA_TITRE_SIGNE; }
+// Le titre que doit porter la ligne i (à partir de 0) d'une photo de la grille : celui de la série qui la suit ; '' s'il n'y en a pas
+function paTitreVoulu_(v, i) {
+  const r = (v || [])[i + 1] || [], n = plTexte_(r[PA_G.colNumero - 1]), lu = srLireNumero_(n);
+  return lu && !lu.reste ? paTitreType_(r[PA_G.colType - 1]) : (srEtiquetteDeNumero_(n) ? PA_TITRE_ATTENTE : '');
+}
 const PA_TEXTE = { noir: '#000000', blanc: '#FFFFFF', gris: '#888888', faite: '#434343' };
 const PA_LETTRES = ['L', 'M', 'M', 'J', 'V'];
 const PA_ALERTES = { delai: 'après délai', materiel: 'matériel', sansHeures: 'sans heures', retard: 'délai passé', fenetre: 'en retard sur le délai', nonVerse: 'non versé', sansDelai: 'sans délai' };
@@ -417,7 +428,7 @@ function paDelaiCourt_(delai, aujourdhui) {
 //         types: ceux de RÉGLAGES ATELIER (le tri), enAttente: paEnAttente_(…), brouillon: true pour dessiner la ligne « ➕ »,
 //         placements: paPlacements_(…), charge: pvCharge_(…).parSemaine, ecarts: [texte] }
 // Rend { valeurs, fonds, couleurs, gras (quatre tableaux de même taille), nbCol, ligEntetes, lig1, lundi0, numeros: [le numéro de chaque ligne
-// sous les titres ; '' pour une ligne qui n'est pas une série numérotée], ligBrouillon (0 s'il n'y en a pas) }.
+// sous les titres ; '' pour une ligne qui n'est pas une série numérotée], ligBrouillon (0 s'il n'y en a pas), titres: [les lignes de titre des types] }.
 function paGrille_(o) {
   const N = o.nbSemaines || PA_SEMAINES, nbCol = PA_G.nbGauche + 5 * N, lundi0 = plLundi_(o.aujourdhui);
   const lundis = [];
@@ -500,8 +511,17 @@ function paGrille_(o) {
   // (planning 1.9, réponse de Franck du 10/12 au soir) le même gars sur deux séries le même jour : c'est courant à l'atelier. Les deux
   // lignes s'affichent normalement : ni alerte, ni rouge, ni « ½ ». La charge, elle, compte toujours une case au plus une journée.
   // une ligne par série
-  const codeCourant = plNomOnglet_(lundi0), numeros = [];
+  const codeCourant = plNomOnglet_(lundi0), numeros = [], titres = [];
+  const titrer = texte => {
+    const i = ligne();
+    numeros.push(''); titres.push(i + 1);
+    fonds[i].fill(PA_TITRE_FOND);
+    valeurs[i][PA_G.colChantier - 1] = texte; gras[i][PA_G.colChantier - 1] = 'bold';
+    valeurs[i][PA_G.colNumero - 1] = PA_TITRE_SIGNE; couleurs[i][PA_G.colNumero - 1] = PA_TITRE_FOND;
+  };
+  let typeAvant = null;
   series.forEach(x => {
+    if (plNorm_(x.type) !== typeAvant) { typeAvant = plNorm_(x.type); titrer(paTitreType_(x.type)); }
     const i = ligne(), delai = plTexte_(x.delai), places = (o.placements && o.placements[x.numero]) || [], faite = plTexte_(x.faite);
     numeros.push(x.numero);
     const codeDe = nom => { const g = parNom[plNorm_(nom)]; return g ? g.code : plTexte_(nom).slice(0, 3); };
@@ -564,6 +584,8 @@ function paGrille_(o) {
     });
   });
   // (planning 1.11) LES SÉRIES TAPÉES DANS LE PLANNING, qui attendent leur numéro (le serveur de l'appli le donne à son passage)
+  // (planning 1.22) sous leur propre titre : sans lui, elles sembleraient du dernier type
+  if ((o.enAttente || []).length) titrer(PA_TITRE_ATTENTE);
   (o.enAttente || []).forEach(x => {
     const i = ligne(), etq = plTexte_(x.etiquette), delaiA = plTexte_(x.delai);
     // (planning 1.12) elle se place avant son numéro : ses jours sont lus sous son étiquette
@@ -605,7 +627,7 @@ function paGrille_(o) {
     valeurs[i][PA_G.colCdt - 1] = PA_BROUILLON; gras[i][PA_G.colCdt - 1] = 'bold';
     notes[i] = PA_BROUILLON_AIDE;
   }
-  return { valeurs: valeurs, fonds: fonds, couleurs: couleurs, gras: gras, notes: notes, nbCol: nbCol, ligEntetes: e + 1, lig1: e + 2, lundi0: lundi0, numeros: numeros, ligBrouillon: ligBrouillon };
+  return { valeurs: valeurs, fonds: fonds, couleurs: couleurs, gras: gras, notes: notes, nbCol: nbCol, ligEntetes: e + 1, lig1: e + 2, lundi0: lundi0, numeros: numeros, ligBrouillon: ligBrouillon, titres: titres };
 }
 // (planning 1.11) Les lignes de SÉRIES qui attendent leur numéro : créées par le planning (« Réf. » qui commence par « PLN- »), leur
 // case « N° » porte une étiquette « ⏳a3f9 ». Une ligne annulée n'attend plus. Rend [{ etiquette, ref, chantier, type, precision, delai, heures, ligne }].
@@ -1151,7 +1173,8 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   const dansSaisie = (i, k) => rects.some(r => i + 1 >= r.l1 && i + 1 <= r.l2 && k + 1 >= r.c1 && k + 1 <= r.c2);
   const attendues = [];
   if (memesLignes && !force && rects) {
-    for (let i = g.lig1 - 1; i < nb; i++) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (!dansSaisie(i, k) && texte(g.valeurs[i][k]) !== texte(avant[i][k])) attendues.push([i, k]);
+    // (une ligne de titre n'attend rien : ce qui y est tapé est retiré)
+    for (let i = g.lig1 - 1; i < nb; i++) if (g.titres.indexOf(i + 1) < 0) for (let k = PA_G.colJour1 - 1; k < g.nbCol; k++) if (!dansSaisie(i, k) && texte(g.valeurs[i][k]) !== texte(avant[i][k])) attendues.push([i, k]);
   }
   // (planning 1.19) LES SAISIES DE GAUCHE EN FILE (Qté, heures, délai…, pas encore écrites dans SÉRIES) : la case garde ce qui a été
   // tapé, en gris, jusqu'à ce que son tour vienne — retrouvée par sa SÉRIE (la ligne a pu bouger), jamais par sa place
@@ -1228,7 +1251,10 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // emportent la couleur, le gras et les traits de la case d'origine ; l'accusé de réception a grisé l'initiale)
   const dansJours = (rects || []).filter(r => r.c2 >= PA_G.colJour1 && r.l2 >= PA_G.ligSemaines);
   const bande = dansJours.length ? { l1: Math.max(PA_G.ligSemaines, Math.min.apply(null, dansJours.map(r => r.l1))), l2: Math.min(nb, Math.max.apply(null, dansJours.map(r => r.l2))) } : null;
-  if (!complet && !morceaux.length && memeFormes && !bande) return { ecrit: false, grille: g, laissees: laissees };
+  // (planning 1.22) les cases de gauche d'une saisie : l'accusé de réception les a écrites en gris (et la poignée a pu emporter une
+  // couleur, une ligne de titre comprise) ; leur allure est remise, même si l'empreinte dit que rien n'a changé
+  const aGauche = memeFormes ? (rects || []).map(r => ({ l1: Math.max(r.l1, g.lig1), l2: Math.min(r.l2, nb), c1: r.c1, c2: Math.min(r.c2, PA_G.nbGauche) })).filter(r => r.l2 >= r.l1 && r.c2 >= r.c1) : [];
+  if (!complet && !morceaux.length && memeFormes && !bande && !aGauche.length) return { ecrit: false, grille: g, laissees: laissees };
   const zone = sh.getRange(1, 1, nb, g.nbCol), nbJours = g.nbCol - PA_G.nbGauche;
   // « Vérifier l'atelier » (force) : les cases des jours redeviennent du texte brut (un collage avec son format aurait pu en faire des formules)
   if (force) {
@@ -1250,9 +1276,17 @@ function pagDessiner_(ss, aujourdhui, c, options) {
     const coupe = t => t.slice(bande.l1 - 1, bande.l2).map(r => r.slice(PA_G.nbGauche));
     sh.getRange(bande.l1, PA_G.colJour1, bande.l2 - bande.l1 + 1, nbJours).setBackgrounds(coupe(g.fonds)).setFontColors(coupe(g.couleurs)).setFontWeights(coupe(g.gras));
   }
+  aGauche.forEach(r => {
+    const coupe = t => t.slice(r.l1 - 1, r.l2).map(x => x.slice(r.c1 - 1, r.c2)), zoneG = sh.getRange(r.l1, r.c1, r.l2 - r.l1 + 1, r.c2 - r.c1 + 1);
+    zoneG.setFontColors(coupe(g.couleurs));
+    if (r.l2 > r.l1) zoneG.setBackgrounds(coupe(g.fonds)).setFontWeights(coupe(g.gras));
+  });
   if (avantLignes > nb) sh.getRange(nb + 1, 1, avantLignes - nb, g.nbCol).clearContent().setBackground(PA_FOND.blanc).setFontColor(PA_TEXTE.noir).setFontWeight('normal');
   // (planning 1.12) LA LIGNE « ➕ » a ses listes de choix (chantier, type) : reposées quand la ligne change de place
-  if (g.ligBrouillon && complet) { try { pagChoixBrouillon_(ss, sh, g.ligBrouillon); } catch (err) { console.error('prévision atelier, listes de choix :', err && err.message); } }
+  if (g.ligBrouillon && complet) { try { pagChoixBrouillon_(ss, sh, g.ligBrouillon, g.titres); } catch (err) { console.error('prévision atelier, listes de choix :', err && err.message); } }
+  // (planning 1.22) LA HAUTEUR DES LIGNES DE TITRE : réglée seulement quand elles changent de place (une série arrivée ou partie), donc
+  // jamais par une frappe ordinaire. « Vérifier l'atelier » (force) remet toutes les hauteurs.
+  if (complet) { try { pagHauteurs_(sh, g, avant, force || ancienne); } catch (err) { console.error('prévision atelier, hauteur des titres :', err && err.message); } }
   // la charge se lit à gauche, les initiales au centre : l'alignement suit le nombre de gars (seulement quand tout est réécrit)
   if (complet) {
     try {
@@ -1413,7 +1447,7 @@ function pagInstaller_(ss) {
 // (planning 1.14, demande de Franck du 15/12/2026) le chantier est proposé AVEC SON NUMÉRO (« 395 CAP WEST — TALMONT », comme dans
 // les semaines) : taper « 395 » le trouve. La liste est reprise de LISTES à chaque dessin complet de la grille (« Vérifier l'atelier »,
 // une série qui arrive ou part) ; le type suit son onglet tout seul. Les autres lignes de ces deux colonnes n'ont aucune liste.
-function pagChoixBrouillon_(ss, sh, ligne) {
+function pagChoixBrouillon_(ss, sh, ligne, titres) {
   sh.getRange(PA_G.ligCharge, PA_G.colChantier, Math.max(1, sh.getMaxRows() - PA_G.ligCharge + 1), 2).clearDataValidations();
   const li = ss.getSheetByName(PL_ONGLETS.listes), re = ss.getSheetByName(SR_ONGLETS.reglages);
   const choix = plage => SpreadsheetApp.newDataValidation().requireValueInRange(plage, true).setAllowInvalid(true).build();
@@ -1434,7 +1468,17 @@ function pagChoixBrouillon_(ss, sh, ligne) {
   Object.keys(parChantier).forEach(k => { const c = parChantier[k]; if (c && noms.indexOf(c) < 0) noms.push(c); });
   noms.sort();
   if (lig1 && ligne > lig1 && noms.length) sh.getRange(lig1, PA_G.colCdt, ligne - lig1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(noms.slice(0, 500), true).setAllowInvalid(true).build());
+  // (planning 1.22) … sauf sur les lignes de titre des types
+  if (lig1 && ligne > lig1 && noms.length && (titres || []).length) sh.getRangeList(titres.map(l => paColonneA1_(PA_G.colCdt) + l)).clearDataValidations();
   return true;
+}
+// (planning 1.22) les lignes de titre, fines ; une ligne qui n'en est plus une reprend la hauteur des autres. avant = la grille d'avant.
+function pagHauteurs_(sh, g, avant, toutes) {
+  const etaient = [];
+  (avant || []).forEach((r, i) => { if (paEstTitre_(r)) etaient.push(i + 1); });
+  if (toutes) sh.setRowHeights(g.lig1, Math.max(g.valeurs.length, (avant || []).length) - g.lig1 + 1, PA_HAUTEURS.ligne);
+  else etaient.filter(l => g.titres.indexOf(l) < 0).forEach(l => sh.setRowHeights(l, 1, PA_HAUTEURS.ligne));
+  g.titres.filter(l => toutes || etaient.indexOf(l) < 0).forEach(l => sh.setRowHeightsForced(l, 1, PA_HAUTEURS.titre));
 }
 // La présentation fixe de la grille (largeurs, colonnes figées, texte brut dans les cases des jours, traits entre les semaines)
 function pagPresenter_(sh, migration) {

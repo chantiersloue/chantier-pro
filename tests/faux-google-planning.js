@@ -180,9 +180,10 @@ function creerFaux(options = {}) {
       getConditionalFormatRules: () => f.regles.slice(), setConditionalFormatRules: r => { f.regles = r.slice(); return f.api; },
       setColumnWidth: (c, l) => { f.largeurs[c] = l; return f.api; },
       setColumnWidths: (c, nb, l) => { for (let i = 0; i < nb; i++) f.largeurs[c + i] = l; return f.api; },
-      getRangeList: liste => { const rl = tolerant({ setBorder: (...a) => { f.bordures.push({ liste: liste.slice(), a: a }); return rl; } }, 'RangeList'); return rl; },
+      getRangeList: liste => { const rl = tolerant({ setBorder: (...a) => { f.bordures.push({ liste: liste.slice(), a: a }); return rl; }, clearDataValidations: () => { f.sansListe = liste.slice(); return rl; } }, 'RangeList'); return rl; },
       getColumnWidth: c => f.largeurs[c] || 100,
       setRowHeight: (l, h) => { f.hauteurs[l] = h; return f.api; },
+      setRowHeightsForced: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
       setRowHeights: (l, nb, h) => { for (let i = 0; i < nb; i++) f.hauteurs[l + i] = h; return f.api; },
       // Planning 1.3 (onglets) : un onglet masqué (jamais supprimé), la couleur de l'onglet, l'onglet actif. Comme chez Google :
       // masquer le seul onglet visible lève une erreur ; un onglet sans couleur rend null.

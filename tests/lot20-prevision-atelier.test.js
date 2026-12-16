@@ -117,7 +117,10 @@ test('la grille : les titres, une ligne par série triée par type puis par dél
     placements: { B0012: [{ jour: '2026-11-24', nom: 'Paul M.' }, { jour: '2026-12-01', nom: 'Paul M.' }, { jour: '2026-12-01', nom: 'Inconnu' }] },
     charge: { '2026-11-23': { gars: [{ nom: 'Paul M.', heures: 7, jours: 6, dispo: 5, reste: -1 }], total: { heures: 7, jours: 6, dispo: 5, reste: -1 } } } });
   // (planning 1.11) sans la liste des types, tous les types ont le même rang : par nom de type (Étagères avant Huisseries), puis par délai
-  egal([g.valeurs.length, g.nbCol, g.lig1, g.numeros, g.ligBrouillon], [10, 12 + 5 * 4, 9, ['B0203', 'B0012'], 0]);
+  egal([g.valeurs.length, g.nbCol, g.lig1, g.numeros, g.ligBrouillon], [12, 12 + 5 * 4, 9, ['', 'B0203', '', 'B0012'], 0]);
+  // (planning 1.22) une ligne de titre avant chaque type ; elles sont mises de côté, la suite ne regarde que les séries
+  egal([g.titres, g.valeurs[8][1], g.valeurs[10][1]], [[9, 11], 'ÉTAGÈRES', 'HUISSERIES']);
+  ['valeurs', 'fonds', 'couleurs', 'gras', 'notes'].forEach(k => { g[k] = g[k].filter((x, i) => g.titres.indexOf(i + 1) < 0); });
   egal(g.valeurs[1][1], '2026-11-16');
   assert.ok(/1 écart\(s\) : B0012 Paul M\./.test(g.valeurs[0][J1]), g.valeurs[0][J1]);
   egal(g.valeurs[1][J1], 'S47 · 16/11');
@@ -214,15 +217,15 @@ test('l’installation crée PRÉVISION ATELIER et PLACEMENTS À VENIR ; la gril
   egal([l[1][J1], l[1][J1 + 75], l[1][J1 + 115], l[1].length, l[2].slice(J1, J1 + 5), l[3].slice(J1, J1 + 5)], ['S47 · 16/11', 'S09 · 01/03', 'S17 · 26/04', 12 + 120, ['16', '17', '18', '19', '20'], ['L', 'M', 'M', 'J', 'V']]);
   egal(l.slice(4, 6).map(x => x.slice(0, 2)), [['P', 'Paul M.'], ['T', 'Thomas R.']]);
   egal(l[8].slice(0, 12), p.ctx.lire('PA_TITRES'));
-  egal([p.ligne('B0012'), p.ligne('B0103'), p.ligne('B0050')], [10, 11, 0], 'Huisseries avant Étagères (l’ordre de la liste des types) ; une série faite depuis plus de 15 jours n’est pas dans la grille');
+  egal([p.ligne('B0012'), p.ligne('B0103'), p.ligne('B0050')], [11, 13, 0], 'Huisseries avant Étagères (l’ordre de la liste des types) ; une série faite depuis plus de 15 jours n’est pas dans la grille');
   // jeudi 19/11, délai en S48, 3 jours à placer : il ne reste que jeudi et vendredi avant la semaine du délai
   egal(p.gauche('B0012'), ['Franck', 'LES TILLEULS', 'Huisseries', '', 'S48', '', 'B0012', '', 21, 3, 3, '']);
   egal(p.gauche('B0103').slice(2), ['Étagères', '', 'S50', '', 'B0103', '', '', '', '', '']);
   // (planning 1.12) les alertes sont les notes des cases « N° », orange ; les colonnes de chiffres sont plus étroites et écrites en 8
   egal([p.de('B0012', 'colAlerte'), p.de('B0103', 'colAlerte'), p.orange('B0012'), p.orange('B0103')], ['⚠ en retard sur le délai', '⚠ sans heures', true, true]);
   { const f = p.pa(), larg = []; for (let c = 1; c <= 12; c++) larg.push(f.largeurs[c]);
-    egal([larg, larg.reduce((s, x) => s + x, 0), [1, 2, 5, 6, 7, 8, 12].map(c => f.tailles['10:' + c]), f.tailles['10:13']], [p.ctx.lire('PA_LARGEURS'), 762, [8, 9, 9, 8, 9, 8, 8], 9]); }
-  egal([l.length, l[11][0], p.note(12)], [12, '➕', p.ctx.lire('PA_BROUILLON_AIDE')], '(planning 1.11) la ligne « ➕ » est la dernière');
+    egal([larg, larg.reduce((s, x) => s + x, 0), [1, 2, 5, 6, 7, 8, 12].map(c => f.tailles['11:' + c]), f.tailles['11:13']], [p.ctx.lire('PA_LARGEURS'), 762, [8, 9, 9, 8, 9, 8, 8], 9]); }
+  egal([l.length, l[13][0], p.note(14)], [14, '➕', p.ctx.lire('PA_BROUILLON_AIDE')], '(planning 1.11) la ligne « ➕ » est la dernière');
   egal([p.charge('Paul M.', '2026-11-16'), p.charge('Paul M.', '2026-12-21'), p.charge('Thomas R.', '2026-11-30')], ['0/5', '0/4', '0/5'], 'S52 : le 25/12 est retiré ; S49, pas encore créée : les gars de la dernière semaine créée');
   egal(p.temoin(), 'Rien à signaler.');
   egal(p.pa().figees, 9, 'les titres restent à l’écran');
@@ -378,9 +381,9 @@ test('l’onglet change pendant l’attente du verrou (une série arrive, les li
     if (!fait) { fait = true; p.series.lignes.push(['B0104', 'LES LILAS', 'Huisseries', '2026-S49', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0004-aaaa', '']); p.calculer(); }
     return false; } });
   p.g.journal.length = 0;
-  p.ctx.onEdit({ range: p.ss.getSheetByName(PA).getRange(11, p.col('2026-11-24')), source: p.ss, value: 'p' });
+  p.ctx.onEdit({ range: p.ss.getSheetByName(PA).getRange(13, p.col('2026-11-24')), source: p.ss, value: 'p' });
   egal(p.toasts(), [], 'rien à retaper');
-  egal([p.ligne('B0104'), p.ligne('B0103')], [11, 12], 'la nouvelle série a pris la ligne 11');
+  egal([p.ligne('B0104'), p.ligne('B0103')], [12, 14], 'la grille a glissé d’une ligne sous la frappe');
   assert.ok(/^Préparation\nB0103/.test(p.cases('2026-S48', 'Paul M.')[1]), j(p.cases('2026-S48', 'Paul M.')));
   egal([p.serie('B0104')[4], p.serie('B0103')[4], p.caseDe('B0104', '2026-11-24'), p.caseDe('B0103', '2026-11-24')], ['à planifier', 'planifiée', '', 'P']);
 });
@@ -409,9 +412,11 @@ test('une saisie que Google rapporte mais que la case ne contient plus, un verro
 test('un collage de plusieurs cases, et une sélection trop grande', () => {
   const p = installe();
   const sh = p.ss.getSheetByName(PA), l = p.ligne('B0012'), c = p.col('2026-11-24');
-  sh.getRange(l, c, 2, 3).setValues([['p', 'p', 't'], ['', 't', '']]);
+  // (planning 1.22) le bloc passe par-dessus la ligne de titre « ÉTAGÈRES » : ce qui y tombe n'est pris nulle part, et le titre reste
+  sh.getRange(l, c, 3, 3).setValues([['p', 'p', 't'], ['p', 'p', 'p'], ['', 't', '']]);
   p.g.journal.length = 0;
-  p.ctx.onEdit({ range: sh.getRange(l, c, 2, 3), source: p.ss });
+  p.ctx.onEdit({ range: sh.getRange(l, c, 3, 3), source: p.ss });
+  egal(p.pa().lignes[l].slice(0, 13 + 20).filter(v => v !== ''), ['ÉTAGÈRES', '▾']);
   egal([p.cases('2026-S48', 'Paul M.').slice(1, 4), p.cases('2026-S48', 'Thomas R.').slice(1, 4)], [[BLOC, BLOC, ''], ['', 'Préparation\nB0103 Étag. 903', BLOC]]);
   egal(p.toasts(), []);
   const avant = j(p.sem('2026-S48').lignes);
@@ -425,9 +430,9 @@ test('une série ANNULÉE quitte la grille tout de suite, et ses placements gard
   egal(p.mem().length, 1);
   const sh = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x[0] === 'B0103') + 1;
   sh.getRange(l, 5).setValue('annulée'); p.ctx.onEdit({ range: sh.getRange(l, 5), source: p.ss });
-  // (planning 1.11) la ligne « ➕ » remonte d'un cran (ligne 11) ; la ligne libérée dessous est effacée
-  egal([p.ligne('B0103'), p.mem(), p.pa().lignes[10][0], p.pa().lignes.slice(11).every(l => l.every(v => v === '' || v === undefined))], [0, [], '➕', true], 'la ligne libérée est effacée');
-  assert.ok(Object.keys(p.pa().fonds).every(k => +k.split(':')[0] <= 11 || !p.pa().fonds[k] || /^#f+$/i.test(p.pa().fonds[k])), 'et ses couleurs aussi');
+  // (planning 1.11) la ligne « ➕ » remonte (ligne 12 ; 1.22 : le titre de son type part aussi) ; les lignes libérées dessous sont effacées
+  egal([p.ligne('B0103'), p.mem(), p.pa().lignes[11][0], p.pa().lignes.slice(12).every(l => l.every(v => v === '' || v === undefined))], [0, [], '➕', true], 'la ligne libérée est effacée');
+  assert.ok(Object.keys(p.pa().fonds).every(k => +k.split(':')[0] <= 12 || !p.pa().fonds[k] || /^#f+$/i.test(p.pa().fonds[k])), 'et ses couleurs aussi');
 });
 test('une série ANNULÉE (par l’appli, par exemple) encore écrite dans une case à venir : signalée, jamais retirée toute seule', () => {
   const p = installe();
@@ -606,7 +611,7 @@ test('une série sans semaine souhaitée : en bas DE SON TYPE (planning 1.11), a
   const p = installe();
   p.series.lignes.push(['B0001', 'LES TILLEULS', 'Huisseries', '', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0005-aaaa', '']);
   p.calculer();
-  egal([p.ligne('B0012'), p.ligne('B0001'), p.ligne('B0103')], [10, 11, 12], 'après celles de son type qui ont un délai, même avec un plus petit numéro ; avant le type suivant');
+  egal([p.ligne('B0012'), p.ligne('B0001'), p.ligne('B0103')], [11, 12, 14], 'après celles de son type qui ont un délai, même avec un plus petit numéro ; avant le type suivant');
   egal([p.de('B0001', 'colDelai'), /⚠ sans délai/.test(p.de('B0001', 'colAlerte')), /sans délai/.test(p.de('B0012', 'colAlerte'))], ['', true, false]);
 });
 test('vendredi sans fabrication (réglage à « non ») : 4 jours disponibles, la colonne du vendredi est grisée, une initiale y est refusée et c’est dit ; à « oui », tout revient', () => {
@@ -754,9 +759,9 @@ test('« Faite le » rempli dans SÉRIES : la série passe « faite » et (plann
   const taper = v => { const x = sh.getRange(l, 15); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss }); };
   const F = p.ctx.lire('PA_FOND'), fondNumero = () => p.pa().fonds[p.ligne('B0103') + ':' + p.G.colNumero];
   taper(new Date(2026, 10, 19));
-  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['faite', 11, '19/11', F.faite, ''], 'faite aujourd’hui : sa ligne reste, en gris moyen, sans alerte');
+  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['faite', 13, '19/11', F.faite, ''], 'faite aujourd’hui : sa ligne reste, en gris moyen, sans alerte');
   taper('');
-  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['à planifier', 11, '', '#6FA8DC', '⚠ sans heures'], 'rouverte : sa ligne n’est plus grisée, son alerte revient (case « N° » orange)');
+  egal([p.serie('B0103')[4], p.ligne('B0103'), p.de('B0103', 'colFaite'), fondNumero(), p.de('B0103', 'colAlerte')], ['à planifier', 13, '', '#6FA8DC', '⚠ sans heures'], 'rouverte : sa ligne n’est plus grisée, son alerte revient (case « N° » orange)');
   taper('bientôt');
   egal(p.serie('B0103')[4], 'à planifier');
   assert.ok(p.calculer().remarques.some(x => /B0103\) : « Faite le » n’est pas une date lisible/.test(x)));
@@ -856,7 +861,7 @@ test('le même gars sur deux séries le même jour : les deux lignes s’affiche
   const G = r.lire('PA_G'), c = iso => G.colJour1 - 1 + Math.floor((Date.parse(iso) - Date.parse('2026-11-16')) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
   // (planning 1.11 : sans la liste des types, « Étagères » passe avant « Huisseries » — chaque ligne est donc prise par son numéro)
   const a = g.lig1 - 1 + g.numeros.indexOf('B0012'), b = g.lig1 - 1 + g.numeros.indexOf('B0203');
-  egal([g.numeros.slice().sort(), g.valeurs[a][G.colNumero - 1], g.valeurs[b][G.colNumero - 1]], [['B0012', 'B0203'], 'B0012', 'B0203']);
+  egal([g.numeros.slice().sort(), g.valeurs[a][G.colNumero - 1], g.valeurs[b][G.colNumero - 1]], [['', '', 'B0012', 'B0203'], 'B0012', 'B0203']);
   egal([g.valeurs[a][c('2026-11-25')], g.couleurs[a][c('2026-11-25')], g.gras[a][c('2026-11-25')]], ['+P+T', NOIR, 'normal'], 'deux gars : « +P+T », sans part de journée');
   egal([g.valeurs[b][c('2026-11-25')], g.couleurs[b][c('2026-11-25')], g.gras[b][c('2026-11-25')]], ['P', NOIR, 'normal']);
   egal([g.notes[a], g.notes[b]], ['', ''], 'aucune alerte');
@@ -1624,7 +1629,7 @@ test('(1.11) le tri, la règle : d’abord le TYPE (son ordre réglé, sinon sa 
   const s = (numero, type, delai) => ({ numero: numero, chantier: 'LES LILAS', type: type, delai: delai, heures: 7, jours: 1, reste: 0 });
   const series = [s('B0009', 'Type inconnu', '2026-S47'), s('B0008', 'Plinthes', '2026-S49'), s('B0007', 'Huisseries', ''), s('B0006', 'Huisseries', '2026-S50'), s('B0005', 'Huisseries', '2026-S48'),
     s('B0004', 'Huisseries', '2026-S48'), s('B0003', 'Mobilier', '2026-S47')];
-  const ordre = types => r.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [], ferie: () => '', series: series, types: types, placements: {}, charge: {} }).numeros;
+  const ordre = types => r.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [], ferie: () => '', series: series, types: types, placements: {}, charge: {} }).numeros.filter(Boolean);      // (1.22 : sans les lignes de titre)
   // sans ordre réglé : la place dans la liste (Huisseries, Mobilier, Plinthes) ; « Mobilier » en S47 ne passe pas devant les huisseries
   egal(ordre(r.srTypes_([['Huisseries', '', '', ''], ['Mobilier', '', '', ''], ['Plinthes', '', '', '']])), ['B0004', 'B0005', 'B0006', 'B0007', 'B0003', 'B0008', 'B0009']);
   // « Plinthes » = 1, « Mobilier » = 2 : devant « Huisseries », qui n'a pas de nombre
@@ -1646,20 +1651,20 @@ test('(1.11) dans le Sheet : un ordre tapé dans RÉGLAGES ATELIER (colonne F, e
   // une série de plinthes au délai très proche, et une d'étagères au délai plus proche que B0103 (avec un plus grand numéro)
   p.series.lignes.push(SERIE('B0104', 'LES LILAS', 'Plinthes', '2026-S47'), SERIE('B0200', 'LES TILLEULS', 'Étagères', '2026-S49'));
   p.calculer();
-  egal(lignes(), [10, 11, 12, 13], 'l’ordre de la liste : Huisseries, Plinthes, Étagères ; dans un type, le délai avant le numéro');
+  egal(lignes(), [11, 13, 15, 16], 'l’ordre de la liste : Huisseries, Plinthes, Étagères ; dans un type, le délai avant le numéro');
   taper('Étagères', SR.colOrdre, 1);
-  egal(lignes(), [12, 13, 10, 11], '« Étagères » = 1 : devant les types sans nombre');
+  egal(lignes(), [14, 16, 11, 12], '« Étagères » = 1 : devant les types sans nombre');
   taper('Plinthes', SR.colOrdre, 2);
-  egal(lignes(), [13, 12, 10, 11]);
+  egal(lignes(), [16, 14, 11, 12]);
   taper('Huisseries', SR.colOrdre, 1); taper('Étagères', SR.colOrdre, 3);
-  egal(lignes(), [10, 11, 12, 13]);
+  egal(lignes(), [11, 13, 15, 16]);
   taper('Huisseries', SR.colOrdre, ''); taper('Étagères', SR.colOrdre, ''); taper('Plinthes', SR.colOrdre, '');
-  egal(lignes(), [10, 11, 12, 13], 'effacé : l’ordre de la liste');
-  egal([p.pa().lignes.length, p.pa().lignes[13][0]], [14, '➕']);
+  egal(lignes(), [11, 13, 15, 16], 'effacé : l’ordre de la liste');
+  egal([p.pa().lignes.length, p.pa().lignes[16][0]], [17, '➕']);
   // le type lui-même (colonne E) : « Plinthes » n'est plus dans la liste → ses séries passent tout en bas
   taper('Plinthes', SR.colType, 'Plinthes bois');
-  egal(lignes(), [10, 13, 11, 12], 'un type absent de la liste : tout en bas');
-  egal([p.pa().lignes.length, p.pa().lignes[13][0], p.erreurs()], [14, '➕', []]);
+  egal(lignes(), [11, 16, 13, 14], 'un type absent de la liste : tout en bas');
+  egal([p.pa().lignes.length, p.pa().lignes[16][0], p.erreurs()], [17, '➕', []]);
 });
 test('(1.11) une série FAITE reste dans la grille : toute sa ligne en gris moyen, sans alerte ni « Reste », la date dans « Faite ✎ » ; elle la quitte 15 jours après ; annulée, elle la quitte tout de suite', () => {
   const p = installe(), se = p.ss.getSheetByName('SÉRIES'), F = p.ctx.lire('PA_FOND'), T = p.ctx.lire('PA_TEXTE'), nbCol = 12 + 5 * 24;
@@ -1670,7 +1675,7 @@ test('(1.11) une série FAITE reste dans la grille : toute sa ligne en gris moye
   const l = p.series.lignes.findIndex(x => x[0] === 'B0012') + 1;
   se.getRange(l, 15).setValue(new Date(2026, 10, 19)); p.ctx.onEdit({ range: se.getRange(l, 15), source: p.ss });
   const lg = p.ligne('B0012');
-  egal([p.serie('B0012')[4], lg, p.ligne('B0103')], ['faite', 10, 11], 'elle garde sa place');
+  egal([p.serie('B0012')[4], lg, p.ligne('B0103')], ['faite', 11, 13], 'elle garde sa place');
   egal([p.de('B0012', 'colChantier'), p.de('B0012', 'colType'), p.de('B0012', 'colDelai'), p.de('B0012', 'colGars'), p.de('B0012', 'colReste'), p.de('B0012', 'colFaite'), p.de('B0012', 'colAlerte')],
     ['LES TILLEULS', 'Huisseries', 'S48', 'P', '', '19/11', ''], 'ni « Reste », ni alerte ; la date en JJ/MM');
   const fonds = [], textes = [];
@@ -1726,8 +1731,8 @@ test('(1.11) la fenêtre de fabrication, la règle : les jours encore nécessair
   const grille = (serie, plus) => r.paGrille_(Object.assign({ aujourdhui: '2026-11-19', nbSemaines: N, gars: [{ nom: 'Paul M.', code: 'P', couleur: '#BDD7EE' }], ferie: iso => r.psFerie_(iso, {}),
     series: [Object.assign({ numero: 'B0012', chantier: 'LES TILLEULS', type: 'Huisseries', delai: '2026-S49', heures: 21, jours: 3, reste: 2 }, serie)], placements: {}, charge: {} }, plus || {}));
   const c = iso => G.colJour1 - 1 + Math.floor((Date.parse(iso) - Date.parse('2026-11-16')) / 86400000 / 7) * 5 + (new Date(iso).getUTCDay() + 6) % 7;
-  const jours = (g, fond) => { const liste = []; for (let d = 0; d < 7 * N; d++) { const iso = r.plDecaler_('2026-11-16', d); if (d % 7 < 5 && g.fonds[g.lig1 - 1][c(iso)] === fond) liste.push(iso); } return liste; };
-  const alerte = g => g.notes[g.lig1 - 1];
+  const jours = (g, fond) => { const liste = []; for (let d = 0; d < 7 * N; d++) { const iso = r.plDecaler_('2026-11-16', d); if (d % 7 < 5 && g.fonds[g.lig1][c(iso)] === fond) liste.push(iso); } return liste; };
+  const alerte = g => g.notes[g.lig1];
   const S49 = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
   // le cas simple : jeudi 19/11, délai en S49, 2 jours à placer → le jeudi 26 et le vendredi 27 ; la semaine du délai reste jaune
   let g = grille({});
@@ -1740,19 +1745,19 @@ test('(1.11) la fenêtre de fabrication, la règle : les jours encore nécessair
   egal(alerte(grille({ delai: '' })), '⚠ sans délai');
   // un jour férié est sauté : délai en S53 (lundi 28/12), le vendredi d'avant est Noël
   g = grille({ delai: '2026-S53' });
-  egal([g.valeurs[1][c('2026-12-28')], jours(g, F.fenetre), g.fonds[g.lig1 - 1][c('2026-12-25')], alerte(g)], ['S53 · 28/12', ['2026-12-23', '2026-12-24'], F.ferie, '']);
+  egal([g.valeurs[1][c('2026-12-28')], jours(g, F.fenetre), g.fonds[g.lig1][c('2026-12-25')], alerte(g)], ['S53 · 28/12', ['2026-12-23', '2026-12-24'], F.ferie, '']);
   // « vendredi sans fabrication » : les vendredis sont sautés (et grisés)
   g = grille({ reste: 3 }, { ferie: iso => r.psFerie_(iso, { vendrediFerme: true }) });
-  egal([jours(g, F.fenetre), g.fonds[g.lig1 - 1][c('2026-11-27')], g.fonds[g.lig1 - 1][c('2026-12-04')], alerte(g)], [['2026-11-24', '2026-11-25', '2026-11-26'], F.ferie, F.ferie, '']);
+  egal([jours(g, F.fenetre), g.fonds[g.lig1][c('2026-11-27')], g.fonds[g.lig1][c('2026-12-04')], alerte(g)], [['2026-11-24', '2026-11-25', '2026-11-26'], F.ferie, F.ferie, '']);
   // des jours déjà placés : ils gardent la couleur du gars, et ne comptent plus dans la fenêtre (le reste à placer a baissé d'autant)
   g = grille({ reste: 2 }, { placements: { B0012: [{ jour: '2026-11-26', nom: 'Paul M.' }] } });
-  egal([jours(g, F.fenetre), g.fonds[g.lig1 - 1][c('2026-11-26')], g.valeurs[g.lig1 - 1][c('2026-11-26')]], [['2026-11-25', '2026-11-27'], '#BDD7EE', 'P']);
+  egal([jours(g, F.fenetre), g.fonds[g.lig1][c('2026-11-26')], g.valeurs[g.lig1][c('2026-11-26')]], [['2026-11-25', '2026-11-27'], '#BDD7EE', 'P']);
   // un gars placé dans la semaine du délai : sa case garde sa couleur, les autres leur jaune
   g = grille({ reste: 1 }, { placements: { B0012: [{ jour: '2026-12-01', nom: 'Paul M.' }] } });
-  egal([jours(g, F.fenetre), jours(g, F.delai), g.fonds[g.lig1 - 1][c('2026-12-01')]], [['2026-11-27'], S49.filter(x => x !== '2026-12-01'), '#BDD7EE']);
+  egal([jours(g, F.fenetre), jours(g, F.delai), g.fonds[g.lig1][c('2026-12-01')]], [['2026-11-27'], S49.filter(x => x !== '2026-12-01'), '#BDD7EE']);
   // pas assez de jours d'ici là (les jours passés ne comptent pas) : délai en S48, 3 jours à placer, il ne reste que jeudi et vendredi
   g = grille({ delai: '2026-S48', reste: 3 });
-  egal([jours(g, F.fenetre), alerte(g), g.fonds[g.lig1 - 1][G.colNumero - 1]], [['2026-11-19', '2026-11-20'], '⚠ en retard sur le délai', F.alerte]);
+  egal([jours(g, F.fenetre), alerte(g), g.fonds[g.lig1][G.colNumero - 1]], [['2026-11-19', '2026-11-20'], '⚠ en retard sur le délai', F.alerte]);
   egal([jours(grille({ delai: '2026-S48', reste: 2 }), F.fenetre), alerte(grille({ delai: '2026-S48', reste: 2 }))], [['2026-11-19', '2026-11-20'], ''], 'juste assez : pas d’alerte');
   // le délai est CETTE semaine et il reste du travail à placer : plus aucun jour avant la semaine du délai
   egal([jours(grille({ delai: '2026-S47', reste: 1 }), F.fenetre), alerte(grille({ delai: '2026-S47', reste: 1 }))], [[], '⚠ en retard sur le délai']);
@@ -1798,11 +1803,12 @@ test('(1.11) la fenêtre de fabrication avec « vendredi sans fabrication » : l
 test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tapé (chantier, type, désignation, délai, heures) est gardé d’un dessin à l’autre, même quand une série arrive au-dessus ; rien n’est écrit dans SÉRIES', () => {
   const p = installe(), sh = p.ss.getSheetByName(PA), G = p.G;
   const lb = () => p.pa().lignes.findIndex(x => x[0] === '➕') + 1, brouillon = () => p.pa().lignes[lb() - 1].slice(0, 12);
-  egal([p.ctx.lire('PA_BROUILLON'), p.ctx.lire('PA_BROUILLON_SAISIE'), lb(), p.pa().lignes.length], ['➕', [2, 3, 4, 5, 6, 9], 12, 12]);
+  egal([p.ctx.lire('PA_BROUILLON'), p.ctx.lire('PA_BROUILLON_SAISIE'), lb(), p.pa().lignes.length], ['➕', [2, 3, 4, 5, 6, 9], 14, 14]);
   egal([brouillon(), p.note(lb())], [['➕', '', '', '', '', '', '', '', '', '', '', ''], p.ctx.lire('PA_BROUILLON_AIDE')]);
   // (planning 1.12) ses listes de choix : le chantier (LISTES) et le type (RÉGLAGES ATELIER), sur CETTE ligne seulement, texte libre accepté
   const choix = () => p.pa().validations.map(x => [x.r, x.c, x.nr, x.nc]);
-  egal(choix(), [[12, G.colChantier, 1, 1], [12, G.colType, 1, 1], [10, G.colCdt, 2, 1]]);      // (planning 1.18) la liste des conducteurs, lignes des séries
+  egal(choix(), [[14, G.colChantier, 1, 1], [14, G.colType, 1, 1], [10, G.colCdt, 4, 1]]);
+  egal(p.pa().sansListe, ['A10', 'A12'], '(1.22) les lignes de titre n’ont pas la liste des conducteurs');      // (planning 1.18) la liste des conducteurs, lignes des séries
   const series = p.series.lignes.length;
   const taper = (colonne, v) => { p.g.journal.length = 0; const x = sh.getRange(lb(), colonne); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: String(v) }); return p.toasts(); };
   egal([taper(G.colChantier, 'LES LILAS'), taper(G.colType, 'Plinthes'), taper(G.colDesignation, 'Bât. A'), taper(G.colDelai, 'S50'), taper(G.colHeures, 12)], [[], [], [], [], []]);
@@ -1815,16 +1821,16 @@ test('(1.11) la ligne « ➕ » : toujours la DERNIÈRE ligne ; ce qui y est tap
   p.calculer();
   p.frappe('B0012', '2026-11-24', 'p');
   egal(taperGauche(p, 'B0103', 'colHeures', 7), []);
-  egal([brouillon(), lb()], [attendu, 12]);
+  egal([brouillon(), lb()], [attendu, 14]);
   p.ctx.plgVerifierAtelier_(p.ss);
-  egal([brouillon(), lb()], [attendu, 12], '« Vérifier l’atelier » redessine tout, sauf ce qui est tapé là');
+  egal([brouillon(), lb()], [attendu, 14], '« Vérifier l’atelier » redessine tout, sauf ce qui est tapé là');
   // une série arrive, une autre est annulée : la ligne suit, toujours en dernier, avec ce qui y est tapé
   p.series.lignes.push(SERIE('B0104', 'LES LILAS', 'Huisseries', '2026-S49'), SERIE('B0105', 'LES LILAS', 'Socles', '2026-S51'));
   p.calculer();
-  egal([lb(), p.pa().lignes.length, brouillon()], [14, 14, attendu]);
-  egal([choix(), p.note(14), p.note(12)], [[[14, G.colChantier, 1, 1], [14, G.colType, 1, 1], [10, G.colCdt, 4, 1]], p.ctx.lire('PA_BROUILLON_AIDE'), ''], 'la ligne a bougé : ses listes de choix et son aide la suivent');
+  egal([lb(), p.pa().lignes.length, brouillon()], [17, 17, attendu]);
+  egal([choix(), p.note(17), p.note(14)], [[[17, G.colChantier, 1, 1], [17, G.colType, 1, 1], [10, G.colCdt, 7, 1]], p.ctx.lire('PA_BROUILLON_AIDE'), ''], 'la ligne a bougé : ses listes de choix et son aide la suivent');
   p.serie('B0104')[4] = 'annulée'; p.serie('B0105')[4] = 'annulée'; p.serie('B0103')[4] = 'annulée'; p.calculer();
-  egal([lb(), p.pa().lignes.filter(l => l.some(v => v !== '' && v !== undefined)).length, brouillon()], [11, 11, attendu]);
+  egal([lb(), p.pa().lignes.filter(l => l.some(v => v !== '' && v !== undefined)).length, brouillon()], [12, 12, attendu]);
   egal([p.series.lignes.length, p.series.lignes.some(l => l[1] === 'LES LILAS' && l[2] === 'Plinthes'), p.erreurs()], [series + 2, false, []], 'le brouillon n’est qu’un dessin : aucune série n’est créée');
 });
 // La grille telle que le planning 1.11 la dessinait : 13 colonnes à gauche (« Reste (j) », et « Alerte » en 13e), les jours à partir de
@@ -1852,18 +1858,18 @@ test('(1.12) une grille restée dans la disposition du planning 1.11 (13 colonne
   p.ss.getSheetByName('SÉRIES').getRange(p.series.lignes.findIndex(x => x[0] === 'B0012') + 1, 26).setValue('Bât. B');
   p.calculer();
   const f = remettreEn111(p);
-  egal([f.lignes[9][6], f.lignes[9][3], f.lignes[10][12], f.lignes[1][13], f.lignes[2].slice(13, 18), f.lignes[9][13 + 6], f.lignes.length, f.lignes[11][0]],
-    ['B0012', 'Bât. B', '⚠ sans heures', 'S47 · 16/11', ['16', '17', '18', '19', '20'], 'P', 12, '➕'], 'comme le planning 1.11 la dessinait');
+  egal([f.lignes[10][6], f.lignes[10][3], f.lignes[12][12], f.lignes[1][13], f.lignes[2].slice(13, 18), f.lignes[10][13 + 6], f.lignes.length, f.lignes[13][0]],
+    ['B0012', 'Bât. B', '⚠ sans heures', 'S47 · 16/11', ['16', '17', '18', '19', '20'], 'P', 14, '➕'], 'comme le planning 1.11 la dessinait');
   egal([p.ctx.pagAncienne_(sh), p.ctx.paDisposition_(f.lignes), p.ctx.pagAJour_(p.ss).ok], [true, false, false]);
   p.g.journal.length = 0;
   p.calculer();                                                    // le premier dessin du planning 1.12
   const l = f.lignes;
   egal([p.ctx.pagAncienne_(sh), p.ctx.pagAJour_(p.ss).ok], [false, true]);
   egal([l[8].slice(0, 12), l[8].indexOf('Alerte')], [p.ctx.lire('PA_TITRES'), -1]);
-  egal([p.ligne('B0012'), p.ligne('B0103'), l[11][0], l.length], [10, 11, '➕', 12]);
+  egal([p.ligne('B0012'), p.ligne('B0103'), l[13][0], l.length], [11, 13, '➕', 14]);
   egal(p.gauche('B0012'), ['Franck', 'LES TILLEULS', 'Huisseries', 'Bât. B', 'S48', '', 'B0012', 'P', 21, 3, 2, '']);
   // l'alerte est redevenue la note de la case « N° », orange ; la ligne « ➕ » a son aide et ses listes de choix
-  egal([p.de('B0103', 'colAlerte'), p.orange('B0103'), p.de('B0012', 'colAlerte'), p.orange('B0012'), p.note(12), p.pa().validations.length], ['⚠ sans heures', true, '', false, p.ctx.lire('PA_BROUILLON_AIDE'), 3]);
+  egal([p.de('B0103', 'colAlerte'), p.orange('B0103'), p.de('B0012', 'colAlerte'), p.orange('B0012'), p.note(14), p.pa().validations.length], ['⚠ sans heures', true, '', false, p.ctx.lire('PA_BROUILLON_AIDE'), 3]);
   // les jours ont glissé d'une colonne vers la gauche : la 13e colonne est le premier lundi, et rien ne dépasse à droite
   egal([l[1].slice(11, 13), l[2].slice(11, 17), l[3].slice(11, 17)], [['', 'S47 · 16/11'], ['', '16', '17', '18', '19', '20'], ['', 'L', 'M', 'M', 'J', 'V']]);
   egal([f.maxColonnes, Math.max.apply(null, l.map(x => x.length))], [132, 132], 'la 133e colonne (le dernier vendredi de l’ancienne grille) est retirée');
@@ -1891,7 +1897,7 @@ test('(1.12) une frappe dans une grille restée dans la disposition du planning 
   sh.getRange(lig, col).setValue('t'); p.ctx.onEdit({ range: sh.getRange(lig, col), source: p.ss, value: 't' });
   assert.ok(p.toasts().length === 1 && /L’onglet vient d’être remis à jour.*retape ta saisie/.test(p.toasts()[0]), j(p.toasts()));
   egal([p.cases('2026-S48', 'Thomas R.'), p.serie('B0012')[4], p.mem(), file(p).length], [['', '', '', '', ''], 'à planifier', [], 0]);
-  egal([p.pa().lignes[8].slice(0, 12), p.ligne('B0012'), p.caseDe('B0012', '2026-11-25'), p.caseDe('B0012', '2026-11-26'), p.caseDe('B0012', '2026-11-23'), p.pa().lignes[11][0]], [p.ctx.lire('PA_TITRES'), 10, '', '', '', '➕'], 'la grille est refaite, la frappe n’y reste pas');
+  egal([p.pa().lignes[8].slice(0, 12), p.ligne('B0012'), p.caseDe('B0012', '2026-11-25'), p.caseDe('B0012', '2026-11-26'), p.caseDe('B0012', '2026-11-23'), p.pa().lignes[13][0]], [p.ctx.lire('PA_TITRES'), 11, '', '', '', '➕'], 'la grille est refaite, la frappe n’y reste pas');
   // l'ancienne colonne « Alerte » (la 13e) est aujourd'hui le premier lundi : un texte tapé là ne devient pas un placement ; un délai tapé à gauche non plus
   const q = installe(), shq = q.ss.getSheetByName(PA);
   remettreEn111(q);
@@ -1925,7 +1931,7 @@ test('(1.12) l’ancienne disposition et le programme de PUBLICATION : il ne des
   egal(g2.journal.filter(x => x[0] === 'console').map(x => x[2]), [], 'attendre le programme du planning n’est pas une panne : ' + dit);
   // le programme du planning passe : la grille est refaite…
   p.calculer();
-  egal([f.lignes[8].slice(0, 12), p.ligne('B0012'), p.caseDe('B0012', '2026-11-24'), f.maxColonnes], [p.ctx.lire('PA_TITRES'), 10, 'P', 132]);
+  egal([f.lignes[8].slice(0, 12), p.ligne('B0012'), p.caseDe('B0012', '2026-11-24'), f.maxColonnes], [p.ctx.lire('PA_TITRES'), 11, 'P', 132]);
   // … et le programme de publication la dessine de nouveau (une série arrivée par l'appli)
   p.series.lignes.push(SERIE('B0104', 'LES TILLEULS', 'Plinthes', '2026-S49'));
   rendu = 'pas appelée';
@@ -2907,6 +2913,84 @@ test('(1.19, relecture) une saisie de gauche mise en file pendant une frappe dan
   p.g.verrouOccupe = false;
   k.taper('Paul M.', '2026-11-27', 'C');
   egal([fileG(p).length, p.serie('B0012')[31]], [0, 30]);
+  egal(p.erreurs(), []);
+});
+
+console.log('\nPlanning 1.22 — une ligne de titre par type de séries');
+// les lignes de titre de la grille : [ligne, texte]
+const titres122 = p => p.pa().lignes.map((l, i) => [i + 1, l]).filter(x => x[1] && x[1][p.G.colNumero - 1] === '▾').map(x => [x[0], x[1][1]]);
+const propre122 = (p, l, texte) => { const f = p.pa(), v = f.lignes[l - 1].map(x => (x === undefined ? '' : x)), T = p.ctx.lire('PA_TITRE_FOND'); let fonds = true;
+  for (let c = 1; c <= 132; c++) if (f.fonds[l + ':' + c] !== T) fonds = false;
+  egal([v.filter(x => x !== ''), v[1], fonds, f.textes[l + ':2'], f.textes[l + ':7'], f.gras[l + ':2']], [[texte, '▾'], texte, true, NOIR, T, 'bold'], 'le titre « ' + texte + ' », ligne ' + l); };
+test('(1.22) un titre fin au-dessus de chaque type, rien dans les jours ; ni série, ni numéro : la charge, « à jour », le curseur et l’alerte des commandes l’ignorent ; « ➕ » reste en bas', () => {
+  const p = installe(), f = p.pa();
+  egal([titres122(p), p.ligne('B0012'), p.ligne('B0103'), f.lignes[13][0], f.lignes.length], [[[10, 'HUISSERIES'], [12, 'ÉTAGÈRES']], 11, 13, '➕', 14]);
+  propre122(p, 10, 'HUISSERIES'); propre122(p, 12, 'ÉTAGÈRES');
+  egal([f.hauteurs[10], f.hauteurs[11], f.hauteurs[12], f.hauteurs[13]].map(h => h || 21), [16, 21, 16, 21]);
+  egal([p.ctx.pagAJour_(p.ss).ok, p.ctx.pagAlertes_(p.ss).ecrites, p.temoin()], [true, 0, 'Rien à signaler.']);
+  p.ss.setActiveSheet(p.ss.getSheetByName(PA)); f.selection = [12, p.col('2026-11-25'), 1, 2];
+  egal(p.ctx.pagCurseur_(p.ss), {});
+  // un type vide, un type écrit de deux façons, une série qui attend son numéro
+  const g = p.ctx.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [], ferie: () => 'férié', placements: {}, charge: {}, brouillon: true, types: [],
+    series: [['B0001', 'Gaines techniques'], ['B0002', ''], ['B0003', 'gaines  Techniques']].map(x => ({ numero: x[0], chantier: 'LES LILAS', type: x[1], delai: '2026-S48' })), enAttente: [{ etiquette: '⏳a3f9', chantier: 'LES LILAS', type: 'Plinthes' }] });
+  egal(g.titres.map(l => g.valeurs[l - 1][1]), ['SANS TYPE', 'GAINES TECHNIQUES', 'SANS NUMÉRO']);
+  egal([g.numeros, g.ligBrouillon, g.valeurs.length], [['', 'B0002', '', 'B0001', 'B0003', '', '⏳a3f9', ''], g.valeurs.length, g.lig1 + 7]);
+  egal(p.ctx.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [], series: [], enAttente: [], brouillon: true }).titres, [], 'aucune série : aucun titre');
+  egal(p.erreurs(), []);
+});
+test('(1.22) une frappe SUR un titre (un jour, le nom, le signe caché, la case effacée) : rien n’est pris ni calculé, le titre est remis, et c’est dit', () => {
+  const p = installe(), sh = p.ss.getSheetByName(PA), series = j(p.series.lignes), semaines = j(p.sem('2026-S48').lignes);
+  let calculs = 0; const srg = p.ctx.srgCalculer_; p.ctx.srgCalculer_ = function () { calculs++; return srg.apply(this, arguments); };
+  [[p.col('2026-11-25'), 'p', undefined], [p.G.colChantier, 'LES LILAS', 'ÉTAGÈRES'], [p.G.colChantier, '', 'ÉTAGÈRES'], [p.G.colNumero, 'ok', '▾'], [p.G.colNumero, '', '▾'], [p.G.colQte, 12, undefined], [p.G.colCdt, 'Paul', undefined]].forEach(x => {
+    p.g.journal.length = 0;
+    const c = sh.getRange(12, x[0]); c.setValue(x[1]).setBackground('#BDD7EE').setFontColor('#123456');
+    egal(p.ctx.pagSurEdition_(p.ss, sh, c, x[1] === '' ? undefined : String(x[1]), x[2]), 'titre', j(x));
+    assert.ok(p.toasts().length === 1 && /ligne de titre/.test(p.toasts()[0]), j(p.toasts()));
+    propre122(p, 12, 'ÉTAGÈRES');
+  });
+  egal([calculs, j(p.series.lignes) === series, j(p.sem('2026-S48').lignes) === semaines, file(p), fileG(p), p.erreurs()], [0, true, true, [], [], []]);
+  // une série arrive pendant l'attente du verrou (les lignes glissent) : la grille entière est remise, aucune série n'est couverte par un titre
+  const c = sh.getRange(12, p.col('2026-11-25')); c.setValue('p');
+  p.g.pendantVerrou = () => { p.series.lignes.push(['B0104', 'LES LILAS', 'Huisseries', '2026-S49', 'à planifier', '', '', '', '', '', '', '', '', 'cond01', '', '', 'ref-0004-aaaa', '']); p.calculer(); };
+  egal(p.ctx.pagSurEdition_(p.ss, sh, c, 'p'), 'titre');
+  egal([titres122(p), p.ligne('B0012'), p.ligne('B0104'), p.ligne('B0103')], [[[10, 'HUISSERIES'], [13, 'ÉTAGÈRES']], 11, 12, 14]);
+});
+test('(1.22) la poignée tirée PAR-DESSUS un titre : initiales, conducteur, heures vont aux séries du dessus et du dessous ; le titre est remis, sans gris', () => {
+  const p = installe(), sh = p.ss.getSheetByName(PA);
+  const tirer = (c, v) => { const x = sh.getRange(11, c, 3, 1); x.setValues([[v], [v], [v]]).setBackground('#FFFFFF'); p.g.journal.length = 0; return p.ctx.pagSurEdition_(p.ss, sh, x); };
+  tirer(p.col('2026-11-24'), 'p');
+  egal([p.caseDe('B0012', '2026-11-24'), p.caseDe('B0103', '2026-11-24'), p.toasts()], ['P', 'P', []]);
+  egal(p.cases('2026-S48', 'Paul M.')[1].split('\n').filter(x => /^B0/.test(x)).map(x => x.slice(0, 5)).sort(), ['B0012', 'B0103']);
+  propre122(p, 12, 'ÉTAGÈRES');
+  [['colCdt', 'Paul', 32], ['colHeures', 14, 31], ['colQte', 5, 30]].forEach(x => {
+    egal(tirer(p.G[x[0]], x[1]).faits, 2);
+    egal([p.serie('B0012')[x[2]], p.serie('B0103')[x[2]], p.de('B0012', x[0]), p.de('B0103', x[0])], [x[1], x[1], x[1], x[1]]);
+    propre122(p, 12, 'ÉTAGÈRES');
+    ['B0012', 'B0103'].forEach(n => assert.ok(p.pa().textes[p.ligne(n) + ':' + p.G[x[0]]] !== GRIS, x[0] + ' ' + n + ' : plus de gris'));
+  });
+  // l'accusé de réception (en gris) passe aussi par-dessus le titre, qui reste vide
+  const numeros = ['', 'B0012', '', 'B0103'], x = sh.getRange(11, p.col('2026-12-01'), 3, 1); x.setValues([['t'], ['t'], ['t']]);
+  egal(p.ctx.pagAccuser_(sh, x.getValues(), { l1: 11, c1: p.col('2026-12-01'), l2: 13, c2: p.col('2026-12-01') }, 10, numeros, [{ nom: 'Thomas R.', code: 'T', couleur: '#C6E0B4' }], sh.getRange(1, 1, 14, 12).getValues()), true);
+  egal(x.getValues(), [['T'], [''], ['T']]);
+  egal(p.erreurs(), []);
+});
+test('(1.22) les hauteurs ne sont réglées que quand un titre change de place : jamais par une frappe ordinaire ; un titre qui part rend sa hauteur ; la publication dessine la même grille', () => {
+  const p = installe(), f = p.pa(), vus = []; const h = p.ss.getSheetByName(PA);
+  ['setRowHeights', 'setRowHeightsForced'].forEach(m => { const vrai = h[m]; h[m] = (l, n, v) => { vus.push([l, n, v]); return vrai(l, n, v); }; });
+  p.frappe('B0012', '2026-11-25', 'p'); saisirG(p, 'B0012', 'colDelai', 'S50'); saisirG(p, 'B0103', 'colHeures', 7);
+  egal(vus, []);
+  p.series.lignes.push(SERIE('B0104', 'LES LILAS', 'Huisseries', '2026-S49')); p.calculer();
+  egal([titres122(p).map(x => x[0]), vus, f.hauteurs[12], f.hauteurs[13]], [[10, 13], [[12, 1, 21], [13, 1, 16]], 21, 16]);
+  const [pub, g2] = publication(p), ecritures = f.ecritures;
+  pub.srgCalculer_(p.ss, '2026-11-19');
+  egal([f.ecritures, g2.journal.filter(x => x[0] === 'console')], [ecritures, []]);
+  p.serie('B0103')[4] = 'annulée'; p.calculer();
+  egal([titres122(p), f.hauteurs[13], f.lignes[12][0]], [[[10, 'HUISSERIES']], 21, '➕']);
+  egal(p.erreurs(), []);
+});
+test('(1.22) le gris « reçue » s’en va dès que la saisie de gauche est écrite : heures, délai, désignation, même si rien d’autre ne change dans la grille', () => {
+  const p = installe(), c = k => p.pa().textes[p.ligne('B0012') + ':' + p.G[k]];
+  [['colHeures', 21], ['colHeures', 22], ['colDesignation', 'Bât. A'], ['colDelai', 'S49'], ['colCdt', 'Paul'], ['colQte', 4]].forEach(x => { saisirG(p, 'B0012', x[0], x[1]); egal(c(x[0]), NOIR, j(x)); });
   egal(p.erreurs(), []);
 });
 
