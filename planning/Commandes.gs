@@ -42,6 +42,8 @@ const CD_ORDRE_TITRE = 'Ordre (ne pas modifier)';
 const CD_SAISIE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 17, 18, 20, 21];
 const CD_SIGNAL_CASE = 'case';     // dans « Signal » : la ligne a été créée par une case à cocher (elle peut être retirée tant que rien n'y est tapé)
 const CD_AUCUNE = '(aucune)';
+// (planning 1.27) la case « N° BL » d'une commande reçue dont le BL manque : orange pâle (celui de la fenêtre de fabrication)
+const CD_FOND_SANS_BL = '#FFDDB5';
 const CD_FOND_PARTIELLE = '#FCE5CD';      // une commande reçue en partie (reliquat) : en orange, elle reste dans les commandes en cours
 // (X1, colonne 24 : « Installé le … », écrit quand l'installation est allée au bout ; Y1 et Z1 : l'heure du dernier calcul)
 // Les familles proposées (Franck change la liste dans RÉGLAGES ATELIER). « Portes » et « Vitrage » gardent ces deux noms :
@@ -250,15 +252,15 @@ function cdAlerte_(c, etat, aujourdhui, delai) {
 // Une ligne de COMMANDES vide (ou vidée) : ni « Reçu », ni « Annulée », aucune case de saisie remplie
 function cdVide_(r) { return !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1]) && !CD_SAISIE.some(k => plTexte_(r[k - 1])); }
 // PLANNING 1.9 — L'ORDRE VOULU DES LIGNES DE COMMANDES : en haut les commandes en cours (dans l'ordre où elles sont), en dessous
-// les commandes REÇUES dont le N° BL est rempli (la plus récente d'abord), puis les annulées ; les lignes vides tout en bas.
-// Une commande reçue sans N° BL, ou avec un reliquat, reste dans les commandes en cours. lignes = COMMANDES sans les titres.
+// les commandes REÇUES (la plus récente d'abord), puis les annulées ; les lignes vides tout en bas. (planning 1.27) Une commande reçue
+// descend même sans N° BL (sa case est alors orange) ; avec un reliquat, elle reste dans les commandes en cours. lignes = COMMANDES sans les titres.
 // Rend { ordre: [les lignes remplies, dans l'ordre voulu (0 = la première ligne de données)], cles: [le rang de chaque ligne,
 // '' pour une ligne vide], deplacees: le nombre de lignes qui changent de place }.
 function cdOrdre_(lignes) {
   const remplies = [];
   (lignes || []).forEach((r, i) => {
     if (cdVide_(r)) return;
-    const annulee = cdVrai_(r[CD_C.annulee - 1]), recue = !annulee && cdVrai_(r[CD_C.recu - 1]) && !cdReliquat_(r[CD_C.reliquat - 1]) && !!plTexte_(r[CD_C.bl - 1]);
+    const annulee = cdVrai_(r[CD_C.annulee - 1]), recue = !annulee && cdVrai_(r[CD_C.recu - 1]) && !cdReliquat_(r[CD_C.reliquat - 1]);
     remplies.push({ i: i, groupe: annulee ? 3 : (recue ? 2 : 1), le: recue ? srIso_(r[CD_C.recueLe - 1]) : '' });
   });
   const voulu = remplies.slice().sort((a, b) => a.groupe - b.groupe || (a.groupe === 2 && a.le !== b.le ? (a.le < b.le ? 1 : -1) : a.i - b.i));
@@ -522,6 +524,8 @@ function cdgReglesRetard_(co) {
   return [regle().setFontColor(PL_ROUGE).setBold(true).setRanges([co.getRange(2, CD_C.etat, n, 1)]).build(),
     regle().setFontColor(PL_ROUGE).setRanges([co.getRange(2, 1, n, CD_C.ref)]).build()];
 }
+// (planning 1.27) « N° BL » vide sur une commande reçue (un produit plutôt que ET() : aucun séparateur, qui change avec la langue du Sheet)
+function cdFormuleSansBl_() { return '=($' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.recue + '")*($' + cdCol_(CD_C.bl) + '2="")'; }
 // La vue : colonnes cachées, « Reçu » large et en couleur. Rend rien ; lève une erreur si Google refuse.
 function cdgVue_(co) {
   CD_CACHEES.forEach(c => co.hideColumns(c));
@@ -1182,7 +1186,7 @@ function cdgBonsFormule_(ss) {
   srgFormule_(formule, cdFormules_().bons);
   SpreadsheetApp.flush();
   return { fait: true, message: 'La liste « BONS PRÊTS, PAS PARTIS » est de nouveau une formule, sans ligne « ' + CD_PLUS + ' » ni case « Commandée ». Le reste de l’onglet, tes largeurs et ' + CD_ONGLETS.commandes
-      + ' n’ont pas changé.\n\nPour revenir au planning 1.25, recolle maintenant ses deux programmes. Ne lance pas « Vérifier l’atelier » avant : la version 1.26 remettrait la ligne « ' + CD_PLUS + ' ».' };
+      + ' n’ont pas changé.\n\nPour revenir au planning 1.25, recolle maintenant ses deux programmes. Ne lance pas « Vérifier l’atelier » avant : ce programme-ci remettrait la ligne « ' + CD_PLUS + ' ».' };
 }
 
 // (relecture) UN VERROU À PART pour CRÉER une ligne dans COMMANDES (celui du script, comme pour le « ok » de PRÉVISION ATELIER) : une
@@ -1355,7 +1359,7 @@ function cdgSurBons_(ss, sh, plage, aujourdhui, valeur) {
   });
 }
 
-// PLANNING 1.9 — RANGER COMMANDES : les commandes reçues (N° BL rempli) descendent sous les commandes en cours, la plus récente
+// PLANNING 1.9 — RANGER COMMANDES : les commandes reçues descendent sous les commandes en cours, la plus récente
 // d'abord. C'est le SEUL geste qui déplace des lignes de COMMANDES, et il n'est lancé qu'aux moments calmes (la nuit, « Vérifier
 // l'atelier », le menu « Ranger les commandes ») : un tri pendant une frappe ferait atterrir le texte sur une autre commande.
 // Comment : le rang voulu de chaque ligne (cdOrdre_) est écrit dans la colonne technique « Ordre », puis GOOGLE trie les lignes
@@ -1468,6 +1472,12 @@ function cdgNeuf_(ss) {
     co.setConditionalFormatRules(regles.concat([regle('=$' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.partielle + '"').setBackground(CD_FOND_PARTIELLE)
       .setRanges([co.getRange(2, 1, Math.max(1, co.getMaxRows() - 1), CD_C.ref)]).build()]));
     faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : une commande reçue en partie (reliquat rempli) est sur fond orange.');
+  });
+  essai('COMMANDES, « N° BL » à remplir (planning 1.27)', () => {
+    const regles = co.getConditionalFormatRules(), voulue = cdgFormuleNormale_(cdFormuleSansBl_());
+    if (regles.some(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) === voulue)) return;
+    co.setConditionalFormatRules(regles.concat([regle(cdFormuleSansBl_()).setBackground(CD_FOND_SANS_BL).setRanges([co.getRange(2, CD_C.bl, Math.max(1, co.getMaxRows() - 1), 1)]).build()]));
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : sur une commande reçue, la case « N° BL » est en orange pâle tant qu’elle est vide.');
   });
   essai('COMMANDES, vue allégée (planning 1.11)', () => {
     const regles = co.getConditionalFormatRules(), retard = cdgFormuleNormale_(cdFormuleRetard_());

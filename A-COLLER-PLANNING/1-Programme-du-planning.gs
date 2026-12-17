@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 597961c47f
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 06a61e8e0d
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.26';
+const PL_VERSION = 'Planning Loué 1.27';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -2195,6 +2195,8 @@ const CD_ORDRE_TITRE = 'Ordre (ne pas modifier)';
 const CD_SAISIE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 17, 18, 20, 21];
 const CD_SIGNAL_CASE = 'case';     // dans « Signal » : la ligne a été créée par une case à cocher (elle peut être retirée tant que rien n'y est tapé)
 const CD_AUCUNE = '(aucune)';
+// (planning 1.27) la case « N° BL » d'une commande reçue dont le BL manque : orange pâle (celui de la fenêtre de fabrication)
+const CD_FOND_SANS_BL = '#FFDDB5';
 const CD_FOND_PARTIELLE = '#FCE5CD';      // une commande reçue en partie (reliquat) : en orange, elle reste dans les commandes en cours
 // (X1, colonne 24 : « Installé le … », écrit quand l'installation est allée au bout ; Y1 et Z1 : l'heure du dernier calcul)
 // Les familles proposées (Franck change la liste dans RÉGLAGES ATELIER). « Portes » et « Vitrage » gardent ces deux noms :
@@ -2403,15 +2405,15 @@ function cdAlerte_(c, etat, aujourdhui, delai) {
 // Une ligne de COMMANDES vide (ou vidée) : ni « Reçu », ni « Annulée », aucune case de saisie remplie
 function cdVide_(r) { return !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1]) && !CD_SAISIE.some(k => plTexte_(r[k - 1])); }
 // PLANNING 1.9 — L'ORDRE VOULU DES LIGNES DE COMMANDES : en haut les commandes en cours (dans l'ordre où elles sont), en dessous
-// les commandes REÇUES dont le N° BL est rempli (la plus récente d'abord), puis les annulées ; les lignes vides tout en bas.
-// Une commande reçue sans N° BL, ou avec un reliquat, reste dans les commandes en cours. lignes = COMMANDES sans les titres.
+// les commandes REÇUES (la plus récente d'abord), puis les annulées ; les lignes vides tout en bas. (planning 1.27) Une commande reçue
+// descend même sans N° BL (sa case est alors orange) ; avec un reliquat, elle reste dans les commandes en cours. lignes = COMMANDES sans les titres.
 // Rend { ordre: [les lignes remplies, dans l'ordre voulu (0 = la première ligne de données)], cles: [le rang de chaque ligne,
 // '' pour une ligne vide], deplacees: le nombre de lignes qui changent de place }.
 function cdOrdre_(lignes) {
   const remplies = [];
   (lignes || []).forEach((r, i) => {
     if (cdVide_(r)) return;
-    const annulee = cdVrai_(r[CD_C.annulee - 1]), recue = !annulee && cdVrai_(r[CD_C.recu - 1]) && !cdReliquat_(r[CD_C.reliquat - 1]) && !!plTexte_(r[CD_C.bl - 1]);
+    const annulee = cdVrai_(r[CD_C.annulee - 1]), recue = !annulee && cdVrai_(r[CD_C.recu - 1]) && !cdReliquat_(r[CD_C.reliquat - 1]);
     remplies.push({ i: i, groupe: annulee ? 3 : (recue ? 2 : 1), le: recue ? srIso_(r[CD_C.recueLe - 1]) : '' });
   });
   const voulu = remplies.slice().sort((a, b) => a.groupe - b.groupe || (a.groupe === 2 && a.le !== b.le ? (a.le < b.le ? 1 : -1) : a.i - b.i));
@@ -2675,6 +2677,8 @@ function cdgReglesRetard_(co) {
   return [regle().setFontColor(PL_ROUGE).setBold(true).setRanges([co.getRange(2, CD_C.etat, n, 1)]).build(),
     regle().setFontColor(PL_ROUGE).setRanges([co.getRange(2, 1, n, CD_C.ref)]).build()];
 }
+// (planning 1.27) « N° BL » vide sur une commande reçue (un produit plutôt que ET() : aucun séparateur, qui change avec la langue du Sheet)
+function cdFormuleSansBl_() { return '=($' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.recue + '")*($' + cdCol_(CD_C.bl) + '2="")'; }
 // La vue : colonnes cachées, « Reçu » large et en couleur. Rend rien ; lève une erreur si Google refuse.
 function cdgVue_(co) {
   CD_CACHEES.forEach(c => co.hideColumns(c));
@@ -3335,7 +3339,7 @@ function cdgBonsFormule_(ss) {
   srgFormule_(formule, cdFormules_().bons);
   SpreadsheetApp.flush();
   return { fait: true, message: 'La liste « BONS PRÊTS, PAS PARTIS » est de nouveau une formule, sans ligne « ' + CD_PLUS + ' » ni case « Commandée ». Le reste de l’onglet, tes largeurs et ' + CD_ONGLETS.commandes
-      + ' n’ont pas changé.\n\nPour revenir au planning 1.25, recolle maintenant ses deux programmes. Ne lance pas « Vérifier l’atelier » avant : la version 1.26 remettrait la ligne « ' + CD_PLUS + ' ».' };
+      + ' n’ont pas changé.\n\nPour revenir au planning 1.25, recolle maintenant ses deux programmes. Ne lance pas « Vérifier l’atelier » avant : ce programme-ci remettrait la ligne « ' + CD_PLUS + ' ».' };
 }
 
 // (relecture) UN VERROU À PART pour CRÉER une ligne dans COMMANDES (celui du script, comme pour le « ok » de PRÉVISION ATELIER) : une
@@ -3508,7 +3512,7 @@ function cdgSurBons_(ss, sh, plage, aujourdhui, valeur) {
   });
 }
 
-// PLANNING 1.9 — RANGER COMMANDES : les commandes reçues (N° BL rempli) descendent sous les commandes en cours, la plus récente
+// PLANNING 1.9 — RANGER COMMANDES : les commandes reçues descendent sous les commandes en cours, la plus récente
 // d'abord. C'est le SEUL geste qui déplace des lignes de COMMANDES, et il n'est lancé qu'aux moments calmes (la nuit, « Vérifier
 // l'atelier », le menu « Ranger les commandes ») : un tri pendant une frappe ferait atterrir le texte sur une autre commande.
 // Comment : le rang voulu de chaque ligne (cdOrdre_) est écrit dans la colonne technique « Ordre », puis GOOGLE trie les lignes
@@ -3621,6 +3625,12 @@ function cdgNeuf_(ss) {
     co.setConditionalFormatRules(regles.concat([regle('=$' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.partielle + '"').setBackground(CD_FOND_PARTIELLE)
       .setRanges([co.getRange(2, 1, Math.max(1, co.getMaxRows() - 1), CD_C.ref)]).build()]));
     faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : une commande reçue en partie (reliquat rempli) est sur fond orange.');
+  });
+  essai('COMMANDES, « N° BL » à remplir (planning 1.27)', () => {
+    const regles = co.getConditionalFormatRules(), voulue = cdgFormuleNormale_(cdFormuleSansBl_());
+    if (regles.some(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) === voulue)) return;
+    co.setConditionalFormatRules(regles.concat([regle(cdFormuleSansBl_()).setBackground(CD_FOND_SANS_BL).setRanges([co.getRange(2, CD_C.bl, Math.max(1, co.getMaxRows() - 1), 1)]).build()]));
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : sur une commande reçue, la case « N° BL » est en orange pâle tant qu’elle est vide.');
   });
   essai('COMMANDES, vue allégée (planning 1.11)', () => {
     const regles = co.getConditionalFormatRules(), retard = cdgFormuleNormale_(cdFormuleRetard_());
@@ -5010,12 +5020,14 @@ function paGrille_(o) {
   valeurs[tot][1] = 'Atelier : jours prévus / jours disponibles (absences, fériés et jours sans fabrication retirés)'; gras[tot][1] = 'bold';
   lundis.forEach((lundi, k) => { const c = o.charge && o.charge[lundi]; ecrireCharge(tot, k, c ? c.total : null); gras[tot][col(k, 0)] = 'bold'; });
   // (planning 1.11) LE TRI : d'abord par TYPE (l'ordre réglé dans RÉGLAGES ATELIER, sinon celui de la liste), puis par délai dans
-  // chaque type (sans délai : en bas du type), puis par numéro. Une série faite garde sa place.
+  // chaque type (sans délai : en bas du type), puis par numéro. (planning 1.27, demande de Franck du 17/12/2026) LES SÉRIES FAITES sont en bas de leur type, après les séries à faire
+  // et les séries sans numéro. o.enPlace : celles qui viennent d'être notées faites restent à leur place jusqu'au prochain rangement.
+  const enBas = x => !!plTexte_(x.faite) && !(o.enPlace && o.enPlace[x.numero]);
   const rangDe = x => (typeof srRangType_ === 'function' ? srRangType_(x.type, o.types) : 0);
   const series = (o.series || []).filter(x => x.numero)
     .sort((a, b) => {
       const ra = rangDe(a), rb = rangDe(b), ta = plNorm_(a.type), tb = plNorm_(b.type), da = plTexte_(a.delai) || '9999', db = plTexte_(b.delai) || '9999';
-      return ra !== rb ? ra - rb : ta !== tb ? (ta < tb ? -1 : 1) : da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0);
+      return ra !== rb ? ra - rb : ta !== tb ? (ta < tb ? -1 : 1) : enBas(a) !== enBas(b) ? (enBas(a) ? 1 : -1) : da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0);
     })
     .slice(0, PA_MAX.series);
   // (planning 1.18, demande de Franck du 15/12/2026) « Jours » et « Reste » d'une série sans numéro : comme pour une série numérotée
@@ -5152,12 +5164,12 @@ function paGrille_(o) {
   // (planning 1.23, demande de Franck du 16/12/2026) LES SÉRIES SANS NUMÉRO (« ⏳ » et prévues) sont dans le groupe de LEUR type, après
   // les séries numérotées de ce type, par délai (sans délai : en bas), puis dans l'ordre de SÉRIES
   const delaiDe = x => plTexte_(x.delai) || '9999';
-  const toutes = series.map((x, k) => ({ x: x, sans: 0, rang: k })).concat((o.enAttente || []).map((x, k) => ({ x: x, sans: 1, rang: k })));
+  const toutes = series.map((x, k) => ({ x: x, groupe: enBas(x) ? 2 : 0, rang: k })).concat((o.enAttente || []).map((x, k) => ({ x: x, sans: 1, groupe: 1, rang: k })));
   toutes.sort((a, b) => {
     const ra = rangDe(a.x), rb = rangDe(b.x), ta = plNorm_(a.x.type), tb = plNorm_(b.x.type);
     if (ra !== rb) return ra - rb;
     if (ta !== tb) return ta < tb ? -1 : 1;
-    if (a.sans !== b.sans) return a.sans - b.sans;
+    if (a.groupe !== b.groupe) return a.groupe - b.groupe;
     const da = a.sans ? delaiDe(a.x) : '', db = b.sans ? delaiDe(b.x) : '';      // (les numérotées sont déjà triées : leur rang suffit)
     return da < db ? -1 : da > db ? 1 : a.rang - b.rang;
   });
@@ -5617,6 +5629,21 @@ function paLig1_(sh) {
   for (let i = PA_G.ligCharge - 1; i < n; i++) if (PA_TITRES.every((x, k) => plTexte_(v[i][k]) === x)) return i + 2;
   return 0;
 }
+// (planning 1.27) LES SÉRIES FAITES QUI RESTENT À LEUR PLACE pour l'instant : une série notée faite ne descend pas aussitôt, sinon les
+// lignes bougeraient sous les doigts de celui qui en note plusieurs de suite, et le « x » suivant irait à une autre série. numeros = la
+// colonne « N° » de la grille affichée ; faites = { numéro: vrai }. Celles qui n'ont plus, sous elles et dans leur type, que des séries
+// faites sont déjà en bas : elles n'y sont pas. Rend { numéro: vrai }.
+function paFaitesEnPlace_(numeros, faites) {
+  const enPlace = {};
+  let bas = true;
+  for (let i = (numeros || []).length - 1; i >= 0; i--) {
+    const t = plTexte_(numeros[i]), lu = srLireNumero_(t), n = lu && !lu.reste ? lu.numero : '';
+    if (!t || t === PA_TITRE_SIGNE) bas = true;      // la ligne « ➕ », ou le titre d'un type : au-dessus commence un autre groupe
+    else if (!n || !faites[n]) bas = false;
+    else if (!bas) enPlace[n] = true;
+  }
+  return enPlace;
+}
 // DESSINER la grille (seulement ce qui change). c = { reg, lues, prevision: ce que rend pvgCalculer_, aVenir: ce que rend pagAVenir_ }.
 // Rend { ecrit, complet, laissees } ou null si l'onglet n'existe pas. options.force : tout réécrire (« Vérifier l'atelier ») ;
 // options.saisie = { l1, c1, l2, c2 }, ou une liste de rectangles : ce qui vient d'être tapé (les autres cases de jours qui diffèrent sont laissées).
@@ -5666,7 +5693,13 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // (planning 1.11) LA GRILLE EST-ELLE ENCORE DANS LA DISPOSITION D'AVANT (11 colonnes à gauche) ? Le programme de publication ATTEND :
   // c'est le programme du planning qui la refait (présentation comprise), à son premier dessin.
   if (typeof pubNuit_ === 'function' && pagAncienne_(sh)) return { ecrit: false, attend: true };
-  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes, c.reg.cdts).map(x => Object.assign(x, { cdt: x.cdtTape || cdt[plNorm_(x.chantier)] || '' })), brouillon: true,
+  // (planning 1.27) les séries faites descendent en bas de leur type aux moments calmes : la nuit et « Vérifier l'atelier » (options.masquer)
+  const faites = {};
+  series.forEach(s => { if (s.faite) faites[s.numero] = true; });
+  let enPlace = {};
+  if (Object.keys(faites).length && !(options && options.masquer) && sh.getLastRow() > PA_G.ligCharge)
+    enPlace = paFaitesEnPlace_(sh.getRange(1, PA_G.colNumero, sh.getLastRow(), 1).getValues().map(r => r[0]), faites);
+  const g = paGrille_({ enPlace: enPlace, aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes, c.reg.cdts).map(x => Object.assign(x, { cdt: x.cdtTape || cdt[plNorm_(x.chantier)] || '' })), brouillon: true,
     placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, poids: c.prevision.charge ? c.prevision.charge.poids : {}, ecarts: ecarts });
   const avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
   let nb = g.valeurs.length;
@@ -10161,13 +10194,13 @@ function menuAfficherCommandes() {
     return fait;
   });
 }
-// Planning 1.9 : ranger COMMANDES (les reçues dont le N° BL est rempli descendent sous les commandes en cours), puis le calcul
+// Planning 1.9 : ranger COMMANDES (les reçues descendent sous les commandes en cours), puis le calcul
 function menuRangerCommandes() {
   return plgCommande_('Ranger les commandes', (ss, ui) => {
     const r = cdgSousVerrou_(() => { const x = cdgRangerSeul_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
     ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
       : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
-      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues (N° BL rempli), la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
+      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues, la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
       : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
     return r;
   });

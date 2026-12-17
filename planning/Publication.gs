@@ -409,7 +409,7 @@ function pubNuit_() {
   // Lot 16 : le calcul des états des séries d'atelier (le même que dans le planning), et le masquage des séries faites depuis 7 jours
   etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes anciennes)
-  // Planning 1.9 : la nuit, les commandes reçues (N° BL rempli) sont d'abord rangées sous les commandes en cours
+  // Planning 1.9 : la nuit, les commandes reçues sont d'abord rangées sous les commandes en cours
   etape('rangement des commandes', () => { const x = cdgRanger_(ss); return !x ? 'pas installées' : (x.pourquoi || x.rangees + ' ligne(s) déplacée(s)'); });
   etape('commandes d’atelier', () => { const r = cdgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   // Planning 1.3 : l'ordre des onglets, les onglets masqués (jamais supprimés), les couleurs, la page d'accueil

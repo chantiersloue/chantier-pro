@@ -288,7 +288,7 @@ test('quatre onglets créés (À COMMANDER juste avant COMMANDES ; planning 1.9 
   assert.ok(/^19\/11\/2026 à \d\d h \d\d$/.test(p.cde.lignes[0][25]), p.cde.lignes[0][25]);
   egal([p.cde.cases['2:14'], p.cde.cases['2:19'], p.cde.cases['1000:14'], p.cde.cases['2:15']], [true, true, true, undefined], 'cases à cocher : Reçu et Annulée');
   // planning 1.11 : le retard seul colore (la case « État » en rouge gras, la ligne en rouge) ; quatre colonnes cachées ; « Reçu » large, en vert
-  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"']);
+  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"', '=($L2="reçue")*($P2="")']);
   egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14]], [[7, 13, 18], 90], '« N° devis », « Alerte », « Bon » : cachées, jamais supprimées ; « Besoin » visible (planning 1.25)');
   egal(p.cde.validations.map(x => x.c).sort(), [2, 3, 4], 'trois listes de choix : fournisseur, famille, chantier');
   assert.ok(p.cde.validations.every(x => x.v.invalide === true), 'des avertissements seulement : rien n’est jamais refusé');
@@ -616,8 +616,8 @@ test('une commande reçue depuis 90 jours (planning 1.9 : 3 mois) ou annulée de
   egal(p.calculer().masquees, 3);
   egal(p.cde.masquees, {}, 'une frappe ne masque rien');
   p.ctx.plgVerifierAtelier_(p.ss);
-  egal(p.cde.masquees, { 2: true, 4: true, 5: true });
-  egal(p.cde.lignes.slice(1, 4).map(l => v(l, 'num')[0]), ['4500123', '4500124', '4500125'], 'aucune ligne supprimée ni déplacée');
+  egal(p.cde.masquees, { 3: true, 4: true, 5: true });
+  egal(p.cde.lignes.slice(1, 4).map(l => v(l, 'num')[0]), ['4500124', '4500123', '4500125'], 'aucune ligne supprimée ; (1.27) la reçue la plus récente d’abord, même sans N° BL');
   egal(p.ctx.menuAfficherCommandes(), true);
   egal(p.cde.masquees, {});
 });
@@ -750,10 +750,10 @@ test('le passage de nuit refait le même calcul et masque les lignes anciennes ;
   p.coller(2, { series: 'b12', four: 'fournisseur a', num: '4500123', cmd: new Date(2026, 6, 6), liv: '30', recu: true, recueLe: new Date(2026, 7, 3) });
   p.coller(3, { series: 'B0013', four: 'FOURNISSEUR A', num: '4500124', cmd: new Date(2026, 10, 2), liv: '46' });
   const bilan = p.ctx.pubNuit_();
-  assert.ok(/rangement des commandes : 0 ligne\(s\) déplacée\(s\) ; commandes d’atelier/.test(bilan), 'le rangement passe avant le calcul : ' + bilan);
+  assert.ok(/rangement des commandes : 2 ligne\(s\) déplacée\(s\) ; commandes d’atelier/.test(bilan), 'le rangement passe avant le calcul : ' + bilan);
   assert.ok(/commandes d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
-  egal([v(p.cde.lignes[1], 'series four fam etat'), v(p.cde.lignes[2], 'etat alerte')], [['B0012', 'FOURNISSEUR A', 'Portes', 'reçue'], ['ARC reçu', 'en retard']]);
-  egal(p.cde.masquees, { 2: true });
+  egal([v(p.cde.lignes[2], 'series four fam etat'), v(p.cde.lignes[1], 'etat alerte')], [['B0012', 'FOURNISSEUR A', 'Portes', 'reçue'], ['ARC reçu', 'en retard']], '(1.27) la reçue, sans N° BL, est descendue');
+  egal(p.cde.masquees, { 3: true });
   const sans = planning({ fichiers: ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs'], sansCommandes: true, sansSemaines: true });
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
   assert.ok(/commandes d’atelier : pas installées/.test(sans.ctx.pubNuit_()));
@@ -1060,7 +1060,7 @@ test('le rangement remontre les lignes masquées avant de trier (le masquage tie
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Commandes.gs'), 'utf8'), i = code.indexOf('function cdgRanger_('), corps = code.slice(i, code.indexOf('\nfunction ', i + 1));
   assert.ok(corps.indexOf('sh.showRows(2, n)') > -1 && corps.indexOf('sh.showRows(2, n)') < corps.indexOf('.sort({'));
 });
-test('l’ordre voulu de COMMANDES : en cours en haut (dans leur ordre), puis les reçues avec N° BL (la plus récente d’abord), puis les annulées ; une reçue sans BL ou avec reliquat reste en haut', () => {
+test('l’ordre voulu de COMMANDES : en cours en haut (dans leur ordre), puis les reçues (la plus récente d’abord), puis les annulées ; (1.27) une reçue sans BL descend aussi, une reçue avec reliquat reste en haut', () => {
   const L = [
     rangee({ four: 'A', cmd: '02/11/2026' }),                                                              // 0 en cours
     rangee({ four: 'B', cmd: '02/11/2026', recu: true, recueLe: new Date(2026, 10, 10), bl: 'BL1' }),      // 1 reçue le 10/11
@@ -1073,9 +1073,9 @@ test('l’ordre voulu de COMMANDES : en cours en haut (dans leur ordre), puis le
     rangee({ four: 'H', cmd: '02/11/2026', recu: true, recueLe: new Date(2026, 10, 12), bl: 'BL4', reliquat: 'RAS' }),        // 8 reçue le 12/11
   ];
   const o = R.cdOrdre_(L);
-  egal(o.ordre, [0, 3, 6, 7, 4, 8, 1, 5]);
-  egal(o.cles, [1, 7, '', 2, 5, 8, 3, 4, 6]);
-  egal(o.deplacees, 6, 'les lignes 0 et 4 sont déjà à leur place');
+  egal(o.ordre, [0, 3, 7, 4, 6, 8, 1, 5]);
+  egal(o.cles, [1, 7, '', 2, 4, 8, 5, 3, 6]);
+  egal(o.deplacees, 7, 'la ligne 0 est déjà à sa place');
   egal(R.cdOrdre_([L[0], L[3], L[4], L[1], L[5], L[2]]), { ordre: [0, 1, 2, 3, 4], cles: [1, 2, 3, 4, 5, ''], deplacees: 0 }, 'déjà rangé : rien à déplacer');
   egal(R.cdOrdre_([]), { ordre: [], cles: [], deplacees: 0 });
 });
@@ -1205,7 +1205,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.26'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.27'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
@@ -1524,6 +1524,24 @@ test('(1.26) les frappes passent par onEdit avec la valeur tapée ; le menu a sa
   egal(jour(p.cde.lignes[1][0]), AUJ);
   p.ctx.onOpen();
   assert.ok(j(p.g.ui.menus || p.g.journal).indexOf('menuBonsFormule') > -1);
+});
+
+test('(1.27) « Reçu » sans N° BL : la ligne descend au rangement, jamais pendant la frappe ; la case « N° BL » a sa règle orange, posée une seule fois ; ni alerte ni message', () => {
+  const p = planning(), regle = () => p.cde.regles.filter(r => /P2/.test(r.formule));
+  p.coller(2, { four: 'FOURNISSEUR A', fam: 'Portes', num: 'N1', cmd: new Date(2026, 10, 2) });
+  p.coller(3, { four: 'FOURNISSEUR A', fam: 'Portes', num: 'N2', cmd: new Date(2026, 10, 17) });
+  p.calculer(); p.g.journal.length = 0;
+  p.taper(2, 'recu', true);
+  egal([v(p.cde.lignes[1], 'num etat alerte bl'), v(p.cde.lignes[2], 'num')], [['N1', 'reçue', '', ''], ['N2']], 'la frappe ne déplace rien');
+  assert.ok(!/BL/.test(dits(p).join('\n')), dits(p).join('\n'));
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([1, 2].map(i => v(p.cde.lignes[i], 'num etat')), [['N2', 'commandée'], ['N1', 'reçue']]);
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal(regle().map(r => r.formule), ['=($L2="reçue")*($P2="")']);
+  // un Sheet en 1.26 : la règle manque, « Vérifier l'atelier » la pose et le dit
+  p.cde.regles.splice(p.cde.regles.indexOf(regle()[0]), 1);
+  assert.ok(/✅ Onglet COMMANDES : sur une commande reçue, la case « N° BL » est en orange pâle/.test(p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n')));
+  egal(regle().length, 1);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

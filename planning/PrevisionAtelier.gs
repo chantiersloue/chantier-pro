@@ -500,12 +500,14 @@ function paGrille_(o) {
   valeurs[tot][1] = 'Atelier : jours prévus / jours disponibles (absences, fériés et jours sans fabrication retirés)'; gras[tot][1] = 'bold';
   lundis.forEach((lundi, k) => { const c = o.charge && o.charge[lundi]; ecrireCharge(tot, k, c ? c.total : null); gras[tot][col(k, 0)] = 'bold'; });
   // (planning 1.11) LE TRI : d'abord par TYPE (l'ordre réglé dans RÉGLAGES ATELIER, sinon celui de la liste), puis par délai dans
-  // chaque type (sans délai : en bas du type), puis par numéro. Une série faite garde sa place.
+  // chaque type (sans délai : en bas du type), puis par numéro. (planning 1.27, demande de Franck du 17/12/2026) LES SÉRIES FAITES sont en bas de leur type, après les séries à faire
+  // et les séries sans numéro. o.enPlace : celles qui viennent d'être notées faites restent à leur place jusqu'au prochain rangement.
+  const enBas = x => !!plTexte_(x.faite) && !(o.enPlace && o.enPlace[x.numero]);
   const rangDe = x => (typeof srRangType_ === 'function' ? srRangType_(x.type, o.types) : 0);
   const series = (o.series || []).filter(x => x.numero)
     .sort((a, b) => {
       const ra = rangDe(a), rb = rangDe(b), ta = plNorm_(a.type), tb = plNorm_(b.type), da = plTexte_(a.delai) || '9999', db = plTexte_(b.delai) || '9999';
-      return ra !== rb ? ra - rb : ta !== tb ? (ta < tb ? -1 : 1) : da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0);
+      return ra !== rb ? ra - rb : ta !== tb ? (ta < tb ? -1 : 1) : enBas(a) !== enBas(b) ? (enBas(a) ? 1 : -1) : da < db ? -1 : da > db ? 1 : (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0);
     })
     .slice(0, PA_MAX.series);
   // (planning 1.18, demande de Franck du 15/12/2026) « Jours » et « Reste » d'une série sans numéro : comme pour une série numérotée
@@ -642,12 +644,12 @@ function paGrille_(o) {
   // (planning 1.23, demande de Franck du 16/12/2026) LES SÉRIES SANS NUMÉRO (« ⏳ » et prévues) sont dans le groupe de LEUR type, après
   // les séries numérotées de ce type, par délai (sans délai : en bas), puis dans l'ordre de SÉRIES
   const delaiDe = x => plTexte_(x.delai) || '9999';
-  const toutes = series.map((x, k) => ({ x: x, sans: 0, rang: k })).concat((o.enAttente || []).map((x, k) => ({ x: x, sans: 1, rang: k })));
+  const toutes = series.map((x, k) => ({ x: x, groupe: enBas(x) ? 2 : 0, rang: k })).concat((o.enAttente || []).map((x, k) => ({ x: x, sans: 1, groupe: 1, rang: k })));
   toutes.sort((a, b) => {
     const ra = rangDe(a.x), rb = rangDe(b.x), ta = plNorm_(a.x.type), tb = plNorm_(b.x.type);
     if (ra !== rb) return ra - rb;
     if (ta !== tb) return ta < tb ? -1 : 1;
-    if (a.sans !== b.sans) return a.sans - b.sans;
+    if (a.groupe !== b.groupe) return a.groupe - b.groupe;
     const da = a.sans ? delaiDe(a.x) : '', db = b.sans ? delaiDe(b.x) : '';      // (les numérotées sont déjà triées : leur rang suffit)
     return da < db ? -1 : da > db ? 1 : a.rang - b.rang;
   });
@@ -1107,6 +1109,21 @@ function paLig1_(sh) {
   for (let i = PA_G.ligCharge - 1; i < n; i++) if (PA_TITRES.every((x, k) => plTexte_(v[i][k]) === x)) return i + 2;
   return 0;
 }
+// (planning 1.27) LES SÉRIES FAITES QUI RESTENT À LEUR PLACE pour l'instant : une série notée faite ne descend pas aussitôt, sinon les
+// lignes bougeraient sous les doigts de celui qui en note plusieurs de suite, et le « x » suivant irait à une autre série. numeros = la
+// colonne « N° » de la grille affichée ; faites = { numéro: vrai }. Celles qui n'ont plus, sous elles et dans leur type, que des séries
+// faites sont déjà en bas : elles n'y sont pas. Rend { numéro: vrai }.
+function paFaitesEnPlace_(numeros, faites) {
+  const enPlace = {};
+  let bas = true;
+  for (let i = (numeros || []).length - 1; i >= 0; i--) {
+    const t = plTexte_(numeros[i]), lu = srLireNumero_(t), n = lu && !lu.reste ? lu.numero : '';
+    if (!t || t === PA_TITRE_SIGNE) bas = true;      // la ligne « ➕ », ou le titre d'un type : au-dessus commence un autre groupe
+    else if (!n || !faites[n]) bas = false;
+    else if (!bas) enPlace[n] = true;
+  }
+  return enPlace;
+}
 // DESSINER la grille (seulement ce qui change). c = { reg, lues, prevision: ce que rend pvgCalculer_, aVenir: ce que rend pagAVenir_ }.
 // Rend { ecrit, complet, laissees } ou null si l'onglet n'existe pas. options.force : tout réécrire (« Vérifier l'atelier ») ;
 // options.saisie = { l1, c1, l2, c2 }, ou une liste de rectangles : ce qui vient d'être tapé (les autres cases de jours qui diffèrent sont laissées).
@@ -1156,7 +1173,13 @@ function pagDessiner_(ss, aujourdhui, c, options) {
   // (planning 1.11) LA GRILLE EST-ELLE ENCORE DANS LA DISPOSITION D'AVANT (11 colonnes à gauche) ? Le programme de publication ATTEND :
   // c'est le programme du planning qui la refait (présentation comprise), à son premier dessin.
   if (typeof pubNuit_ === 'function' && pagAncienne_(sh)) return { ecrit: false, attend: true };
-  const g = paGrille_({ aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes, c.reg.cdts).map(x => Object.assign(x, { cdt: x.cdtTape || cdt[plNorm_(x.chantier)] || '' })), brouillon: true,
+  // (planning 1.27) les séries faites descendent en bas de leur type aux moments calmes : la nuit et « Vérifier l'atelier » (options.masquer)
+  const faites = {};
+  series.forEach(s => { if (s.faite) faites[s.numero] = true; });
+  let enPlace = {};
+  if (Object.keys(faites).length && !(options && options.masquer) && sh.getLastRow() > PA_G.ligCharge)
+    enPlace = paFaitesEnPlace_(sh.getRange(1, PA_G.colNumero, sh.getLastRow(), 1).getValues().map(r => r[0]), faites);
+  const g = paGrille_({ enPlace: enPlace, aujourdhui: aujourdhui, nbSemaines: PA_SEMAINES, heuresJour: c.prevision.heuresJour, gars: gars, ferie: pagFerie_(ss), series: series, types: types, enAttente: paEnAttente_(c.reg.lignes, c.reg.heuresTapees, c.reg.qtes, c.reg.cdts).map(x => Object.assign(x, { cdt: x.cdtTape || cdt[plNorm_(x.chantier)] || '' })), brouillon: true,
     placements: paPlacements_(c.lues.semaines, c.reg.parNumero), charge: c.prevision.charge ? c.prevision.charge.parSemaine : {}, poids: c.prevision.charge ? c.prevision.charge.poids : {}, ecarts: ecarts });
   const avantLignes = sh.getLastRow(), manque = g.nbCol - sh.getMaxColumns();
   let nb = g.valeurs.length;

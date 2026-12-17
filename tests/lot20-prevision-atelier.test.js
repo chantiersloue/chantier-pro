@@ -3308,4 +3308,44 @@ test('la désignation est affichée dans « Type » par le format de la case ; l
   p.series.lignes[0][25] = 'Autre chose'; p.series.lignes[ligne('B0012') - 1][25] = 'Zone 4';
   egal([passage(), montre('B0012')], [0, ['Huisseries', '@" — Zone 3"']]);
 });
+console.log('\nPlanning 1.27 — les séries faites en bas de leur type');
+test('(1.27) la règle : dans chaque type, les séries à faire, puis celles sans numéro, puis les faites (par délai) ; celles qui viennent d’être notées restent à leur place', () => {
+  const r = R(), s = (numero, type, delai, faite) => ({ numero: numero, chantier: 'LES LILAS', type: type, delai: delai, faite: faite || '', heures: 7, jours: 1, reste: 0 });
+  const series = [s('B0001', 'Huisseries', '2026-S47', '2026-11-18'), s('B0002', 'Huisseries', '2026-S46', '2026-11-10'), s('B0003', 'Huisseries', '2026-S49'), s('B0004', 'Huisseries', ''), s('B0005', 'Plinthes', '2026-S47', '2026-11-18'), s('B0006', 'Plinthes', '2026-S51')];
+  const ordre = enPlace => r.paGrille_({ aujourdhui: '2026-11-19', nbSemaines: 2, gars: [], ferie: () => '', series: series, enPlace: enPlace, enAttente: [{ etiquette: '⏳a3f9', chantier: 'LES LILAS', type: 'Huisseries' }], types: [], placements: {}, charge: {} }).numeros.filter(Boolean);
+  egal(ordre(), ['B0003', 'B0004', '⏳a3f9', 'B0002', 'B0001', 'B0006', 'B0005']);
+  egal(ordre({ B0001: true }), ['B0001', 'B0003', 'B0004', '⏳a3f9', 'B0002', 'B0006', 'B0005']);
+  // d'après la grille affichée : qui reste à sa place ?
+  const F = { B0001: true, B0002: true, B0005: true };
+  egal(r.paFaitesEnPlace_(['N°', '▾', 'B0001', 'B0003', 'B0002', '▾', 'B0005', ''], F), { B0001: true }, 'B0002 et B0005 sont déjà en bas de leur type');
+  egal(r.paFaitesEnPlace_(['N°', '▾', 'B0001', '⏳a3f9', 'B0002', '', ''], F), { B0001: true }, 'une série sans numéro est à faire');
+  egal([r.paFaitesEnPlace_([], F), r.paFaitesEnPlace_(['N°', '▾', 'B0003', ''], F)], [{}, {}]);
+});
+test('(1.27) dans la grille : un « x » grise la ligne sans la déplacer, même après d’autres frappes ou le passage des 10 minutes ; « Vérifier l’atelier » et la nuit la descendent ; rouverte, elle remonte', () => {
+  const p = installe();
+  ['S47', 'S49', 'S50', 'S51'].forEach((d, i) => p.series.lignes.push(SERIE('B020' + i, 'LES LILAS', 'Huisseries', '2026-' + d)));
+  p.calculer();
+  const ordre = () => p.pa().lignes.slice(9).map(l => l[6]).filter(x => /^B/.test(x || ''));
+  egal(ordre(), ['B0200', 'B0012', 'B0201', 'B0202', 'B0203', 'B0103']);
+  // trois séries notées à la suite : les lignes ne bougent pas, chaque « x » va à la bonne série
+  ['B0200', 'B0012', 'B0201'].forEach(n => egal(taperGauche(p, n, 'colFaite', 'x'), []));
+  egal([ordre(), ['B0200', 'B0012', 'B0201', 'B0202'].map(n => p.serie(n)[4])], [['B0200', 'B0012', 'B0201', 'B0202', 'B0203', 'B0103'], ['faite', 'faite', 'faite', 'à planifier']]);
+  p.frappe('B0203', '2026-11-25', 'p'); p.ctx.srgCalculer_(p.ss, '2026-11-19', { memoireLue: true }); p.calculer();
+  egal(ordre(), ['B0200', 'B0012', 'B0201', 'B0202', 'B0203', 'B0103']);
+  // effacée aussitôt : à la même place
+  egal(taperGauche(p, 'B0201', 'colFaite', ''), []);
+  egal([ordre(), p.serie('B0201')[4]], [['B0200', 'B0012', 'B0201', 'B0202', 'B0203', 'B0103'], 'à planifier']);
+  // le moment calme : les faites en bas de leur type, au-dessus du type suivant ; rien n'est perdu
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([ordre(), p.caseDe('B0203', '2026-11-25')], [['B0201', 'B0202', 'B0203', 'B0200', 'B0012', 'B0103'], 'P']);
+  egal([p.pa().fonds[p.ligne('B0012') + ':1'], p.pa().fonds[p.ligne('B0201') + ':1'], p.ctx.pagAJour_(p.ss).ok], [p.ctx.lire('PA_FOND').faite, p.ctx.lire('PA_FOND').blanc, true]);
+  // les frappes d'après les laissent en bas ; une nouvelle faite reste à sa place ; la nuit la descend
+  egal(taperGauche(p, 'B0202', 'colFaite', 'x'), []);
+  egal(ordre(), ['B0201', 'B0202', 'B0203', 'B0200', 'B0012', 'B0103']);
+  p.ctx.srgCalculer_(p.ss, '2026-11-19', { masquer: true });
+  egal(ordre(), ['B0201', 'B0203', 'B0200', 'B0012', 'B0202', 'B0103']);
+  // rouverte : elle reprend sa place de délai
+  egal(taperGauche(p, 'B0200', 'colFaite', ''), []);
+  egal([ordre(), p.erreurs()], [['B0200', 'B0201', 'B0203', 'B0012', 'B0202', 'B0103'], []]);
+});
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

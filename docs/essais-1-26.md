@@ -1,15 +1,16 @@
-# Planning 1.26 — recollage, essais et retour arrière
+# Planning 1.26 (dans la 1.27) — recollage, essais et retour arrière
 
 > Pour Franck, 17/12/2026. Compte 20 à 30 minutes, à un moment calme : personne d'autre dans COMMANDES pendant les essais.
+> Le dossier contient maintenant la **1.27**, qui comprend la 1.26 : les empreintes ci-dessous sont les siennes.
 > Ce document est public : aucun vrai nom ici.
 
 ## A. Recoller
 
 1. Termine ou vide la ligne « ➕ » de PRÉVISION ATELIER.
 2. Dans le planning : *Fichier → Historique des versions → Nommer la version actuelle* : « avant 1.26 ». C'est ta sécurité.
-3. Projet **publication** : efface tout, colle `A-COLLER-PLANNING\2-Programme-de-publication.gs`, empreinte `55809f518e`, Ctrl+S.
-4. Projet du **planning**, tout de suite après : `1-Programme-du-planning.gs`, empreinte `597961c47f`, Ctrl+S.
-5. F5 sur le planning. Menu *À propos* : **Planning Loué 1.26**.
+3. Projet **publication** : efface tout, colle `A-COLLER-PLANNING\2-Programme-de-publication.gs`, empreinte `f2f5628525`, Ctrl+S.
+4. Projet du **planning**, tout de suite après : `1-Programme-du-planning.gs`, empreinte `06a61e8e0d`, Ctrl+S.
+5. F5 sur le planning. Menu *À propos* : **Planning Loué 1.27**.
 6. Lance `verifierPublication`, puis le menu **Vérifier l'atelier**. Tu dois lire « ✅ Onglet À COMMANDER : « BONS PRÊTS, PAS PARTIS » a une ligne « ➕ »… ».
    - S'il dit que des cases sont déjà remplies (N, W ou X) : rien n'a été changé. Déplace ce que tu y avais écrit et relance.
 
@@ -57,14 +58,14 @@ Les deux lignes d'essai restent dans COMMANDES, annulées : elles ne comptent pl
 
 1. Vide la ligne « ➕ » de « BONS PRÊTS, PAS PARTIS » (sinon le menu refuse, pour ne pas perdre ta saisie).
 2. Menu *Planning Loué* → **Remettre la liste des bons prêts en formule** → Oui. La liste redevient celle d'avant. Tes largeurs, les deux autres listes et COMMANDES ne changent pas.
-3. **Ne lance pas « Vérifier l'atelier » à ce moment-là** : la 1.26 remettrait la ligne « ➕ ».
+3. **Ne lance pas « Vérifier l'atelier » à ce moment-là** : le programme en place remettrait la ligne « ➕ ».
 4. Recolle la **publication 1.25** (empreinte `0c1aa26ac8`) : ouvre [ce fichier](https://github.com/chantiersloue/chantier-pro/blob/f2efed64d46263f802d247ec4f6ce1cb4b9bbc2d/A-COLLER-PLANNING/2-Programme-de-publication.gs), bouton *Copy raw file* (les deux petits carrés, en haut à droite du texte), colle, Ctrl+S.
 5. Recolle le **planning 1.25** (empreinte `c3bd380297`) : [ce fichier](https://github.com/chantiersloue/chantier-pro/blob/f2efed64d46263f802d247ec4f6ce1cb4b9bbc2d/A-COLLER-PLANNING/1-Programme-du-planning.gs), même geste.
 6. F5, *À propos* = **Planning Loué 1.25**, puis « Vérifier l'atelier ».
 
 Les commandes créées entre-temps restent dans COMMANDES : ce sont des lignes comme les autres.
 
-**Si tu as recollé la 1.25 sans passer par le menu** : la liste affiche une erreur. Rien n'est perdu dans COMMANDES. Remets la 1.26, lance « Vérifier l'atelier », puis reprends au point 1.
+**Si tu as recollé la 1.25 sans passer par le menu** : la liste affiche une erreur. Rien n'est perdu dans COMMANDES. Remets la 1.27, lance « Vérifier l'atelier », puis reprends au point 1.
 
 ## À savoir
 

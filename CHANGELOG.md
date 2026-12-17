@@ -2,6 +2,16 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.27 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **COMMANDES, rangement** : une commande reçue descend avec les reçues même sans N° BL. En haut restent les commandes pas encore reçues et celles reçues en partie (reliquat).
+  - **COMMANDES, « N° BL »** : sur une commande reçue, la case vide est en orange pâle. Ni alerte, ni message.
+  - **PRÉVISION ATELIER** : dans chaque type, les séries faites (grisées) sont en bas, après les séries à faire et les séries sans numéro. Une série notée faite reste à sa place jusqu'à la nuit ou à « Vérifier l'atelier ».
+- **Pourquoi** : demandes de Franck du 17/12.
+- **Vitesse** (faux Google) : au plus un échange de plus par geste.
+- **Comment déployer** : publication d'abord, puis planning, F5, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.27 »).
+
 ## Planning 1.26 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (À COMMANDER, « BONS PRÊTS, PAS PARTIS ») :
