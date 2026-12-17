@@ -38,6 +38,7 @@ function onOpen() {
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
     .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
     .addItem('Installer les commandes d’atelier (une seule fois)', 'menuInstallerCommandes')
+    .addItem('Remettre la liste des bons prêts en formule', 'menuBonsFormule')
     .addItem('À propos', 'menuAPropos')
     .addToUi();
   // Lot 16 C : à l'ouverture, le calcul des commandes, une fois par jour (« en retard », « ARC manquant » changent avec les jours)
@@ -67,7 +68,7 @@ function onEdit(e) {
     // Lot 16 C : une frappe dans COMMANDES → la ligne est complétée, les états et les alertes sont recalculés
     if (sh.getName() === CD_ONGLETS.commandes) { cdgSurEdition_(ss, e.range, plgAujourdhui_(), e.oldValue); return; }
     // Planning 1.9 : une case cochée dans À COMMANDER (« Commandée », « Rien à commander »), ou le type à commander
-    if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_()); return; }
+    if (sh.getName() === CD_ONGLETS.aCommander) { cdgSurEditionACommander_(ss, e.range, plgAujourdhui_(), e.value, e.oldValue); return; }
     // Lot 17 : un réglage de la prévision changé (heures par jour, temps par épaisseur) → tout est recompté
     if (sh.getName() === SR_ONGLETS.reglages) { plgSurEditionReglages_(ss, e.range); return; }
     // Planning 1.9 : une case « Appliquer » cochée dans le résultat de « Comparer prévu / réalisé » → la valeur est écrite dans les réglages
@@ -954,11 +955,22 @@ function menuAfficherCommandes() {
 // Planning 1.9 : ranger COMMANDES (les reçues dont le N° BL est rempli descendent sous les commandes en cours), puis le calcul
 function menuRangerCommandes() {
   return plgCommande_('Ranger les commandes', (ss, ui) => {
-    const r = cdgSousVerrou_(() => { const x = cdgRanger_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
+    const r = cdgSousVerrou_(() => { const x = cdgRangerSeul_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
     ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
       : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
       : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues (N° BL rempli), la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
       : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
+    return r;
+  });
+}
+// Planning 1.26 : le retour arrière de la liste des bons prêts (À COMMANDER), sans supprimer l'onglet
+function menuBonsFormule() {
+  return plgCommande_('Remettre la liste des bons prêts en formule', (ss, ui) => {
+    const titre = 'Bons prêts : revenir à la formule';
+    if (ui.alert(titre, 'La ligne « ➕ » et la case « Commandée » de « BONS PRÊTS, PAS PARTIS » seront retirées, et la formule d’avant remise. ' + CD_ONGLETS.commandes
+      + ' n’est pas touché.\n\nÀ faire seulement pour revenir au planning 1.25. Continuer ?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return 'annulé';
+    const r = cdgBonsFormule_(ss);
+    ui.alert(titre, r.message, ui.ButtonSet.OK);
     return r;
   });
 }

@@ -2,6 +2,19 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.26 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (À COMMANDER, « BONS PRÊTS, PAS PARTIS ») :
+  - **La liste est écrite par le programme** ; avant, c'était une formule.
+  - **Ligne « ➕ »** sous les titres : famille et résumé obligatoires, le reste facultatif. « ok » tapé sur le ➕ crée la ligne dans COMMANDES, sans « Commandée le », sur la première ligne libre.
+  - **Case « Commandée »** à gauche de « Besoin » : elle écrit la date du jour dans COMMANDES. La ligne reste grisée jusqu'à la nuit. Décochée le jour même, sans rien avoir complété, la date est retirée.
+  - **Colonnes** : « Commandée » (N), « Remarque » (W) et « Ligne » (X, le numéro de ligne dans COMMANDES) s'ajoutent ; O à V ne bougent pas. Aucune colonne de COMMANDES ne change de numéro.
+  - **Menu « Remettre la liste des bons prêts en formule »** : le retour arrière.
+- **Pourquoi** : demande de Franck du 17/12 (saisir une commande libre sans passer par COMMANDES).
+- **Relecture indépendante** : aucun bloquant, 5 importants, 7 mineurs ; corrigés (DECISIONS, D34-5).
+- **Vitesse** (faux Google) : la commande est créée après une quarantaine d'échanges avec Google, sans attendre un calcul en cours ; la liste suit au calcul, une centaine d'échanges en tout.
+- **Comment déployer** : `docs/essais-1-26.md` (recollage, essais, retour arrière).
+
 ## Planning 1.25 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :
