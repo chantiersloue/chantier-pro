@@ -143,6 +143,7 @@ function creerFaux(options = {}) {
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
       clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; f.riches = {}; f.notes = {}; f.fusions = []; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
+      isColumnHiddenByUser: c => f.cachees.indexOf(c) > -1,
       showColumns: c => { f.cachees = f.cachees.filter(x => x !== c); return f.api; },
       // planning 1.11 : comme chez Google, la ligne est ajoutée sous la dernière ligne qui contient quelque chose
       appendRow: l => { let nb = 0; for (let i = f.lignes.length; i > 0 && !nb; i--) if ((f.lignes[i - 1] || []).some(v => v !== '' && v !== undefined && v !== null)) nb = i;

@@ -2,6 +2,16 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.25 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** :
+  - **SÉRIES** : la désignation se lit dans la case « Type » (« Huisseries — Bât. A »). La valeur reste « Huisseries » : le serveur et l'appli ne changent pas.
+  - **COMMANDES, « Série(s) »** : un ancien numéro (tout ce qui n'est pas un numéro B) est gardé tel que tapé et n'est plus signalé. Un numéro B absent de SÉRIES, ou mal tapé (« B12x », « B 12 »), l'est toujours.
+  - **COMMANDES, « Besoin »** : de nouveau visible, étroite, juste avant « État ». Sans série, elle se tape (« 3 » → « 2027-S03 ») ; avec une série, le programme l'écrit. Aucune colonne ne change de numéro.
+- **Pourquoi** : demandes de Franck du 17/12 (lignes libres : une porte seule, un vitrage pour un client).
+- **Vitesse** (faux Google) : 1 à 3 échanges de plus par geste sur une centaine ; aucun de plus pour une initiale.
+- **Comment déployer** : publication d'abord, puis planning, F5, « Vérifier l'atelier » (`docs/production-planning.md`, encadré « Planning 1.25 »).
+
 ## Planning 1.24 (16/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

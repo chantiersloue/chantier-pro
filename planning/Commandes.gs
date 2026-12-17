@@ -98,16 +98,21 @@ const CD_MARQUE = '▸', CD_ALERTE = '⚠';
 // ══════════════════════════════════════════════════════════
 // Une case cochée (ou « oui », « x » tapé à la place de la case)
 function cdVrai_(v) { return v === true || /^(true|vrai|oui|x)$/i.test(plTexte_(v)); }
-// Les numéros de série d'une case : « b12 B13, B0044 » → { numeros: ['B0012', 'B0013', 'B0044'], illisibles: [] }
+// Les numéros de série d'une case : « b12 B13, B0044 » → { numeros: ['B0012', 'B0013', 'B0044'], illisibles: [], propre, douteux }
+// (planning 1.25, demande de Franck du 17/12/2026) Tout ce qui n'est pas un numéro B est un ANCIEN NUMÉRO, d'avant l'appli
+// (« illisibles » : sans lien avec SÉRIES) : il est gardé tel que tapé (« 24/113 » reste entier) et n'est pas une faute.
+//   propre = le texte à écrire dans la case : seuls les numéros B y sont mis au propre ;
+//   douteux = ce qui ressemble à un numéro B mal tapé (« B12x », « B 12 ») : signalé, sinon le lien avec la série manquerait sans un mot.
 function cdSeries_(texte) {
-  const numeros = [], illisibles = [];
-  plTexte_(texte).split(/[\s,;+\/]+/).forEach(m => {
-    if (!m) return;
-    const lu = srLireNumero_(m);
-    if (lu && !lu.reste) { if (numeros.indexOf(lu.numero) < 0) numeros.push(lu.numero); }
-    else illisibles.push(m);
+  const brut = plTexte_(texte), numeros = [], illisibles = [], lire = m => { const lu = srLireNumero_(m); return lu && !lu.reste ? lu.numero : ''; };
+  brut.split(/[\s,;+]+/).forEach(bloc => {
+    const mots = bloc.split('/').filter(Boolean);
+    if (!mots.some(lire)) { if (bloc) illisibles.push(bloc); return; }
+    mots.forEach(m => { const n = lire(m); if (!n) illisibles.push(m); else if (numeros.indexOf(n) < 0) numeros.push(n); });
   });
-  return { numeros: numeros, illisibles: illisibles };
+  const propre = !illisibles.length ? numeros.join(' ') : (!numeros.length ? brut : brut.replace(/[^\s,;+\/]+/g, m => lire(m) || m));
+  const douteux = illisibles.filter(m => /^B-?\d/i.test(m)).concat((brut.match(/(?:^|[\s,;+\/])B\s+\d+/gi) || []).map(m => m.replace(/^[\s,;+\/]+/, '')));
+  return { numeros: numeros, illisibles: illisibles, propre: propre, douteux: douteux };
 }
 // La colonne technique : « |B0012|B0013| » (une formule y cherche « |B0012| » sans confondre avec « B00123 »)
 function cdCles_(numeros) { return numeros && numeros.length ? '|' + numeros.join('|') + '|' : ''; }
@@ -323,10 +328,10 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     }
     bilan.nb++; bilan.derniere = ligne;
     // 1. Les séries : « b12 » → « B0012 »
-    const s = cdSeries_(cel(CD_C.series)), propre = s.numeros.concat(s.illisibles).join(' ');
-    if (propre !== texte(CD_C.series)) ecrire(CD_C.series, propre);
+    const s = cdSeries_(cel(CD_C.series));
+    if (s.propre !== texte(CD_C.series)) ecrire(CD_C.series, s.propre);
     if (cdCles_(s.numeros) !== texte(CD_C.cles)) ecrire(CD_C.cles, cdCles_(s.numeros));
-    if (s.illisibles.length) remarques.push(ou + '« ' + s.illisibles.join(' ').slice(0, 30) + ' » n’est pas un numéro de série (attendu : B12, ou B12 B13 pour plusieurs séries).');
+    if (s.douteux.length) remarques.push(ou + '« ' + s.douteux.join(' ').slice(0, 30) + ' » ressemble à un numéro B mal écrit (attendu : B12, collé ; B12 B13 pour plusieurs séries).');
     const connues = s.numeros.filter(n => registre[n]), inconnues = s.numeros.filter(n => !registre[n]);
     if (inconnues.length) remarques.push(ou + 'la série ' + inconnues.join(', ') + ' n’est pas dans le registre SÉRIES.');
     // 2. Le chantier, écrit « N° NOM » : celui de la série ; sans série, un numéro tapé seul est complété
@@ -489,12 +494,16 @@ function cdJjmmaaaa_(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/
 // LES GESTES SUR LE SHEET (ss = le classeur « Planning Loué »)
 // ══════════════════════════════════════════════════════════
 // L'onglet COMMANDES, reconnu à sa ligne de titres EXACTE ; null sinon (pas installé, ou un autre onglet du même nom)
-// PLANNING 1.11 (demande de Franck du 11/12/2026) — LA VUE DE COMMANDES, ALLÉGÉE. « N° devis », « Besoin », « Alerte » et « Bon » sont
-// CACHÉES, jamais supprimées : les skills remplissent « N° devis » et « Bon », le calcul et le point du lundi lisent « Besoin » et
-// « Alerte ». Aucune colonne ne change de numéro. « Alerte » cachée, « Reçu » se retrouve juste après « État » : élargie, en couleur.
+// PLANNING 1.11 (demande de Franck du 11/12/2026) — LA VUE DE COMMANDES, ALLÉGÉE. « N° devis », « Alerte » et « Bon » sont
+// CACHÉES, jamais supprimées : les skills remplissent « N° devis » et « Bon », le calcul et le point du lundi lisent « Alerte ».
+// (planning 1.25) « Besoin » est REMONTRÉE, étroite : elle est déjà juste avant « État ». Sans série, c'est Franck qui la tape. Aucune colonne ne change de numéro. « Alerte » cachée, « Reçu » se retrouve juste après « État » : élargie, en couleur.
 // Le retard se voit dans « État » : la ligne en rouge, la case « État » en rouge gras — pour les deux alertes de retard seulement
 // (les autres alertes restent dans la colonne cachée et dans le point du lundi).
-const CD_CACHEES = [CD_C.devis, CD_C.besoin, CD_C.alerte, CD_C.bon];
+const CD_CACHEES = [CD_C.devis, CD_C.alerte, CD_C.bon];
+const CD_LARGEUR_BESOIN = 80;
+// La note posée sur le titre « Besoin » : elle dit comment la remplir, et elle retient que la colonne a déjà été remontrée (si
+// Franck la recache ensuite, elle le reste)
+const CD_NOTE_BESOIN = 'Sans série : tape la semaine (« 3 » → 2027-S03). Avec une série B… : écrite par le programme.';
 const CD_RETARDS = [CD_ALERTES.retard, CD_ALERTES.habituelDepasse];
 const CD_FOND_RECU = '#D9EAD3', CD_FOND_RECU_TITRE = '#93C47D', CD_LARGEUR_RECU = 90, CD_LARGEUR_ETAT = 300;
 // La formule des deux règles « en retard » (une somme de comparaisons : aucun séparateur d'arguments, qui change avec la langue du Sheet)
@@ -1065,8 +1074,17 @@ function cdgNeuf_(ss) {
     const avant = cdgFormuleNormale_('=$' + cdCol_(CD_C.alerte) + '2<>""');
     co.setConditionalFormatRules(regles.filter(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) !== avant).concat(cdgReglesRetard_(co)));
     cdgVue_(co);
-    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : vue allégée. Les colonnes « N° devis », « Besoin », « Alerte » et « Bon » sont cachées (elles servent toujours aux calculs et aux skills : '
+    faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : vue allégée. Les colonnes « N° devis », « Alerte » et « Bon » sont cachées (elles servent toujours aux calculs et aux skills : '
       + 'clic droit sur les lettres des colonnes voisines → « Afficher » pour les revoir) ; « Reçu » est juste après « État », en vert ; une commande en retard a sa ligne en rouge et son état en rouge gras.');
+  });
+  essai('COMMANDES, colonne « Besoin » (planning 1.25)', () => {
+    const titre = co.getRange(1, CD_C.besoin), note = String(titre.getNote() || '');
+    if (note.indexOf(CD_NOTE_BESOIN) > -1) return;
+    const cachee = co.isColumnHiddenByUser(CD_C.besoin);
+    if (cachee) { co.showColumns(CD_C.besoin); co.setColumnWidth(CD_C.besoin, CD_LARGEUR_BESOIN); }      // déjà visible : sa largeur est celle de Franck
+    titre.setNote((note ? note + '\n' : '') + CD_NOTE_BESOIN);
+    if (cachee) faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' : la colonne « Besoin » est de nouveau visible, juste avant « État ». Pour une ligne sans série, tape la semaine (« 3 ») ; '
+      + 'avec une série, le programme l’écrit.');
   });
   essai('SÉRIES, couleurs des cases de commande', () => {
     const regles = se.getConditionalFormatRules(), n = Math.max(1, se.getMaxRows() - 1), ajout = [], a = cdCol_(SR_C.cdePortes), x = cdCol_(SR_X.suiviPortes);
@@ -1182,10 +1200,10 @@ function cdgInstaller_(ss, aujourdhui) {
         regle('=' + e + '="' + CD_ETATS.annulee + '"', x => x.setFontColor(SR_GRIS).setStrikethrough(true)),
         regle('=' + e + '="' + CD_ETATS.recue + '"', x => x.setFontColor(SR_GRIS)),
       ].concat(cdgReglesRetard_(co)));      // (planning 1.11) le retard : la case « État » en rouge gras, la ligne en rouge
-      [[CD_C.fournisseur, 170], [CD_C.famille, 130], [CD_C.chantier, 200], [CD_C.series, 120], [CD_C.resume, 220], [CD_C.numero, 130], [CD_C.livraison, 100], [CD_C.besoin, 90],
+      [[CD_C.fournisseur, 170], [CD_C.famille, 130], [CD_C.chantier, 200], [CD_C.series, 120], [CD_C.resume, 220], [CD_C.numero, 130], [CD_C.livraison, 100], [CD_C.besoin, CD_LARGEUR_BESOIN],
         [CD_C.etat, 150], [CD_C.alerte, 150], [CD_C.reliquat, 150], [CD_C.bon, 180], [CD_C.remarque, 220], [CD_C.ref, 170], [CD_C.calcul, 170]].forEach(x => co.setColumnWidth(x[0], x[1]));
       co.getRange(1, CD_C.etat, co.getMaxRows(), 2).protect().setDescription('Commandes : état et alerte, écrits par le programme').setWarningOnly(true);
-      cdgVue_(co);      // (planning 1.11) quatre colonnes cachées, « Reçu » large et en couleur
+      cdgVue_(co);      // (planning 1.11) trois colonnes cachées, « Reçu » large et en couleur
       co.getRange(1, CD_C.ref, co.getMaxRows(), CD_C.nb - CD_C.ref + 1).protect().setDescription('Commandes : colonnes techniques, écrites par le programme').setWarningOnly(true);
     } catch (err) { faits.push('⚠ Onglet ' + CD_ONGLETS.commandes + ' : présentation incomplète (' + err.message + ').'); }
     faits.push('✅ Onglet ' + CD_ONGLETS.commandes + ' créé (le suivi unique, toutes familles : une ligne par commande).');

@@ -102,10 +102,20 @@ test('les colonnes des tests sont celles du programme (23 colonnes, dans l’ord
   egal(c.recueLe, c.recu + 1, '« Reçue le » est juste à droite de « Reçu » (le décochage en dépend)');
 });
 test('les numéros de série d’une case : un, plusieurs, écrits court, en double, illisibles', () => {
-  egal(R.cdSeries_('b12'), { numeros: ['B0012'], illisibles: [] });
-  egal(R.cdSeries_('B0012 b13, B0144 ; B0012'), { numeros: ['B0012', 'B0013', 'B0144'], illisibles: [] });
-  egal(R.cdSeries_('B0012 et stock'), { numeros: ['B0012'], illisibles: ['et', 'stock'] });
-  egal(R.cdSeries_(''), { numeros: [], illisibles: [] });
+  const lu = t => { const s = R.cdSeries_(t); return [s.numeros, s.illisibles, s.propre, s.douteux]; };
+  egal(lu('b12'), [['B0012'], [], 'B0012', []]);
+  egal(lu('B0012 b13, B0144 ; B0012'), [['B0012', 'B0013', 'B0144'], [], 'B0012 B0013 B0144', []]);
+  egal(lu('b12/b13'), [['B0012', 'B0013'], [], 'B0012 B0013', []]);
+  egal(lu(''), [[], [], '', []]);
+  // planning 1.25 : les anciens numéros, gardés tels que tapés
+  egal(lu('24/113'), [[], ['24/113'], '24/113', []]);
+  egal(lu('H-458, 459 ; S 12'), [[], ['H-458', '459', 'S', '12'], 'H-458, 459 ; S 12', []]);
+  egal(lu('24/113, b12'), [['B0012'], ['24/113'], '24/113, B0012', []]);
+  egal(lu('113'), [[], ['113'], '113', []]);
+  egal(lu('BAT 3'), [[], ['BAT', '3'], 'BAT 3', []]);
+  // … mais un numéro B mal tapé reste signalé
+  egal(lu('B12x'), [[], ['B12x'], 'B12x', ['B12x']]);
+  egal(lu('b 12'), [[], ['b', '12'], 'b 12', ['b 12']]);
   egal(R.cdCles_(['B0012', 'B0013']), '|B0012|B0013|');
   egal(R.cdCles_([]), '');
 });
@@ -279,7 +289,7 @@ test('quatre onglets créés (À COMMANDER juste avant COMMANDES ; planning 1.9 
   egal([p.cde.cases['2:14'], p.cde.cases['2:19'], p.cde.cases['1000:14'], p.cde.cases['2:15']], [true, true, true, undefined], 'cases à cocher : Reçu et Annulée');
   // planning 1.11 : le retard seul colore (la case « État » en rouge gras, la ligne en rouge) ; quatre colonnes cachées ; « Reçu » large, en vert
   egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"']);
-  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14]], [[7, 11, 13, 18], 90], '« N° devis », « Besoin », « Alerte », « Bon » : cachées, jamais supprimées');
+  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14]], [[7, 13, 18], 90], '« N° devis », « Alerte », « Bon » : cachées, jamais supprimées ; « Besoin » visible (planning 1.25)');
   egal(p.cde.validations.map(x => x.c).sort(), [2, 3, 4], 'trois listes de choix : fournisseur, famille, chantier');
   assert.ok(p.cde.validations.every(x => x.v.invalide === true), 'des avertissements seulement : rien n’est jamais refusé');
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), regle = type => { const l = re.lignes.filter(x => x[4] === type)[0]; return [l[7], l[8]]; };
@@ -553,9 +563,11 @@ test('plusieurs commandes pour une série : le rappel montre la plus inquiétant
 test('un numéro illisible ou inconnu, un type sans règle : rien n’est bloqué, tout est dit', () => {
   const p = planning({ series: SERIES().concat([serie('B0109', 'LES LILAS', 'Verrière sur mesure', '2026-S50')]) });
   const l = p.taper(2, 'series', 'B0012 et b99');
-  egal(v(l, 'series cles chantier'), ['B0012 B0099 et', '|B0012|B0099|', '901 LES TILLEULS']);
+  egal(v(l, 'series cles chantier'), ['B0012 et B0099', '|B0012|B0099|', '901 LES TILLEULS']);
+  p.taper(3, 'series', 'b 12');
   const r = p.calculer();
-  assert.ok(r.remarques.some(x => /ligne 2 : « et » n’est pas un numéro de série/.test(x)), j(r.remarques));
+  assert.ok(!r.remarques.some(x => /« et »/.test(x)), j(r.remarques));
+  assert.ok(r.remarques.some(x => /ligne 3 : « b 12 » ressemble à un numéro B mal écrit/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /ligne 2 : la série B0099 n’est pas dans le registre/.test(x)), j(r.remarques));
   assert.ok(r.remarques.some(x => /Le type « Verrière sur mesure »/.test(x) && /aucune commande ne sera proposée/.test(x)), j(r.remarques));
 });
@@ -1093,7 +1105,7 @@ test('le rangement de COMMANDES : les lignes entières sont déplacées, aucune 
   egal(p.ctx.cdgRanger_(p.ss), { rangees: 0, pourquoi: 'la colonne « Ordre » n’est pas posée (lance « Vérifier l’atelier »)' });
   egal(p.cde.lignes.slice(1, 6).map(l => v(l, 'num')[0]), ['N2', 'N3', 'N4', 'N1', 'N5']);
 });
-test('planning 1.11 — un onglet COMMANDES déjà installé : « Vérifier l’atelier » cache les quatre colonnes, élargit « Reçu » et remplace les deux règles « toute alerte » par les règles de retard ; une seule fois (une colonne remontrée à la main le reste)', () => {
+test('planning 1.11 — un onglet COMMANDES déjà installé : « Vérifier l’atelier » cache trois colonnes, élargit « Reçu » et remplace les deux règles « toute alerte » par les règles de retard ; une seule fois (une colonne remontrée à la main le reste)', () => {
   const p = planning(), sh = p.ss.getSheetByName('COMMANDES');
   // l'état d'avant la 1.11 : les deux règles « toute alerte », rien de caché
   const avant = p.cde.regles.filter(x => !/en retard/.test(x.formule));
@@ -1103,12 +1115,45 @@ test('planning 1.11 — un onglet COMMANDES déjà installé : « Vérifier l’
   const t = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
   assert.ok(/✅ Onglet COMMANDES : vue allégée/.test(t), t);
   egal(p.cde.regles.map(x => x.formule).filter(f => /M2/.test(f)), ['=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")']);
-  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14], p.cde.lignes[0].slice(0, 23)], [[7, 11, 13, 18], 90, p.ctx.lire('CD_TITRES')], 'aucune colonne supprimée ni déplacée');
+  egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14], p.cde.lignes[0].slice(0, 23)], [[7, 13, 18], 90, p.ctx.lire('CD_TITRES')], 'aucune colonne supprimée ni déplacée');
   // relancé : rien n'est refait (Franck a remontré une colonne : elle reste visible)
   p.cde.cachees.length = 0;
   const t2 = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
   assert.ok(!/vue allégée/.test(t2), t2);
   egal([p.cde.cachees, p.cde.regles.filter(x => /M2/.test(x.formule)).length], [[], 2]);
+});
+test('planning 1.25 — « Besoin » cachée par la 1.24 : « Vérifier l’atelier » la remontre une seule fois, étroite, sans bouger une colonne ; recachée ou élargie par Franck, elle le reste', () => {
+  const p = planning(), neuf = () => { p.cde.cachees = [7, 11, 13, 18]; p.cde.notes = {}; p.cde.largeurs[11] = 90; };
+  egal([p.cde.largeurs[11], /Sans série : tape la semaine/.test(p.cde.notes['1:11'])], [80, true], 'une installation neuve : visible, étroite, avec sa note');
+  neuf();
+  const titres = p.cde.lignes[0].slice();
+  const t = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
+  assert.ok(/✅ Onglet COMMANDES : la colonne « Besoin » est de nouveau visible/.test(t), t);
+  egal([p.cde.cachees, p.cde.largeurs[11], p.cde.lignes[0].slice(0, 23)], [[7, 13, 18], 80, titres.slice(0, 23)]);
+  egal([titres[10], titres[11]], ['Besoin', 'État'], 'juste avant « État »');
+  // recachée et élargie à la main : plus touchée
+  p.cde.cachees = [7, 11, 13, 18]; p.cde.largeurs[11] = 140;
+  const t2 = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
+  assert.ok(!/« Besoin »/.test(t2), t2);
+  egal([p.cde.cachees, p.cde.largeurs[11]], [[7, 11, 13, 18], 140]);
+  // déjà remontrée à la main avant la 1.25 : sa largeur reste, une note de Franck aussi
+  neuf(); p.cde.cachees = [7, 13, 18]; p.cde.largeurs[11] = 120; p.cde.notes['1:11'] = 'à voir avec Paul M.';
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.cde.cachees, p.cde.largeurs[11], p.cde.notes['1:11'].split('\n')[0]], [[7, 13, 18], 120, 'à voir avec Paul M.']);
+});
+test('planning 1.25 — une ligne libre avec un ancien numéro : gardé tel quel, pas signalé, sans lien avec SÉRIES ; le besoin tapé (« 3 ») donne l’alerte « à envoyer »', () => {
+  const p = planning();
+  p.taper(2, 'series', '24/113'); p.taper(2, 'four', 'FOURNISSEUR C'); p.taper(2, 'fam', 'Portes'); p.taper(2, 'chantier', '903'); p.taper(2, 'resume', 'une porte seule');
+  let l = p.taper(2, 'besoin', '3');
+  egal(v(l, 'series cles chantier besoin etat alerte'), ['24/113', '', '903 LES LILAS', '2027-S03', 'à commander', '']);
+  l = p.taper(2, 'besoin', '49');
+  egal([v(l, 'besoin etat alerte'), p.cde.formats['2:12']], [['2026-S49', 'à commander', 'à envoyer'], '@" — ⚠ à envoyer"']);
+  const r = p.calculer();
+  assert.ok(!r.remarques.some(x => /COMMANDES, ligne 2/.test(x)), j(r.remarques));
+  egal(p.serie('B0012')[26] || '', '', 'aucune série n’est touchée');
+  // avec une série : le besoin est celui de la série, une autre semaine tapée est remplacée
+  p.taper(3, 'series', 'b12');
+  egal(v(p.taper(3, 'besoin', '10'), 'besoin'), ['2026-S48']);
 });
 test('un Sheet du planning 1.8 : « Vérifier l’atelier » pose la colonne « Ordre », les listes des types, convertit À COMMANDER et supprime CDE À RECEVOIR ; relancé, il ne refait rien', () => {
   const p = planning(), ac = p.g.onglet('PLANNING', 'À COMMANDER'), re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), acSh = p.ss.getSheetByName('À COMMANDER');
@@ -1156,7 +1201,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.24'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.25'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');

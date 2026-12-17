@@ -529,6 +529,28 @@ function srgRegistre_(ss) {
   });
   return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, aHeures: aHeures, heuresTapees: heuresTapees, aCdt: aCdt, cdts: cdts, semaines: srSemainesLues_(lignes) };
 }
+// (planning 1.25, demande de Franck du 17/12/2026) LA DÉSIGNATION SE LIT DANS LA CASE « TYPE » DE SÉRIES : « Huisseries — Bât. A ».
+// La VALEUR de la case reste le type seul (« Huisseries ») : l'appli, les calculs et les listes lisent toujours ce mot-là. La
+// désignation (colonne « Précision ») est AFFICHÉE par le format de la case, comme l'alerte dans « État » de COMMANDES.
+const SR_DESIGNATION_MAX = 60;
+function srFormatType_(precision) {
+  const t = plTexte_(plTexte_(precision).replace(/["\\\s]+/g, ' ').slice(0, SR_DESIGNATION_MAX));
+  return t ? '@" — ' + t + '"' : '@';
+}
+// Remet les formats de la colonne « Type » d'accord avec « Précision ». Un appel pour les lire ; s'il y a un écart, « Précision » est
+// relue à l'instant (une ligne a pu bouger), puis la colonne est écrite en une fois. Rend le nombre de cases changées.
+function srgDesignations_(reg) {
+  const n = reg.lignes.length;
+  if (!reg.aPrecision || !n) return 0;
+  const plage = reg.sh.getRange(2, SR_C.type, n, 1), avant = plage.getNumberFormats().map(x => x[0]);
+  // sans désignation, un format qui n'est pas celui du programme est laissé tel quel
+  const vouloir = precisions => precisions.map((p, i) => { const f = srFormatType_(p); return f !== '@' || String(avant[i]).indexOf('@" — ') === 0 ? f : avant[i]; });
+  const ecarts = v => v.filter((f, i) => f !== avant[i]).length;
+  if (!ecarts(vouloir(reg.lignes.map(r => r[SR_P.precision - 1])))) return 0;
+  const voulus = vouloir(reg.sh.getRange(2, SR_P.precision, n, 1).getValues().map(x => x[0])), nb = ecarts(voulus);
+  if (nb) plage.setNumberFormats(voulus.map(f => [f]));
+  return nb;
+}
 // (planning 1.12) LA SEMAINE SOUHAITÉE EST LUE PAREIL PARTOUT : « 2026-S51 ». Une case tapée à la main dans SÉRIES (« 51 », « s51 »,
 // « 2027-s51 », une date) est comprise comme dans PRÉVISION ATELIER et dans COMMANDES (cdSemaine_ : l'année d'un numéro seul est
 // celle de la semaine la plus proche ; écrite en entier, elle est gardée). Les lignes lues sont corrigées EN MÉMOIRE (tout le
@@ -681,6 +703,8 @@ function srgCalculer_(ss, aujourdhui, options) {
       ecrites++;
     });
   }
+  // (planning 1.25) la désignation affichée dans « Type ». Pas pendant la frappe d'une initiale (options.reg) : elle n'y change rien.
+  if (!(options && options.reg)) { try { srgDesignations_(reg); } catch (err) { console.error('séries, désignation dans « Type » :', err && err.message); } }
   // Lot 17 : la prévision de charge, APRÈS les états. Elle ne peut pas les empêcher : une panne est notée, rien de plus.
   let prevision = null;
   if (typeof pvgCalculer_ === 'function') {

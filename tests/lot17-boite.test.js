@@ -82,8 +82,9 @@ console.log('Lot 16 C3 — les règles de la boîte (sans Google)');
 test('les numéros de série sont lus par srLireNumero_ / cdSeries_ (Series.gs, Commandes.gs), jamais par une règle propre à la boîte', () => {
   assert.ok(/^B-?0012$/.test(S12) && /^B-?0013$/.test(S13), S12 + ' ' + S13);
   egal(R.btSeries_(['b12', 'B13']).numeros, [S12, S13]); egal(R.btSeries_('b12, ' + S13 + ' b12').numeros, [S12, S13]);
-  egal(R.btSeries_(['b12', '???']), { numeros: [S12], illisibles: ['???'] });
-  egal(R.btSeries_(undefined), { numeros: [], illisibles: [] });
+  const lu = v => { const s = R.btSeries_(v); return { numeros: s.numeros, illisibles: s.illisibles }; };
+  egal(lu(['b12', '???']), { numeros: [S12], illisibles: ['???'] });
+  egal(lu(undefined), { numeros: [], illisibles: [] });
   const source = fs.readFileSync(path.join(PLANNING, 'Boite.gs'), 'utf8');
   assert.ok(source.indexOf('function btSeries_(v) { return cdSeries_(') > -1, 'btSeries_ passe par cdSeries_');
 });

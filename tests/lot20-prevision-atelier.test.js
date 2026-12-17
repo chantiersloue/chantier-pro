@@ -3282,4 +3282,30 @@ test('planning 1.24 — une largeur réglée à la main reste : à gauche, dans 
   egal([sh.getColumnWidth(c), p.erreurs()], [30, []]);
 });
 
+
+console.log('\nPlanning 1.25 — la désignation dans la case « Type » de SÉRIES');
+test('la désignation est affichée dans « Type » par le format de la case ; la valeur reste le type seul', () => {
+  const r = R();
+  egal(['Bât. A', '', '  ', 'Bât. "A"\\1er\nétage', 'x'.repeat(100)].map(r.srFormatType_), ['@" — Bât. A"', '@', '@', '@" — Bât. A 1er étage"', '@" — ' + 'x'.repeat(60) + '"']);
+  const p = installe(), sh = p.ss.getSheetByName(PA), ligne = n => p.series.lignes.findIndex(l => l[0] === n) + 1;
+  const montre = n => [p.series.lignes[ligne(n) - 1][2], p.series.formats[ligne(n) + ':3']];
+  // tapée dans « Désignation ✎ » de la grille
+  const taper = (numero, v) => { const x = sh.getRange(p.ligne(numero), p.G.colDesignation); x.setValue(v); p.ctx.onEdit({ range: x, source: p.ss, value: v === '' ? undefined : v }); };
+  taper('B0012', 'Bât. A');
+  egal(montre('B0012'), ['Huisseries', '@" — Bât. A"']);
+  // tapée dans SÉRIES, puis vidée
+  const se = p.ss.getSheetByName('SÉRIES'), x = se.getRange(ligne('B0012'), 26);
+  x.setValue('Bât. B, 2e étage'); p.ctx.onEdit({ range: x, source: p.ss, value: 'Bât. B, 2e étage' });
+  egal(montre('B0012'), ['Huisseries', '@" — Bât. B, 2e étage"']);
+  x.setValue(''); p.ctx.onEdit({ range: x, source: p.ss });
+  egal(montre('B0012'), ['Huisseries', '@']);
+  // une ligne de l'appli, avec un format hérité de la ligne du dessus : remise d'accord au passage de la publication, puis plus rien à écrire
+  p.series.lignes[ligne('B0012') - 1][25] = 'Zone 3'; p.series.formats[ligne('B0012') + ':3'] = '@" — Bât. Z"';
+  const [ctx2, g2] = publication(p);
+  const passage = () => { p.g.journal.length = 0; ctx2.srgCalculer_(g2.classeurs.PLANNING.api, '2026-11-19', { memoireLue: true }); return p.g.journal.filter(a => a[1] === 'setNumberFormats' && a[2] === p.series.lignes.length - 1).length; };
+  egal([passage(), montre('B0012'), passage()], [1, ['Huisseries', '@" — Zone 3"'], 0]);
+  // sans la colonne « Précision » : rien n'est touché
+  p.series.lignes[0][25] = 'Autre chose'; p.series.lignes[ligne('B0012') - 1][25] = 'Zone 4';
+  egal([passage(), montre('B0012')], [0, ['Huisseries', '@" — Zone 3"']]);
+});
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
