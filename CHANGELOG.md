@@ -2,6 +2,18 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.28 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.27) :
+  - **À COMMANDER en une seule colonne** : PORTES, VITRAGES, puis AUTRES À COMMANDER (les « bons prêts, pas partis » de la 1.26), l'une sous l'autre à partir de la colonne A. La ligne « ➕ » est à la fin, juste sous la dernière ligne.
+  - **La saisie en cours suit** : une liste qui s'allonge insère de vraies lignes ; la ligne « ➕ » descend avec ce qui y est tapé.
+  - **Colonnes de AUTRES À COMMANDER** : même contenu, autre ordre (A à K), pour que le chantier et la remarque tombent sous ceux des séries. Les largeurs réglées ne sont pas touchées.
+  - **Menu « Remettre À COMMANDER comme avant (listes côte à côte) »** : il remplace « Remettre la liste des bons prêts en formule ».
+- **Pourquoi** : demande de Franck du 17/12 (la liste des bons prêts était trop loin à droite).
+- **Relecture indépendante** : aucun bloquant, 2 importants, 5 mineurs dans le programme ; corrigés (DECISIONS, D36-4).
+- **Vitesse** (faux Google) : pas plus d'échanges par frappe ; « Vérifier l'atelier » en demande une quinzaine de plus sur 465.
+- **Comment déployer** : `docs/essais-1-28.md` (recollage, essais, retour arrière). Les deux programmes, puis « Vérifier l'atelier ».
+
 ## Planning 1.27 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** :

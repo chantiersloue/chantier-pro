@@ -38,7 +38,7 @@ function onOpen() {
     .addItem('Installer le planning (une seule fois)', 'menuInstaller')
     .addItem('Installer les séries d’atelier (une seule fois)', 'menuInstallerSeries')
     .addItem('Installer les commandes d’atelier (une seule fois)', 'menuInstallerCommandes')
-    .addItem('Remettre la liste des bons prêts en formule', 'menuBonsFormule')
+    .addItem('Remettre À COMMANDER comme avant (listes côte à côte)', 'menuDispositionAvant')
     .addItem('À propos', 'menuAPropos')
     .addToUi();
   // Lot 16 C : à l'ouverture, le calcul des commandes, une fois par jour (« en retard », « ARC manquant » changent avec les jours)
@@ -963,13 +963,13 @@ function menuRangerCommandes() {
     return r;
   });
 }
-// Planning 1.26 : le retour arrière de la liste des bons prêts (À COMMANDER), sans supprimer l'onglet
-function menuBonsFormule() {
-  return plgCommande_('Remettre la liste des bons prêts en formule', (ss, ui) => {
-    const titre = 'Bons prêts : revenir à la formule';
-    if (ui.alert(titre, 'La ligne « ➕ » et la case « Commandée » de « BONS PRÊTS, PAS PARTIS » seront retirées, et la formule d’avant remise. ' + CD_ONGLETS.commandes
-      + ' n’est pas touché.\n\nÀ faire seulement pour revenir au planning 1.25. Continuer ?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return 'annulé';
-    const r = cdgBonsFormule_(ss);
+// Planning 1.28 : le retour arrière de À COMMANDER (les trois listes côte à côte), sans supprimer l'onglet
+function menuDispositionAvant() {
+  return plgCommande_('Remettre À COMMANDER comme avant', (ss, ui) => {
+    const titre = 'À COMMANDER : revenir aux listes côte à côte';
+    if (ui.alert(titre, 'Les trois listes seront remises côte à côte, et « BONS PRÊTS, PAS PARTIS » redeviendra une formule (sans ligne « ➕ » ni case « Commandée »). ' + CD_ONGLETS.commandes
+      + ' n’est pas touché.\n\nÀ faire seulement pour revenir au planning 1.25, 1.26 ou 1.27. Continuer ?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return 'annulé';
+    const r = cdgDispositionAvant_(ss);
     ui.alert(titre, r.message, ui.ButtonSet.OK);
     return r;
   });

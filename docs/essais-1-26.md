@@ -1,7 +1,8 @@
 # Planning 1.26 (dans la 1.27) — recollage, essais et retour arrière
 
 > Pour Franck, 17/12/2026. Compte 20 à 30 minutes, à un moment calme : personne d'autre dans COMMANDES pendant les essais.
-> Le dossier contient maintenant la **1.27**, qui comprend la 1.26 : les empreintes ci-dessous sont les siennes.
+> **Remplacé par `docs/essais-1-28.md`** : dans la 1.28, À COMMANDER est en une seule colonne et le menu de retour a changé de nom.
+> Le dossier contenait alors la **1.27**, qui comprend la 1.26 : les empreintes ci-dessous sont les siennes.
 > Ce document est public : aucun vrai nom ici.
 
 ## A. Recoller

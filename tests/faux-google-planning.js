@@ -49,6 +49,39 @@ function creerFaux(options = {}) {
       if (utc.getUTCMonth() !== mo - 1 || utc.getUTCDate() !== j) return v;                     // « 2026-02-31 » reste un texte
       return [1, 2].map(h => new Date(utc.getTime() - h * 3600000)).filter(d => formatDate(d, 'Europe/Paris', 'HH') === '00')[0] || v;   // minuit à Paris
     };
+    // (planning 1.28) insérer (nb > 0) ou retirer (nb < 0) des lignes entières à partir de la ligne « de » : valeurs, couleurs, notes, listes de
+    // choix et cases à cocher suivent, comme chez Google. Hypothèse PESSIMISTE : une ligne insérée copie toute l'allure de la ligne du dessous.
+    const decaler = (de, nb) => {
+      const n = Math.abs(nb), cartes = Object.keys(f).filter(k => f[k] && typeof f[k] === 'object' && !Array.isArray(f[k]) && k !== 'api' && Object.keys(f[k]).length && Object.keys(f[k]).every(x => /^\d+:\d+$/.test(x)));
+      while (f.lignes.length < de - 1) f.lignes.push([]);
+      if (nb > 0) f.lignes.splice(de - 1, 0, ...Array.from({ length: n }, () => [])); else f.lignes.splice(de - 1, n);
+      cartes.forEach(nom => {
+        const neuf = {};
+        Object.keys(f[nom]).forEach(x => {
+          const p = x.split(':').map(Number), v = f[nom][x];
+          if (nb > 0) {
+            neuf[(p[0] >= de ? p[0] + n : p[0]) + ':' + p[1]] = v;
+            if (p[0] === de && nom !== 'formules' && nom !== 'notes' && nom !== 'affiches' && nom !== 'riches') for (let i = 0; i < n; i++) neuf[(de + i) + ':' + p[1]] = v;
+          } else if (p[0] < de) neuf[x] = v; else if (p[0] >= de + n) neuf[(p[0] - n) + ':' + p[1]] = v;
+        });
+        f[nom] = neuf;
+      });
+      const val = [];
+      f.validations.forEach(x => {
+        const fin = x.r + x.nr - 1;
+        if (nb > 0) {
+          if (x.r > de) val.push(Object.assign({}, x, { r: x.r + n }));
+          else if (fin >= de) val.push(Object.assign({}, x, { nr: x.nr + n }));      // la ligne insérée hérite de la liste de choix
+          else val.push(x);
+        } else {
+          const a = x.r < de ? x.r : Math.max(de, x.r - n), reste = x.nr - Math.max(0, Math.min(fin, de + n - 1) - Math.max(x.r, de) + 1);
+          if (reste > 0) val.push(Object.assign({}, x, { r: a, nr: reste }));
+        }
+      });
+      f.validations = val;
+      f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + (nb > 0 ? n : -n);
+      f.ecritures++;
+    };
     const plage = (r, c, nr = 1, nc = 1) => {
       if (!(r >= 1 && c >= 1 && nr >= 1 && nc >= 1) || r + nr - 1 > Math.max(f.maxLignes, f.lignes.length)) throw new Error('Those rows are out of bounds.');
       if (c + nc - 1 > f.maxColonnes) throw new Error('Those columns are out of bounds.');
@@ -139,7 +172,8 @@ function creerFaux(options = {}) {
       insertColumnsAfter: (apres, nb) => { f.maxColonnes += nb; return f.api; },
       deleteColumns: (debut, nb) => { f.ecritures++; f.lignes.forEach(l => { if (l) l.splice(debut - 1, nb); }); f.maxColonnes -= nb; return f.api; },
       insertRowsAfter: (apres, nb) => { f.maxLignes = Math.max(f.maxLignes, f.lignes.length) + nb; return f.api; },
-      deleteRows: (debut, nb) => { f.ecritures++; f.lignes.splice(debut - 1, nb); return f.api; },
+      insertRowsBefore: (avant, nb) => { decaler(avant, nb); return f.api; },
+      deleteRows: (debut, nb) => { decaler(debut, -nb); return f.api; },
       deleteRow: l => { f.ecritures++; f.lignes.splice(l - 1, 1); return f.api; },
       clear: () => { f.ecritures++; f.lignes = []; f.fonds = {}; f.textes = {}; f.tailles = {}; f.formules = {}; f.validations = []; f.cases = {}; f.riches = {}; f.notes = {}; f.fusions = []; return f.api; },
       hideColumns: c => { f.cachees.push(c); return f.api; },
