@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 vicies. 17/12/2026 : planning 1.26 dans ton dossier
+
+- **Planning 1.25 en production** (recollé par toi) : tout est OK.
+- **Planning 1.26** (branche `lot-30`, dans `chantier-pro-lot16`) : dans À COMMANDER, « BONS PRÊTS, PAS PARTIS » a une ligne « ➕ » et une case « Commandée » ; un menu remet l'ancienne formule. Empreintes : publication `55809f518e`, planning `597961c47f`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
+- **À faire par Franck** : recoller la 1.26 et faire les essais (`docs/essais-1-26.md`), puis publier la semaine.
+
 ## 0 novodecies. 17/12/2026 : planning 1.25 dans ton dossier
 
 - **Planning 1.25** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.24 : désignation affichée dans « Type » de SÉRIES (solution A, pas de nouveau serveur) ; anciens numéros acceptés dans « Série(s) » de COMMANDES ; « Besoin » visible juste avant « État ». Empreintes : publication `0c1aa26ac8`, planning `c3bd380297`.
