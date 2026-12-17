@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 duovicies. 17/12/2026 : planning 1.28 dans ton dossier
+
+- **Planning 1.26 en production** (recollée et essayée par toi).
+- **Planning 1.28** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.27 : À COMMANDER en une seule colonne de listes, la ligne « ➕ » à la fin ; un menu remet les listes côte à côte. Empreintes : publication `8e857524ff`, planning `edb4ac4a43`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
+- **À faire par Franck** : recoller la 1.28 (sans passer par la 1.27) et faire les essais (`docs/essais-1-28.md`), puis publier la semaine.
+
 ## 0 unvicies. 17/12/2026 : planning 1.27 dans ton dossier
 
 - **Planning 1.27** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.26 : une commande reçue descend même sans N° BL (case orange pâle) ; les séries faites sont en bas de leur type. Empreintes : publication `f2f5628525`, planning `06a61e8e0d`.
