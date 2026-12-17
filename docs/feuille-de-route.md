@@ -5,6 +5,11 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 unvicies. 17/12/2026 : planning 1.27 dans ton dossier
+
+- **Planning 1.27** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.26 : une commande reçue descend même sans N° BL (case orange pâle) ; les séries faites sont en bas de leur type. Empreintes : publication `f2f5628525`, planning `06a61e8e0d`.
+- **À faire par Franck** : recoller la 1.27 (`docs/production-planning.md`, encadré « Planning 1.27 »), avec les essais de la 1.26 (`docs/essais-1-26.md`) s'ils ne sont pas faits.
+
 ## 0 vicies. 17/12/2026 : planning 1.26 dans ton dossier
 
 - **Planning 1.25 en production** (recollé par toi) : tout est OK.
