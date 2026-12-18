@@ -5,6 +5,13 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 quinvicies. 18/12/2026 : planning 1.31 dans ton dossier
+
+- **La 1.30 est en production** (Franck, 18/12 : « tout est OK »).
+- **Planning 1.31** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.30 : « Rien à commander » sur une série annule aussi sa saisie libre (retour possible le jour même) ; trois rangements la nuit et à « Vérifier l'atelier » : À COMMANDER (violet, vert, bleu, noir), COMMANDES (passées, à commander, reçues, annulées), SÉRIES (les faites sous les autres, colonne AH « Ordre »). Empreintes : publication `3faaefad19`, planning `21c52ad568`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
+- **C'est la première fois que des lignes de SÉRIES bougent** : décision de Franck du 18/12, après vérification (pas de nouvelle version du serveur). Risque accepté : une écriture dans SÉRIES à la seconde du tri.
+- **À faire par Franck** : nommer la version « avant 1.31 », recoller la 1.31, lancer « Vérifier l'atelier » quand personne ne tape dans SÉRIES, faire les essais (`docs/essais-1-31.md`, surtout le n° 2). Retour vers la 1.30 : recoller ses deux programmes, sans menu.
+
 ## 0 quatervicies. 18/12/2026 : planning 1.30 dans ton dossier
 
 - **Planning 1.30** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.29 : dans À COMMANDER, les lignes sont vertes (série faite), bleues (placée), noires (pas placée) ou violettes (saisie libre) ; les saisies libres Portes et Vitrage sont rangées dans la liste de leur famille, sans doublon avec leur série. Empreintes : publication `4758ecd26d`, planning `ea4c42c92b`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
