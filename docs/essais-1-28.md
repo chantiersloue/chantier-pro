@@ -1,7 +1,7 @@
 # Planning 1.28 — recollage, essais et retour arrière
 
 > Pour Franck, 17/12/2026. Compte 20 à 30 minutes, à un moment calme : personne d'autre dans le planning pendant les essais.
-> **Le dossier contient maintenant la 1.29** (elle contient la 1.28) : suis `docs/essais-1-29.md`. Cette page reste utile pour le passage depuis la 1.26 et pour le retour vers la 1.26.
+> **Le dossier contient maintenant la 1.30** (elle contient la 1.29 et la 1.28) : suis `docs/essais-1-30.md`. Cette page reste utile pour le passage depuis la 1.26 et pour le retour vers la 1.26.
 > La 1.28 contient la 1.27.
 > Ce document est public : aucun vrai nom ici.
 

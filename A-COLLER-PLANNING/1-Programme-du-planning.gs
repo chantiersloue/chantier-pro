@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte bf950968d8
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte ea4c42c92b
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.29';
+const PL_VERSION = 'Planning Loué 1.30';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -2197,8 +2197,13 @@ const CD_SIGNAL_CASE = 'case';     // dans « Signal » : la ligne a été cré�
 const CD_AUCUNE = '(aucune)';
 // (planning 1.27) la case « N° BL » d'une commande reçue dont le BL manque : orange pâle (celui de la fenêtre de fabrication)
 const CD_FOND_SANS_BL = '#FFDDB5';
-// (planning 1.29) dans À COMMANDER, une série FAITE dont la commande n'est pas partie : texte orange foncé, et « faite le JJ/MM » en remarque
-const CD_COULEUR_FAITE = '#B45F06', CD_FOND_FAITE = '#FCE5CD', CD_A_FAITE = 'faite';
+// (planning 1.29) dans À COMMANDER, une série FAITE dont la commande n'est pas partie : « faite le JJ/MM » en remarque
+const CD_A_FAITE = 'faite';
+// (planning 1.30, demande de Franck du 18/12/2026) les couleurs des lignes de PORTES et VITRAGES À COMMANDER : un texte foncé sur un fond pâle.
+// VERT : la série est faite ; BLEU : placée dans la grille, pas encore faite ; NOIR (sans fond) : pas placée ; VIOLET : une saisie libre.
+const CD_VERT = '#38761D', CD_BLEU = '#1155CC', CD_VIOLET = '#674EA7', CD_FOND_DE = { '#38761d': '#D9EAD3', '#1155cc': '#CFE2F3', '#674ea7': '#D9D2E9' };
+const CD_AILLEURS = 'rangée ailleurs dans cet onglet';      // une ligne grisée dont la commande est toujours à commander
+const CD_LEGENDE = 'vert : série faite ; bleu : placée, pas encore faite ; noir : pas placée ; violet : saisie libre';
 const CD_FOND_PARTIELLE = '#FCE5CD';      // une commande reçue en partie (reliquat) : en orange, elle reste dans les commandes en cours
 // (X1, colonne 24 : « Installé le … », écrit quand l'installation est allée au bout ; Y1 et Z1 : l'heure du dernier calcul)
 // Les familles proposées (Franck change la liste dans RÉGLAGES ATELIER). « Portes » et « Vitrage » gardent ces deux noms :
@@ -2552,8 +2557,8 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     const apres = r.slice();
     ecritures.slice(debut).forEach(e => { if (!e.date && !/^[=+\-@]/.test(String(e.valeur))) apres[e.col - 1] = e.valeur; });
     const vu = cdBonVu_(apres);
-    suivi[ligne] = { cle: cdBonCle_(vu), etat: etat };
-    if (etat === E.aCommander) bons.push({ ligne: ligne, v: vu });
+    suivi[ligne] = { cle: cdBonCle_(vu), etat: etat, famille: famille, libre: cdLibreCle_(cdLibreVu_(vu)) };
+    if (etat === E.aCommander) bons.push({ ligne: ligne, v: vu, famille: famille, numeros: s.numeros });
     if ((etat === E.recue && recueLe && recueLe <= limiteRecues) || (etat === E.annulee && (!commandeeLe || commandeeLe <= limite))) masquer.push(ligne);
     if (etat === E.aCommander) bilan.bons++;
     else if (etat === E.recue) bilan.recues++;
@@ -2613,8 +2618,24 @@ function cdCalculer_(lignes, series, regles, aujourdhui, listes) {
     });
   });
   [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].sort((a, b) => (a.tri < b.tri ? -1 : a.tri > b.tri ? 1 : 0)));
+  // (planning 1.30) LES SAISIES LIBRES RANGÉES DANS LEUR FAMILLE : une ligne « à commander » de famille Portes ou Vitrage va dans la liste de
+  // sa famille (libres) ; les autres familles restent dans AUTRES À COMMANDER (autres). PAS DE DOUBLON : si elle porte le numéro d'une
+  // série qui est déjà dans cette liste, elle n'a pas de ligne à elle (cocher « Commandée » sur la série date cette ligne : cdgCase_).
+  // La ligne de la série le dit dans sa remarque (« saisie libre : COMMANDES, ligne 4 ») : Franck sait qu'aucune ligne ne sera créée.
+  const libres = {}, autres = [], tenues = {};
+  libres[CD_FAM.portes] = []; libres[CD_FAM.vitrage] = [];
+  bons.forEach(b => {
+    if (!libres[b.famille]) { autres.push(b); return; }
+    const listees = b.numeros.filter(n => aCommander[b.famille].indexOf(n) > -1);
+    if (listees.length) { listees.forEach(n => { const k = b.famille + '|' + n; (tenues[k] = tenues[k] || []).push(b.ligne); }); return; }
+    libres[b.famille].push({ ligne: b.ligne, v: cdLibreVu_(b.v), tri: b.v[CD_B.besoin - 1] });
+  });
+  [CD_FAM.portes, CD_FAM.vitrage].forEach(f => details[f].forEach(x => {
+    const l = tenues[f + '|' + x.numero];
+    if (l) x.remarque = [x.remarque, 'saisie libre : ' + CD_ONGLETS.commandes + ', ligne ' + l.join(', ')].filter(Boolean).join(' — ');
+  }));
   Object.keys(inconnus).forEach(t => remarques.push('Le type « ' + t.slice(0, 40) + ' » (onglet SÉRIES) n’est pas dans la liste de RÉGLAGES ATELIER : aucune commande ne sera proposée pour ses séries.'));
-  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats, etats: etats, bons: bons, suivi: suivi };
+  return { ecritures: ecritures, affichages: affichages, cases: cases, remarques: remarques, masquer: masquer, aCommander: aCommander, details: details, raisons: raisons, numeros: ordre, bilan: bilan, formats: formats, etats: etats, bons: bons, suivi: suivi, libres: libres, autres: autres };
 }
 // Les formules des listes. Écrites avec « ; » (Sheet en français) ; srgFormule_ les repose avec « , » si le Sheet le demande.
 // Ni { } ni QUERY (ils dépendent de la langue du Sheet). IFNA et non IFERROR : « (aucune) » quand la liste est vide, mais une
@@ -2649,11 +2670,11 @@ function cdListes_() {
     { onglet: CD_ONGLETS.aCommander, quoi: 'ce qui n’est pas encore parti', listes: [
       // planning 1.9 et 1.26 : trois listes ÉCRITES PAR LE PROGRAMME (programme: true) ; planning 1.28 : l'une sous l'autre, dans cet ordre.
       // debut = ce qui fait reconnaître le titre ; la 5e colonne des en-têtes fait reconnaître la ligne d'en-têtes
-      { famille: CD_FAM.portes, debut: 'PORTES À COMMANDER', titre: 'PORTES À COMMANDER — coche « Commandée » : la ligne est créée dans COMMANDES (en rouge : la série est déjà placée ; en orange : elle est faite, il ne manque que la commande)',
+      { famille: CD_FAM.portes, debut: 'PORTES À COMMANDER', titre: 'PORTES À COMMANDER — coche « Commandée » : la commande est notée dans COMMANDES (' + CD_LEGENDE + ')',
         entetes: serie('Type de portes ✎'), programme: true, colTypes: CD_R.colTypesPortes, colCase: SR_C.cdePortes, colType: SR_X.typePortes },
-      { famille: CD_FAM.vitrage, debut: 'VITRAGES À COMMANDER', titre: 'VITRAGES À COMMANDER', entetes: serie('Type de vitrage ✎'), programme: true, colTypes: CD_R.colTypesVitrage,
+      { famille: CD_FAM.vitrage, debut: 'VITRAGES À COMMANDER', titre: 'VITRAGES À COMMANDER (' + CD_LEGENDE + ')', entetes: serie('Type de vitrage ✎'), programme: true, colTypes: CD_R.colTypesVitrage,
         colCase: SR_C.cdeVitrage, colType: SR_X.typeVitrage },
-      { debut: 'AUTRES À COMMANDER', titre: 'AUTRES À COMMANDER — bons prêts, pas partis, toutes familles (les plus pressés en haut ; en rouge : une alerte)',
+      { debut: 'AUTRES À COMMANDER', titre: 'AUTRES À COMMANDER — les saisies libres des autres familles : quincaillerie, panneaux, bois… (les plus pressées en haut ; en rouge : une alerte)',
         entetes: [CD_A_COMMANDEE, 'Besoin', 'Famille', 'Chantier', 'Résumé', 'Remarque', 'Fournisseur', 'Série(s)', 'Alerte', 'Bon', 'Ligne'], programme: true }] },
     { onglet: CD_ONGLETS.recues, quoi: 'l’historique des commandes reçues', listes: [
       { col: 1, titre: 'COMMANDES REÇUES (la plus récente en haut)',
@@ -2874,7 +2895,7 @@ function cdgDire_(ss, texte) { if (texte) { try { ss.toast(texte, 'Commandes', 1
 //            Le chantier, le besoin et la livraison estimée sont ensuite écrits par le calcul, comme pour une ligne tapée.
 //   DÉCOCHÉE : la ligne est VIDÉE (jamais supprimée) seulement si elle vient d'une case, ne porte que cette série, et que rien
 //            n'y a été tapé (fournisseur, n°, ARC, livraison, réception, bon, remarque, un autre résumé). Sinon : un avertissement, rien ne change.
-// Rend { fait: '' | 'datée' | 'créée' | 'retirée', ligne, message }.
+// Rend { fait: '' | 'datée' | 'créée' | 'retirée' | 'date retirée', ligne, message }.
 function cdgCase_(ss, numero, famille, cochee, aujourdhui) {
   const sh = cdgOnglet_(ss), reg = srgRegistre_(ss), E = CD_ETATS, quoi = famille === CD_FAM.vitrage ? 'de vitrage' : 'de portes';
   if (!sh || !reg) return { fait: '', message: 'Les commandes d’atelier ne sont pas installées : rien n’a été fait.' };
@@ -2928,16 +2949,31 @@ function cdgCase_(ss, numero, famille, cochee, aujourdhui) {
   const x = parties[0], aTaper = [CD_C.fournisseur, CD_C.devis, CD_C.numero, CD_C.arcLe, CD_C.livraison, CD_C.recueLe, CD_C.bl, CD_C.reliquat, CD_C.bon, CD_C.remarque, CD_C.ref];
   const retirable = parties.length === 1 && plTexte_(x.r[CD_C.signal - 1]).split('|').map(plTexte_).indexOf(CD_SIGNAL_CASE) > -1 && x.s.numeros.length === 1 && !x.s.illisibles.length
     && !cdVrai_(x.r[CD_C.recu - 1]) && !aTaper.some(k => plTexte_(x.r[k - 1])) && (!plTexte_(x.r[CD_C.resume - 1]) || plTexte_(x.r[CD_C.resume - 1]) === resume);
+  // la case de la série suit (le geste vient peut-être de À COMMANDER) : le calcul ordinaire ne décoche jamais une case
+  // (relecture 1.30) celle de CHAQUE série que la commande porte (« B12 B13 ») : aucune ne doit rester cochée sans commande
+  const decocherLaSerie = () => {
+    [numero].concat(x.s.numeros.filter(n => n !== numero)).forEach(n => {
+      try {
+        const i = reg.lignes.findIndex(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); return lu && !lu.reste && lu.numero === n; });
+        const p = i < 0 ? null : reg.sh.getRange(i + 2, famille === CD_FAM.vitrage ? SR_C.cdeVitrage : SR_C.cdePortes), lu = p ? srLireNumero_(reg.sh.getRange(i + 2, SR_C.numero).getValue()) : null;
+        if (p && lu && !lu.reste && lu.numero === n && p.getValue() === true) p.setValue(false);
+      } catch (err) { console.error('cdgCase_, case de la série :', err && err.message); }
+    });
+  };
+  // (planning 1.30) la commande est une SAISIE LIBRE que la case a seulement datée (pas de doublon : la série tient lieu de ligne) :
+  // décochée le jour même, rien de complété depuis → seule la date est retirée, la saisie libre est de nouveau à commander
+  if (!retirable && parties.length === 1 && plTexte_(x.r[CD_C.signal - 1]).split('|').map(plTexte_).indexOf(CD_SIGNAL_CASE) < 0 && cdgDateeIntacte_(ss, aujourdhui)(x.r)) {
+    if (!meme(x)) return { fait: '', message: 'COMMANDES a bougé pendant ton geste : décoche de nouveau la case.' };
+    sh.getRange(x.ligne, CD_C.commandeeLe).clearContent();
+    if (plTexte_(x.r[CD_C.livraison - 1])) sh.getRange(x.ligne, CD_C.livraison).clearContent();
+    decocherLaSerie();
+    return { fait: 'date retirée', ligne: x.ligne, message: numero + ' : « Commandée le » est retirée (COMMANDES, ligne ' + x.ligne + ') : la commande ' + quoi + ' est de nouveau à commander.' };
+  }
   if (!retirable) return { fait: '', ligne: x.ligne, message: numero + ' : la commande ' + quoi + ' (COMMANDES, ligne ' + x.ligne + ') a déjà été remplie : elle n’est pas retirée, et la case reste cochée. '
     + 'Pour l’annuler, coche « Annulée » sur sa ligne.' };
   if (!meme(x)) return { fait: '', message: 'COMMANDES a bougé pendant ton geste : décoche de nouveau la case.' };
   [CD_C.commandeeLe, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.besoin, CD_C.etat, CD_C.alerte, CD_C.cles, CD_C.signal].forEach(k => sh.getRange(x.ligne, k).clearContent());
-  // la case de la série suit (le geste vient peut-être de À COMMANDER) : le calcul ordinaire ne décoche jamais une case
-  try {
-    const i = reg.lignes.findIndex(r => { const lu = srLireNumero_(r[SR_C.numero - 1]); return lu && !lu.reste && lu.numero === numero; });
-    const p = i < 0 ? null : reg.sh.getRange(i + 2, famille === CD_FAM.vitrage ? SR_C.cdeVitrage : SR_C.cdePortes), lu = p ? srLireNumero_(reg.sh.getRange(i + 2, SR_C.numero).getValue()) : null;
-    if (p && lu && !lu.reste && lu.numero === numero && p.getValue() === true) p.setValue(false);
-  } catch (err) { console.error('cdgCase_, case de la série :', err && err.message); }
+  decocherLaSerie();
   return { fait: 'retirée', ligne: x.ligne, message: numero + ' : la commande ' + quoi + ' (COMMANDES, ligne ' + x.ligne + ') est retirée : rien n’y avait été tapé.' };
 }
 // Écrit une case de la ligne d'une série dans SÉRIES (« sans », le type à commander). La ligne est retrouvée par le numéro, relu
@@ -3011,7 +3047,7 @@ function cdgSurCaseSeries_(ss, plage, aujourdhui, valeur) {
 function cdgCochesACommander_(ss, sh, page, etat, aujourdhui, messages) {
   let fait = '', gestes = 0;
   cdListes_()[0].listes.filter(x => x.famille).forEach((liste, k) => page.v.slice(page.listes[k].debut, page.listes[k].fin).forEach((v, i) => {
-    const lu = srLireNumero_(v[CD_A.numero]), ligne = page.listes[k].debut + i + 1;
+    const lu = cdLibreLu_(v) ? null : srLireNumero_(v[CD_A.numero]), ligne = page.listes[k].debut + i + 1;      // (1.30) une saisie libre : cdgCochesBons_
     if (!lu || lu.reste || (v[CD_A.commandee] !== true && v[CD_A.sans] !== true) || etat.aCommander[liste.famille].indexOf(lu.numero) < 0) return;
     if (gestes >= CD_GESTES_MAX) return;       // les suivantes restent cochées : elles seront prises à la frappe suivante
     gestes++;
@@ -3032,6 +3068,9 @@ function cdgCochesACommander_(ss, sh, page, etat, aujourdhui, messages) {
     if (ok && la.texte) messages.push(lu.numero + ' : le texte de sa case (« ' + la.texte.slice(0, 40) + ' ») est gardé dans la remarque de la série.');
     messages.push(ok ? lu.numero + ' : marquée « ' + CD_SANS + ' » (rien à commander en ' + liste.famille.toLowerCase() + '). Pour revenir en arrière : décoche « Rien à commander » sur sa ligne (demain : efface « ' + CD_SANS + ' » dans ' + SR_ONGLETS.series + ').'
       : lu.numero + ' : la case n’a pas pu être écrite dans ' + SR_ONGLETS.series + ' (lance « Vérifier l’atelier »).');
+    // (planning 1.30) une saisie libre qui porte cette série n'avait pas de ligne à elle : elle en a une maintenant, et c'est dit
+    const reste = ok ? (etat.bons || []).filter(b => b.famille === liste.famille && (b.numeros || []).indexOf(lu.numero) > -1) : [];
+    if (reste.length) messages.push(lu.numero + ' : une saisie libre porte encore cette série (COMMANDES, ligne ' + reste.map(b => b.ligne).join(', ') + ') : elle reste à commander, en violet. Pour l’annuler, coche « Rien à commander » sur sa ligne.');
     if (ok) fait = 'sans'; else sh.getRange(ligne, 1 + CD_A.sans).setValue(false);
   }));
   return fait;
@@ -3064,7 +3103,9 @@ function cdgSurEditionACommander_(ss, plage, aujourdhui, valeur, ancien) {
   }
   // le geste, d'après ce que la ligne montre maintenant
   const ou = page.saine ? page.listes.findIndex(s => l - 1 >= s.debut && l - 1 < s.fin) : -1, v = page.v[l - 1] || [], liste = ou > -1 && ou < 2 ? cdListes_()[0].listes[ou] : null;
-  const lu = seule && liste && conforme ? srLireNumero_(v[CD_A.numero]) : null, numero = lu && !lu.reste ? lu.numero : '', k = c - 1, vue = ou === 2 && nl === 1 ? cdBonLu_(v) : null;
+  // (planning 1.30) une saisie libre rangée dans PORTES ou VITRAGES : ses gestes sont ceux d'une commande, pas ceux d'une série
+  const libre = liste && nl === 1 ? cdLibreLu_(v) : null;
+  const lu = seule && liste && conforme && !libre ? srLireNumero_(v[CD_A.numero]) : null, numero = lu && !lu.reste ? lu.numero : '', k = c - 1, vue = ou === 2 && nl === 1 ? cdBonLu_(v) : null;
   return cdgSousVerrou_(() => {
     const messages = [], etat = cdgEtat_(ss, aujourdhui);
     let fait = 'calcul', retiree = false;
@@ -3087,7 +3128,9 @@ function cdgSurEditionACommander_(ss, plage, aujourdhui, valeur, ancien) {
     }
     if (vue && conforme && seule && k === CD_B.commandee && vue.grise && v[0] === false) { retiree = cdgDecocherBon_(ss, vue, aujourdhui, messages); fait = retiree ? 'date retirée' : 'rien'; }
     // un texte tapé dans « AUTRES À COMMANDER » (le fournisseur, par réflexe) est retiré par le calcul : dire où l'écrire
-    if (vue && conforme && c > 1) messages.push('Cette liste est une copie : complète la commande dans l’onglet COMMANDES, ligne ' + vue.ligne + '.');
+    if (libre && conforme && seule && k === CD_A.commandee && libre.grise && v[0] === false) { retiree = cdgDecocherBon_(ss, libre, aujourdhui, messages, cdFormeLibre_(liste.famille)); fait = retiree ? 'date retirée' : 'rien'; }
+    if (libre && conforme && seule && k === CD_A.sans && libre.grise && v[1] === false) messages.push('Pour la remettre à commander : décoche « Annulée » sur sa ligne dans COMMANDES (ligne ' + libre.ligne + ').');
+    if ((vue && conforme && c > 1) || (libre && conforme && c > 2)) messages.push('Cette liste est une copie : complète la commande dans l’onglet COMMANDES, ligne ' + (vue || libre).ligne + '.');
     else if (ou === 2 && seule && conforme && dit && dit !== 'TRUE' && dit !== 'FALSE') messages.push(CD_PLUS_SEULE);
     // les cases cochées, relues sous le verrou (une structure abîmée est d'abord remise en ordre, les cases cochées y restent)
     let la = cdgLirePage_(sh);
@@ -3095,7 +3138,8 @@ function cdgSurEditionACommander_(ss, plage, aujourdhui, valeur, ancien) {
     if (la && la.saine) {
       const touche = s => l - 1 < s.fin && l + nl - 2 >= s.debut, partout = !conforme || !page.saine;
       if (etat && (partout || !touche(page.listes[2]) || touche(page.listes[1]))) { const x = cdgCochesACommander_(ss, sh, la, etat, aujourdhui, messages); if (x) fait = x; }
-      if (partout || touche(page.listes[2])) { if (cdgCochesBons_(ss, sh, la, aujourdhui, messages)) fait = 'datée'; }
+      if (partout || !touche(page.listes[2]) || touche(page.listes[1])) [0, 1].forEach(n => { const x = cdgCochesBons_(ss, sh, la, aujourdhui, messages, n); if (x) fait = x; });
+      if (partout || touche(page.listes[2])) { const x = cdgCochesBons_(ss, sh, la, aujourdhui, messages); if (x) fait = x; }
     }
     // la case ne dit déjà plus ce qui a été tapé (un calcul parti juste avant) et rien n'a été pris : le dire, plutôt que de se taire
     if (!conforme && fait === 'calcul') messages.push('La liste était en cours de mise à jour : ' + (dit.toUpperCase() === 'TRUE' ? 'recoche la case.' : 'refais ton geste.'));
@@ -3152,7 +3196,7 @@ function cdPageCle_(page) { return JSON.stringify(page.v.slice(0, page.plus < 0 
 // une nouvelle s'ajoute en bas ; une case que l'utilisateur vient de cocher reste cochée (son geste la prendra).
 // AUX MOMENTS CALMES (compact vrai : la nuit, « Vérifier l'atelier », « Ranger les commandes ») : refaite, triée, sans les grisées.
 function cdSeriesVoulues_(vues, liste, raison, connues, compact) {
-  const neuve = x => ({ v: [false, false, x.numero, x.chantier, x.type, x.remarque], c: x.faite ? CD_COULEUR_FAITE : (x.placee ? PL_ROUGE : '#000000') });
+  const neuve = x => ({ v: [false, false, x.numero, x.chantier, x.type, x.remarque], c: x.faite ? CD_VERT : (x.placee ? CD_BLEU : '#000000') });
   // une ligne grisée (« ✓ … ») : ses cases cochées disent un état passé, pas un clic à prendre
   const grise = l => plTexte_(l[CD_A.remarque]).charAt(0) === CD_A_FAIT, voulues = [];
   if (compact) {
@@ -3162,15 +3206,16 @@ function cdSeriesVoulues_(vues, liste, raison, connues, compact) {
   }
   const aFaire = {}, vus = {};
   liste.forEach(x => { aFaire[x.numero] = x; });
-  vues.forEach(l => {
+  // i = le rang de la ligne dans vues : une ligne déjà affichée garde sa place (cdLignesVoulues_)
+  vues.forEach((l, i) => {
     const lu = srLireNumero_(l[CD_A.numero]);
     if (!lu || lu.reste || vus[lu.numero]) return;
     vus[lu.numero] = true;
     const x = aFaire[lu.numero];
-    if (x) { const y = neuve(x); if (!grise(l)) { y.v[CD_A.commandee] = l[CD_A.commandee] === true; y.v[CD_A.sans] = l[CD_A.sans] === true; } voulues.push(y); return; }
+    if (x) { const y = neuve(x); y.i = i; if (!grise(l)) { y.v[CD_A.commandee] = l[CD_A.commandee] === true; y.v[CD_A.sans] = l[CD_A.sans] === true; } voulues.push(y); return; }
     // un numéro qui n'est pas dans SÉRIES (une frappe par erreur dans la liste) : la ligne reste en place, et le dit
     const pourquoi = raison[lu.numero] || (connues[lu.numero] ? '' : 'série inconnue');
-    voulues.push({ v: [pourquoi === CD_ETATS.commandee, pourquoi === CD_SANS, lu.numero, plTexte_(l[CD_A.chantier]), plTexte_(l[CD_A.type]),
+    voulues.push({ i: i, v: [pourquoi === CD_ETATS.commandee, pourquoi === CD_SANS, lu.numero, plTexte_(l[CD_A.chantier]), plTexte_(l[CD_A.type]),
       CD_A_FAIT + ' ' + (pourquoi === CD_SANS ? 'rien à commander' : (pourquoi || 'plus à commander'))], c: SR_GRIS });
   });
   liste.forEach(x => { if (!vus[x.numero]) voulues.push(neuve(x)); });
@@ -3182,13 +3227,19 @@ function cdLignesVoulues_(k, vues, r, compact) {
   const l = cdListes_()[0].listes[k];
   let lignes;
   if (l.famille) {
-    const connues = {};
+    const connues = {}, lus = vues.map(cdLibreLu_), rangS = [], rangB = [], vide = new Array(CD_B.cols - CD_A.cols).fill('');
     (r.numeros || []).forEach(n => { connues[n] = true; });
-    lignes = cdSeriesVoulues_(vues, (r.details || {})[l.famille] || [], (r.raisons || {})[l.famille] || {}, connues, compact)
-      .map(x => ({ v: x.v.concat(new Array(CD_B.cols - x.v.length).fill('')), c: x.c, cases: 2 }));
+    lus.forEach((x, i) => (x ? rangB : rangS).push(i));
+    const S = cdSeriesVoulues_(rangS.map(i => vues[i]), (r.details || {})[l.famille] || [], (r.raisons || {})[l.famille] || {}, connues, compact)
+      .map(x => ({ v: x.v.concat(vide), c: x.c, cases: 2, i: x.i === undefined ? -1 : rangS[x.i] }));
+    // (planning 1.30) les saisies libres de la famille, en violet, après les séries. Elles sont reconnues à leur « Ligne » (colonne K).
+    const B = cdBonsVoulus_(rangB.map(i => lus[i]), (r.libres || {})[l.famille] || [], r.suivi || {}, compact, cdFormeLibre_(l.famille))
+      .map((x, j) => ({ v: x.v, c: x.gris ? SR_GRIS : CD_VIOLET, cases: 2, libre: true, i: !compact && j < rangB.length ? rangB[j] : -1 }));
+    // dans la journée, une ligne affichée ne change pas de place : les nouvelles (séries, puis saisies libres) s'ajoutent en bas
+    lignes = compact ? S.concat(B) : S.concat(B).filter(x => x.i > -1).sort((a, b) => a.i - b.i).concat(S.filter(x => x.i < 0), B.filter(x => x.i < 0));
   } else {
     // en rouge : le bon a une alerte (« à envoyer »…)
-    lignes = cdBonsVoulus_(vues.map(cdBonLu_).filter(Boolean), r.bons || [], r.suivi || {}, compact).map(x => ({ v: x.v, c: x.gris ? SR_GRIS : (x.v[CD_B.alerte] ? PL_ROUGE : '#000000'), cases: 1 }));
+    lignes = cdBonsVoulus_(vues.map(cdBonLu_).filter(Boolean), r.autres || r.bons || [], r.suivi || {}, compact).map(x => ({ v: x.v, c: x.gris ? SR_GRIS : (x.v[CD_B.alerte] ? PL_ROUGE : '#000000'), cases: 1 }));
   }
   return lignes.length ? lignes.slice(0, CD_A.max) : [cdAucune_(k)];
 }
@@ -3255,8 +3306,13 @@ function cdgPlan_(sh, page, r, compact) {
     return { avant: avant, voulues: voulues, sep: sep, change: !!compact || voulues.length !== avant.length || voulues.some((y, i) => !cdMeme_(avant[i], y)) };
   });
 }
-// La couleur du texte dit « déjà placée » (rouge), « faite » (orange, planning 1.29) ou « plus à commander » (gris) : elle est comparée aussi
-function cdTeinte_(c) { const t = String(c || '').toLowerCase(); return t === PL_ROUGE.toLowerCase() ? 'rouge' : (t === SR_GRIS.toLowerCase() ? 'gris' : (t === CD_COULEUR_FAITE.toLowerCase() ? 'orange' : 'noir')); }
+// La couleur du texte dit ce qu'est la ligne (vert, bleu, violet ; rouge : une alerte dans AUTRES ; gris : plus à commander) : elle est comparée aussi.
+// Une couleur d'avant la 1.30 (l'orange) se lit « autre » : la ligne est alors réécrite.
+function cdTeinte_(c) {
+  const t = String(c || '').toLowerCase(), noms = {};
+  noms[PL_ROUGE.toLowerCase()] = 'rouge'; noms[SR_GRIS.toLowerCase()] = 'gris'; noms[CD_VERT.toLowerCase()] = 'vert'; noms[CD_BLEU.toLowerCase()] = 'bleu'; noms[CD_VIOLET.toLowerCase()] = 'violet';
+  return noms[t] || (!t || t === '#000000' || t === '#000' || t === 'black' ? 'noir' : 'autre');
+}
 function cdMeme_(avant, y) {
   return !!avant && y.v.every((v, k) => (typeof v === 'boolean' ? avant.v[k] === v : typeof avant.v[k] !== 'boolean' && plTexte_(avant.v[k]) === plTexte_(v)))
     && (!avant.c || !y.c || cdTeinte_(avant.c) === cdTeinte_(y.c));
@@ -3293,11 +3349,13 @@ function cdgEcrireBande_(ss, sh, k, ligne, bande, habiller) {
       const re = l.famille ? ss.getSheetByName(SR_ONGLETS.reglages) : null;
       if (re && re.getMaxColumns() >= l.colTypes) sh.getRange(ligne, 1 + CD_A.type, avec, 1)
         .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(re.getRange(SR_R.lig1, l.colTypes, SR_R.max, 1), true).setAllowInvalid(true).build());
+      // (1.30) une saisie libre n'a pas de type à choisir
+      if (re) bande.forEach((y, i) => { if (y.libre) sh.getRange(ligne + i, 1 + CD_A.type).clearDataValidations(); });
     }
   }
   zone.setValues(bande.map(y => y.v.map(cdgSur_)));
   zone.setFontColors(bande.map(y => y.v.map(() => y.c || '#000000')));
-  zone.setBackgrounds(bande.map(y => y.v.map(() => (y.c === CD_COULEUR_FAITE ? CD_FOND_FAITE : null))));      // (1.29) une série faite : fond orange pâle
+  zone.setBackgrounds(bande.map(y => y.v.map(() => CD_FOND_DE[String(y.c || '').toLowerCase()] || null)));      // (1.30) le fond pâle de la couleur
 }
 // Ce que la page contient, rangé par nature (pour la refaire) : { series: [portes, vitrages], bons, plus, dessous (les lignes sous « ➕ ») }
 function cdModele_(page) {
@@ -3307,7 +3365,8 @@ function cdModele_(page) {
     const t = [0, 1, 2].filter(n => i > 0 && (page.titres[n] === i || page.entetes[n] === i))[0];
     if (t !== undefined) { k = t; return; }
     if (!i) return;
-    if (cdBonLu_(v)) m.bons.push(v); else if (k < 2 && srLireNumero_(v[CD_A.numero])) m.series[k].push(v);
+    // (1.30) une saisie libre rangée dans PORTES ou VITRAGES reste une ligne de sa liste
+    if (k < 2 && cdLibreLu_(v)) m.series[k].push(v); else if (cdBonLu_(v)) m.bons.push(v); else if (k < 2 && srLireNumero_(v[CD_A.numero])) m.series[k].push(v);
   });
   return m;
 }
@@ -3346,7 +3405,7 @@ function cdgPresenter_(ss, sh) {
     const p = sh.getRange(page.entetes[k] + 1, 1, 1, l.entetes.length);
     if (l.entetes.some((t, i) => plTexte_(page.v[page.entetes[k]][i]) !== t)) p.setValues([l.entetes]);
     p.setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
-    if (l.famille) return;
+    if (l.famille) { sh.getRange(page.entetes[k] + 1, 1 + CD_A.sans).setNote('Sur une série : « sans » est écrit dans ' + SR_ONGLETS.series + '. Sur une saisie libre (en violet) : la commande est annulée dans ' + CD_ONGLETS.commandes + '.'); return; }
     sh.getRange(page.entetes[k] + 1, 1 + CD_B.commandee).setNote('Coche le jour où tu passes la commande : « Commandée le » = aujourd’hui dans ' + CD_ONGLETS.commandes + '. Décochée le jour même, la date est retirée si rien n’a été complété.');
     sh.getRange(page.entetes[k] + 1, 1 + CD_B.ligne).setNote('La ligne de cette commande dans l’onglet ' + CD_ONGLETS.commandes + '.');
   });
@@ -3364,7 +3423,7 @@ function cdgPresenter_(ss, sh) {
 const CD_B = { cols: 11, commandee: 0, besoin: 1, famille: 2, chantier: 3, resume: 4, remarque: 5, fournisseur: 6, series: 7, alerte: 8, bon: 9, ligne: 10 };
 const CD_PLUS = '➕', CD_PLUS_ATTENTE = '⏳', CD_PLUS_AIDE = '◂ ok sur ' + CD_PLUS;
 const CD_PLUS_CASES = [CD_B.besoin, CD_B.famille, CD_B.chantier, CD_B.resume, CD_B.remarque, CD_B.fournisseur, CD_B.series];
-const CD_PLUS_NOTE = 'Remplis la ligne (Famille et Résumé obligatoires), puis tape ok ici : la ligne est créée dans COMMANDES, sans « Commandée le ». Elle s’ajoute juste au-dessus ; la liste est triée chaque nuit.';
+const CD_PLUS_NOTE = 'Remplis la ligne (Famille et Résumé obligatoires), puis tape ok ici : la ligne est créée dans COMMANDES, sans « Commandée le ». Famille Portes ou Vitrage : elle va dans sa liste, en violet ; sinon elle s’ajoute juste au-dessus. Les listes sont triées chaque nuit.';
 const CD_PLUS_SEULE = 'Écris sur la ligne « ➕ », sous la liste : elle seule crée une commande.';
 const CD_PLUS_FOND = '#E2F0D9', CD_B_FOND_PROGRAMME = '#F3F3F3';
 const CD_PLUS_MS = { verrou: 12000, calcul: 15000 };      // Google coupe une frappe à 30 secondes
@@ -3397,35 +3456,73 @@ function cdBonLu_(l) {
 // DE PLACE : une commande partie reste, grisée ; une nouvelle s'ajoute en bas. Une case cochée pas encore prise est gardée, mais
 // seulement si la ligne montre toujours exactement la même commande.
 // Rend [{ v: [les onze cases], gris }]
-function cdBonsVoulus_(vues, bons, suivi, compact) {
-  const pris = {}, donne = vues.map(() => null), libres = () => bons.filter(b => !pris[b.ligne]);
+function cdBonsVoulus_(vues, bons, suivi, compact, forme) {
+  const F = forme || cdFormeAutres_(), pris = {}, donne = vues.map(() => null), libres = () => bons.filter(b => !pris[b.ligne]);
   const prendre = (i, b) => { if (b && !pris[b.ligne]) { pris[b.ligne] = true; donne[i] = b; } };
-  const cases = (b, coche) => ({ v: [coche].concat(b.v, [String(b.ligne)]), gris: false });
-  vues.forEach((x, i) => prendre(i, bons.filter(b => b.ligne === x.ligne && cdBonCle_(b.v) === cdBonCle_(x.v))[0]));                  // la même, à sa ligne
-  vues.forEach((x, i) => {                                                                                                          // la même, déplacée dans COMMANDES
+  const cases = (b, coche, sans) => ({ v: F.ligne(b, coche, sans), gris: false });
+  vues.forEach((x, i) => prendre(i, bons.filter(b => b.ligne === x.ligne && F.cle(b.v) === F.cle(x.v))[0]));                  // la même, à sa ligne
+  vues.forEach((x, i) => {                                                                                                  // la même, déplacée dans COMMANDES
     if (donne[i]) return;
-    const cle = cdBonCle_(x.v), l = libres().filter(b => cdBonCle_(b.v) === cle);
-    if (l.length === 1 && vues.filter((y, k) => !donne[k] && cdBonCle_(y.v) === cle).length === 1) prendre(i, l[0]);
+    const cle = F.cle(x.v), l = libres().filter(b => F.cle(b.v) === cle);
+    if (l.length === 1 && vues.filter((y, k) => !donne[k] && F.cle(y.v) === cle).length === 1) prendre(i, l[0]);
   });
   if (!compact) vues.forEach((x, i) => { if (!donne[i] && !x.grise) prendre(i, libres().filter(b => b.ligne === x.ligne)[0]); });       // retouchée dans COMMANDES
-  const coche = i => vues[i].coche && !vues[i].grise && cdBonPareil_(vues[i].v, donne[i].v);
+  const intacte = i => !vues[i].grise && F.pareil(vues[i].v, donne[i].v), coche = i => vues[i].coche && intacte(i), sans = i => !!vues[i].sans && intacte(i);
   // les plus pressés en haut ; sans « Besoin », en bas (comme la formule d'avant)
-  const trier = l => l.slice().sort((a, b) => { const x = a.v[0] || '~', y = b.v[0] || '~'; return x < y ? -1 : x > y ? 1 : a.ligne - b.ligne; });
+  const besoin = b => (b.tri !== undefined ? b.tri : b.v[0]) || '~';
+  const trier = l => l.slice().sort((a, b) => { const x = besoin(a), y = besoin(b); return x < y ? -1 : x > y ? 1 : a.ligne - b.ligne; });
   if (compact) {
     const cochees = {};
-    vues.forEach((x, i) => { if (donne[i] && coche(i)) cochees[donne[i].ligne] = true; });
-    return trier(bons).map(b => cases(b, !!cochees[b.ligne]));
+    vues.forEach((x, i) => { if (donne[i] && (coche(i) || sans(i))) cochees[donne[i].ligne] = [coche(i), sans(i)]; });
+    return trier(bons).map(b => cases(b, !!cochees[b.ligne] && cochees[b.ligne][0], !!cochees[b.ligne] && cochees[b.ligne][1]));
   }
   return vues.map((x, i) => {
-    if (donne[i]) return cases(donne[i], coche(i));
+    if (donne[i]) return cases(donne[i], coche(i), sans(i));
     // elle n'est plus à commander : son état est lu à sa ligne ou, si COMMANDES a été triée, à la seule ligne qui porte la même commande
-    const cle = cdBonCle_(x.v), partie = l => !!suivi[l] && suivi[l].cle === cle && suivi[l].etat !== CD_ETATS.aCommander;
+    const cle = F.cle(x.v), partie = l => !!suivi[l] && F.cleSuivi(suivi[l]) === cle && suivi[l].etat !== CD_ETATS.aCommander;
     const ailleurs = partie(x.ligne) ? [x.ligne] : Object.keys(suivi).filter(partie), ligne = ailleurs.length === 1 ? Number(ailleurs[0]) : 0;
-    const etat = ligne ? suivi[ligne].etat : '', v = x.v.slice(), remarque = v[CD_B.remarque - 1];
-    v[CD_B.alerte - 1] = '';
-    v[CD_B.remarque - 1] = CD_A_FAIT + ' ' + (etat || 'plus à commander') + (remarque ? ' — ' + remarque : '');
-    return { v: [!!etat && etat !== CD_ETATS.annulee].concat(v, [CD_A_FAIT + ' ' + (ligne || x.ligne)]), gris: true };
-  }).concat(trier(libres()).map(b => cases(b, false)));
+    // (relecture 1.30) toujours « à commander », mais plus dans cette liste (sa famille a changé, ou sa série la montre maintenant)
+    const ailleurs2 = !ligne && !!suivi[x.ligne] && suivi[x.ligne].etat === CD_ETATS.aCommander && F.encore(suivi[x.ligne], x.v);
+    return { v: F.grise(x, ligne ? suivi[ligne].etat : '', ligne || x.ligne, ailleurs2 ? CD_AILLEURS : ''), gris: true };
+  }).concat(trier(libres()).map(b => cases(b, false, false)));
+}
+// LES DEUX FORMES D'UNE SAISIE LIBRE DANS L'ONGLET (planning 1.30). Chacune dit : cle (ce qui fait que c'est « la même » commande),
+// pareil (deux contenus identiques), vu (ce que la liste montrerait d'une ligne de COMMANDES ; null si elle n'a rien à faire dans cette
+// liste), cleSuivi (la clé gardée par le calcul), encore (la ligne de COMMANDES porte toujours cette commande, famille mise à part), ligne (les onze cases d'une ligne à commander), grise (celles d'une ligne qui ne l'est plus).
+// Dans AUTRES À COMMANDER : les neuf textes de la commande, de « Besoin » à « Bon ».
+function cdFormeAutres_() {
+  const sansFamille = c => String(c).split('|').slice(1).join('|');
+  return { cle: cdBonCle_, pareil: cdBonPareil_, vu: r => cdBonVu_(r), cleSuivi: s => s.cle, encore: (s, v) => sansFamille(s.cle) === sansFamille(cdBonCle_(v)), ligne: (b, coche) => [coche].concat(b.v, [String(b.ligne)]),
+    grise: (x, etat, ligne, texte) => {
+      const v = x.v.slice(), remarque = v[CD_B.remarque - 1];
+      v[CD_B.alerte - 1] = '';
+      v[CD_B.remarque - 1] = CD_A_FAIT + ' ' + (etat || texte || 'plus à commander') + (remarque ? ' — ' + remarque : '');
+      return [!!etat && etat !== CD_ETATS.annulee].concat(v, [CD_A_FAIT + ' ' + ligne]);
+    } };
+}
+// Dans PORTES ou VITRAGES À COMMANDER : trois textes seulement, sous les colonnes des séries — le numéro (« Série(s) » de la commande :
+// un ancien numéro, ou B…), « chantier — résumé », et la remarque (précédée du besoin : « besoin S50 — … »). Le reste se lit dans COMMANDES.
+function cdLibreVu_(v) {
+  const besoin = v[CD_B.besoin - 1], court = /^\d{4}-S\d{2}$/.test(besoin) ? 'S' + besoin.slice(-2) : besoin;
+  return [v[CD_B.series - 1], [v[CD_B.chantier - 1], v[CD_B.resume - 1]].filter(Boolean).join(' — '), [besoin ? 'besoin ' + court : '', v[CD_B.remarque - 1]].filter(Boolean).join(' — ')];
+}
+function cdLibreCle_(v) { return plNorm_(v[0]) + '|' + plNorm_(v[1]); }
+function cdFormeLibre_(famille) {
+  const vide = ['', '', '', ''];
+  return { cle: cdLibreCle_, pareil: (a, b) => a.every((x, k) => x === b[k]), cleSuivi: s => (s.famille === famille ? s.libre : null), encore: (s, v) => s.libre === cdLibreCle_(v),
+    vu: r => (plNorm_(r[CD_C.famille - 1]) === plNorm_(famille) ? cdLibreVu_(cdBonVu_(r)) : null),
+    ligne: (b, coche, sans) => [coche, !!sans, b.v[0], b.v[1], '', b.v[2]].concat(vide, [String(b.ligne)]),
+    grise: (x, etat, ligne, texte) => [!!etat && etat !== CD_ETATS.annulee, etat === CD_ETATS.annulee, x.v[0], x.v[1], '', CD_A_FAIT + ' ' + (etat || texte || 'plus à commander') + (x.v[2] ? ' — ' + x.v[2] : '')].concat(vide, [CD_A_FAIT + ' ' + ligne]) };
+}
+// Une saisie libre, telle que lue dans PORTES ou VITRAGES À COMMANDER : sa « Ligne » en colonne K, et deux cases à cocher (une ligne de
+// AUTRES À COMMANDER a du texte en B : ce n'en est pas une). sans : « Rien à commander » est cochée.
+function cdLibreLu_(l) {
+  const m = /^(✓ )?(\d+)$/.exec(plTexte_(l[CD_B.ligne]));
+  if (!m || typeof l[CD_A.sans] !== 'boolean') return null;
+  const grise = !!m[1];
+  let remarque = plTexte_(l[CD_A.remarque]);
+  if (grise) { const r = /^✓ [^—]+?(?: — ([\s\S]*))?$/.exec(remarque); if (r) remarque = r[1] || ''; }
+  return { coche: l[CD_A.commandee] === true, sans: l[CD_A.sans] === true, v: [plTexte_(l[CD_A.numero]), plTexte_(l[CD_A.chantier]), remarque], ligne: Number(m[2]), grise: grise };
 }
 
 // ── les gestes sur le Sheet ──
@@ -3500,8 +3597,11 @@ function cdgDispositionAvant_(ss) {
     const formule = sh.getRange(CD_L.ligFormule, CD_AVANT.formule), regles = sh.getConditionalFormatRules(), rouge = regles.some(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) === CD_AVANT.rouge);
     if (!la && !m.ecrits && rouge && cdgFormuleNormale_(formule.getFormula()) === cdgFormuleNormale_(voulue)) return non('Les trois listes sont déjà côte à côte, avec la formule.');
     if (m.plus && CD_PLUS_CASES.some(k => plTexte_(m.plus[k]))) return non('La ligne « ' + CD_PLUS + ' » contient une saisie : tape ok pour la créer, ou vide-la, puis relance ce menu.');
-    const attente = m.bons.map(cdBonLu_).filter(x => x && x.coche && !x.grise);
-    if (attente.length) return non('Une case « Commandée » vient d’être cochée et n’est pas encore prise (' + attente[0].v[CD_B.resume - 1].slice(0, 40) + '). Décoche-la ou attends la fin du calcul, puis relance ce menu.');
+    // (1.30) les saisies libres rangées dans PORTES / VITRAGES ne sont pas recopiées : la formule des bons prêts les montre toutes
+    const rangees = la ? m.series.map(s => s.map(cdLibreLu_).filter(Boolean)) : [[], []];
+    if (la) m.series = m.series.map(s => s.filter(x => !cdLibreLu_(x)));
+    const attente = m.bons.map(cdBonLu_).filter(x => x && x.coche && !x.grise).map(x => x.v[CD_B.resume - 1]).concat(rangees[0].concat(rangees[1]).filter(x => (x.coche || x.sans) && !x.grise).map(x => x.v[1]));
+    if (attente.length) return non('Une case vient d’être cochée et n’est pas encore prise (' + attente[0].slice(0, 40) + '). Décoche-la ou attends la fin du calcul, puis relance ce menu.');
     if ((m.dessous || []).some(l => l.some(x => plTexte_(x)))) return non('Il y a du texte sous la ligne « ' + CD_PLUS + ' » : déplace-le ou efface-le, puis relance ce menu.');
     const nc = la ? sh.getLastColumn() : 0, aCote = [];
     if (nc > CD_B.cols) sh.getRange(2, CD_B.cols + 1, Math.max(1, sh.getLastRow() - 1), nc - CD_B.cols).getValues().forEach((l, i) => l.forEach((x, k) => { if (plTexte_(x) && CD_B.cols + 1 + k <= large) aCote.push(cdCol_(CD_B.cols + 1 + k) + (i + 2)); }));
@@ -3590,6 +3690,9 @@ function cdgCreerLibre_(ss, v, aujourdhui, reprise) {
   const la = sh.getRange(ligne, 1, 1, CD_C.nb).getValues()[0], miennes = [CD_C.fournisseur, CD_C.famille, CD_C.chantier, CD_C.series, CD_C.resume, CD_C.besoin, CD_C.remarque];
   if (plTexte_(la[CD_C.resume - 1]) !== t(CD_B.resume) || CD_SAISIE.some(c => miennes.indexOf(c) < 0 && plTexte_(la[c - 1]))) rappels.push('⚠ Une autre commande vient d’arriver sur la même ligne : vérifie la ligne ' + ligne + ' de COMMANDES.');
   if (!t(CD_B.chantier) && !cdSeries_(v[CD_B.series]).numeros.length) rappels.push('Sans chantier : ajoute-le dans COMMANDES si besoin.');
+  // (relecture 1.30) pas de doublon : si la série est dans la liste de cette famille, la saisie n'aura pas de ligne à elle
+  if ([CD_FAM.portes, CD_FAM.vitrage].some(f => plNorm_(f) === plNorm_(t(CD_B.famille))) && cdSeries_(v[CD_B.series]).numeros.length)
+    rappels.push('Si la série ' + cdSeries_(v[CD_B.series]).numeros.join(', ') + ' est déjà dans la liste, cette saisie n’a pas de ligne à elle : la ligne de la série le dit dans sa remarque.');
   if (semaine.erreur) rappels.push('« Besoin » (« ' + t(CD_B.besoin).slice(0, 20) + ' ») n’est pas une semaine lisible : corrige-le dans COMMANDES (par exemple 3).');
   return { ok: true, ligne: ligne, message: 'Créée dans COMMANDES, ligne ' + ligne + ' : ' + t(CD_B.famille) + ', ' + t(CD_B.resume).slice(0, 60) + '.' + (rappels.length ? '\n' + rappels.join('\n') : '') };
 }
@@ -3643,50 +3746,78 @@ function cdgSurPlus_(ss, sh, page, plage, aujourdhui, valeur, ancien) {
 // ── la case « Commandée » ──
 // La ligne de COMMANDES d'une ligne de la liste : celle du numéro affiché si elle porte TOUJOURS exactement le même contenu ; sinon la
 // seule ligne qui le porte ; sinon 0 (rien ne sera écrit). ouverte = ce que la ligne doit être (à commander, ou datée d'aujourd'hui)
-function cdLigneDuBon_(lignes, vue, ouverte) {
-  const bonne = r => !!r && !cdVide_(r) && ouverte(r) && cdBonPareil_(cdBonVu_(r), vue.v);
+// (planning 1.30, relecture) affichees = les numéros de « Ligne » de TOUTES les lignes de la liste qui montrent la même chose que celle-ci.
+// Une saisie libre rangée dans PORTES / VITRAGES ne montre que trois textes : deux commandes différentes (deux fournisseurs) peuvent s'y
+// ressembler. Si COMMANDES porte plusieurs lignes pareilles, la ligne affichée n'est crue que si ces lignes sont exactement celles que
+// la liste affiche ; sinon COMMANDES a bougé depuis l'affichage (une ligne insérée, un tri) : rien n'est écrit.
+function cdLigneDuBon_(lignes, vue, ouverte, forme, affichees) {
+  const F = forme || cdFormeAutres_();
+  const bonne = r => { if (!r || cdVide_(r) || !ouverte(r)) return false; const v = F.vu(r); return !!v && F.pareil(v, vue.v); };
   const la = lignes[vue.ligne - 2];
+  if (bonne(la) && affichees) {
+    const toutes = []; lignes.forEach((r, i) => { if (bonne(r)) toutes.push(i + 2); });
+    if (toutes.length > 1 && toutes.join(',') !== affichees.slice().sort((a, b) => a - b).join(',')) return 0;
+  }
   if (bonne(la)) return vue.ligne;
   // (relecture) la même commande est toujours à sa ligne, mais datée, ou complétée : surtout ne pas se rabattre sur sa jumelle
-  if (la && !cdVide_(la) && cdBonCle_(cdBonVu_(la)) === cdBonCle_(vue.v)) return 0;
+  if (la && !cdVide_(la)) { const v = F.vu(la); if (v && F.cle(v) === F.cle(vue.v)) return 0; }
   const l = []; lignes.forEach((r, i) => { if (bonne(r)) l.push(i + 2); });
   return l.length === 1 ? l[0] : 0;
 }
-// Les cases cochées sur des commandes encore à commander (celle de cette frappe, et celles qu'une frappe précédente n'a pas prises) :
-// « Commandée le » = aujourd'hui dans COMMANDES. C'est la SEULE case écrite. Rend le nombre de lignes datées.
-function cdgCochesBons_(ss, sh, page, aujourdhui, messages) {
-  const debut = page.listes[2].debut, vues = page.v.slice(debut, page.listes[2].fin).map((l, i) => ({ i: i, x: cdBonLu_(l) })).filter(y => y.x && y.x.coche && !y.x.grise).slice(0, CD_GESTES_MAX), co = vues.length ? cdgOnglet_(ss) : null;
-  if (!co) return 0;
+// Les cases cochées sur des commandes encore à commander (celle de cette frappe, et celles qu'une frappe précédente n'a pas prises), dans
+// la liste k (2 : AUTRES ; 0 et 1, planning 1.30 : les saisies libres de PORTES et de VITRAGES).
+//   « Commandée » : « Commandée le » = aujourd'hui dans COMMANDES ; « Rien à commander » (saisie libre de PORTES / VITRAGES) : « Annulée »
+//   est cochée dans COMMANDES. C'est la SEULE case écrite. Rend '' (rien), 'datée' ou 'annulée'.
+function cdgCochesBons_(ss, sh, page, aujourdhui, messages, k) {
+  const n = k === undefined ? 2 : k, L = cdListes_()[0].listes[n], F = n < 2 ? cdFormeLibre_(L.famille) : cdFormeAutres_(), lire = n < 2 ? cdLibreLu_ : cdBonLu_, debut = page.listes[n].debut;
+  const toutes = page.v.slice(debut, page.listes[n].fin).map((l, i) => ({ i: i, x: lire(l) })).filter(y => y.x && !y.x.grise);
+  const vues = toutes.filter(y => y.x.coche || y.x.sans).slice(0, CD_GESTES_MAX), co = vues.length ? cdgOnglet_(ss) : null;
+  if (!co) return '';
   const lignes = cdgLire_(co), p = aujourdhui.split('-').map(Number);
   const ouverte = r => !plTexte_(r[CD_C.commandeeLe - 1]) && !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1]);
-  let faites = 0;
+  let fait = '';
   vues.forEach(y => {
-    const quoi = [y.x.v[CD_B.famille - 1], y.x.v[CD_B.chantier - 1], y.x.v[CD_B.resume - 1]].filter(Boolean).join(', ').slice(0, 90), ligne = cdLigneDuBon_(lignes, y.x, ouverte);
-    const frais = ligne ? co.getRange(ligne, 1, 1, CD_C.nb).getValues()[0] : null;
-    if (!frais || frais.some((v, k) => cdgBrut_(v) !== cdgBrut_(lignes[ligne - 2][k]))) {
-      sh.getRange(debut + y.i + 1, 1 + CD_B.commandee).setValue(false);
-      messages.push(quoi + ' : COMMANDES a changé depuis l’affichage de cette ligne. Rien n’a été daté ; la liste est remise à jour, recoche la case.');
+    const quoi = (n < 2 ? [L.famille, y.x.v[1] || y.x.v[0]] : [y.x.v[CD_B.famille - 1], y.x.v[CD_B.chantier - 1], y.x.v[CD_B.resume - 1]]).filter(Boolean).join(', ').slice(0, 90);
+    const pareilles = n < 2 ? toutes.filter(z => F.pareil(z.x.v, y.x.v)).map(z => z.x.ligne) : null;
+    const ligne = cdLigneDuBon_(lignes, y.x, ouverte, F, pareilles), frais = ligne ? co.getRange(ligne, 1, 1, CD_C.nb).getValues()[0] : null;
+    if (!frais || frais.some((v, c) => cdgBrut_(v) !== cdgBrut_(lignes[ligne - 2][c]))) {
+      if (y.x.coche) sh.getRange(debut + y.i + 1, 1 + CD_B.commandee).setValue(false);
+      if (y.x.sans) sh.getRange(debut + y.i + 1, 1 + CD_A.sans).setValue(false);
+      messages.push(quoi + ' : COMMANDES a changé depuis l’affichage de cette ligne. Rien n’a été ' + (y.x.coche ? 'daté' : 'annulé') + ' ; la liste est remise à jour, recoche la case.');
+      return;
+    }
+    if (!y.x.coche) {
+      // « Rien à commander » sur une saisie libre : la commande est annulée (jamais supprimée)
+      co.getRange(ligne, CD_C.annulee).setValue(true);
+      lignes[ligne - 2][CD_C.annulee - 1] = true;
+      fait = fait || 'annulée';
+      messages.push(quoi + ' : annulée (COMMANDES, ligne ' + ligne + '). Pour revenir en arrière : décoche « Annulée » sur sa ligne dans COMMANDES (menu « Afficher toutes les commandes » si elle est masquée).');
       return;
     }
     const jour = new Date(p[0], p[1] - 1, p[2]);
     co.getRange(ligne, CD_C.commandeeLe).setNumberFormat('dd/MM/yyyy').setValue(jour);
     lignes[ligne - 2][CD_C.commandeeLe - 1] = jour;
-    faites++;
-    messages.push(quoi + ' : commandée aujourd’hui (COMMANDES, ligne ' + ligne + '). Il reste à y compléter ' + (y.x.v[CD_B.fournisseur - 1] ? '' : 'le fournisseur et ') + 'le n° de commande.');
+    fait = 'datée';
+    messages.push(quoi + ' : commandée aujourd’hui (COMMANDES, ligne ' + ligne + '). Il reste à y compléter ' + (plTexte_(frais[CD_C.fournisseur - 1]) ? '' : 'le fournisseur et ') + 'le n° de commande.');
   });
-  return faites;
+  return fait;
 }
 // Une ligne grisée décochée : la date est retirée si elle est d'aujourd'hui et que rien n'a été complété depuis (la livraison ESTIMÉE
 // par le programme part avec elle). Sinon rien ne change, et le message dit quoi faire. Rend vrai si la date a été retirée.
-function cdgDecocherBon_(ss, vue, aujourdhui, messages) {
-  const co = cdgOnglet_(ss), lignes = co ? cdgLire_(co) : [], listes = co ? cdgListes_(ss) : {}, t = (r, c) => plTexte_(r[c - 1]);
+// Une commande DATÉE D'AUJOURD'HUI à laquelle rien n'a été ajouté depuis (ni n°, ni ARC, ni réception ; la livraison est vide, ou celle
+// que le programme a ESTIMÉE) : sa date peut être retirée. Rend la fonction qui le dit d'une ligne de COMMANDES.
+function cdgDateeIntacte_(ss, aujourdhui) {
+  const listes = cdgListes_(ss) || {}, t = (r, c) => plTexte_(r[c - 1]);
   const estimee = r => {
     const f = listes.fournisseurs && t(r, CD_C.fournisseur) ? listes.fournisseurs.parNom[plNorm_(r[CD_C.fournisseur - 1])] : null, d = f && typeof frDelaiPour_ === 'function' ? frDelaiPour_(f, t(r, CD_C.famille)) : null;
     return d ? plNomOnglet_(plDecaler_(plLundi_(aujourdhui), Math.ceil(d) * 7)) + CD_ESTIMEE : '';
   };
-  const intacte = r => srIso_(r[CD_C.commandeeLe - 1]) === aujourdhui && !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1])
+  return r => srIso_(r[CD_C.commandeeLe - 1]) === aujourdhui && !cdVrai_(r[CD_C.recu - 1]) && !cdVrai_(r[CD_C.annulee - 1])
     && ![CD_C.numero, CD_C.arcLe, CD_C.recueLe, CD_C.bl, CD_C.reliquat].some(c => t(r, c)) && (!t(r, CD_C.livraison) || t(r, CD_C.livraison) === plTexte_(estimee(r)));
-  const ligne = co ? cdLigneDuBon_(lignes, vue, intacte) : 0, frais = ligne ? co.getRange(ligne, 1, 1, CD_C.nb).getValues()[0] : null;
+}
+function cdgDecocherBon_(ss, vue, aujourdhui, messages, forme) {
+  const co = cdgOnglet_(ss), lignes = co ? cdgLire_(co) : [], t = (r, c) => plTexte_(r[c - 1]), intacte = co ? cdgDateeIntacte_(ss, aujourdhui) : () => false;
+  const ligne = co ? cdLigneDuBon_(lignes, vue, intacte, forme) : 0, frais = ligne ? co.getRange(ligne, 1, 1, CD_C.nb).getValues()[0] : null;
   if (!frais || frais.some((v, k) => cdgBrut_(v) !== cdgBrut_(lignes[ligne - 2][k]))) {
     messages.push('La date n’est pas retirée : la ligne a été complétée ou changée dans COMMANDES, ou la commande n’est pas d’aujourd’hui. Pour revenir en arrière, efface « Commandée le » sur sa ligne dans COMMANDES.');
     return false;

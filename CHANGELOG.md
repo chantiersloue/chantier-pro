@@ -2,6 +2,17 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.30 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.29) :
+  - **Couleurs des lignes de PORTES et VITRAGES À COMMANDER** : vert = série faite, bleu = placée pas encore faite, noir = pas placée, violet = saisie libre ; texte foncé sur fond pâle ; plus de rouge ni d'orange ; la légende est dans le titre des deux listes.
+  - **Les saisies libres rangées dans leur famille** : Portes dans PORTES À COMMANDER, Vitrage dans VITRAGES À COMMANDER, en violet, après les séries ; AUTRES À COMMANDER garde les autres familles. « Commandée » date la ligne de COMMANDES ; « Rien à commander » y coche « Annulée ».
+  - **Pas de doublon** : une saisie libre qui porte une série de la liste n'a pas de ligne à elle ; « Commandée » sur la série date la saisie libre.
+  - La ligne « ➕ » ne change pas (une seule, en bas).
+- **Pourquoi** : deux retouches demandées par Franck le 18/12 (le rouge ne disait qu'une chose ; les portes et les vitrages à commander étaient dans deux listes).
+- **Relecture indépendante** : aucun bloquant, 2 importants ; corrigés (DECISIONS, D38-6).
+- **Comment déployer** : `docs/essais-1-30.md` (recollage, essais, retour arrière vers la 1.29, la 1.28 ou la 1.26). Les deux programmes, puis « Vérifier l'atelier ».
+
 ## Planning 1.29 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.28) : une série **faite** reste dans **À COMMANDER** tant qu'aucune commande partie ne porte son numéro et que sa case ne dit pas « sans ». Elle y est en orange, avec « faite le JJ/MM » dans la remarque, même masquée dans SÉRIES. Sa case de SÉRIES suit la commande, comme pour une série en cours. Les séries annulées et « à valider » n'y sont jamais.

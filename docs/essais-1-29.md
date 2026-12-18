@@ -1,6 +1,7 @@
 # Planning 1.29 — recollage, essais et retour arrière
 
 > Pour Franck, 18/12/2026. Compte 10 à 15 minutes si tu es déjà en 1.28.
+> **Le dossier contient maintenant la 1.30** (elle contient la 1.29) : suis `docs/essais-1-30.md`. Cette page reste utile pour comprendre la règle des séries faites.
 > La 1.29 contient la 1.28 et la 1.27.
 > Ce document est public : aucun vrai nom ici.
 

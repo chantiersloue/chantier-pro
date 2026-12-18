@@ -4,7 +4,9 @@
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
-> **Planning 1.29 (18/12)** (elle contient la 1.28) : suis **`docs/essais-1-29.md`**. Empreintes : publication `488ab464ba`, puis planning `bf950968d8`. Retour vers la 1.28 : recoller publication `8e857524ff` puis planning `edb4ac4a43`, sans menu.
+> **Planning 1.30 (18/12)** (elle contient la 1.29) : suis **`docs/essais-1-30.md`**. Empreintes : publication `4758ecd26d`, puis planning `ea4c42c92b`. Retour vers la 1.29 : recoller publication `488ab464ba` puis planning `bf950968d8`, sans menu.
+>
+> **Planning 1.29 (18/12)** (elle contient la 1.28) : voir **`docs/essais-1-29.md`**. Empreintes : publication `488ab464ba`, puis planning `bf950968d8`. Retour vers la 1.28 : recoller publication `8e857524ff` puis planning `edb4ac4a43`, sans menu.
 
 > **Planning 1.28 (17/12)** (elle contient la 1.27) : suis **`docs/essais-1-28.md`** (recollage, essais sur le vrai planning, retour arrière). Empreintes : publication `8e857524ff`, puis planning `edb4ac4a43`. **Retour arrière : le menu « Remettre À COMMANDER comme avant » D'ABORD, la 1.26 ensuite** (publication `55809f518e`, planning `597961c47f`).
 
