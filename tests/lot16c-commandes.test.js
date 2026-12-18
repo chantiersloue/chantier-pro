@@ -45,7 +45,8 @@ const SERIES = () => [
   serie('B0013', 'LES TILLEULS', 'Huisseries', '2026-S50'),
   serie('B0103', 'LES LILAS', 'Portes vitrées', '2026-S49'),
   serie('B0104', 'LES LILAS', 'Étagères', '2026-S49'),
-  serie('B0105', 'LES LILAS', 'Châssis vitrés', '2026-S46', 'faite'),
+  // (planning 1.29) une série faite reste à commander : celle-ci porte « sans », comme les séries de la reprise du premier jour
+  Object.assign(serie('B0105', 'LES LILAS', 'Châssis vitrés', '2026-S46', 'faite'), { 10: 'sans' }),
   serie('', 'LES LILAS', 'Huisseries', '2026-S48', 'à valider'),
 ];
 // Des fournisseurs INVENTÉS (adresses en « .example », numéros de téléphone qui n'existent pas)
@@ -854,8 +855,8 @@ test('les colonnes des tests sont celles du programme (cases de SÉRIES, colonne
 });
 test('SÉRIES : une case à cocher pour les types qui demandent une commande, rien pour les autres ; « sans » et un texte tapé ne sont jamais remplacés ; un ancien rappel devient une case', () => {
   const p = planning();
-  egal([p.serie('B0012')[9], p.serie('B0012')[10], p.serie('B0103')[9], p.serie('B0103')[10], p.serie('B0104')[9], p.serie('B0104')[10], p.serie('B0105')[10]], [false, '', false, false, '', '', ''],
-    'Huisseries : portes ; Portes vitrées : les deux ; Étagères : rien ; une série faite : rien');
+  egal([p.serie('B0012')[9], p.serie('B0012')[10], p.serie('B0103')[9], p.serie('B0103')[10], p.serie('B0104')[9], p.serie('B0104')[10], p.serie('B0105')[10]], [false, '', false, false, '', '', 'sans'],
+    'Huisseries : portes ; Portes vitrées : les deux ; Étagères : rien ; une série faite marquée « sans » : « sans » reste');
   egal([p.series.cases['2:10'], p.series.cases['2:11'], p.series.cases['4:11'], p.series.cases['5:10']], [true, undefined, true, undefined]);
   dansSeries(p, 'B0013', PORTES, 'voir stock');
   dansSeries(p, 'B0103', PORTES, 'Sans');
@@ -1227,7 +1228,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.28'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.29'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
@@ -1766,6 +1767,102 @@ test('(1.28) la conversion et le retour arrière, coupés par Google à n’impo
     });
     assert.ok(coupes >= 30, nom + ' : ' + coupes);
   });
+});
+
+// ══════════════════════════════════════════════════════════
+// Planning 1.29 (demande de Franck du 18/12/2026) — une série FAITE reste à commander tant que la commande n'est pas partie
+// ══════════════════════════════════════════════════════════
+console.log('Planning 1.29 — une série faite reste à commander');
+// B0001 : huisseries faites le 15/11, case vide (jamais suivie) ; B0002 : faite, « sans » (la reprise du premier jour) ; B0003 : annulée
+const AVEC_FAITES = () => SERIES().concat([serie('B0001', 'LES TILLEULS', 'Huisseries', '2026-S40', 'faite'), Object.assign(serie('B0002', 'LES TILLEULS', 'Huisseries', '2026-S41', 'faite'), { 9: 'sans' }),
+  serie('B0003', 'LES TILLEULS', 'Huisseries', '2026-S42', 'annulée')]);
+const faireLe = (p, numero, jour) => { const s = p.serie(numero); s[4] = 'faite'; s[p.ctx.lire('SR_C').faiteLe - 1] = jour; };
+const ligneAC = (p, numero) => toutAC(p, 3).filter(l => l[2] === numero)[0];
+const fondAC = (p, numero) => { const i = acLignes(p).findIndex(l => (l || [])[2] === numero) + 1; return ac_(p).fonds[i + ':3']; };
+const couleurAC = (p, numero) => { const i = acLignes(p).findIndex(l => (l || [])[2] === numero) + 1; return ac_(p).textes[i + ':3']; };
+test('(1.29) une série faite dont la commande n’est pas partie : elle est dans À COMMANDER, en orange, avec « faite le JJ/MM » ; « sans », annulée et « à valider » : jamais', () => {
+  const p = planning({ series: AVEC_FAITES() }), orange = p.ctx.lire('CD_COULEUR_FAITE');
+  egal(listeAC(p, 3), ['B0012', 'B0103', 'B0013', 'B0001'], 'B0001 faite : listée, après les séries en cours ; B0002 « sans » et B0003 annulée : non');
+  egal(listeAC(p, 10), ['B0103'], 'B0105, faite avec « sans » : elle ne revient pas');
+  egal([ligneAC(p, 'B0001').slice(0, 6), couleurAC(p, 'B0001'), couleurAC(p, 'B0012'), fondAC(p, 'B0001'), fondAC(p, 'B0012') || null], [[false, false, 'B0001', 'LES TILLEULS — Huisseries', '', 'faite'], orange, '#000000', p.ctx.lire('CD_FOND_FAITE'), null]);
+  // la case de SÉRIES : posée, décochée (comme pour une série active) ; « sans » n'est pas touché
+  const l1 = p.series.lignes.indexOf(p.serie('B0001')) + 1;
+  egal([p.serie('B0001')[9], p.series.cases[l1 + ':10'], p.serie('B0002')[9], p.serie('B0003')[9], p.serie('B0105')[10]], [false, true, 'sans', '', 'sans']);
+  // la date et la remarque de la série
+  faireLe(p, 'B0001', new Date(2026, 10, 15)); p.serie('B0001')[15] = 'portes à la pose';
+  p.calculer();
+  egal(ligneAC(p, 'B0001')[5], 'faite le 15/11 — portes à la pose');
+  // une série active qui devient faite dans la journée : elle reste sur sa ligne, en orange (et plus en rouge, même placée)
+  p.placer('2026-S48', 'Paul M.', 1, 'B0013');
+  egal(couleurAC(p, 'B0013'), p.ctx.lire('PL_ROUGE'));
+  faireLe(p, 'B0013', '19/11/2026'); p.calculer();
+  egal([listeAC(p, 3), ligneAC(p, 'B0013')[5], couleurAC(p, 'B0013'), fondAC(p, 'B0013'), grisesAC(p, 3)], [['B0012', 'B0103', 'B0013', 'B0001'], 'faite le 19/11', orange, p.ctx.lire('CD_FOND_FAITE'), []], 'dans la journée : elle reste sur sa ligne');
+  // masquée dans SÉRIES (faite depuis plus de 7 jours), et la nuit : elle y est toujours
+  p.series.masquees[l1] = true;
+  p.calculer({ masquer: true });
+  egal([listeAC(p, 3), couleurAC(p, 'B0001'), ligneAC(p, 'B0001')[5], fondAC(p, 'B0012') || null, fondAC(p, 'B0013')], [['B0012', 'B0103', 'B0001', 'B0013'], orange, 'faite le 15/11 — portes à la pose', null, p.ctx.lire('CD_FOND_FAITE')], 'la nuit : les faites après les autres, par semaine souhaitée');
+});
+test('(1.29) sur une série faite : « Commandée » crée la commande et coche la case de SÉRIES ; « Rien à commander » écrit « sans » ; cocher dans SÉRIES marche aussi', () => {
+  const p = planning({ series: AVEC_FAITES() });
+  const l = acLignes(p).findIndex(x => (x || [])[2] === 'B0001') + 1, sh = p.ss.getSheetByName('À COMMANDER');
+  const cocher = (lig, col) => { sh.getRange(lig, col).setValue(true); p.ctx.onEdit({ range: sh.getRange(lig, col), source: p.ss }); };
+  cocher(l, 1);
+  egal([v(p.cde.lignes[1], 'fam series etat besoin alerte'), p.serie('B0001')[9], listeAC(p, 3), grisesAC(p, 3)], [['Portes', 'B0001', 'commandée', '', ''], true, ['B0012', 'B0103', 'B0013'], [['B0001', true, false, '✓ commandée']]]);
+  p.calculer({ masquer: true });
+  egal([listeAC(p, 3), p.serie('B0001')[9]], [['B0012', 'B0103', 'B0013'], true], 'la nuit : elle sort de la liste, sa case reste cochée');
+  // « Rien à commander » sur une autre série faite
+  const q = planning({ series: AVEC_FAITES() }), m = acLignes(q).findIndex(x => (x || [])[2] === 'B0001') + 1, sq = q.ss.getSheetByName('À COMMANDER');
+  sq.getRange(m, 2).setValue(true); q.ctx.onEdit({ range: sq.getRange(m, 2), source: q.ss });
+  egal([q.serie('B0001')[9], listeAC(q, 3), remplies(q)], ['sans', ['B0012', 'B0103', 'B0013'], 0]);
+  // (relecture) un texte tapé à la main dans la case de SÉRIES : la série est listée ; « Rien à commander » le garde dans la remarque de la série
+  const t = planning({ series: AVEC_FAITES() }), st = t.ss.getSheetByName('À COMMANDER');
+  t.serie('B0001')[9] = 'commandé en mai'; t.serie('B0001')[15] = 'urgent'; t.calculer();
+  const n = acLignes(t).findIndex(x => (x || [])[2] === 'B0001') + 1;
+  egal([listeAC(t, 3), t.serie('B0001')[9]], [['B0012', 'B0103', 'B0013', 'B0001'], 'commandé en mai']);
+  st.getRange(n, 2).setValue(true); t.ctx.onEdit({ range: st.getRange(n, 2), source: t.ss });
+  egal([t.serie('B0001')[9], t.serie('B0001')[15], listeAC(t, 3)], ['sans', 'urgent — commandé en mai', ['B0012', 'B0103', 'B0013']]);
+  assert.ok(/B0001 : le texte de sa case \(« commandé en mai »\) est gardé dans la remarque de la série\./.test(dits(t).join('\n')), dits(t).join('\n'));
+  // la case cochée dans SÉRIES, sur une série faite
+  const r = planning({ series: AVEC_FAITES() });
+  dansSeries(r, 'B0001', PORTES, true);
+  egal([v(r.cde.lignes[1], 'fam series etat'), r.serie('B0001')[9], listeAC(r, 3)], [['Portes', 'B0001', 'commandée'], true, ['B0012', 'B0103', 'B0013']]);
+});
+test('(1.29) la case d’une série faite suit la commande : cochée quand elle part, décochée aux moments calmes si la commande n’existe pas (et c’est dit)', () => {
+  const p = planning({ series: AVEC_FAITES() });
+  // une commande de portes tapée dans COMMANDES pour B0001 : la case se coche, la série sort de la liste
+  p.taper(2, 'fam', 'Portes'); p.taper(2, 'series', 'B0001'); p.taper(2, 'cmd', 'a');
+  egal([p.serie('B0001')[9], listeAC(p, 3)], [true, ['B0012', 'B0103', 'B0013']]);
+  // une case cochée sans commande (cochée à la main avant, commande annulée depuis) : le calcul ordinaire n'y touche pas
+  const q = planning({ series: AVEC_FAITES() });
+  q.serie('B0001')[9] = true;
+  q.calculer(); q.calculer({ decocher: true }); q.taper(2, 'remarque', 'autre chose');
+  egal([q.serie('B0001')[9], listeAC(q, 3)], [true, ['B0012', 'B0103', 'B0013', 'B0001']], 'cochée sans commande : la série est quand même dans la liste ; une frappe dans COMMANDES ne la décoche pas');
+  const r = q.ctx.cdgCalculer_(q.ss, AUJ, { masquer: true });
+  egal(q.serie('B0001')[9], false);
+  assert.ok(r.remarques.some(x => /B0001 : la case « Portes commandées » était cochée, sans commande dans COMMANDES : elle est décochée/.test(x)), r.remarques.join('\n'));
+});
+test('(1.29) le titre des portes explique l’orange : il est mis à jour aux moments calmes seulement ; la page n’est pas refaite', () => {
+  const p = planning({ series: AVEC_FAITES() }), sh = p.ss.getSheetByName('À COMMANDER'), ancien = p.ctx.lire('CD_AVANT').titres[0];
+  sh.getRange(2, 1).setValue(ancien); sh.getRange(ligPlus(p), 5).setValue('saisie en cours');
+  p.calculer();
+  egal(sh.getRange(2, 1).getValue(), ancien);
+  p.calculer({ masquer: true });
+  assert.ok(/en orange : elle est faite, il ne manque que la commande\)$/.test(sh.getRange(2, 1).getValue()), sh.getRange(2, 1).getValue());
+  egal([listeAC(p, 3), sh.getRange(ligPlus(p), 5).getValue()], [['B0012', 'B0103', 'B0013', 'B0001'], 'saisie en cours']);
+});
+test('(1.29) le calcul seul : toutes les séries faites sont lues, quel que soit leur âge ; un type qui ne demande rien : rien', () => {
+  const regles = { huisseries: { portes: true, vitrage: false }, etageres: { portes: false, vitrage: false } };
+  const s = (n, type, etat, le) => { const r = serie(n, 'LES TILLEULS', type, '2026-S10', etat); r[R.lire('SR_C').faiteLe - 1] = le || ''; return r; };
+  const r = R.cdCalculer_([], [s('B0001', 'Huisseries', 'faite', '01/03/2026'), s('B0002', 'Étagères', 'faite', '01/03/2026'), s('B0003', 'Huisseries', 'annulée'), s('B0004', 'Huisseries', 'à valider'),
+    s('B0005', 'Huisseries', 'en cours'), s('B0006', 'Huisseries', 'faite', '01/12/2025'), s('B0007', 'Ancien type', 'faite', '01/03/2026')], regles, AUJ, { suivi: true });
+  egal([r.aCommander.Portes, r.details.Portes.map(x => [x.numero, x.remarque, !!x.faite]), r.cases.map(x => [x.ligne, x.voulue])],
+    [['B0001', 'B0005', 'B0006'], [['B0005', '', false], ['B0001', 'faite le 01/03', true], ['B0006', 'faite le 01/12/2025', true]], [[2, false], [6, false], [7, false]]]);
+  assert.ok(r.remarques.some(x => /Le type « Ancien type » \(onglet SÉRIES\) n’est pas dans la liste de RÉGLAGES ATELIER/.test(x)), 'une série faite d’un type inconnu : c’est dit');
+  // le besoin d'une commande : celui d'une série en cours ; pour une série faite, ce que Franck tape (rien ici), donc pas de fausse alerte
+  const cde = (series, liv) => rangee({ cmd: '10/11/2026', fam: 'Portes', series: series, arc: '12/11/2026', liv: liv });
+  const q = R.cdCalculer_([cde('B0001', '2027-S02'), cde('B0005', '2027-S02')], [s('B0001', 'Huisseries', 'faite', '01/03/2026'), s('B0005', 'Huisseries', 'en cours')], regles, AUJ, { suivi: true });
+  const ecrit = (l, c) => (q.ecritures.filter(e => e.ligne === l && e.col === C[c])[0] || {}).valeur;
+  egal([ecrit(2, 'besoin'), ecrit(2, 'alerte'), ecrit(3, 'besoin'), ecrit(3, 'alerte')], [undefined, undefined, '2026-S10', 'après le besoin']);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
