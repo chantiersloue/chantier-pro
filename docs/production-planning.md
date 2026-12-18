@@ -4,6 +4,8 @@
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
+> **Planning 1.29 (18/12)** (elle contient la 1.28) : suis **`docs/essais-1-29.md`**. Empreintes : publication `488ab464ba`, puis planning `bf950968d8`. Retour vers la 1.28 : recoller publication `8e857524ff` puis planning `edb4ac4a43`, sans menu.
+
 > **Planning 1.28 (17/12)** (elle contient la 1.27) : suis **`docs/essais-1-28.md`** (recollage, essais sur le vrai planning, retour arrière). Empreintes : publication `8e857524ff`, puis planning `edb4ac4a43`. **Retour arrière : le menu « Remettre À COMMANDER comme avant » D'ABORD, la 1.26 ensuite** (publication `55809f518e`, planning `597961c47f`).
 
 > **Planning 1.27 (17/12)** (elle contient la 1.26 : si tu n'as pas encore recollé la 1.26, passe directement à celle-ci, avec les essais de `docs/essais-1-26.md`) : sur ton vrai planning, **termine ou vide la ligne « ➕ »** de PRÉVISION ATELIER, puis recolle la **publication** d'abord (`A-COLLER-PLANNING\2-Programme-de-publication.gs`, empreinte `f2f5628525`), Ctrl+S ; puis, tout de suite après, le **planning** (`1-Programme-du-planning.gs`, empreinte `06a61e8e0d`), Ctrl+S ; F5 ; « À propos » = **Planning Loué 1.27**. Lance **`verifierPublication`**, puis le menu **Vérifier l'atelier** : il range COMMANDES, pose la couleur de « N° BL » et descend les séries faites. **Retour à la 1.26** : recolle ses deux fichiers (`55809f518e` et `597961c47f`, dans l'historique GitHub) ; l'orange de « N° BL » reste, sans effet.

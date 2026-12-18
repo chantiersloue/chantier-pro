@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.29 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.28) : une série **faite** reste dans **À COMMANDER** tant qu'aucune commande partie ne porte son numéro et que sa case ne dit pas « sans ». Elle y est en orange, avec « faite le JJ/MM » dans la remarque, même masquée dans SÉRIES. Sa case de SÉRIES suit la commande, comme pour une série en cours. Les séries annulées et « à valider » n'y sont jamais.
+- **Pourquoi** : demande urgente de Franck du 18/12. Les portes sont souvent commandées 4 à 5 mois après la fabrication des huisseries : une série faite sortait de la liste, avec un risque d'oubli.
+- **Relecture indépendante** : aucun bloquant, 4 importants ; corrigés (DECISIONS, D37-4).
+- **Comment déployer** : `docs/essais-1-29.md` (recollage, essais, retour arrière). Les deux programmes, puis « Vérifier l'atelier ».
+
 ## Planning 1.28 (17/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.27) :
