@@ -2583,7 +2583,8 @@ test('(1.17) une série PRÉVUE : « prévue » dans N° de « ➕ » → notée
   const dit = b.taper(G.colNumero, 'Prévue');
   assert.ok(/^Série prévue notée \(sans numéro\) : LES TILLEULS — Plinthes — Bât\. C\./.test(dit[0]), j(dit));
   egal(p.series.lignes.length, avant + 1);
-  const l = p.series.lignes[avant], etq = '⏳' + l[0].slice(7);
+  let l = p.series.lignes[avant];
+  const etq = '⏳' + l[0].slice(7), refL = l[16];
   egal([/^prévue [0-9a-f]{4}$/.test(l[0]), l[4], l[30], l[31], l[3]], [true, '', 12, 14, '2026-S49']);
   egal(b.attente().length, 0, 'elle n’attend AUCUN numéro');
   // dans la grille : N° « prévue a3f9 », fond vert pâle, son aide
@@ -2604,6 +2605,9 @@ test('(1.17) une série PRÉVUE : « prévue » dans N° de « ➕ » → notée
   egal(resteS50() - base, 1, 'un jour placé : il reste 1 jour');
   // « Vérifier l'atelier » : comptée, pas « n'est pas un numéro », pas « attend son numéro »
   const v = j(p.ctx.plgVerifierAtelier_(p.ss));
+  // (planning 1.31) « Vérifier l'atelier » range SÉRIES (les faites en bas) : la série prévue a pu changer de ligne, on la retrouve par sa référence
+  l = p.series.lignes.filter(x => x[16] === refL)[0];
+  assert.ok(refL && l, 'la série prévue est toujours dans SÉRIES');
   assert.ok(/1 série\(s\) prévue\(s\)/.test(v) && !/n’est pas un numéro de série/.test(v) && !/attendent leur numéro/.test(v), v.slice(0, 600));
   // « ok » dans son N° : lancée
   p.g.maintenant = Date.UTC(2026, 10, 20, 8, 0);

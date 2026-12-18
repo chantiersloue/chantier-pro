@@ -2,6 +2,18 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.31 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.30) :
+  - **« Rien à commander » sur une série qui a une saisie libre** : la saisie libre est annulée aussi (« Annulée » cochée dans COMMANDES), un message le dit ; décochée le jour même, les deux reviennent, si la ligne n'a pas été changée entre-temps.
+  - **Trois rangements aux moments calmes** (la nuit et « Vérifier l'atelier », jamais pendant une frappe) :
+    - À COMMANDER (PORTES et VITRAGES) : saisies libres, séries faites, placées, pas placées ;
+    - COMMANDES : passées pas encore reçues (la plus ancienne « Commandée le » d'abord), à commander, reçues (la plus récente d'abord), annulées ;
+    - SÉRIES : les séries faites sous les autres, la plus récente en haut. Nouvelle colonne technique AH « Ordre (ne pas modifier) ». **C'est la première fois que des lignes de SÉRIES sont déplacées.**
+- **Pourquoi** : demandes de Franck du 18/12. Le tri de SÉRIES a été vérifié avant de coder (serveur, appli, cases, colonnes de suivi, formule de SÉRIES FAITES) : pas de nouvelle version du serveur ; Franck a choisi « la nuit et Vérifier l'atelier » en acceptant le risque d'une écriture à la seconde du tri.
+- **Relecture indépendante** : aucun bloquant, 4 importants ; corrigés (DECISIONS, D39-8). Le tri lui-même n'a perdu aucune ligne sur 300 registres tirés au hasard.
+- **Comment déployer** : `docs/essais-1-31.md` (recollage, essais, retour arrière vers la 1.30). Les deux programmes, puis « Vérifier l'atelier » quand personne ne tape dans SÉRIES.
+
 ## Planning 1.30 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.29) :

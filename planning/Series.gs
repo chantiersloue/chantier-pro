@@ -58,6 +58,9 @@ const SR_Q_TITRE = 'Quantité (tapée dans le planning)';
 const SR_Q_TITRE_HEURES = 'Heures (tapées dans le planning)';
 const SR_Q_TITRE_CDT = 'Conducteur (tapé dans le planning)';
 const SR_Q_TITRES = [SR_Q_TITRE, SR_Q_TITRE_HEURES, SR_Q_TITRE_CDT];
+// (planning 1.31) AH : la colonne technique du rangement de SÉRIES (comme « Ordre » dans COMMANDES). L'appli n'y lit et n'y écrit rien.
+const SR_O = { ordre: 34 };
+const SR_ORDRE_TITRE = 'Ordre (ne pas modifier)';
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -817,6 +820,77 @@ function srgInstaller_(ss) {
   if (!ss.getSheetByName(SR_ONGLETS.anciennes)) faits.push('• Onglet ' + SR_ONGLETS.anciennes + ' : pas encore là (l’historique s’importe à la main, voir la procédure).');
   return faits;
 }
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.31 (demande de Franck du 18/12/2026) — RANGER SÉRIES : les séries FAITES descendent sous les séries pas encore faites,
+// la dernière faite juste sous la dernière série pas encore faite (les faites de la plus récente à la plus ancienne ; sans date : en bas).
+// Les autres lignes (à planifier, planifiées, en cours, annulées, en attente) gardent l'ordre où elles sont. Lignes vides : tout en bas.
+//
+// C'est le SEUL geste qui déplace des lignes de SÉRIES, et il n'est lancé qu'aux moments calmes (la nuit, « Vérifier l'atelier »).
+// POURQUOI C'EST POSSIBLE (vérifié le 18/12/2026) : personne ne retrouve une série par sa ligne. Le serveur de l'appli la retrouve par
+// sa référence et relit la ligne avant d'écrire (serRegistreEcrire_) ; le planning la retrouve par son numéro et relit la ligne.
+// CE QUI RESTE (dit à Franck, qui a choisi « la nuit et Vérifier l'atelier ») : si l'appli ou quelqu'un écrit dans SÉRIES à la seconde
+// du tri, une case peut tomber sur une autre série ; le serveur le voit juste après et envoie l'alerte « le registre a bougé ».
+// CE QUI EST FAIT POUR RÉDUIRE CE RISQUE : pas de tri tant qu'une série « ⏳ » attend son numéro (le serveur va écrire sur sa ligne) ;
+// SÉRIES est relu juste avant le tri (une case changée, une ligne ajoutée : rien n'est trié cette fois).
+// Comment : comme COMMANDES. Le rang voulu de chaque ligne est écrit dans la colonne technique « Ordre » (AH), puis GOOGLE trie les
+// lignes entières sur cette colonne : chaque ligne garde toutes ses cases (cases à cocher, « sans », notes, couleurs, colonnes de suivi).
+// Les lignes masquées sont remontrées avant le tri (le masquage tient à la place, pas à la série) : le calcul qui suit les remasque.
+// ══════════════════════════════════════════════════════════
+// Une ligne de SÉRIES sans rien de ce qui fait une série (ni numéro, ni chantier, ni type, ni état, ni référence)
+function srLigneVide_(r) { return ![SR_C.numero, SR_C.chantier, SR_C.type, SR_C.etat, SR_C.ref].some(c => plTexte_(r[c - 1])); }
+// lignes = SÉRIES sans les titres. Fonction pure. Rend { ordre: [les lignes remplies, dans l'ordre voulu (0 = la première ligne de
+// données)], cles: [le rang de chaque ligne, '' pour une ligne vide], deplacees: le nombre de lignes qui changent de place }.
+function srOrdre_(lignes) {
+  const remplies = [];
+  (lignes || []).forEach((r, i) => {
+    if (srLigneVide_(r)) return;
+    const faite = plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.faite);
+    remplies.push({ i: i, groupe: faite ? 2 : 1, le: faite ? srIso_(r[SR_C.faiteLe - 1]) : '' });
+  });
+  const voulu = remplies.slice().sort((a, b) => a.groupe - b.groupe || (a.groupe === 2 && a.le !== b.le ? (a.le < b.le ? 1 : -1) : a.i - b.i));
+  const cles = (lignes || []).map(() => '');
+  voulu.forEach((x, k) => { cles[x.i] = k + 1; });
+  return { ordre: voulu.map(x => x.i), cles: cles, deplacees: voulu.filter((x, k) => x.i !== k).length };
+}
+function srBrut_(v) { return v && typeof v.getTime === 'function' ? 'd' + v.getTime() : typeof v + ':' + String(v); }
+// Rend null (pas installé), ou { rangees: le nombre de lignes déplacées, pourquoi: '' ou la raison pour laquelle rien n'a bougé }.
+function srgRanger_(ss) {
+  const sh = ss.getSheetByName(SR_ONGLETS.series);
+  if (!sh) return null;
+  srgDisposition_(ss);
+  if (SR_DISPO.bloque) return { rangees: 0, pourquoi: 'les colonnes de ' + SR_ONGLETS.series + ' ne sont pas dans un ordre connu' };
+  if (sh.getMaxColumns() < SR_O.ordre || plTexte_(sh.getRange(1, SR_O.ordre).getValue()) !== SR_ORDRE_TITRE) return { rangees: 0, pourquoi: 'la colonne « Ordre » n’est pas posée dans ' + SR_ONGLETS.series + ' (lance « Vérifier l’atelier »)' };
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return { rangees: 0, pourquoi: '' };
+  if (n > SR_LIGNES_MAX) return { rangees: 0, pourquoi: SR_ONGLETS.series + ' a plus de ' + SR_LIGNES_MAX + ' lignes : rien n’est rangé' };
+  const large = sh.getMaxColumns(), lire = () => sh.getRange(2, 1, n, large).getValues();
+  const lignes = lire(), o = srOrdre_(lignes);
+  if (!o.deplacees) return { rangees: 0, pourquoi: '' };
+  // un filtre posé à la main : Google ne trierait que ce qu'il montre
+  let filtre = false;
+  try { filtre = typeof sh.getFilter === 'function' && !!sh.getFilter(); } catch (err) { filtre = false; }
+  if (filtre) return { rangees: 0, pourquoi: 'un filtre est posé sur ' + SR_ONGLETS.series + ' : retire-le (menu Données → Supprimer le filtre), le rangement se fera au passage suivant' };
+  // une série tapée dans le planning attend son numéro : le serveur de l'appli va écrire sur sa ligne dans les dix minutes
+  const attente = lignes.filter(r => plTexte_(r[SR_C.numero - 1]).indexOf(SR_ATTENTE) === 0 && plNorm_(r[SR_C.etat - 1]) !== plNorm_(SR_ETATS.annulee)).length;
+  if (attente) return { rangees: 0, pourquoi: attente + ' série(s) « ' + SR_ATTENTE + ' » sans numéro pour l’instant : ' + SR_ONGLETS.series + ' sera rangé dès que le numéro sera arrivé (au passage suivant)' };
+  sh.getRange(2, SR_O.ordre, n, 1).setNumberFormat('0').setValues(o.cles.map(k => [k]));
+  try { SpreadsheetApp.flush(); } catch (err) { /* le tri lira ce qui est écrit */ }
+  const signature = r => JSON.stringify(r.map((v, k) => (k === SR_O.ordre - 1 ? '' : srBrut_(v)))), avant = lire();
+  if (sh.getLastRow() - 1 !== n || avant.some((r, i) => signature(r) !== signature(lignes[i]))) return { rangees: 0, pourquoi: SR_ONGLETS.series + ' a bougé pendant le rangement : rien n’a été déplacé, le prochain passage rattrapera' };
+  try { sh.showRows(2, n); } catch (err) { console.error('srgRanger_, lignes masquées :', err && err.message); }
+  try { sh.getRange(2, 1, n, large).sort({ column: SR_O.ordre, ascending: true }); }
+  catch (err) { return { rangees: 0, pourquoi: 'Google a refusé le tri de ' + SR_ONGLETS.series + ' (' + String(err && err.message).slice(0, 100) + ') : rien n’a été déplacé. Des cellules fusionnées dans l’onglet empêchent un tri' }; }
+  try { SpreadsheetApp.flush(); } catch (err) { /* relu tel quel */ }
+  const apres = lire(), ok = o.ordre.every((i, k) => apres[k] && signature(apres[k]) === signature(lignes[i])) && apres.slice(o.ordre.length).every(srLigneVide_);
+  return { rangees: o.deplacees, pourquoi: ok ? '' : '⚠ après le rangement, ' + SR_ONGLETS.series + ' n’est pas dans l’ordre attendu : regarde l’onglet (aucune ligne n’est supprimée par ce programme ; l’historique des versions de Google permet de revenir en arrière)' };
+}
+// Dans le planning : sous le verrou des créations (une série tapée sur « ➕ » n'est jamais écrite pendant le tri)
+function srgRangerSeul_(ss) {
+  let verrou = null;
+  try { verrou = LockService.getScriptLock(); if (!verrou.tryLock(5000)) verrou = null; } catch (err) { verrou = null; }
+  if (!verrou) return ss.getSheetByName(SR_ONGLETS.series) ? { rangees: 0, pourquoi: 'une série est en train d’être créée ; le prochain passage rattrapera' } : null;
+  try { return srgRanger_(ss); } finally { try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } }
+}
 // PLANNING 1.9 — SÉRIES, ONGLET DE SUIVI (appelée par « Installer les séries d'atelier » et par « Vérifier l'atelier » ; peut être
 // relancée : elle ne refait que ce qui manque). Aucune valeur n'est touchée, aucune colonne n'est déplacée ni supprimée.
 //   1. les titres d'avant sont remis aux nouveaux (seulement une case qui porte encore le titre posé par le programme) ;
@@ -863,6 +937,21 @@ function srgSuivi_(ss) {
         + 'sans elle, ' + x[4] + ' ne se tape pas dans ' + 'PRÉVISION ATELIER' + '.');
     });
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : les colonnes de la quantité, des heures et du conducteur tapés n’ont pas pu être ajoutées (' + String(err && err.message).slice(0, 80) + ').'); }
+  // 0 ter (planning 1.31). La colonne AH « Ordre (ne pas modifier) » : seulement à la suite de AG, et seulement sur une case de titre vide.
+  try {
+    if (se.getMaxColumns() >= SR_Q.cdt && plTexte_(se.getRange(1, SR_Q.cdt).getValue()) === SR_Q_TITRE_CDT) {
+      if (se.getMaxColumns() < SR_O.ordre) se.insertColumnsAfter(se.getMaxColumns(), SR_O.ordre - se.getMaxColumns());
+      const lu = plTexte_(se.getRange(1, SR_O.ordre).getValue());
+      // prise seulement si TOUTE la colonne est vide (des notes tapées là, sans titre, seraient remplacées par 1, 2, 3…)
+      const libre = !lu && se.getRange(1, SR_O.ordre, se.getMaxRows(), 1).getValues().every(r => r[0] === '' || r[0] === null || r[0] === undefined);
+      if (libre) {
+        se.getRange(1, SR_O.ordre).setValue(SR_ORDRE_TITRE).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+        se.getRange(2, SR_O.ordre, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('0');
+        try { srLargeur_(se, SR_O.ordre, 70); } catch (err) { /* largeur par défaut */ }
+        faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : colonne AH « ' + SR_ORDRE_TITRE + ' » ajoutée tout à droite (elle sert à ranger les séries faites sous les autres, la nuit et à « Vérifier l’atelier »).');
+      } else if (lu !== SR_ORDRE_TITRE) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne AH contient déjà autre chose' + (lu ? ' (« ' + lu.slice(0, 40) + ' »)' : '') + ' : le programme n’y touche pas. Déplace ce contenu dans une colonne plus à droite pour que TOUTE la colonne AH soit vide (titre et cases), puis relance « Vérifier l’atelier » : sans elle, les séries faites ne sont pas rangées sous les autres.');
+    }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne « Ordre » n’a pas pu être ajoutée (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];

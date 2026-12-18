@@ -20,7 +20,7 @@ function onOpen() {
     .addItem('Affiche A3 : vérifier, préparer, imprimer', 'menuAffiche')
     .addItem('Vérifier l’atelier (séries, commandes)', 'menuVerifierAtelier')
     .addItem('Afficher toutes les commandes', 'menuAfficherCommandes')
-    .addItem('Ranger les commandes (les reçues en bas)', 'menuRangerCommandes')
+    .addItem('Ranger les commandes (les passées en haut, les reçues en bas)', 'menuRangerCommandes')
     .addItem('Point atelier : aperçu', 'menuPointAtelier')
     .addItem('Placer une série…', 'menuPlacerSerie')
     .addItem('Comparer prévu / réalisé…', 'menuComparer')
@@ -952,14 +952,14 @@ function menuAfficherCommandes() {
     return fait;
   });
 }
-// Planning 1.9 : ranger COMMANDES (les reçues descendent sous les commandes en cours), puis le calcul
+// Planning 1.9 et 1.31 : ranger COMMANDES (l'ordre : cdOrdre_), puis le calcul
 function menuRangerCommandes() {
   return plgCommande_('Ranger les commandes', (ss, ui) => {
     const r = cdgSousVerrou_(() => { const x = cdgRangerSeul_(ss); if (x) cdgCalculer_(ss, plgAujourdhui_(), { masquer: true }); return x; });
     ui.alert('Ranger les commandes', !r ? 'Les commandes d’atelier ne sont pas installées : menu Planning Loué → Installer les commandes d’atelier.'
       : r.pourquoi ? 'Rien n’a été rangé : ' + r.pourquoi + '.'
-      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes en cours, en dessous les commandes reçues, la plus récente d’abord, puis les annulées. Aucune ligne n’est supprimée.'
-      : 'Tout est déjà rangé : les commandes en cours en haut, les reçues en dessous.', ui.ButtonSet.OK);
+      : r.rangees ? r.rangees + ' ligne(s) déplacée(s) : en haut les commandes passées pas encore reçues (la plus ancienne d’abord), puis celles à commander, puis les reçues (la plus récente d’abord), puis les annulées. Aucune ligne n’est supprimée.'
+      : 'Tout est déjà rangé : les commandes passées en haut, puis celles à commander, les reçues, les annulées.', ui.ButtonSet.OK);
     return r;
   });
 }
@@ -1056,6 +1056,12 @@ function plgVerifierAtelier_(ss) {
   // planning 1.19 : le calendrier des absences recompilé (et écrit dans les semaines déjà créées) avant le calcul
   try { if (typeof cagVerifier_ === 'function') cagVerifier_(ss, plgAujourdhui_()).lignes.forEach(x => installe.push(x)); }
   catch (err) { installe.push('⚠ Le calendrier des absences n’a pas pu être relu (' + String(err && err.message).slice(0, 100) + ').'); }
+  // planning 1.31 : les séries faites descendent sous les autres, AVANT le calcul (qui remasque les lignes et redessine la grille)
+  try {
+    const x = srgRangerSeul_(ss);
+    if (x && x.pourquoi) installe.push('Rangement de ' + SR_ONGLETS.series + ' : ' + x.pourquoi + '.');
+    else if (x && x.rangees) installe.push('✅ Onglet ' + SR_ONGLETS.series + ' : ' + x.rangees + ' ligne(s) rangée(s) (les séries faites sous les autres, la plus récente en haut). Aucune ligne n’est supprimée.');
+  } catch (err) { installe.push('⚠ Le rangement de ' + SR_ONGLETS.series + ' a échoué (' + String(err && err.message).slice(0, 100) + ').'); }
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
   const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);

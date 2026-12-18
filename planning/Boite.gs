@@ -130,7 +130,9 @@ function btSignal_(actuel, ajout) {
   const s = cdSignal_(actuel);
   if (ajout.remplacee) s.remplacee = true;
   if (ajout.arc) s.arc = ajout.arc;
-  return [s.remplacee ? 'remplacee' : '', s.arc ? 'arc:' + s.arc : ''].filter(Boolean).join('|');
+  // (planning 1.31) la marque « sans:… » (« Rien à commander » a annulé cette saisie libre) est gardée telle quelle
+  const sans = plTexte_(actuel).split('|').map(plTexte_).filter(m => m.indexOf('sans:') === 0);
+  return [s.remplacee ? 'remplacee' : '', s.arc ? 'arc:' + s.arc : ''].concat(sans).filter(Boolean).join('|');
 }
 function btMemesSeries_(a, b) { return a.length === b.length && a.every(x => b.indexOf(x) > -1); }
 // INSCRIRE UNE COMMANDE. f = btLire_(…).f ; lignes = COMMANDES sans les titres ; listes = cdgListes_ ; aujourdhui.

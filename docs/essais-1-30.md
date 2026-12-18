@@ -2,6 +2,7 @@
 
 > Pour Franck, 18/12/2026. Compte 10 à 15 minutes si tu es déjà en 1.29 ou en 1.28.
 > La 1.30 contient la 1.29 et la 1.28.
+> **Depuis la 1.31** (`docs/essais-1-31.md`) : aux moments calmes, les saisies libres sont **en haut** de PORTES et de VITRAGES, avant les séries ; et « Rien à commander » sur une série annule aussi sa saisie libre.
 > Ce document est public : aucun vrai nom ici.
 
 ## Ce qui change

@@ -150,10 +150,10 @@ test('de bout en bout : les états et les alertes calculés la nuit donnent les 
   egal(m.ecritures(), avant, 'aucune écriture');
   egal(p.rubriques.fiches, ['LES LILAS — Plinthes — souhaitée S49 — demandée par poseur01']);
   egal(p.rubriques.aPlanifier, ['B0103 — LES LILAS — Étagères — souhaitée S46 (dépassée) : heures non prévues', 'B0012 — LES TILLEULS — Huisseries — souhaitée S48 : 14 h (2 j)']);
-  egal(p.rubriques.retards.map(l => l.replace(/^.*\(ligne/, '(ligne')), ['(ligne 2) : attendue S47, pas reçue', '(ligne 6) : estimée S46 d’après le délai habituel, toujours sans ARC — incertain']);
-  assert.ok(p.rubriques.arc.some(l => /^FOURNISSEUR B — Paumelles \(ligne 3\) : commandée le 09\/11, pas d’ARC$/.test(l)), j(p.rubriques.arc));
-  assert.ok(p.rubriques.arrivages.some(l => /^FOURNISSEUR C — Vitrages feuilletés \(ligne 4\)$/.test(l)), j(p.rubriques.arrivages));
-  assert.ok(p.rubriques.arrivages.some(l => /^FOURNISSEUR D — Colle \(ligne 5\) — incertain : semaine estimée, pas d’ARC$/.test(l)), j(p.rubriques.arrivages));
+  egal(p.rubriques.retards.map(l => l.replace(/^.*\(ligne/, '(ligne')), ['(ligne 2) : estimée S46 d’après le délai habituel, toujours sans ARC — incertain', '(ligne 3) : attendue S47, pas reçue']);      // (planning 1.31) la nuit a rangé COMMANDES : les commandes passées de la plus ancienne à la plus récente
+  assert.ok(p.rubriques.arc.some(l => /^FOURNISSEUR B — Paumelles \(ligne 4\) : commandée le 09\/11, pas d’ARC$/.test(l)), j(p.rubriques.arc));
+  assert.ok(p.rubriques.arrivages.some(l => /^FOURNISSEUR C — Vitrages feuilletés \(ligne 5\)$/.test(l)), j(p.rubriques.arrivages));
+  assert.ok(p.rubriques.arrivages.some(l => /^FOURNISSEUR D — Colle \(ligne 6\) — incertain : semaine estimée, pas d’ARC$/.test(l)), j(p.rubriques.arrivages));
   egal(p.rubriques.materiel, ['B0013 — LES TILLEULS — placée S49 — portes : en retard S47', 'B0014 — LES LILAS — placée S48 — portes : rien de commandé']);
   egal(p.notes, []);
 });

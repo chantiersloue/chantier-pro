@@ -515,9 +515,10 @@ test('« Reçu » décoché à la main : la date de réception s’efface ; aucu
   // une ligne collée : pas reçue, mais une date de réception écrite (une erreur de collage) : le calcul ne l'efface pas
   p.coller(3, { series: 'B0013', fam: 'Portes', four: 'FOURNISSEUR A', num: '4500131', cmd: new Date(2026, 10, 16), liv: '51', recu: false, recueLe: new Date(2026, 10, 18) });
   p.calculer(); p.ctx.plgVerifierAtelier_(p.ss);
-  l = p.cde.lignes[2];
-  egal([jour(l[0]), jour(l[C.recueLe - 1])].concat(v(l, 'series liv etat alerte')), ['2026-11-16', '2026-11-18', 'B0013', '2026-S51', 'ARC reçu', 'après le besoin']);
-  l = p.taper(3, 'bl', 'BL 778');                               // une frappe dans une AUTRE colonne ne l'efface pas non plus
+  const k13 = p.cde.lignes.findIndex((x, i) => i > 0 && x && x[C.series - 1] === 'B0013');      // (1.31) rangée : la plus ancienne commande passée en haut
+  l = p.cde.lignes[k13];
+  egal([k13, jour(l[0]), jour(l[C.recueLe - 1])].concat(v(l, 'series liv etat alerte')), [1, '2026-11-16', '2026-11-18', 'B0013', '2026-S51', 'ARC reçu', 'après le besoin']);
+  l = p.taper(k13 + 1, 'bl', 'BL 778');                               // une frappe dans une AUTRE colonne ne l'efface pas non plus
   egal(jour(l[C.recueLe - 1]), '2026-11-18');
 });
 test('les alertes en rouge de Franck : livraison après le besoin, pas d’ARC 5 jours après la commande, semaine de livraison dépassée', () => {
@@ -733,9 +734,9 @@ test('« Vérifier l’atelier » : dit chaque alerte, repose une formule effac�
   p.g.onglet('PLANNING', 'CDE REÇUES').lignes[3][0] = 'texte tapé par erreur';
   re.lignes[5][15] = 'effacée par erreur';
   let r = p.ctx.plgVerifierAtelier_(p.ss);
-  assert.ok(/Commandes : 3 ligne\(s\), \d+ cellule\(s\) mise\(s\) à jour, 0 ligne\(s\) ancienne\(s\) masquée\(s\)\. À commander — portes : B0013 ; vitrages : B0103 ; bons prêts, pas partis : 1\./.test(r.message), r.message);
+  assert.ok(/Commandes : 3 ligne\(s\), \d+ cellule\(s\) mise\(s\) à jour, 0 ligne\(s\) ancienne\(s\) masquée\(s\)(, \d+ ligne\(s\) rangée\(s\) \([^)]*\))?\. À commander — portes : B0013 ; vitrages : B0103 ; bons prêts, pas partis : 1\./.test(r.message), r.message);
   const t = r.remarques.join('\n');
-  assert.ok(/1 commande\(s\) en retard : FOURNISSEUR A, ligne 3\./.test(t) && /1 commande\(s\) sans ARC depuis 5 jours : FOURNISSEUR A, ligne 2\./.test(t)
+  assert.ok(/1 commande\(s\) en retard : FOURNISSEUR A, ligne 2\./.test(t) && /1 commande\(s\) sans ARC depuis 5 jours : FOURNISSEUR A, ligne 3\./.test(t)
     && /1 commande\(s\) prête\(s\) mais pas partie\(s\), alors que le besoin approche : FOURNISSEUR C, ligne 4\./.test(t), t);
   egal([toutAC(p, 3).map(l => l[2]), toutAC(p, 10).map(l => l[2])], [['B0013'], ['B0103']], 'les deux listes sont redessinées d’après le calcul');
   assert.ok(/Onglet CDE REÇUES : une formule avait été effacée ou cassée ; elle est remise/.test(t), t);
@@ -1086,7 +1087,7 @@ test('le rangement remontre les lignes masquées avant de trier (le masquage tie
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Commandes.gs'), 'utf8'), i = code.indexOf('function cdgRanger_('), corps = code.slice(i, code.indexOf('\nfunction ', i + 1));
   assert.ok(corps.indexOf('sh.showRows(2, n)') > -1 && corps.indexOf('sh.showRows(2, n)') < corps.indexOf('.sort({'));
 });
-test('l’ordre voulu de COMMANDES : en cours en haut (dans leur ordre), puis les reçues (la plus récente d’abord), puis les annulées ; (1.27) une reçue sans BL descend aussi, une reçue avec reliquat reste en haut', () => {
+test('l’ordre voulu de COMMANDES (1.31) : les commandes passées en haut, puis celles à commander, puis les reçues (la plus récente d’abord), puis les annulées ; (1.27) une reçue sans BL descend aussi, une reçue avec reliquat reste avec les passées', () => {
   const L = [
     rangee({ four: 'A', cmd: '02/11/2026' }),                                                              // 0 en cours
     rangee({ four: 'B', cmd: '02/11/2026', recu: true, recueLe: new Date(2026, 10, 10), bl: 'BL1' }),      // 1 reçue le 10/11
@@ -1099,11 +1100,23 @@ test('l’ordre voulu de COMMANDES : en cours en haut (dans leur ordre), puis le
     rangee({ four: 'H', cmd: '02/11/2026', recu: true, recueLe: new Date(2026, 10, 12), bl: 'BL4', reliquat: 'RAS' }),        // 8 reçue le 12/11
   ];
   const o = R.cdOrdre_(L);
-  egal(o.ordre, [0, 3, 7, 4, 6, 8, 1, 5]);
-  egal(o.cles, [1, 7, '', 2, 4, 8, 5, 3, 6]);
+  egal(o.ordre, [0, 7, 3, 4, 6, 8, 1, 5]);
+  egal(o.cles, [1, 7, '', 3, 4, 8, 5, 2, 6]);
   egal(o.deplacees, 7, 'la ligne 0 est déjà à sa place');
   egal(R.cdOrdre_([L[0], L[3], L[4], L[1], L[5], L[2]]), { ordre: [0, 1, 2, 3, 4], cles: [1, 2, 3, 4, 5, ''], deplacees: 0 }, 'déjà rangé : rien à déplacer');
   egal(R.cdOrdre_([]), { ordre: [], cles: [], deplacees: 0 });
+  // (1.31) les commandes passées : de la plus ancienne « Commandée le » à la plus récente ; la dernière passée juste au-dessus des « à commander »
+  const M = [
+    rangee({ four: 'A' }),                                                          // 0 à commander
+    rangee({ four: 'B', cmd: new Date(2026, 10, 12) }),                             // 1 passée le 12/11
+    rangee({ four: 'C', cmd: new Date(2026, 10, 2), arc: new Date(2026, 10, 4) }),  // 2 passée le 02/11, ARC reçu
+    rangee({ four: 'D' }),                                                          // 3 à commander
+    rangee({ four: 'E', cmd: new Date(2026, 10, 12) }),                             // 4 passée le 12/11 aussi : après la 1
+    rangee({ four: 'F', liv: '2026-S50' }),                                         // 5 une livraison annoncée, sans date de commande : passée, en tête
+    rangee({ four: 'G', cmd: new Date(2026, 9, 20), recu: true, reliquat: '1 porte' }),   // 6 reçue en partie : passée le 20/10
+    rangee({ four: 'H', cmd: new Date(2026, 9, 1), annulee: true }),                // 7 annulée
+  ];
+  egal(R.cdOrdre_(M).ordre, [5, 6, 2, 1, 4, 0, 3, 7]);
 });
 test('le rangement de COMMANDES : les lignes entières sont déplacées, aucune n’est perdue ; lancé par « Vérifier l’atelier » et par le menu, jamais par une frappe', () => {
   const p = planning();
@@ -1115,20 +1128,22 @@ test('le rangement de COMMANDES : les lignes entières sont déplacées, aucune 
   egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num etat')), [['N1', 'reçue'], ['N2', 'commandée'], ['N3', 'reçue partiellement'], ['N4', 'reçue']], 'une frappe ne range rien');
   const avant = p.cde.lignes.slice(1, 5).map(entiere).sort();
   const r = p.ctx.plgVerifierAtelier_(p.ss);
-  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num etat remarque')), [['N2', 'commandée', 'remarque 2'], ['N3', 'reçue partiellement', ''], ['N4', 'reçue', ''], ['N1', 'reçue', 'remarque 1']],
-    'en cours et reliquat en haut ; puis les reçues, la plus récente d’abord');
+  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num etat remarque')), [['N3', 'reçue partiellement', ''], ['N2', 'commandée', 'remarque 2'], ['N4', 'reçue', ''], ['N1', 'reçue', 'remarque 1']],
+    '(1.31) les passées en haut, la plus ancienne d’abord (N3 du 02/11, N2 du 12/11) ; puis les reçues, la plus récente d’abord');
   egal(p.cde.lignes.slice(1, 5).map(entiere).sort(), avant, 'les mêmes lignes, case pour case');
   egal(p.cde.lignes.slice(1, 5).map(l => l[26]), [1, 2, 3, 4], 'la colonne « Ordre »');
-  assert.ok(/, 4 ligne\(s\) rangée\(s\) \(les reçues sous les commandes en cours\)\./.test(r.message), r.message);
+  assert.ok(/, 3 ligne\(s\) rangée\(s\) \(les commandes passées en haut, puis celles à commander, les reçues, les annulées\)\./.test(r.message), r.message);
   // le rappel de SÉRIES suit toujours la bonne commande
   egal([p.serie('B0012')[26], p.serie('B0013')[26]], ['▸ reçue', '▸ ARC manquant']);
   // relancé : plus rien à déplacer
   egal(p.ctx.cdgRanger_(p.ss), { rangees: 0, pourquoi: '' });
   // le reliquat arrive : « ras » → au rangement suivant (le menu), la commande descend avec les reçues
-  p.taper(3, 'reliquat', 'ras');
-  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num')[0]), ['N2', 'N3', 'N4', 'N1'], 'la frappe ne déplace rien');
+  p.taper(2, 'reliquat', 'ras');
+  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num')[0]), ['N3', 'N2', 'N4', 'N1'], 'la frappe ne déplace rien');
   p.ctx.menuRangerCommandes();
-  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num')[0]), ['N2', 'N3', 'N4', 'N1'], 'N3 et N4 reçues le même jour : leur ordre est gardé');
+  egal(p.cde.lignes.slice(1, 5).map(l => v(l, 'num')[0]), ['N2', 'N3', 'N4', 'N1'], 'N3 descend avec les reçues ; N3 et N4 reçues le même jour : leur ordre est gardé');
+  assert.ok(/2 ligne\(s\) déplacée\(s\) : en haut les commandes passées pas encore reçues \(la plus ancienne d’abord\), puis celles à commander/.test(p.g.ui.alertes[p.g.ui.alertes.length - 1].texte), p.g.ui.alertes[p.g.ui.alertes.length - 1].texte);
+  p.ctx.menuRangerCommandes();
   assert.ok(/Tout est déjà rangé/.test(p.g.ui.alertes[p.g.ui.alertes.length - 1].texte), p.g.ui.alertes[p.g.ui.alertes.length - 1].texte);
   // sans la colonne « Ordre » (un Sheet d'avant le planning 1.9) : rien n'est déplacé, c'est dit
   p.cde.lignes[0][26] = '';
@@ -1232,7 +1247,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'Planning Loué 1.30'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'Planning Loué 1.31'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
@@ -1809,7 +1824,7 @@ test('(1.29) une série faite dont la commande n’est pas partie : elle est dan
   // masquée dans SÉRIES (faite depuis plus de 7 jours), et la nuit : elle y est toujours
   p.series.masquees[l1] = true;
   p.calculer({ masquer: true });
-  egal([listeAC(p, 3), couleurAC(p, 'B0001'), ligneAC(p, 'B0001')[5], fondAC(p, 'B0012') || null, fondAC(p, 'B0013')], [['B0012', 'B0103', 'B0001', 'B0013'], orange, 'faite le 15/11 — portes à la pose', null, pale], 'la nuit : les faites après les autres, par semaine souhaitée');
+  egal([listeAC(p, 3), couleurAC(p, 'B0001'), ligneAC(p, 'B0001')[5], fondAC(p, 'B0012') || null, fondAC(p, 'B0013')], [['B0001', 'B0013', 'B0012', 'B0103'], orange, 'faite le 15/11 — portes à la pose', null, pale], '(1.31) la nuit : les faites d’abord (vert), puis les autres');
 });
 test('(1.29) sur une série faite : « Commandée » crée la commande et coche la case de SÉRIES ; « Rien à commander » écrit « sans » ; cocher dans SÉRIES marche aussi', () => {
   const p = planning({ series: AVEC_FAITES() });
@@ -1857,7 +1872,7 @@ test('(1.29, puis 1.30) le titre des portes porte la légende des couleurs : il 
   egal(sh.getRange(2, 1).getValue(), ancien);
   p.calculer({ masquer: true });
   assert.ok(/\(vert : série faite ; bleu : placée, pas encore faite ; noir : pas placée ; violet : saisie libre\)$/.test(sh.getRange(2, 1).getValue()), sh.getRange(2, 1).getValue());
-  egal([listeAC(p, 3), sh.getRange(ligPlus(p), 5).getValue()], [['B0012', 'B0103', 'B0013', 'B0001'], 'saisie en cours']);
+  egal([listeAC(p, 3), sh.getRange(ligPlus(p), 5).getValue()], [['B0001', 'B0012', 'B0103', 'B0013'], 'saisie en cours']);
 });
 test('(1.29) le calcul seul : toutes les séries faites sont lues, quel que soit leur âge ; un type qui ne demande rien : rien', () => {
   const regles = { huisseries: { portes: true, vitrage: false }, etageres: { portes: false, vitrage: false } };
@@ -1898,14 +1913,14 @@ test('(1.30) les couleurs : vert = série faite, bleu = placée pas encore faite
   // une série placée ET faite : verte (la fabrication est finie) ; la nuit : les mêmes couleurs, les saisies libres après les séries
   faireLe(p, 'B0013', '19/11/2026');
   p.calculer({ masquer: true });
-  egal([t('B0013'), t('B0001'), t('B0012'), t('1234'), listeAC(p, 3)], [VERT, VERT, NOIR, VIOLET, ['B0012', 'B0103', 'B0001', 'B0013', '1234']]);
+  egal([t('B0013'), t('B0001'), t('B0012'), t('1234'), listeAC(p, 3)], [VERT, VERT, NOIR, VIOLET, ['1234', 'B0001', 'B0013', 'B0012', 'B0103']]);
   const rouge = p.ctx.lire('PL_ROUGE'), a = ac_(p);
   egal(Object.keys(a.textes).filter(k => a.textes[k] === rouge), [], 'plus aucune ligne rouge');
   // une ligne cochée « Commandée » reste grisée, sans fond, jusqu'à la nuit
   frapperSur(p, ligneAC(p, 'B0012'), 1, true);
   egal([t('B0012'), grisesAC(p, 3).map(x => x[0])], [GRIS, ['B0012']]);
   p.calculer({ masquer: true });
-  egal([grisesAC(p, 3), listeAC(p, 3)], [[], ['B0103', 'B0001', 'B0013', '1234']]);
+  egal([grisesAC(p, 3), listeAC(p, 3)], [[], ['1234', 'B0001', 'B0013', 'B0103']]);
 });
 test('(1.30) une page de la 1.29 (rouge, orange, anciens titres) : les couleurs sont refaites au premier calcul, les titres aux moments calmes ; rien d’autre ne bouge', () => {
   const p = planning({ series: AVEC_FAITES() }), a = ac_(p), sh = p.ss.getSheetByName('À COMMANDER');
@@ -1913,11 +1928,12 @@ test('(1.30) une page de la 1.29 (rouge, orange, anciens titres) : les couleurs 
   const peindre = (n, texte, fond) => { const i = rangAC(p, ligneAC(p, n)); for (let c = 1; c <= 11; c++) { a.textes[i + ':' + c] = texte; a.fonds[i + ':' + c] = fond; } };
   peindre('B0013', '#CC0000', null); peindre('B0001', '#B45F06', '#FCE5CD');
   sh.getRange(debutAC(p, 0) - 2, 1).setValue(p.ctx.lire('CD_AVANT').titres[0]); sh.getRange(debutAC(p, 1) - 2, 1).setValue('VITRAGES À COMMANDER');
-  const avant = j(acLignes(p).map(l => (l || []).slice(1, 11)));
+  const lesLignes = () => j(acLignes(p).map(l => j((l || []).slice(1, 11))).sort()), avant = lesLignes();
   p.calculer();
   egal([teinteAC(p, ligneAC(p, 'B0013')), teinteAC(p, ligneAC(p, 'B0001')), titreAC(p, 1)], [BLEU, VERT, 'VITRAGES À COMMANDER'], 'les couleurs tout de suite ; les titres attendent un moment calme');
   p.calculer({ masquer: true });
-  egal([titreAC(p, 0).slice(-LEGENDE.length), titreAC(p, 1), j(acLignes(p).map(l => (l || []).slice(1, 11)))], [LEGENDE, 'VITRAGES À COMMANDER ' + LEGENDE, avant]);
+  // (1.31) au moment calme les lignes sont aussi rangées par couleur : les mêmes lignes, dans un autre ordre
+  egal([titreAC(p, 0).slice(-LEGENDE.length), titreAC(p, 1), lesLignes()], [LEGENDE, 'VITRAGES À COMMANDER ' + LEGENDE, avant]);
 });
 test('(1.30) les saisies libres dans leur famille : Portes dans PORTES, Vitrage dans VITRAGES, le reste dans AUTRES ; le numéro, « chantier — résumé », la remarque précédée du besoin, la « Ligne » en K ; la nuit : après les séries, les plus pressées d’abord', () => {
   const p = planning({ fournisseurs: true });
@@ -1935,7 +1951,7 @@ test('(1.30) les saisies libres dans leur famille : Portes dans PORTES, Vitrage 
   ajouterSerie(p, 'B0014'); p.calculer();
   egal(toutAC(p, 3).map(l => l[2]).concat(libresAC(p, 0).map(l => l[10])), ['B0012', 'B0103', 'B0013', '1234', 'B0014', '2', '5']);
   p.calculer({ masquer: true });
-  egal([acLignes(p).slice(debutAC(p, 0) - 1, debutAC(p, 1) - 3).map(l => l[2] || l[3]).filter(Boolean), libresAC(p, 0).map(l => l[10])], [['B0014', 'B0012', 'B0103', 'B0013', 'une porte 83', '1234'], ['5', '2']]);
+  egal([acLignes(p).slice(debutAC(p, 0) - 1, debutAC(p, 1) - 3).map(l => l[2] || l[3]).filter(Boolean), libresAC(p, 0).map(l => l[10])], [['une porte 83', '1234', 'B0014', 'B0012', 'B0103', 'B0013'], ['5', '2']]);
   // COMMANDES n'a reçu que les quatre lignes créées
   egal([remplies(p), v(p.cde.lignes[1], 'fam series resume besoin etat')], [4, ['Portes', '1234', '3 portes CF', '2026-S50', 'à commander']]);
 });
@@ -1982,16 +1998,34 @@ test('(1.30) « Rien à commander » sur une saisie libre : « Annulée » est c
   p.calculer({ masquer: true });
   egal([libresAC(p, 0).length, libresAC(p, 1), p.cde.lignes[2][C.annulee - 1], remplies(p)], [1, [], true, 2]);
 });
-test('(1.30) pas de doublon : une saisie libre qui porte une série de la liste n’a pas de ligne à elle ; « Rien à commander » sur la série écrit « sans », la saisie libre apparaît alors en violet, et c’est dit ; deux séries sur la même saisie : une seule commande datée', () => {
+test('(1.30) pas de doublon : une saisie libre qui porte une série de la liste n’a pas de ligne à elle ; (1.31) « Rien à commander » sur la série écrit « sans » ET annule sa saisie libre, et c’est dit ; décochée le jour même, les deux reviennent ; deux séries sur la même saisie : une seule commande datée', () => {
   const p = planning();
   saisir(p, { fam: 'Portes', resume: 'blocs-portes', series: 'b12 b13' });
   saisir(p, { fam: 'Vitrage', resume: 'vitrages', series: 'B0103' });
   egal([listeAC(p, 3), listeAC(p, 10), libresAC(p, 0), libresAC(p, 1), bonsDe(p).map(l => l[1])], [['B0012', 'B0103', 'B0013'], ['B0103'], [], [], ['(aucune)']]);
   egal([teinteAC(p, ligneAC(p, 'B0012')), ligneAC(p, 'B0012')[5], ligneAC(p, 'B0013')[5], toutAC(p, 10)[0][5]], [NOIR, 'saisie libre : COMMANDES, ligne 2', 'saisie libre : COMMANDES, ligne 2', 'saisie libre : COMMANDES, ligne 3'], 'la série garde sa couleur de série, et dit qu’une saisie libre existe');
-  // « Rien à commander » sur B0103 (vitrage) : « sans » dans SÉRIES ; la saisie libre a maintenant sa ligne
+  // (1.31) « Rien à commander » sur B0103 (vitrage) : « sans » dans SÉRIES, et sa saisie libre est annulée dans COMMANDES (jamais supprimée)
+  const entiere3 = entiere(p.cde.lignes[2]);
   egal(frapperSur(p, toutAC(p, 10)[0], 2, true), 'sans');
-  egal([p.serie('B0103')[VITRAGE - 1], grisesAC(p, 10).map(x => x[0]), libresAC(p, 1).map(l => [l[2], l[3], l[10]]), p.cde.lignes[2][C.annulee - 1] || false], ['sans', ['B0103'], [['B0103', '903 LES LILAS — vitrages', '3']], false]);
-  assert.ok(/B0103 : une saisie libre porte encore cette série \(COMMANDES, ligne 3\) : elle reste à commander, en violet\. Pour l’annuler, coche « Rien à commander » sur sa ligne\./.test(dits(p).join('\n')), dits(p).join('\n'));
+  egal([p.serie('B0103')[VITRAGE - 1], grisesAC(p, 10).map(x => x[0]), libresAC(p, 1), p.cde.lignes[2][C.annulee - 1], v(p.cde.lignes[2], 'etat')[0], remplies(p)], ['sans', ['B0103'], [], true, 'annulée', 2]);
+  assert.ok(/B0103 : sa saisie libre est annulée aussi \(COMMANDES, ligne 3 : « Annulée » est cochée\)\. Pour revenir en arrière aujourd’hui : décoche « Rien à commander » sur la ligne de la série, ou efface « sans » dans SÉRIES\./.test(dits(p).join('\n')), dits(p).join('\n'));
+  assert.ok(/^sans:2026-11-19:B0103:[0-9a-z]+$/.test(p.cde.lignes[2][C.signal - 1]), String(p.cde.lignes[2][C.signal - 1]));
+  // décochée le jour même : « sans » est retiré, « Annulée » est décochée, la marque est retirée ; la série redit sa saisie libre
+  egal(frapperSur(p, toutAC(p, 10)[0], 2, false), 'sans retiré');
+  egal([p.serie('B0103')[VITRAGE - 1] === 'sans', p.cde.lignes[2][C.annulee - 1], p.cde.lignes[2][C.signal - 1], v(p.cde.lignes[2], 'etat')[0], listeAC(p, 10), toutAC(p, 10)[0][5], libresAC(p, 1)],
+    [false, false, '', 'à commander', ['B0103'], 'saisie libre : COMMANDES, ligne 3', []]);
+  egal(entiere(p.cde.lignes[2]), entiere3, 'la ligne de COMMANDES est revenue comme avant, case pour case');
+  assert.ok(/B0103 : sa saisie libre est de nouveau à commander \(COMMANDES, ligne 3 : « Annulée » est décochée\)\./.test(dits(p).join('\n')), dits(p).join('\n'));
+  // … mais pas si la ligne a été changée entre-temps : elle reste annulée, et le message dit où le faire
+  egal(frapperSur(p, toutAC(p, 10)[0], 2, true), 'sans');
+  p.cde.lignes[2][C.remarque - 1] = 'voir avec le vitrier';
+  egal([frapperSur(p, toutAC(p, 10)[0], 2, false), p.cde.lignes[2][C.annulee - 1], p.serie('B0103')[VITRAGE - 1] === 'sans'], ['sans retiré', true, false]);
+  assert.ok(/B0103 : sa saisie libre \(COMMANDES, ligne 3\) a été changée depuis : elle reste annulée\. Pour la remettre à commander : décoche « Annulée » sur sa ligne dans COMMANDES\./.test(dits(p).join('\n')), dits(p).join('\n'));
+  // une saisie libre qui porte DEUX séries n'est jamais annulée par « Rien à commander » sur l'une d'elles (la commande de l'autre serait perdue)
+  const d = planning();
+  saisir(d, { fam: 'Portes', resume: 'blocs-portes', series: 'b12 b13' });
+  egal([frapperSur(d, ligneAC(d, 'B0012'), 2, true), d.serie('B0012')[PORTES - 1], d.cde.lignes[1][C.annulee - 1] || false, ligneAC(d, 'B0013')[5]], ['sans', 'sans', false, 'saisie libre : COMMANDES, ligne 2']);
+  assert.ok(/B0012 : sa saisie libre porte aussi d’autres séries \(B0012, B0013 — COMMANDES, ligne 2\) : elle n’est pas annulée\./.test(dits(d).join('\n')), dits(d).join('\n'));
   // « Commandée » sur B0013 : la saisie libre des deux séries est datée, aucune ligne créée ; B0012 sort aussi de la liste
   egal(frapperSur(p, ligneAC(p, 'B0013'), 1, true), 'datée');
   egal([jour(p.cde.lignes[1][0]), remplies(p), listeAC(p, 3), grisesAC(p, 3).map(x => [x[0], x[3]]), p.serie('B0012')[PORTES - 1], p.serie('B0013')[PORTES - 1]], [AUJ, 2, ['B0103'], [['B0012', '✓ commandée'], ['B0013', '✓ commandée']], true, true]);
@@ -2041,7 +2075,7 @@ test('(1.30) la page abîmée ou refaite : les saisies libres restent dans leur 
   libresBrutes(p, 0)[0][0] = true;
   sh.getRange(debutAC(p, 0) - 2, 1).setValue('');
   p.calculer();
-  egal([pageAC(p), libresAC(p, 0).map(l => [l[0], l[2], l[10]]), plusDe(p)[6]], [['PORTES À COMMANDER', 'Commandée', 'B0012', 'B0103', 'B0013', '1234', '', 'VITRAGES À COMMANDER', 'Commandée', 'B0103', '', 'AUTRES À COMMANDER', 'Commandée', 'deux', '➕'], [[true, '1234', '2']], 'à moitié']);
+  egal([pageAC(p), libresAC(p, 0).map(l => [l[0], l[2], l[10]]), plusDe(p)[6]], [['PORTES À COMMANDER', 'Commandée', '1234', 'B0012', 'B0103', 'B0013', '', 'VITRAGES À COMMANDER', 'Commandée', 'B0103', '', 'AUTRES À COMMANDER', 'Commandée', 'deux', '➕'], [[true, '1234', '2']], 'à moitié']);
   // le menu de retour : bloqué par la saisie en cours, puis par la case cochée ; ensuite les listes côte à côte, sans la saisie libre (la formule la montre)
   const menu = () => p.ctx.cdgDispositionAvant_(p.ss);
   assert.ok(/La ligne « ➕ » contient une saisie/.test(menu().message));
@@ -2053,7 +2087,7 @@ test('(1.30) la page abîmée ou refaite : les saisies libres restent dans leur 
   egal(Object.keys(a.fonds).filter(k => /^[4-9]:/.test(k) && a.fonds[k]), [], 'plus aucun fond de couleur sur les lignes');
   // « Vérifier l'atelier » avec ce programme-ci : les listes de nouveau l'une sous l'autre, la saisie libre de nouveau dans PORTES, en violet
   p.ctx.plgVerifierAtelier_(p.ss);
-  egal([pageAC(p), teinteAC(p, libresBrutes(p, 0)[0]), remplies(p)], [['PORTES À COMMANDER', 'Commandée', 'B0012', 'B0103', 'B0013', '1234', '', 'VITRAGES À COMMANDER', 'Commandée', 'B0103', '', 'AUTRES À COMMANDER', 'Commandée', 'deux', '➕'], VIOLET, 2]);
+  egal([pageAC(p), teinteAC(p, libresBrutes(p, 0)[0]), remplies(p)], [['PORTES À COMMANDER', 'Commandée', '1234', 'B0012', 'B0103', 'B0013', '', 'VITRAGES À COMMANDER', 'Commandée', 'B0103', '', 'AUTRES À COMMANDER', 'Commandée', 'deux', '➕'], VIOLET, 2]);
 });
 test('(1.30) le calcul seul : libres = les « à commander » de famille Portes ou Vitrage sans série de la liste ; autres = les autres familles ; une commande partie, reçue ou annulée n’y est jamais', () => {
   const p = planning();
@@ -2062,6 +2096,122 @@ test('(1.30) le calcul seul : libres = les « à commander » de famille Portes 
   const r = p.ctx.cdgEtat_(p.ss, AUJ);
   egal([r.libres.Portes.map(x => [x.ligne, x.v]), r.libres.Vitrage.map(x => [x.ligne, x.v]), r.autres.map(x => x.ligne), r.bons.map(x => x.ligne)],
     [[[2, ['1234', 'a', 'besoin S50']], [8, ['B0104', '903 LES LILAS — g', 'besoin S49']]], [[4, ['', 'c', '']]], [5], [2, 3, 4, 5, 8]]);
+});
+
+// ══════════════════════════════════════════════════════════
+console.log('\nPlanning 1.31 — les rangements des moments calmes ; « Rien à commander » annule aussi la saisie libre de la série');
+test('(1.31) À COMMANDER aux moments calmes : les saisies libres (violet), puis les séries faites (vert), placées (bleu), pas placées (noir) ; dans chaque groupe l’ordre est gardé ; dans la journée rien ne change de place', () => {
+  const p = planning({ series: AVEC_FAITES() });
+  p.placer('2026-S48', 'Paul M.', 1, 'B0013');
+  p.calculer({ masquer: true });
+  const teintes = () => listeAC(p, 3).map(n => teinteAC(p, ligneAC(p, n)));
+  egal([listeAC(p, 3), teintes()], [['B0001', 'B0013', 'B0012', 'B0103'], [VERT, BLEU, NOIR, NOIR]]);
+  // dans la journée : deux saisies libres arrivent en bas ; une série qui vient d'être placée change de couleur, pas de place
+  saisir(p, { fam: 'Portes', resume: 'une porte 83', series: '1234' });
+  saisir(p, { fam: 'Portes', resume: 'deux portes', series: '1235' });
+  p.placer('2026-S48', 'Paul M.', 2, 'B0103');
+  p.calculer();
+  egal([listeAC(p, 3), teintes()], [['B0001', 'B0013', 'B0012', 'B0103', '1234', '1235'], [VERT, BLEU, NOIR, BLEU, VIOLET, VIOLET]]);
+  // une frappe dans COMMANDES ne range rien non plus
+  p.taper(2, 'remarque', 'urgent');
+  egal(listeAC(p, 3), ['B0001', 'B0013', 'B0012', 'B0103', '1234', '1235']);
+  // le moment calme (« Vérifier l'atelier ») : violet, vert, bleu, noir ; dans un groupe, l'ordre d'avant (celui du calcul : B0103 avant B0013 ; 1234 avant 1235)
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([listeAC(p, 3), teintes()], [['1234', '1235', 'B0001', 'B0103', 'B0013', 'B0012'], [VIOLET, VIOLET, VERT, BLEU, BLEU, NOIR]]);
+  // VITRAGES suit la même règle ; relancé, plus rien ne bouge
+  saisir(p, { fam: 'Vitrage', resume: 'un vitrage', series: '1236' });
+  egal(listeAC(p, 10), ['B0103', '1236']);
+  p.calculer({ masquer: true });
+  egal([listeAC(p, 10), listeAC(p, 3)], [['1236', 'B0103'], ['1234', '1235', 'B0001', 'B0103', 'B0013', 'B0012']]);
+  p.calculer({ masquer: true });
+  egal([listeAC(p, 10), listeAC(p, 3)], [['1236', 'B0103'], ['1234', '1235', 'B0001', 'B0103', 'B0013', 'B0012']]);
+});
+test('(1.31) « Rien à commander » sur une série : seule SA saisie libre est annulée (même famille, à commander) ; une commande déjà partie ou d’une autre famille n’est pas touchée ; décochée un autre jour, la saisie libre reste annulée', () => {
+  const p = planning();
+  saisir(p, { fam: 'Portes', resume: 'blocs-portes', series: 'b12' });                       // ligne 2 : la saisie libre de B0012
+  saisir(p, { fam: 'Quincaillerie', resume: 'paumelles', series: 'b12' });                   // ligne 3 : une autre famille, pour la même série
+  saisir(p, { fam: 'Portes', resume: 'autres portes', series: 'b13' });                      // ligne 4 : la saisie libre d'une AUTRE série
+  p.coller(5, { fam: 'Portes', resume: 'déjà parties', series: 'B0104', cmd: new Date(2026, 10, 10) });
+  p.calculer();
+  const avant = [2, 3, 4].map(i => entiere(p.cde.lignes[i]));
+  egal(frapperSur(p, ligneAC(p, 'B0012'), 2, true), 'sans');
+  egal([p.serie('B0012')[PORTES - 1], [1, 2, 3, 4].map(i => p.cde.lignes[i][C.annulee - 1] === true), [2, 3, 4].map(i => entiere(p.cde.lignes[i]))], ['sans', [true, false, false, false], avant]);
+  egal(dits(p).filter(x => /saisie libre est annulée aussi/.test(x)).length, 1, 'un seul message d’annulation');
+  // le lendemain (la marque porte la date d'hier) : décocher ne la rétablit pas, et le message dit où le faire
+  const m = [];
+  egal([p.ctx.cdgRetablirLibres_(p.ss, 'B0012', 'Portes', '2026-11-20', m), p.cde.lignes[1][C.annulee - 1]], [0, true]);
+  assert.ok(/B0012 : sa saisie libre \(COMMANDES, ligne 2\) a été annulée un autre jour : elle reste annulée\. Pour la remettre à commander : décoche « Annulée » sur sa ligne dans COMMANDES\./.test(m.join('\n')), m.join('\n'));
+  // le même jour, pour une autre série ou une autre famille : rien
+  egal([p.ctx.cdgRetablirLibres_(p.ss, 'B0013', 'Portes', AUJ, []), p.ctx.cdgRetablirLibres_(p.ss, 'B0012', 'Vitrage', AUJ, []), p.cde.lignes[1][C.annulee - 1]], [0, 0, true]);
+  // la nuit : la commande annulée descend tout en bas de COMMANDES, avec sa marque ; rien n'est supprimé
+  const n = remplies(p);
+  p.ctx.plgVerifierAtelier_(p.ss);
+  const pleines = p.cde.lignes.slice(1).filter(l => l && l[C.resume - 1]);
+  egal([remplies(p), pleines.map(l => l[C.resume - 1]), /^sans:2026-11-19:B0012:/.test(pleines[3][C.signal - 1])], [n, ['déjà parties', 'paumelles', 'autres portes', 'blocs-portes'], true]);
+});
+test('(1.31, relecture) une case cochée dans SÉRIES pendant que « Vérifier l’atelier » range SÉRIES : la commande est créée pour la série COCHÉE (retrouvée par son numéro), jamais pour celle qui a pris sa ligne', () => {
+  const p = planning();
+  p.calculer();
+  const b12 = p.serie('B0012'); b12[4] = 'faite'; b12[p.ctx.lire('SR_C').faiteLe - 1] = new Date(2026, 10, 18);
+  p.calculer();
+  p.ctx.srgSuivi_ && p.ctx.plgVerifierAtelier_(p.ss);      // pose la colonne « Ordre », range une première fois
+  const b13 = p.serie('B0013'); b13[4] = 'faite'; b13[p.ctx.lire('SR_C').faiteLe - 1] = new Date(2026, 10, 19);      // faite aujourd'hui : le prochain rangement la déplace
+  const sr = p.ss.getSheetByName('SÉRIES'), ligne = p.series.lignes.findIndex(l => l[0] === 'B0103') + 1, avant = p.series.lignes.slice(1).map(l => l[0]);
+  sr.getRange(ligne, PORTES).setValue(true);                                   // Franck coche « Portes commandées » sur B0103…
+  p.g.pendantVerrou = () => { p.ctx.srgRanger_(p.ss); };                        // … pendant l'attente, SÉRIES est rangé
+  p.g.journal.length = 0;
+  p.ctx.onEdit({ range: sr.getRange(ligne, PORTES), source: p.ss, value: 'TRUE' });
+  const apres = p.series.lignes.slice(1).map(l => l[0]);
+  assert.ok(j(apres) !== j(avant) && p.series.lignes[ligne - 1][0] !== 'B0103', 'le rangement a bien déplacé la ligne cochée : ' + j([avant, apres]));
+  const creees = p.cde.lignes.slice(1).filter(l => l && l[C.series - 1]).map(l => [l[C.series - 1], l[C.fam - 1], jour(l[0])]);
+  egal([creees, p.serie('B0103')[PORTES - 1], p.series.lignes.slice(1).filter(l => l[0] !== 'B0103' && l[PORTES - 1] === true).length], [[['B0103', 'Portes', AUJ]], true, 0]);
+  assert.ok(/B0103 : commande de portes créée/.test(dits(p).join('\n')) && !/B001[23] : commande/.test(dits(p).join('\n')), dits(p).join('\n'));
+});
+test('(1.31, relecture) « sans » effacé à la main dans SÉRIES le jour même (la ligne grisée n’est plus là après « Vérifier l’atelier ») : la saisie libre annulée revient aussi, et c’est dit ; un autre jour, elle reste annulée, et c’est dit', () => {
+  const p = planning();
+  saisir(p, { fam: 'Vitrage', resume: 'vitrages', series: 'B0103' });
+  const entiere2 = entiere(p.cde.lignes[1]);
+  egal(frapperSur(p, toutAC(p, 10)[0], 2, true), 'sans');
+  p.ctx.plgVerifierAtelier_(p.ss);                                              // le moment calme : la ligne grisée part
+  egal([grisesAC(p, 10), p.serie('B0103')[VITRAGE - 1]], [[], 'sans']);
+  const sr = p.ss.getSheetByName('SÉRIES'), ligne = () => p.series.lignes.findIndex(l => l[0] === 'B0103') + 1;
+  const effacer = () => { sr.getRange(ligne(), VITRAGE).setValue(''); p.g.journal.length = 0; p.ctx.onEdit({ range: sr.getRange(ligne(), VITRAGE), source: p.ss, oldValue: 'sans' }); };
+  effacer();
+  const libre = () => p.cde.lignes.filter(l => l && l[C.resume - 1] === 'vitrages')[0];
+  egal([libre()[C.annulee - 1], libre()[C.signal - 1], entiere(libre()), listeAC(p, 10)], [false, '', entiere2, ['B0103']]);
+  assert.ok(/B0103 : sa saisie libre est de nouveau à commander/.test(dits(p).join('\n')), dits(p).join('\n'));
+  // un autre jour : la marque est celle d'hier → elle reste annulée, le message dit où la décocher
+  egal(frapperSur(p, toutAC(p, 10)[0], 2, true), 'sans');
+  libre()[C.signal - 1] = String(libre()[C.signal - 1]).replace('2026-11-19', '2026-11-18');
+  effacer();
+  egal(libre()[C.annulee - 1], true);
+  assert.ok(/B0103 : sa saisie libre \(COMMANDES, ligne \d+\) a été annulée un autre jour : elle reste annulée\. Pour la remettre à commander : décoche « Annulée » sur sa ligne dans COMMANDES\./.test(dits(p).join('\n')), dits(p).join('\n'));
+});
+test('(1.31, relecture) « Rien à commander » n’annule pas une saisie libre dont « Série(s) » porte autre chose que ce seul numéro (un ancien numéro, un numéro mal tapé) ; la série placée entre-temps n’empêche pas le retour ; l’arrivée d’un ARC garde la marque', () => {
+  ['B12 B13x', '24/113 B12', '1234 b12'].forEach(texte => {
+    const p = planning();
+    saisir(p, { fam: 'Portes', resume: 'blocs-portes', series: texte });
+    egal([frapperSur(p, ligneAC(p, 'B0012'), 2, true), p.serie('B0012')[PORTES - 1], p.cde.lignes[1][C.annulee - 1] || false], ['sans', 'sans', false], texte);
+    assert.ok(/B0012 : sa saisie libre porte aussi autre chose dans « Série\(s\) » \(« [^»]+ » — COMMANDES, ligne 2\) : elle n’est pas annulée\./.test(dits(p).join('\n')), texte + ' : ' + dits(p).join('\n'));
+  });
+  // la série est placée entre le coché et le décoché (le calcul réécrit « Besoin » de la saisie libre) : le retour marche quand même
+  const p = planning();
+  saisir(p, { fam: 'Portes', resume: 'blocs-portes', series: 'b13' });
+  egal([frapperSur(p, ligneAC(p, 'B0013'), 2, true), p.cde.lignes[1][C.annulee - 1]], ['sans', true]);
+  p.cde.lignes[1][C.besoin - 1] = '2026-S45'; p.cde.lignes[1][C.chantier - 1] = '901 LES TILLEULS (autre)';      // ce que le calcul écrit lui-même
+  egal([frapperSur(p, ligneAC(p, 'B0013'), 2, false), p.cde.lignes[1][C.annulee - 1]], ['sans retiré', false]);
+  // … mais « Reçu » coché entre-temps : elle reste annulée
+  egal(frapperSur(p, ligneAC(p, 'B0013'), 2, true), 'sans');
+  p.cde.lignes[1][C.recu - 1] = true;
+  egal([frapperSur(p, ligneAC(p, 'B0013'), 2, false), p.cde.lignes[1][C.annulee - 1]], ['sans retiré', true]);
+  // la marque survit à la réécriture de « Signal » par la boîte des ARC
+  const B = charger(creerFaux({ classeurs: { P: { onglets: {} } }, actif: 'P' }), ['Regles.gs', 'Series.gs', 'Commandes.gs', 'Boite.gs']);
+  egal([B.btSignal_('remplacee|sans:2026-11-19:B0013:abc', { arc: '2027-S05' }), B.btSignal_('', { arc: '2027-S05' }), B.btSignal_('arc:2027-S01', { remplacee: true })],
+    ['remplacee|arc:2027-S05|sans:2026-11-19:B0013:abc', 'arc:2027-S05', 'remplacee|arc:2027-S01']);
+});
+test('(1.31, relecture) l’ordre de COMMANDES : un texte illisible dans « Commandée le » (« mardi ») laisse la ligne avec les commandes à commander, comme son état', () => {
+  const o = R.cdOrdre_([rangee({ four: 'A' }), rangee({ four: 'B', cmd: 'mardi' }), rangee({ four: 'C', cmd: new Date(2026, 10, 12) }), rangee({ four: 'D', cmd: '05/11/2026' })]);
+  egal(o.ordre, [3, 2, 0, 1]);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

@@ -199,7 +199,7 @@ test('sans l’onglet SÉRIES (lot pas installé) : le planning se comporte exac
 test('l’installation crée SÉRIES, SÉRIES FAITES et RÉGLAGES ATELIER, et ne pose plus rien à droite des semaines (planning 1.6) ; relancée, elle ne touche à rien', () => {
   const p = installe([]);
   egal(p.g.noms('PLANNING').filter(n => /SÉRIES|ATELIER/.test(n)), ['SÉRIES', 'SÉRIES FAITES', 'RÉGLAGES ATELIER']);
-  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES').concat(p.ctx.lire('SR_P_TITRES')).concat(p.ctx.lire('SR_X_TITRES')).concat(p.ctx.lire('SR_Q_TITRES')));      // (planning 1.15) AE : la quantité tapée
+  egal(p.series.lignes[0], p.ctx.lire('SR_TITRES').concat(p.ctx.lire('SR_P_TITRES')).concat(p.ctx.lire('SR_X_TITRES')).concat(p.ctx.lire('SR_Q_TITRES')).concat([p.ctx.lire('SR_ORDRE_TITRE')]));      // (planning 1.31) AH : « Ordre »      // (planning 1.15) AE : la quantité tapée
   const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
   egal(re.lignes[1].slice(0, 2), ['Environnement', 'PRODUCTION']);
   egal(re.lignes[2][1], 'https://chantiersloue.github.io/chantier-pro/series.html?nouvelle=1');
@@ -353,19 +353,126 @@ test('dans SÉRIES, choisir « faite » : la date se met seule ; une frappe dans
   egal([le.getFullYear(), le.getMonth() + 1, le.getDate()], [2026, 11, 19]);
   egal(p.serie('B0012')[6], 'Thomas R.', '« Opérateur » n’est jamais touché');
 });
-test('« Vérifier l’atelier » masque les séries faites depuis 7 jours (rien n’est déplacé ni supprimé) et dit ce qui est à regarder', () => {
+test('« Vérifier l’atelier » masque les séries faites depuis 7 jours (rien n’est supprimé ; planning 1.31 : la série faite descend sous les autres) et dit ce qui est à regarder', () => {
   const p = installe();
   p.series.lignes[1][4] = 'faite'; p.series.lignes[1][14] = new Date(2026, 10, 10);
-  p.series.lignes.push(['', 'LES LILAS', 'Socles', '2026-S47', 'à planifier', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-  const avant = j(p.series.lignes.map(l => l[16]));
+  p.series.lignes.push(['', 'LES LILAS', 'Socles', '2026-S47', 'à planifier', '', '', '', '', '', '', '', '', '', '', '', 'ref-0004-aaaa', '']);
+  const avant = p.series.lignes.slice(1).map(l => j(l.slice(0, 18))).sort();
   const r = p.ctx.plgVerifierAtelier_(p.ss);
-  egal(p.series.masquees, { 2: true });
-  egal(j(p.series.lignes.map(l => l[16])), avant, 'les lignes sont restées à leur place');
+  egal(p.series.lignes.slice(1).map(l => l[16]), ['ref-0002-aaaa', 'ref-0003-aaaa', 'ref-0004-aaaa', 'ref-0001-aaaa'], 'la série faite est en bas, les autres dans leur ordre');
+  egal(p.series.masquees, { 5: true }, 'c’est la ligne de la série faite qui est masquée, là où elle est maintenant');
+  egal(p.series.lignes.slice(1).map(l => j(l.slice(0, 18))).sort(), avant, 'les mêmes lignes, case pour case');
   assert.ok(r.remarques.some(x => /sans numéro/.test(x)), j(r.remarques));
+  assert.ok(r.remarques.some(x => /Onglet SÉRIES : 4 ligne\(s\) rangée\(s\) \(les séries faites sous les autres, la plus récente en haut\)\. Aucune ligne n’est supprimée\./.test(x)), j(r.remarques));
   // la série est rouverte (planning 1.9 : « Faite le » fait foi, il faut donc l'effacer aussi) : sa ligne est de nouveau visible au passage suivant
-  p.series.lignes[1][4] = 'en cours'; p.series.lignes[1][14] = '';
+  const faite = p.series.lignes.filter(l => l[16] === 'ref-0001-aaaa')[0];
+  faite[4] = 'en cours'; faite[14] = '';
   p.ctx.plgVerifierAtelier_(p.ss);
   egal(p.series.masquees, {});
+  egal(p.series.lignes.slice(1).map(l => l[16]), ['ref-0002-aaaa', 'ref-0003-aaaa', 'ref-0004-aaaa', 'ref-0001-aaaa'], 'une série rouverte ne remonte pas : seules les faites sont déplacées');
+});
+test('(planning 1.31) l’ordre voulu de SÉRIES : les séries pas faites dans leur ordre, puis les faites de la plus récente à la plus ancienne (sans date : en bas) ; les annulées ne bougent pas ; les lignes vides tout en bas', () => {
+  const ctx = R(), C = ctx.lire('SR_C'), L = (numero, etat, le) => { const l = LIGNE(numero, etat); if (le) l[C.faiteLe - 1] = le; return l; };
+  const lignes = [
+    L('B0001', 'à planifier'),                          // 0
+    L('B0002', 'faite', new Date(2026, 10, 10)),        // 1 faite le 10/11
+    L('B0003', 'en cours'),                             // 2
+    L('B0004', 'faite', new Date(2026, 10, 15)),        // 3 faite le 15/11 : la plus récente, juste sous la dernière pas faite
+    L('B0005', 'annulée'),                              // 4 annulée : reste à sa place
+    L('B0006', 'faite'),                                // 5 faite, sans date : tout en bas des faites
+    new Array(18).fill(''),                             // 6 vide
+    L('B0007', 'planifiée'),                            // 7
+    L('B0008', 'Faite', '15/11/2026'),                  // 8 faite le 15/11 aussi (date en texte, majuscule) : après la 3
+  ];
+  const o = ctx.srOrdre_(lignes);
+  egal(o.ordre, [0, 2, 4, 7, 3, 8, 1, 5]);
+  egal(o.cles, [1, 7, 2, 5, 3, 8, '', 4, 6]);
+  egal(o.deplacees, 7);
+  egal(ctx.srOrdre_([lignes[0], lignes[2], lignes[3], lignes[1], lignes[6]]), { ordre: [0, 1, 2, 3], cles: [1, 2, 3, 4, ''], deplacees: 0 }, 'déjà rangé : rien à déplacer');
+  egal(ctx.srOrdre_([]), { ordre: [], cles: [], deplacees: 0 });
+});
+test('(planning 1.31, relecture) la colonne AH n’est prise que si elle est ENTIÈREMENT vide : des notes tapées là (avec ou sans titre) ne sont jamais remplacées, et c’est dit ; un filtre posé sur SÉRIES, ou un tri refusé par Google : rien n’est déplacé, rien ne s’arrête', () => {
+  // un Sheet d'avant la 1.31 : 33 colonnes, puis des notes tapées à la main dans la 34e, sans titre
+  const p = installe([LIGNE('B0001', 'faite', { 15: new Date(2026, 10, 17) }), LIGNE('B0002', 'à planifier')]);
+  p.series.lignes[0][33] = ''; p.series.lignes[1][33] = 'note de Franck'; p.series.lignes[2][33] = '';
+  let r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.series.lignes[0][33], p.series.lignes[1][33], p.series.lignes.slice(1).map(l => l[0])], ['', 'note de Franck', ['B0001', 'B0002']], 'rien n’est écrit dans AH, rien n’est rangé');
+  assert.ok(r.remarques.some(x => /la colonne AH contient déjà autre chose : le programme n’y touche pas\. Déplace ce contenu dans une colonne plus à droite pour que TOUTE la colonne AH soit vide/.test(x)), j(r.remarques));
+  assert.ok(r.remarques.some(x => /Rangement de SÉRIES : la colonne « Ordre » n’est pas posée/.test(x)), j(r.remarques));
+  // avec un titre à elle : pareil, et le message cite ce titre
+  p.series.lignes[0][33] = 'Mes notes';
+  r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.series.lignes[0][33], p.series.lignes[1][33]], ['Mes notes', 'note de Franck']);
+  assert.ok(r.remarques.some(x => /la colonne AH contient déjà autre chose \(« Mes notes »\)/.test(x)), j(r.remarques));
+  // la colonne vidée en entier : elle est prise, et SÉRIES est rangé
+  p.series.lignes[0][33] = ''; p.series.lignes[1][33] = '';
+  r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([p.series.lignes[0][33], p.series.lignes.slice(1).map(l => l[0])], ['Ordre (ne pas modifier)', ['B0002', 'B0001']]);
+  // un filtre posé à la main sur SÉRIES : pas de tri, c'est dit
+  const q = installe([LIGNE('B0001', 'faite', { 15: new Date(2026, 10, 17) }), LIGNE('B0002', 'à planifier')]);
+  const sh = q.ss.getSheetByName('SÉRIES');
+  sh.getFilter = () => ({});
+  r = q.ctx.plgVerifierAtelier_(q.ss);
+  egal(q.series.lignes.slice(1).map(l => l[0]), ['B0001', 'B0002']);
+  assert.ok(r.remarques.some(x => /Rangement de SÉRIES : un filtre est posé sur SÉRIES : retire-le/.test(x)), j(r.remarques));
+  delete sh.getFilter;
+  // Google refuse le tri (cellules fusionnées…) : « Vérifier l'atelier » va au bout, rien n'est déplacé
+  const vraie = sh.getRange;
+  sh.getRange = (...a) => { const x = vraie.apply(sh, a); x.sort = () => { throw new Error('Vous ne pouvez pas trier une plage contenant des cellules fusionnées'); }; return x; };
+  r = q.ctx.plgVerifierAtelier_(q.ss);
+  sh.getRange = vraie;
+  egal(q.series.lignes.slice(1).map(l => l[0]), ['B0001', 'B0002']);
+  assert.ok(r.remarques.some(x => /Rangement de SÉRIES : Google a refusé le tri de SÉRIES \(Vous ne pouvez pas trier/.test(x)), j(r.remarques));
+  r = q.ctx.plgVerifierAtelier_(q.ss);
+  egal(q.series.lignes.slice(1).map(l => l[0]), ['B0002', 'B0001'], 'au passage suivant, le tri se fait');
+});
+test('(planning 1.31) le rangement de SÉRIES : les lignes entières sont déplacées, aucune n’est perdue ; lancé par « Vérifier l’atelier » et la nuit, jamais par une frappe ; pas tant qu’une série « ⏳ » attend son numéro, ni si SÉRIES change pendant le rangement, ni sans la colonne « Ordre »', () => {
+  const p = installe([LIGNE('B0001', 'faite', { 15: new Date(2026, 10, 17), 10: 'sans', 16: 'remarque 1', 31: 12 }), LIGNE('B0002', 'à planifier', { 10: true, 16: 'remarque 2' }),
+    LIGNE('B0003', 'faite', { 15: new Date(2026, 10, 18), 16: 'remarque 3' }), LIGNE('B0004', 'en cours', { 11: 'sans', 32: 7.5 })]);
+  const ordre = () => p.series.lignes.slice(1).map(l => l[0]), entieres = () => p.series.lignes.slice(1).map(l => j(Array.from({ length: 33 }, (_, i) => (l[i] === undefined || l[i] === null ? '' : l[i])))).sort();
+  egal(p.series.lignes[0][33], 'Ordre (ne pas modifier)', 'la colonne AH est posée à l’installation');
+  // une frappe dans une semaine ne range rien
+  p.taper('2026-S48', 'Paul M.', 0, 'B0002 Huiss. 901');
+  egal(ordre(), ['B0001', 'B0002', 'B0003', 'B0004']);
+  // une série « ⏳ » attend son numéro : rien n'est rangé, et c'est dit
+  p.series.lignes.push(LIGNE('⏳a3f9', 'à planifier', { 17: 'PLN-20261119-a3f9' }));
+  let r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal(ordre(), ['B0001', 'B0002', 'B0003', 'B0004', '⏳a3f9']);
+  assert.ok(r.remarques.some(x => /Rangement de SÉRIES : 1 série\(s\) « ⏳ » sans numéro pour l’instant : SÉRIES sera rangé dès que le numéro sera arrivé/.test(x)), j(r.remarques));
+  // le numéro est arrivé : au « Vérifier l'atelier » suivant, les faites descendent, la plus récente en haut
+  p.series.lignes[5][0] = 'B0005';
+  const avant = entieres();
+  r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal(ordre(), ['B0002', 'B0004', 'B0005', 'B0003', 'B0001']);
+  egal(entieres(), avant, 'les mêmes lignes, case pour case (« sans », la case cochée, les remarques, les colonnes de droite)');
+  egal([p.serie('B0001')[9], p.serie('B0001')[15], p.serie('B0001')[30], p.serie('B0002')[9], p.serie('B0004')[10], p.serie('B0004')[31]], ['sans', 'remarque 1', 12, true, 'sans', 7.5]);
+  egal(p.series.lignes.slice(1).map(l => l[33]), [1, 2, 3, 4, 5], 'la colonne « Ordre »');
+  assert.ok(r.remarques.some(x => /Onglet SÉRIES : 5 ligne\(s\) rangée\(s\)/.test(x)), j(r.remarques));
+  // relancé : plus rien à déplacer, rien n'est dit
+  r = p.ctx.plgVerifierAtelier_(p.ss);
+  egal([ordre(), r.remarques.filter(x => /SÉRIES : \d+ ligne\(s\) rangée|Rangement de SÉRIES/.test(x))], [['B0002', 'B0004', 'B0005', 'B0003', 'B0001'], []]);
+  egal(p.ctx.srgRanger_(p.ss), { rangees: 0, pourquoi: '' });
+  // une série est faite aujourd'hui ; l'appli ajoute une ligne pendant le rangement : rien n'est trié cette fois
+  p.serie('B0002')[4] = 'faite'; p.serie('B0002')[14] = new Date(2026, 10, 19);
+  const vraiFlush = p.ctx.SpreadsheetApp.flush;
+  let une = true;
+  p.ctx.SpreadsheetApp.flush = () => { if (une) { une = false; p.series.lignes.push(LIGNE('B0006', 'à planifier')); } };
+  egal(p.ctx.srgRanger_(p.ss), { rangees: 0, pourquoi: 'SÉRIES a bougé pendant le rangement : rien n’a été déplacé, le prochain passage rattrapera' });
+  egal(ordre(), ['B0002', 'B0004', 'B0005', 'B0003', 'B0001', 'B0006']);
+  // … ou quelqu'un change une case pendant le rangement
+  une = true;
+  p.ctx.SpreadsheetApp.flush = () => { if (une) { une = false; p.serie('B0004')[15] = 'tapé pendant le tri'; } };
+  egal(p.ctx.srgRanger_(p.ss).rangees, 0);
+  egal(ordre(), ['B0002', 'B0004', 'B0005', 'B0003', 'B0001', 'B0006']);
+  p.ctx.SpreadsheetApp.flush = vraiFlush;
+  // au passage suivant, tout est rangé : B0002 (faite le 19/11) juste sous la dernière série pas faite
+  egal(p.ctx.srgRanger_(p.ss), { rangees: 6, pourquoi: '' });
+  egal(ordre(), ['B0004', 'B0005', 'B0006', 'B0002', 'B0003', 'B0001']);
+  // sans la colonne « Ordre » (un Sheet d'avant le planning 1.31, ou un titre effacé) : rien n'est déplacé, c'est dit
+  p.series.lignes[0][33] = '';
+  p.serie('B0004')[4] = 'faite'; p.serie('B0004')[14] = new Date(2026, 10, 1);
+  egal(p.ctx.srgRanger_(p.ss), { rangees: 0, pourquoi: 'la colonne « Ordre » n’est pas posée dans SÉRIES (lance « Vérifier l’atelier »)' });
+  egal(ordre(), ['B0004', 'B0005', 'B0006', 'B0002', 'B0003', 'B0001']);
 });
 test('le registre a bougé pendant le calcul (un tri, une ligne ajoutée par l’appli) : rien n’est écrit cette fois', () => {
   const p = installe();
@@ -413,17 +520,22 @@ test('le passage de nuit refait le même calcul et masque les séries faites ; s
   const bilan = ctx.pubNuit_();
   assert.ok(/séries d’atelier : \d+ cellule\(s\), 1 masquée\(s\)/.test(bilan), bilan);
   egal(p.serie('B0012')[4], 'en cours');
-  egal(p.series.masquees, { 3: true });
+  // (planning 1.31) la nuit, la série faite est d'abord rangée sous les autres : c'est sa nouvelle ligne qui est masquée
+  assert.ok(/rangement des séries : 2 ligne\(s\) déplacée\(s\) ; séries d’atelier/.test(bilan), bilan);
+  egal([p.series.lignes.slice(1).map(l => l[16]), p.series.masquees], [['ref-0001-aaaa', 'ref-0003-aaaa', 'ref-0002-aaaa'], { 4: true }]);
   const sans = planning(['Regles.gs', 'Series.gs', 'Commandes.gs', 'Fournisseurs.gs', 'Prevision.gs', 'Affiche.gs', 'Publication.gs']);
   sans.g.proprietes.PLANNING_ID = 'PLANNING';
   assert.ok(/séries d’atelier : pas installées/.test(sans.ctx.pubNuit_()));
 });
-test('aucun programme du planning ne déplace ni ne supprime une ligne de SÉRIES (ni deleteRow, ni sort, ni moveRows dans Series.gs)', () => {
+test('aucun programme du planning ne supprime une ligne de SÉRIES (ni deleteRow, ni moveRows dans Series.gs) ; (planning 1.31) un seul geste en déplace : le rangement, par un seul tri de Google', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'planning', 'Series.gs'), 'utf8').replace(/\/\/.*$/gm, '');
   ['deleteRow', 'deleteRows', '.sort(', 'moveRows', 'insertRow', 'clearContent', '.clear('].forEach(m => {
     const n = code.split(m).length - 1;
-    assert.ok(m === '.sort(' ? n <= 4 : n === 0, m + ' dans Series.gs (' + n + ')');   // « .sort( » : seulement des tableaux en mémoire
+    assert.ok(m === '.sort(' ? n <= 6 : n === 0, m + ' dans Series.gs (' + n + ')');   // « .sort( » : des tableaux en mémoire, et le tri du rangement
   });
+  // un seul tri d'une plage, dans srgRanger_
+  const i = code.indexOf('function srgRanger_('), k = code.indexOf('\nfunction ', i + 1), fois = x => (x.match(/\)\.sort\(\{/g) || []).length;
+  egal([i > -1, fois(code), fois(code.slice(i, k))], [true, 1, 1]);
   ['DriveApp', 'GmailApp', 'MailApp', 'UrlFetchApp', 'openById', 'PropertiesService', 'ScriptApp'].forEach(m => assert.ok(code.indexOf(m) < 0, m + ' ne doit pas apparaître dans Series.gs'));
 });
 test('les colonnes de SÉRIES sont les mêmes dans le planning et dans le serveur de l’appli', () => {

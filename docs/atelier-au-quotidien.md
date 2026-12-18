@@ -38,7 +38,7 @@ Pour le conducteur de travaux, au PC, dans le Sheet « Planning Loué » (planni
 - **Commander une série** : onglet **À COMMANDER**, coche **« Commandée »** sur sa ligne. La ligne est créée dans COMMANDES ; il te reste le fournisseur et le n° de commande. Rien à commander : coche **« Rien à commander »**. Une série **faite** reste dans la liste, en **vert**, tant que sa commande n’est pas partie ; **bleu** : placée, pas encore faite ; **noir** : pas placée ; **violet** : une saisie libre de la ligne « ➕ » (Portes ou Vitrage ; sur elle, « Rien à commander » annule la commande).
 - Onglet **COMMANDES**, une ligne par commande (les autres familles se tapent comme avant : partie, tape **a** dans « Commandée le »). ARC reçu : **a**, puis la semaine de livraison. Reçue : coche **Reçu** et tape le **N° BL** (case orange pâle tant qu'il manque) ; avec un reliquat, écris-le : elle reste en haut, en orange.
 - Une commande **en retard** a sa ligne en rouge. Les autres alertes (ARC manquant, livraison après le besoin, à envoyer) sont dans le point du lundi.
-- En haut de COMMANDES : les commandes en cours. En dessous : les reçues (rangées chaque nuit, ou menu **Ranger les commandes**). **CDE REÇUES** : l'historique.
+- En haut de COMMANDES : les commandes passées pas encore reçues, la plus ancienne en premier ; puis celles à commander ; puis les reçues ; les annulées en bas (rangées chaque nuit, à « Vérifier l'atelier », ou menu **Ranger les commandes**). Dans SÉRIES, les séries faites descendent sous les autres aux mêmes moments. **CDE REÇUES** : l'historique.
 - Aucun programme n'envoie quoi que ce soit à un fournisseur.
 
 ## Finir une série

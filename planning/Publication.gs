@@ -407,6 +407,8 @@ function pubNuit_() {
   etape('historique', () => pubRanger_(ss, etat, aujourdhui));
   etape('journal des absences', () => pubPurgerAbsences_(ss, aujourdhui));
   // Lot 16 : le calcul des états des séries d'atelier (le même que dans le planning), et le masquage des séries faites depuis 7 jours
+  // Planning 1.31 : la nuit, les séries faites sont d'abord rangées sous les autres (le calcul qui suit remasque les lignes)
+  etape('rangement des séries', () => { const x = typeof srgRanger_ === 'function' ? srgRanger_(ss) : null; return !x ? 'pas installées' : (x.pourquoi || x.rangees + ' ligne(s) déplacée(s)'); });
   etape('séries d’atelier', () => { const r = srgCalculer_(ss, aujourdhui, { masquer: true }); return r ? r.ecrites + ' cellule(s), ' + r.masquees + ' masquée(s)' + (r.remarques.length ? ', ' + r.remarques.length + ' remarque(s)' : '') : 'pas installées'; });
   // Lot 16 C : le suivi des commandes (alertes « en retard », « ARC manquant », « à envoyer » ; masquage des lignes anciennes)
   // Planning 1.9 : la nuit, les commandes reçues sont d'abord rangées sous les commandes en cours
