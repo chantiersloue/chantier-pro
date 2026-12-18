@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.32 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.31) : **la suite d'une série faite.** Quand Franck note faite une série « Gaines techniques », une liste « SUITES À DONNER » apparaît en haut de À COMMANDER, avec trois cases : « Créer la série » (une série prévue « Vantaux GT » avec le chantier, la désignation, le conducteur, la quantité et le délai), « Créer la commande » (une saisie libre Portes dans COMMANDES, qui porte le numéro de la série), « Rien ». La question n'est posée qu'une fois par série (réponse gardée dans SÉRIES, nouvelle colonne AI « Suite (demandée une fois) »), et seulement sur un geste de Franck. Réglable par type : RÉGLAGES ATELIER, ligne 12, colonnes M et N (« Gaines techniques → Vantaux GT »).
+- **Pourquoi** : demande de Franck du 18/12. Une fenêtre Oui / Non n'est pas possible au moment de la frappe (Google coupe une frappe à 30 secondes, rien ne s'ouvre sur téléphone) : Franck a choisi la liste à cocher, le réglage sur une ligne, et pas de question pour les séries déjà faites.
+- **Relecture indépendante** (un tour) : rien de bloquant. Un point important corrigé : une case cochée dans PORTES à l'instant où la liste apparaît n'était pas prise. Corrigés aussi : plusieurs cases cochées d'un coup, une double suppression possible de la liste par deux calculs simultanés, la réponse écrite sur la ligne relue, plusieurs messages.
+- **Comment déployer** : `docs/essais-1-32.md` (recollage, essais, retour arrière vers la 1.31). Les deux programmes, puis « Vérifier l'atelier » ; ajouter le type « Vantaux GT » à la liste des types s'il manque.
+
 ## Planning 1.31 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.30) :

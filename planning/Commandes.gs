@@ -51,6 +51,12 @@ const CD_A_FAITE = 'faite';
 const CD_VERT = '#38761D', CD_BLEU = '#1155CC', CD_VIOLET = '#674EA7', CD_FOND_DE = { '#38761d': '#D9EAD3', '#1155cc': '#CFE2F3', '#674ea7': '#D9D2E9' };
 const CD_AILLEURS = 'rangée ailleurs dans cet onglet';      // une ligne grisée dont la commande est toujours à commander
 const CD_LEGENDE = 'vert : série faite ; bleu : placée, pas encore faite ; noir : pas placée ; violet : saisie libre';
+// (planning 1.32) LE BLOC « SUITES À DONNER », au-dessus des listes : une ligne par série faite dont la suite attend une réponse
+const CD_S = { cols: 11, serie: 0, commande: 1, rien: 2, quoi: 3, suite: 4, remarque: 5, numero: 10 };
+const CD_SUITES_DEBUT = 'SUITES À DONNER';
+const CD_SUITES_TITRE = CD_SUITES_DEBUT + ' — une série est faite : coche ce que tu fais de sa suite (une seule case par ligne)';
+const CD_SUITES_ENTETES = ['Créer la série', 'Créer la commande', 'Rien', 'Série faite', 'Suite', 'Remarque', '', '', '', '', 'N°'];
+const CD_ORANGE = '#B45F06', CD_ORANGE_FOND = '#FCE5CD', CD_S_VIDE = '—';      // CD_S_VIDE : le « N° » d'une ligne « (aucune) »
 const CD_FOND_PARTIELLE = '#FCE5CD';      // une commande reçue en partie (reliquat) : en orange, elle reste dans les commandes en cours
 // (X1, colonne 24 : « Installé le … », écrit quand l'installation est allée au bout ; Y1 et Z1 : l'heure du dernier calcul)
 // Les familles proposées (Franck change la liste dans RÉGLAGES ATELIER). « Portes » et « Vitrage » gardent ces deux noms :
@@ -638,6 +644,9 @@ function cdgCalculerUneFois_(ss, aujourdhui, options) {
   const listes = cdgListes_(ss);
   listes.suivi = !!reg.aSuivi;
   const lignes = cdgLire_(sh), r = cdCalculer_(lignes, reg.lignes, cdgRegles_(ss), aujourdhui, listes), remarques = r.remarques.slice();
+  // (planning 1.32) les suites à donner, lues dans la colonne AI de SÉRIES (null : colonne pas posée, le bloc n'est pas touché)
+  r.suites = srSuitesVues_(reg);
+  if (r.suites && options && options.suiteDecocher) r.suites.decocher = options.suiteDecocher;
   if (!reg.aSuivi) remarques.push('Onglet ' + SR_ONGLETS.series + ' : les colonnes du planning 1.9 (suivi des commandes) ne sont pas posées. Lance « Vérifier l’atelier » : '
     + 'd’ici là, les cases à cocher des commandes ne sont pas mises à jour.');
   let ecrites = 0, sautees = 0;
@@ -1039,6 +1048,11 @@ function cdgSurEditionACommander_(ss, plage, aujourdhui, valeur, ancien) {
     }
     return cdgSousVerrou_(() => { cdgCalculer_(ss, aujourdhui); return 'calcul'; });
   }
+  // (planning 1.32) une frappe dans le bloc « SUITES À DONNER » (au-dessus du titre de PORTES)
+  // Seule une case d'une ligne de question, qui dit bien ce qui a été tapé, est une réponse. Tout le reste (un geste des listes dont
+  // la ligne vient de descendre parce que le bloc est arrivé, plusieurs cases d'un coup) suit le chemin des listes, qui rattrape les cases.
+  const dansBloc = page.titres[0] > 1 && l - 1 < page.titres[0];
+  if (dansBloc && cdSuiteGeste_(page, plage, valeur)) return cdgSurSuite_(ss, sh, page, plage, aujourdhui, valeur);
   const dit = seule && valeur !== undefined && valeur !== null ? plTexte_(valeur) : null, lire = (i, k) => plTexte_((page.v[i] || [])[k]);
   const conforme = dit === null || c > CD_B.cols || dit.toUpperCase() === lire(l - 1, c - 1).toUpperCase(), plus = page.plus;
   if (plus > -1 && nl === 1) {
@@ -1091,7 +1105,13 @@ function cdgSurEditionACommander_(ss, plage, aujourdhui, valeur, ancien) {
     }
     // la case ne dit déjà plus ce qui a été tapé (un calcul parti juste avant) et rien n'a été pris : le dire, plutôt que de se taire
     if (!conforme && fait === 'calcul') messages.push('La liste était en cours de mise à jour : ' + (dit.toUpperCase() === 'TRUE' ? 'recoche la case.' : 'refais ton geste.'));
-    cdgCalculer_(ss, aujourdhui, retiree ? { decocher: true } : undefined);
+    // (1.32) plusieurs cases du bloc « SUITES À DONNER » changées d'un coup : aucune n'est prise, celles des questions ouvertes sont décochées
+    const plusieurs = dansBloc && !seule && c <= CD_S.rien + 1 && !!page.suites;
+    if (plusieurs) messages.push(CD_SUITES_DEBUT + ' : coche une seule case à la fois. Rien n’est fait.');
+    const options = {};
+    if (retiree) options.decocher = true;
+    if (plusieurs) options.suiteDecocher = '*';
+    cdgCalculer_(ss, aujourdhui, options);
     cdgDire_(ss, messages.join('\n'));
     return fait;
   });
@@ -1128,8 +1148,9 @@ function cdPage_(v) {
   if (plus < 0 && fin + 1 < v.length && !t(fin + 1, 0) && saisie(fin + 1)) plus = fin + 1;
   // suite : la première ligne sous les listes et la ligne « ➕ » (vidée, elle compte encore) ; rien n'y est jamais touché
   const vide = i => i < v.length && v[i].every(x => !plTexte_(x));
-  return { titres: titres, entetes: entetes, plus: plus, suite: plus > -1 ? plus + 1 : fin + (vide(fin + 1) ? 2 : 1), listes: entetes.map((e, k) => ({ debut: e + 1, fin: k < 2 ? titres[k + 1] : plus })),
-    saine: titres[0] === 1 && entetes.every((e, k) => e === titres[k] + 1) && titres[1] >= entetes[0] + 2 && titres[2] >= entetes[1] + 2 && plus > entetes[2] };
+  const suites = cdSuitesBloc_(v, titres[0]);      // (1.32) le bloc « SUITES À DONNER », s'il est là
+  return { titres: titres, entetes: entetes, suites: suites, plus: plus, suite: plus > -1 ? plus + 1 : fin + (vide(fin + 1) ? 2 : 1), listes: entetes.map((e, k) => ({ debut: e + 1, fin: k < 2 ? titres[k + 1] : plus })),
+    saine: (titres[0] === 1 || !!suites) && entetes.every((e, k) => e === titres[k] + 1) && titres[1] >= entetes[0] + 2 && titres[2] >= entetes[1] + 2 && plus > entetes[2] };
 }
 function cdgLirePage_(sh) {
   if (sh.getMaxColumns() < CD_B.cols) return null;
@@ -1219,6 +1240,12 @@ function cdSaisieEnCours_(page) {
 }
 function cdgDessiner_(ss, sh, r, compact, seul) {
   let page = cdgLirePage_(sh), signeFait = false;
+  // (planning 1.32) les questions « SUITES À DONNER », au-dessus des listes : écrites d'abord, puis la page est relue. Comme pour
+  // les listes, le passage des 10 minutes ne déplace aucune ligne tant que la ligne « ➕ » est occupée.
+  if (page && (seul || compact || !cdSaisieEnCours_(page))) {
+    try { if (cdgSuites_(ss, sh, page, r, compact)) { SpreadsheetApp.flush(); page = cdgLirePage_(sh); } }
+    catch (err) { console.error('À COMMANDER, suites à donner :', err && err.message); page = cdgLirePage_(sh); }
+  }
   for (let essai = 0; essai < 3 && page; essai++) {
     if (!signeFait && page.plus > -1) {
       const signe = plTexte_(page.v[page.plus][0]);
@@ -1237,6 +1264,8 @@ function cdgDessiner_(ss, sh, r, compact, seul) {
       const m = cdModele_(relue);
       cdgEcrirePage_(ss, sh, [0, 1, 2].map(k => cdLignesVoulues_(k, k < 2 ? m.series[k] : m.bons, r, true)), m.plus, relue.suite, CD_B.cols);
       SpreadsheetApp.flush();
+      // (1.32) la page refaite commence à la ligne 2 : le bloc des suites, s'il y en a, est reposé au-dessus
+      try { const p2 = cdgLirePage_(sh); if (p2 && cdgSuites_(ss, sh, p2, r, true)) SpreadsheetApp.flush(); } catch (err) { console.error('À COMMANDER, suites à donner :', err && err.message); }
       return { ecrites: 1 };
     }
     // de bas en haut : ce qui s'insère dans une liste ne change pas la place de celles du dessus
@@ -1316,7 +1345,7 @@ function cdModele_(page) {
   page.v.slice(0, page.plus > -1 ? page.plus : page.suite).forEach((v, i) => {
     const t = [0, 1, 2].filter(n => i > 0 && (page.titres[n] === i || page.entetes[n] === i))[0];
     if (t !== undefined) { k = t; return; }
-    if (!i) return;
+    if (!i || (page.titres[0] > 1 && i < page.titres[0])) return;      // (1.32) le bloc « SUITES À DONNER » n'est pas une liste
     // (1.30) une saisie libre rangée dans PORTES ou VITRAGES reste une ligne de sa liste
     if (k < 2 && cdLibreLu_(v)) m.series[k].push(v); else if (cdBonLu_(v)) m.bons.push(v); else if (k < 2 && srLireNumero_(v[CD_A.numero])) m.series[k].push(v);
   });
@@ -1544,6 +1573,8 @@ function cdgDispositionAvant_(ss) {
   const sh = ss.getSheetByName(CD_ONGLETS.aCommander), non = message => ({ fait: false, message: message + ' Rien n’a été changé.' });
   if (!sh || (!cdgLirePage_(sh) && plTexte_(sh.getRange(CD_L.ligEntetes, 1).getValue()) !== CD_A_COMMANDEE)) return non('L’onglet ' + CD_ONGLETS.aCommander + ' n’est pas reconnu.');
   return cdgSousVerrouDessin_(() => {
+    // (1.32) le bloc « SUITES À DONNER » est retiré d'abord : la disposition d'avant ne le connaît pas (les questions restent dans SÉRIES)
+    try { const p0 = cdgLirePage_(sh); if (p0 && p0.suites && cdgSuites_(ss, sh, p0, { suites: { ouvertes: [], reponses: {} } }, true)) SpreadsheetApp.flush(); } catch (err) { console.error('À COMMANDER, suites à donner :', err && err.message); }
     const la = cdgLirePage_(sh), m = la ? cdModele_(la) : cdgLireAvant_(sh), voulue = cdFormules_().bons, L = cdListes_()[0].listes, large = CD_AVANT.cols;
     if (sh.getMaxColumns() < large) sh.insertColumnsAfter(sh.getMaxColumns(), large - sh.getMaxColumns());
     const formule = sh.getRange(CD_L.ligFormule, CD_AVANT.formule), regles = sh.getConditionalFormatRules(), rouge = regles.some(r => cdgFormuleNormale_(cdgFormuleRegle_(r)) === CD_AVANT.rouge);
@@ -2146,4 +2177,204 @@ function cdgVerifier_(ss, aujourdhui) {
   return { ecrites: r.ecrites, masquees: r.masquees, posees: 0, remarques: remarques, resume: 'Commandes : ' + b.nb + ' ligne(s), ' + r.ecrites + ' cellule(s) mise(s) à jour, ' + r.masquees
     + ' ligne(s) ancienne(s) masquée(s)' + (rangement && rangement.rangees && !rangement.pourquoi ? ', ' + rangement.rangees + ' ligne(s) rangée(s) (les commandes passées en haut, puis celles à commander, les reçues, les annulées)' : '')
     + '. À commander — ' + cdResume_(r.aCommander) + ' ; bons prêts, pas partis : ' + b.bons + '.' };
+}
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.32 (demande de Franck du 18/12/2026) — « SUITES À DONNER », EN HAUT DE À COMMANDER
+// Une frappe ne peut pas ouvrir de fenêtre Oui / Non (règle de Google) : la question est une LIGNE, avec trois cases.
+//   ligne 2 : le titre ; ligne 3 : les en-têtes ; puis une ligne par question ; puis une ligne blanche ; puis PORTES À COMMANDER.
+// Le bloc n'existe que s'il y a une question : ses lignes entières sont insérées ou retirées, tout le reste descend ou remonte
+// (la ligne « ➕ » avec ce qui y est tapé). La source est la colonne AI de SÉRIES (Series.gs) : ce bloc n'en est qu'une copie.
+// PENDANT LA JOURNÉE une ligne répondue reste, grisée, avec « ✓ … » ; AUX MOMENTS CALMES elle s'en va.
+// ══════════════════════════════════════════════════════════
+// v = l'onglet lu depuis la ligne 1 ; t0 = le rang du titre de PORTES. Rend { debut, fin } (les lignes de questions, fin non comprise), ou null.
+function cdSuitesBloc_(v, t0) {
+  const t = (i, k) => plTexte_((v[i] || [])[k]);
+  if (t0 < 5 || t(1, 0).indexOf(CD_SUITES_DEBUT) !== 0 || t(2, CD_S.suite) !== CD_SUITES_ENTETES[CD_S.suite] || t(2, CD_S.numero) !== CD_SUITES_ENTETES[CD_S.numero]) return null;
+  if (!(v[t0 - 1] || []).every(x => x === '' || x === null || x === undefined)) return null;
+  for (let i = 3; i < t0 - 1; i++) if (!t(i, CD_S.numero)) return null;
+  return { debut: 3, fin: t0 - 1 };
+}
+function cdSuiteLigne_(x) {
+  const v = new Array(CD_S.cols).fill('');
+  v[CD_S.serie] = false; v[CD_S.commande] = false; v[CD_S.rien] = false;
+  v[CD_S.quoi] = x.numero + ' — ' + x.chantier + (x.precision ? ' — ' + x.precision : '') + ' (' + x.type + ')';
+  v[CD_S.suite] = x.vers + (x.qte ? ' — qté ' + x.qte : '');
+  v[CD_S.remarque] = x.faiteLe ? 'faite le ' + plJjmm_(x.faiteLe) : 'faite';
+  v[CD_S.numero] = x.numero;
+  return { v: v, c: CD_ORANGE, cases: 3 };
+}
+function cdSuiteVide_() { const v = new Array(CD_S.cols).fill(''); v[CD_S.quoi] = CD_AUCUNE; v[CD_S.numero] = CD_S_VIDE; return { v: v, c: '#000000', cases: 0 }; }
+// Les lignes voulues. avant = les lignes affichées ; suites = srSuitesVues_ (+ decocher : le numéro dont le geste vient d'être traité).
+// Pendant la journée, une case que Franck vient de cocher reste cochée (son geste la prendra) et rien ne change de place.
+function cdSuitesVoulues_(avant, suites, compact) {
+  const ouvertes = {};
+  suites.ouvertes.forEach(x => { ouvertes[x.numero] = x; });
+  if (compact) return suites.ouvertes.map(cdSuiteLigne_);
+  const lignes = [], vues = {}, dit = { serie: 'série prévue créée', commande: 'ligne à commander créée (dans ' + CD_ONGLETS.commandes + ')', rien: 'rien à faire', autre: 'déjà répondu' };
+  (avant || []).forEach(a => {
+    const numero = plTexte_(a[CD_S.numero]);
+    if (!numero || numero === CD_S_VIDE || vues[numero]) return;
+    vues[numero] = true;
+    if (ouvertes[numero]) {
+      const y = cdSuiteLigne_(ouvertes[numero]);
+      if (suites.decocher !== numero && suites.decocher !== '*') [CD_S.serie, CD_S.commande, CD_S.rien].forEach(k => { if (a[k] === true) y.v[k] = true; });
+      lignes.push(y); return;
+    }
+    const s = suites.reponses[numero], v = new Array(CD_S.cols).fill('');
+    v[CD_S.serie] = !!s && s.quoi === 'serie'; v[CD_S.commande] = !!s && s.quoi === 'commande'; v[CD_S.rien] = !!s && s.quoi === 'rien';
+    v[CD_S.quoi] = plTexte_(a[CD_S.quoi]); v[CD_S.suite] = plTexte_(a[CD_S.suite]); v[CD_S.numero] = numero;
+    v[CD_S.remarque] = '✓ ' + (s ? dit[s.quoi] || dit.autre : 'plus à demander');
+    lignes.push({ v: v, c: SR_GRIS, cases: 3 });
+  });
+  suites.ouvertes.forEach(x => { if (!vues[x.numero]) lignes.push(cdSuiteLigne_(x)); });
+  return lignes;
+}
+// Le bloc est mis d'accord avec SÉRIES. page = la page lue à l'instant. Rend vrai si quelque chose a été écrit (la page est à relire).
+// Un bloc abîmé (un titre effacé, une ligne glissée dedans) n'est pas touché ici : la page entière est refaite, puis il est reposé.
+function cdgSuites_(ss, sh, page, r, compact) {
+  if (!page || !r || !r.suites) return false;
+  const t0 = page.titres[0];
+  if (t0 < 1 || (t0 > 1 && !page.suites)) return false;
+  const avant = page.suites ? page.v.slice(page.suites.debut, page.suites.fin) : [], voulues = cdSuitesVoulues_(avant, r.suites, compact);
+  // juste avant d'insérer ou de retirer des lignes : la colonne A, de la ligne 2 au titre de PORTES, est-elle encore celle qui a été lue ?
+  // (un autre calcul — la publication n'a pas le même verrou — a pu retirer ou poser le bloc entre-temps : on ne touche alors à rien)
+  const tel = () => sh.getRange(2, 1, t0, 1).getValues().every((x, i) => cdgBrut_(x[0]) === cdgBrut_((page.v[i + 1] || [])[0]));
+  const nc = sh.getLastColumn(), aDroite = (ligne, n) => nc > CD_S.cols && sh.getRange(ligne, CD_S.cols + 1, n, nc - CD_S.cols).getValues().some(l => l.some(x => plTexte_(x)));
+  if (!voulues.length) {
+    if (!page.suites) return false;
+    // plus aucune question : le bloc entier s'en va (titre, en-têtes, lignes, ligne blanche) — sauf si une note est écrite à sa droite
+    if (!aDroite(2, t0 - 1)) { if (!tel()) return false; sh.deleteRows(2, t0 - 1); return true; }
+    voulues.push(cdSuiteVide_());
+  }
+  let couleurs = [];
+  if (avant.length) { try { couleurs = sh.getRange(page.suites.debut + 1, 1 + CD_S.quoi, avant.length, 1).getFontColors().map(x => x[0]); } catch (err) { couleurs = []; } }
+  if (page.suites && !compact && voulues.length === avant.length && plTexte_(page.v[1][0]) === CD_SUITES_TITRE
+    && voulues.every((y, i) => cdMeme_({ v: avant[i], c: couleurs[i] || null }, y))) return false;
+  if (!tel()) return false;
+  if (!page.suites) sh.insertRowsBefore(2, voulues.length + 3);
+  else if (voulues.length > avant.length) sh.insertRowsBefore(page.suites.fin + 1, voulues.length - avant.length);      // juste au-dessus de la ligne blanche
+  else if (voulues.length < avant.length) {
+    const de = page.suites.debut + 1 + voulues.length, trop = avant.length - voulues.length;
+    if (!aDroite(de, trop)) sh.deleteRows(de, trop); else while (voulues.length < avant.length) voulues.push(cdSuiteVide_());
+  }
+  const n = voulues.length, zone = sh.getRange(2, 1, n + 3, CD_S.cols), vide = new Array(CD_S.cols).fill('');
+  const lignes = [[CD_SUITES_TITRE].concat(vide.slice(1)), CD_SUITES_ENTETES.slice()].concat(voulues.map(y => y.v.map(cdgSur_))).concat([vide.slice()]);
+  zone.clearDataValidations(); zone.clearNote();
+  zone.setBackground(null); zone.setFontColor('#000000'); zone.setFontWeight('normal'); zone.setHorizontalAlignment(null);
+  zone.setNumberFormats(lignes.map(v => v.map(x => (typeof x === 'boolean' ? 'General' : '@'))));
+  // les lignes à cases sont toujours en haut (les lignes « (aucune) » sont ajoutées à la fin)
+  const avec = voulues.filter(y => y.cases).length;
+  if (avec) sh.getRange(4, 1, avec, 3).insertCheckboxes();
+  zone.setValues(lignes);
+  sh.getRange(2, 1).setFontWeight('bold');
+  sh.getRange(3, 1, 1, CD_S.cols).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE);
+  const corps = sh.getRange(4, 1, n, CD_S.cols);
+  corps.setFontColors(voulues.map(y => y.v.map(() => y.c || '#000000')));
+  corps.setBackgrounds(voulues.map(y => y.v.map(() => (y.c === CD_ORANGE ? CD_ORANGE_FOND : null))));
+  sh.getRange(3, 1 + CD_S.serie).setNote('Une série PRÉVUE (sans numéro, pas placée) est créée dans ' + SR_ONGLETS.series + ', dans le type de la colonne « Suite », avec le chantier, la désignation, le conducteur, la quantité et le délai de la série faite. Tu la places et tu la lances (ok dans sa case « N° ») quand tu veux.');
+  sh.getRange(3, 1 + CD_S.commande).setNote('Une ligne « à commander » est créée dans ' + CD_ONGLETS.commandes + ' (famille ' + CD_FAM.portes + ', sans « Commandée le »). Elle apparaît plus bas, en violet, dans PORTES À COMMANDER (ou dans la remarque de la série faite, si celle-ci est déjà dans cette liste).');
+  sh.getRange(3, 1 + CD_S.rien).setNote('Rien n’est créé : tu t’en occupes autrement. Décochée le jour même (tant que la ligne grisée est là), la question revient.');
+  return true;
+}
+// La frappe est-elle une réponse ? Une seule case (A, B ou C) d'une ligne de question, qui dit bien ce qui a été tapé.
+function cdSuiteGeste_(page, plage, valeur) {
+  if (plage.getNumRows() !== 1 || plage.getNumColumns() !== 1 || !page.suites) return false;
+  const l = plage.getRow(), k = plage.getColumn() - 1, v = page.v[l - 1] || [], numero = plTexte_(v[CD_S.numero]);
+  if (l - 1 < page.suites.debut || l - 1 >= page.suites.fin || k > CD_S.rien || typeof v[k] !== 'boolean' || !numero || numero === CD_S_VIDE) return false;
+  return valeur === undefined || valeur === null || plTexte_(valeur).toUpperCase() === String(v[k]).toUpperCase();
+}
+// Les cases cochées des trois listes, relues et prises (l'appelant tient le verrou du document). Rend ce qui a été fait, ou ''.
+function cdgRattraperCoches_(ss, sh, aujourdhui, messages) {
+  let fait = '', la = cdgLirePage_(sh);
+  if (la && !la.saine) { cdgCalculer_(ss, aujourdhui); la = cdgLirePage_(sh); }
+  if (!la || !la.saine) return fait;
+  const etat = cdgEtat_(ss, aujourdhui);
+  if (etat) { const x = cdgCochesACommander_(ss, sh, la, etat, aujourdhui, messages); if (x) fait = x; }
+  [0, 1].forEach(n => { const x = cdgCochesBons_(ss, sh, la, aujourdhui, messages, n); if (x) fait = x; });
+  const x = cdgCochesBons_(ss, sh, la, aujourdhui, messages);
+  return x || fait;
+}
+// Une frappe dans le bloc. Seule une case (A, B ou C) d'une ligne de question est un geste ; le reste est remis par le calcul.
+function cdgSurSuite_(ss, sh, page, plage, aujourdhui, valeur) {
+  const l = plage.getRow(), k = plage.getColumn() - 1, seule = plage.getNumRows() === 1 && plage.getNumColumns() === 1;
+  const b = page.suites, v = page.v[l - 1] || [], surLigne = !!b && l - 1 >= b.debut && l - 1 < b.fin && typeof v[k] === 'boolean' && k <= CD_S.rien;
+  const numero = seule && surLigne ? plTexte_(v[CD_S.numero]) : '';
+  const dit = seule && valeur !== undefined && valeur !== null ? plTexte_(valeur).toUpperCase() : null, conforme = dit === null || dit === String(v[k]).toUpperCase();
+  return cdgSousVerrou_(() => {
+    let message = '', fait = 'calcul';
+    if (numero && numero !== CD_S_VIDE) {
+      if (!conforme) message = 'La liste était en cours de mise à jour : refais ton geste.';
+      else {
+        let x = null;
+        try { x = cdgSousVerrouCreation_(() => cdgRepondreSuite_(ss, numero, ['serie', 'commande', 'rien'][k], v[k] === true, aujourdhui)); }
+        catch (err) { console.error('À COMMANDER, suite à donner :', err && err.message); x = { fait: 'erreur', message: 'La réponse n’a pas pu être prise (' + String(err && err.message).slice(0, 80) + ') : vérifie ' + SR_ONGLETS.series + ' et ' + CD_ONGLETS.commandes + ' avant de recocher.' }; }
+        if (!x) message = 'Une série ou une commande est en train d’être créée : rien n’a été fait. Refais ton geste dans une minute.';
+        else { message = x.message; fait = x.fait; }
+        if (x && x.fait === 'rien') {
+          const m = [], pris = cdgRattraperCoches_(ss, sh, aujourdhui, m);
+          if (pris) { fait = pris; message = m.join('\n'); } else message = 'La liste était en cours de mise à jour : refais ton geste.';
+        }
+      }
+    }
+    try { cdgCalculer_(ss, aujourdhui, numero ? { suiteDecocher: numero } : undefined); } catch (err) { console.error('À COMMANDER, suite à donner, calcul :', err && err.message); }
+    cdgDire_(ss, message);
+    return fait;
+  });
+}
+// La réponse de Franck pour la série « numero » : quoi = 'serie' | 'commande' | 'rien' ; coche = la case vient d'être cochée (sinon décochée).
+// SÉRIES est relu à l'instant, la série retrouvée par son numéro. L'appelant tient le verrou du SCRIPT (celui des créations et du
+// rangement de SÉRIES : aucune ligne ne change de place pendant ce temps). On CRÉE d'abord, on note la réponse ensuite : coupé entre
+// les deux, la question reste posée et un deuxième geste ne crée rien en double (la série prévue est refusée, la commande est reconnue).
+function cdgRepondreSuite_(ss, numero, quoi, coche, aujourdhui) {
+  const reg = srgRegistre_(ss), non = m => ({ fait: 'refus', message: m });
+  if (!reg || !reg.aSuite) return non('La colonne « ' + SR_SUITE_TITRE + ' » n’est pas posée dans ' + SR_ONGLETS.series + ' : lance « Vérifier l’atelier ». Rien n’est fait.');
+  // la ligne de la série : celle qui porte la question si le numéro est écrit deux fois dans SÉRIES
+  const meme = r => { const lu = srLireNumero_(r[SR_C.numero - 1]); return !!lu && !lu.reste && lu.numero === numero; };
+  let i = reg.lignes.findIndex((r, k) => meme(r) && (srSuiteLue_(reg.suites[k]) || {}).quoi === 'aDemander');
+  if (i < 0) i = reg.lignes.findIndex(meme);
+  if (i < 0) return non(numero + ' n’est plus dans ' + SR_ONGLETS.series + ' : rien n’est fait.');
+  // la réponse est écrite sur la ligne relue à l'instant : si elle ne porte plus ce numéro (un rangement est passé), rien n'est écrit
+  const s = srSuiteLue_(reg.suites[i]), noter = t => {
+    const lu = srLireNumero_(reg.sh.getRange(i + 2, SR_C.numero).getValue());
+    if (!lu || lu.numero !== numero) throw new Error(SR_ONGLETS.series + ' a bougé pendant la réponse');
+    reg.sh.getRange(i + 2, SR_U.suite).setNumberFormat('@').setValue(t);
+  };
+  if (!coche) {
+    if (s && s.quoi === 'rien' && quoi === 'rien' && s.le === aujourdhui) { noter(srSuiteTexte_('aDemander', s.vers, '')); return { fait: 'rouverte', message: numero + ' : la question de la suite « ' + s.vers + ' » est de nouveau posée.' }; }
+    if (s && s.quoi === 'rien' && quoi === 'rien') return non(numero + ' : « Rien » a été répondu un autre jour. Pour reposer la question : dans ' + SR_ONGLETS.series + ', colonne « ' + SR_SUITE_TITRE + ' », écris « ' + srSuiteTexte_('aDemander', s.vers, '') + ' » (la question revient ici dans les 10 minutes).');
+    if (s && s.quoi === 'serie' && quoi === 'serie') return non(numero + ' : la série prévue « ' + s.vers + ' » est déjà créée. Pour l’annuler : efface sa case « N° » dans PRÉVISION ATELIER.');
+    if (s && s.quoi === 'commande' && quoi === 'commande') return non(numero + ' : la commande « ' + s.vers + ' » est déjà créée. Pour l’annuler : coche « Annulée » sur sa ligne, dans ' + CD_ONGLETS.commandes + '.');
+    return { fait: 'rien', message: '' };
+  }
+  if (!s || s.quoi !== 'aDemander') return non(numero + ' : la suite a déjà sa réponse (« ' + (plTexte_(reg.suites[i]) || 'case vide') + ' » dans ' + SR_ONGLETS.series + '). Rien n’est créé.');
+  const x = srSuitesVues_(reg).ouvertes.filter(o => o.numero === numero)[0];
+  if (!x) return non(numero + ' est annulée : rien n’est créé.');
+  if (quoi === 'rien') { noter(srSuiteTexte_('rien', s.vers, aujourdhui)); return { fait: 'rien noté', message: numero + ' : rien à faire pour « ' + s.vers + ' », c’est noté. Pour revenir en arrière aujourd’hui : décoche la case, tant que la ligne grisée est là.' }; }
+  if (!plTexte_(x.chantier)) return non(numero + ' n’a pas de chantier dans ' + SR_ONGLETS.series + ' : écris-le, puis recoche. Rien n’est créé.');
+  // le type suivant doit être dans la liste des types : rien n'est inventé
+  const type = srgReglages_(ss).types.filter(t => plNorm_(t.type) === plNorm_(s.vers))[0];
+  if (quoi === 'serie') {
+    if (!type) return non('Le type « ' + s.vers + ' » n’est pas dans la liste des types de ' + SR_ONGLETS.reglages + ' (colonne E) : ajoute-le, puis recoche. Rien n’est créé.');
+    if (typeof pagCreerSerie_ !== 'function') return non('Ce geste se fait dans le planning : rien n’est créé.');
+    const b = new Array(Math.max(PA_G.colCdt, PA_G.colChantier, PA_G.colType, PA_G.colDesignation, PA_G.colDelai, PA_G.colQte, PA_G.colHeures)).fill('');
+    b[PA_G.colChantier - 1] = x.chantier; b[PA_G.colType - 1] = type.type; b[PA_G.colDesignation - 1] = x.precision;
+    b[PA_G.colDelai - 1] = /^\d{4}-S\d{2}$/.test(x.semaine) ? x.semaine : ''; b[PA_G.colQte - 1] = x.qte; b[PA_G.colCdt - 1] = x.cdt;
+    const c = pagCreerSerie_(ss, b, aujourdhui, { prevue: true, chantierExact: true });
+    if (!c.ok) return non('Série « ' + type.type + ' » pas créée : ' + c.message + ' La question reste posée (coche « Rien » si cette série existe déjà).');
+    noter(srSuiteTexte_('serie', type.type, aujourdhui));
+    try { if (typeof pagMarquer_ === 'function') pagMarquer_(ss); } catch (err) { /* la grille sera refaite au passage suivant */ }
+    return { fait: 'série créée', message: c.message + ' Elle arrive dans PRÉVISION ATELIER dans les 10 minutes, ou à ta prochaine frappe dans la grille.'
+      + (plTexte_(x.semaine) && !/^\d{4}-S\d{2}$/.test(x.semaine) ? ' Elle n’a pas de délai : celui de ' + numero + ' n’est pas lisible.' : '') };
+  }
+  // la ligne « à commander » : une saisie libre de la famille Portes, qui porte le numéro de la série faite
+  const v = new Array(CD_B.cols).fill(''), co = cdgOnglet_(ss);
+  v[CD_B.famille] = CD_FAM.portes; v[CD_B.chantier] = x.chantier; v[CD_B.series] = numero;
+  v[CD_B.resume] = s.vers + (x.precision ? ' — ' + x.precision : '') + (x.qte ? ' — qté ' + x.qte : '');
+  const deja = co ? cdgLire_(co).findIndex(l => !plTexte_(l[CD_C.commandeeLe - 1]) && !cdVrai_(l[CD_C.annulee - 1]) && plNorm_(l[CD_C.famille - 1]) === plNorm_(CD_FAM.portes)
+    && plNorm_(l[CD_C.resume - 1]) === plNorm_(v[CD_B.resume]) && cdSeries_(l[CD_C.series - 1]).numeros.indexOf(numero) > -1) : -1;
+  if (deja > -1) { noter(srSuiteTexte_('commande', s.vers, aujourdhui)); return { fait: 'commande déjà là', message: numero + ' : cette ligne à commander existe déjà (' + CD_ONGLETS.commandes + ', ligne ' + (deja + 2) + '). Rien n’est créé en double.' }; }
+  const c = cdgCreerLibre_(ss, v, aujourdhui);
+  if (!c.ok) return non(c.message + ' La question reste posée.');
+  noter(srSuiteTexte_('commande', s.vers, aujourdhui));
+  return { fait: 'commande créée', message: c.message };
 }

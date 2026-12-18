@@ -269,8 +269,18 @@ function plgSurEditionSeries_(ss, plage, valeur) {
       v.forEach((r, i) => { if (ouverts.indexOf(plNorm_(r[0])) > -1 && srIso_(r[SR_C.faiteLe - SR_C.etat])) sh.getRange(d + i, SR_C.faiteLe).clearContent(); });
     } catch (err) { console.error('séries, état rouvert :', err && err.message); }
   }
+  // (planning 1.32) FRANCK vient de noter une série faite (ou de la rouvrir) : la question de sa suite est posée une fois (ou retirée)
+  let suites = [];
+  if ((c1 <= SR_C.faiteLe && c2 >= SR_C.faiteLe) || (c1 <= SR_C.etat && c2 >= SR_C.etat)) {
+    try {
+      if (l2 - l1 >= 50) {
+        if (srgSuitesRegles_(ss).regles.length) suites.push('Plus de 50 lignes changées d’un coup : la suite des séries faites n’est pas proposée. Pour l’avoir, efface et retape « Faite le » sur la série.');
+      } else { const touchees = []; for (let l = Math.max(l1, 2); l <= l2; l++) touchees.push(l); SpreadsheetApp.flush(); suites = srgSuitesGeste_(ss, plage.getSheet(), touchees); }
+    } catch (err) { console.error('séries, suite d’une série faite :', err && err.message); }
+  }
   plgCalculerSeries_(ss, plgAujourdhui_());
   try { cdgCalculer_(ss, plgAujourdhui_()); } catch (err) { console.error('commandes :', err && err.message); }
+  if (suites.length) cdgDire_(ss, suites.join('\n'));
   return 'fait';
 }
 // Lot 17 : une frappe dans les réglages de la prévision (colonnes M à U de RÉGLAGES ATELIER, sous les titres)
@@ -1064,7 +1074,7 @@ function plgVerifierAtelier_(ss) {
   } catch (err) { installe.push('⚠ Le rangement de ' + SR_ONGLETS.series + ' a échoué (' + String(err && err.message).slice(0, 100) + ').'); }
   const reglages = srgReglages_(ss);
   const r = srgCalculer_(ss, plgAujourdhui_(), { masquer: true, force: true });
-  const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);
+  const remarques = installe.concat(reglages.problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(srgSuitesRegles_(ss).problemes.map(p => 'RÉGLAGES ATELIER : ' + p + '.')).concat(r.remarques);
   // (planning 1.12) LA GRILLE DIT-ELLE TOUTES LES SÉRIES DE SÉRIES ? Contrôlé après le dessin, et dit EN TÊTE du message (les
   // remarques au-delà de la 25e ne sont pas affichées) ; puis la dernière panne du programme de publication, s'il y en a une.
   let fermees = [];

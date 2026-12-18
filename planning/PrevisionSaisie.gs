@@ -377,7 +377,7 @@ function pagOuverture_(ss, aujourdhui) {
 //            effacé → la série est rouverte (« à planifier » ; le calcul retrouve ensuite son état).
 // cellules = [{ numero, colonne (de la grille), valeur }]. Rend { faits, refus: [texte] }. La ligne de SÉRIES est relue avant d'être écrite.
 function pagSaisieGauche_(ss, cellules, aujourdhui) {
-  const reg = srgRegistre_(ss), refus = [], faites = [];
+  const reg = srgRegistre_(ss), refus = [], faites = [], touchees = [];      // touchees (1.32) : les lignes de SÉRIES dont « Faite » vient de changer
   let faits = 0;
   if (!reg) return { faits: 0, refus: ['le registre ' + SR_ONGLETS.series + ' est introuvable'] };
   const ligneDe = {};
@@ -431,10 +431,10 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       if (iso === '') {
         reg.sh.getRange(ligne, colF).clearContent();
         if (plNorm_(reg.sh.getRange(ligne, SR_C.etat).getValue()) === plNorm_(SR_ETATS.faite)) poser(SR_C.etat, SR_ETATS.aPlanifier);
-        faits++; return;
+        touchees.push(ligne); faits++; return;
       }
       const p = iso.split('-').map(Number);
-      poser(colF, new Date(p[0], p[1] - 1, p[2]), 'dd/MM/yyyy'); faits++; faites.push(x.numero);
+      poser(colF, new Date(p[0], p[1] - 1, p[2]), 'dd/MM/yyyy'); faits++; faites.push(x.numero); touchees.push(ligne);
     } else if (x.colonne === PA_G.colDesignation) {
       if (reg.sh.getMaxColumns() < SR_P.precision || plNorm_(reg.sh.getRange(1, SR_P.precision).getValue()).indexOf('precision') !== 0) { refus.push(x.numero + ' : la colonne « Précision » n’est pas installée dans ' + SR_ONGLETS.series + ' (menu « Installer les séries d’atelier »)'); return; }
       if (Object.prototype.toString.call(x.valeur) === '[object Date]') { refus.push(x.numero + ' : la précision a été lue comme une date ; écris-la en toutes lettres (exemple : Bât. B, 2e étage)'); return; }
@@ -444,7 +444,10 @@ function pagSaisieGauche_(ss, cellules, aujourdhui) {
       poser(SR_P.precision, paPrecisionTapee_(reg.sh.getRange(ligne, SR_C.type).getValue(), x.valeur), '@'); faits++;
     }
   });
-  return { faits: faits, refus: refus, faites: faites };
+  // (planning 1.32) la suite d'une série que Franck vient de noter faite (ou de rouvrir) : demandée une fois, en haut de À COMMANDER
+  let suites = [];
+  if (touchees.length) { try { SpreadsheetApp.flush(); suites = srgSuitesGeste_(ss, reg.sh, touchees); } catch (err) { console.error('prévision atelier, suite d’une série faite :', err && err.message); } }
+  return { faits: faits, refus: refus, faites: faites, suites: suites };
 }
 // ══════════════════════════════════════════════════════════
 // (planning 1.11) UNE NOUVELLE SÉRIE TAPÉE DANS LA GRILLE. La ligne « ➕ » est un BROUILLON : rien n'est créé tant que « ok » n'est
@@ -474,11 +477,13 @@ function pagCreerSerie_(ss, b, aujourdhui, o) {
   // (planning 1.14, demande de Franck du 15/12/2026) LE NUMÉRO DU CHANTIER, comme dans les semaines : « 395 » seul, ou « 395 » suivi
   // de n'importe quel texte (« 395 CAP WEST — TALMONT », choisi dans la liste) désigne le chantier 395. Un numéro seul qui n'est pas
   // dans la liste est refusé (une faute de frappe, pas un SAV) ; un numéro en double dans LISTES aussi (lequel ?).
-  const tapeNum = /^(\d+)(?:\s|$)/.exec(brutChantier.trim()), parNumero = tapeNum ? chantiersListe.filter(c => plNorm_(c.numero) === plNorm_(tapeNum[1])) : [];
+  const exact = !!(o && o.chantierExact);      // (1.32) le nom vient de SÉRIES : il n'est ni deviné ni lu comme un numéro
+  const tapeNum = exact ? null : /^(\d+)(?:\s|$)/.exec(brutChantier.trim()), parNumero = tapeNum ? chantiersListe.filter(c => plNorm_(c.numero) === plNorm_(tapeNum[1])) : [];
   if (parNumero.length > 1) return refus('le numéro de chantier ' + tapeNum[1] + ' est en double dans l’onglet ' + PL_ONGLETS.listes + ' : écris le nom du chantier.');
   if (tapeNum && !parNumero.length && /^\d+$/.test(brutChantier.trim())) return refus('le chantier n° ' + tapeNum[1] + ' n’est pas dans la liste des chantiers (onglet ' + PL_ONGLETS.listes + ').');
   let chantier = parNumero.length === 1 ? { valeur: parNumero[0].nom }
     : choisir(brutChantier, chantiersListe.map(c => ({ valeur: c.nom, cles: [plNorm_(c.nom), plNorm_(c.court), plNorm_(c.numero + ' ' + c.nom)].filter(Boolean) })), 'chantiers (onglet ' + PL_ONGLETS.listes + ')');
+  if (exact && !chantiersListe.some(c => plNorm_(c.nom) === plNorm_(brutChantier))) chantier = { erreur: 'hors liste' };
   // (planning 1.12) UN CHANTIER HORS LISTE (un SAV, un travail ponctuel) est accepté tel qu'il est tapé, sans numéro de chantier : un
   // petit avertissement, pas de refus. Seul un texte qui correspond à PLUSIEURS chantiers de la liste est refusé (lequel ?).
   let horsListe = false;
@@ -749,7 +754,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
     // Qté et Cdt ne changent aucun calcul : sans recalcul du tout. Jusqu'à 3 tours tant qu'il reste du temps (30 s par frappe).
     const traiterGauche = premiere => {
       let liste = premiere, tours = 0;
-      const bilanG = { faits: 0, refus: [], faites: [], lourd: false };
+      const bilanG = { faits: 0, refus: [], faites: [], suites: [], lourd: false };
       const m = { verrou: attenteVerrou, ecriture: 0, calcul: 0 };
       let dureeTour = 0;
       while (liste && liste.length && tours < 3) {
@@ -766,7 +771,7 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
         if (lourd) { bilanG.lourd = true; srgCalculer_(ss, aujourdhui, { saisie: rects }); }
         else pagRemettreGauche_(sh, cellules);      // la valeur tapée, remise sur la ligne de SA série, sans le gris
         m.calcul += new Date().getTime() - t1;
-        bilanG.faits += fait.faits; bilanG.refus = bilanG.refus.concat(fait.refus); bilanG.faites = bilanG.faites.concat(fait.faites || []);
+        bilanG.faits += fait.faits; bilanG.refus = bilanG.refus.concat(fait.refus); bilanG.faites = bilanG.faites.concat(fait.faites || []); bilanG.suites = bilanG.suites.concat(fait.suites || []);
         const fin = new Date().getTime();
         dureeTour = fin - debutTour;
         if (fin - t0 > PA_FILE.tourMs) break;
@@ -777,13 +782,17 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       return bilanG;
     };
     const direGauche = b => {
-      if (b.refus.length) dire('Pas pris : ' + b.refus.slice(0, 3).join(' ; ') + (b.refus.length > 3 ? ' ; … (' + b.refus.length + ' en tout)' : '') + '.');
+      const sx = (b.suites || []).join(' ');      // (1.32) la question de la suite
+      if (b.refus.length) dire('Pas pris : ' + b.refus.slice(0, 3).join(' ; ') + (b.refus.length > 3 ? ' ; … (' + b.refus.length + ' en tout)' : '') + '.' + (sx ? ' ' + sx : ''));
       else if (b.faites.length) {
+        let ditS = false;
         try {
           const encore = pagFermees_(ss, aujourdhui, false).liste.filter(x => b.faites.indexOf(x.numero) > -1);
-          if (encore.length) dire(encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
+          ditS = !!encore.length;
+          if (encore.length) dire((sx ? sx + ' ' : '') + encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
         } catch (err) { console.error('prévision atelier, série faite encore placée :', err && err.message); }
-      }
+        if (sx && !ditS) dire(sx);
+      } else if (sx) dire(sx);
     };
     if (entreeG) {
       let liste = cleG ? pagFileGLire_(lundi0, new Date().getTime()) : null;
@@ -868,15 +877,19 @@ function pagSurEdition_(ss, sh, plage, tapee, effacee) {
       const fait = pagSaisieGauche_(ss, aGauche, aujourdhui);
       refaire();
       commandes();
-      if (fait.refus.length) dire('Pas pris : ' + fait.refus.slice(0, 3).join(' ; ') + (fait.refus.length > 3 ? ' ; … (' + fait.refus.length + ' en tout)' : '') + '.');
+      const sx = (fait.suites || []).join(' ');      // (1.32) la question de la suite
+      if (fait.refus.length) dire('Pas pris : ' + fait.refus.slice(0, 3).join(' ; ') + (fait.refus.length > 3 ? ' ; … (' + fait.refus.length + ' en tout)' : '') + '.' + (sx ? ' ' + sx : ''));
       // (relecture du 12/12) une série notée faite et encore placée dans des jours à venir : c'est dit tout de suite (la fenêtre Oui / Non
       // qui les retire est dans « Vérifier l'atelier » : une frappe ne peut pas ouvrir de fenêtre)
       else if ((fait.faites || []).length) {
+        let ditS = false;
         try {
           const encore = pagFermees_(ss, aujourdhui, false).liste.filter(x => fait.faites.indexOf(x.numero) > -1);
-          if (encore.length) dire(encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
+          ditS = !!encore.length;
+          if (encore.length) dire((sx ? sx + ' ' : '') + encore.slice(0, 3).map(x => x.numero + ' est faite mais encore placée dans ' + x.cases.length + ' jour(s) à venir').join(' ; ') + ' : menu « Vérifier l’atelier » pour les retirer.');
         } catch (err) { console.error('prévision atelier, série faite encore placée :', err && err.message); }
-      }
+        if (sx && !ditS) dire(sx);
+      } else if (sx) dire(sx);
       return { faits: fait.faits, refus: fait.refus, gauche: true };
     }
     if (!colonnesOk) {

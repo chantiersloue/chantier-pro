@@ -61,6 +61,11 @@ const SR_Q_TITRES = [SR_Q_TITRE, SR_Q_TITRE_HEURES, SR_Q_TITRE_CDT];
 // (planning 1.31) AH : la colonne technique du rangement de SÉRIES (comme « Ordre » dans COMMANDES). L'appli n'y lit et n'y écrit rien.
 const SR_O = { ordre: 34 };
 const SR_ORDRE_TITRE = 'Ordre (ne pas modifier)';
+// (planning 1.32) LA SUITE D'UNE SÉRIE FAITE : colonne AI de SÉRIES, et la ligne 12 des réglages (colonnes M et N de RÉGLAGES ATELIER)
+const SR_U = { suite: 35 };
+const SR_SUITE_TITRE = 'Suite (demandée une fois)';
+const SR_SUITE_MOTS = { aDemander: 'à demander', serie: 'série prévue', commande: 'commande', rien: 'rien' };
+const SR_SUITE_REGLAGE = { lig: 12, col: 13, debut: 'Suite d’une série faite', titre: 'Suite d’une série faite : type → type suivant (plusieurs : séparés par ;)', defaut: 'Gaines techniques → Vantaux GT' };
 const SR_FOND_PROGRAMME = '#EFEFEF';
 const SR_PROTECTION_SUIVI = 'Séries : colonne écrite par le programme ou par l’appli (rien à y taper)';
 const SR_C = { numero: 1, chantier: 2, type: 3, semaine: 4, etat: 5, prevu: 6, operateur: 7, temps: 8, materiaux: 9, cdePortes: 10, cdeVitrage: 11,
@@ -517,6 +522,9 @@ function srgRegistre_(ss) {
   // (planning 1.18) le conducteur tapé dans « Cdt ✎ » (colonne AG) : il passe avant celui de l'appli, sans l'effacer
   const aCdt = aHeures && plTexte_(titres[SR_Q.cdt - 1]) === SR_Q_TITRE_CDT;
   const cdts = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aCdt ? plTexte_(r[SR_Q.cdt - 1]) : ''));
+  // (planning 1.32) la suite d'une série faite (colonne AI), lue seulement si elle porte son titre
+  const aSuite = plTexte_(titres[SR_U.suite - 1]) === SR_SUITE_TITRE;
+  const suites = tout.slice(1, 1 + SR_LIGNES_MAX).map(r => (aSuite ? plTexte_(r[SR_U.suite - 1]) : ''));
   const parNumero = {};
   lignes.forEach(r => {
     const lu = srLireNumero_(r[SR_C.numero - 1]);
@@ -530,7 +538,7 @@ function srgRegistre_(ss) {
     if (!x.attente) { if (parNumero[x.numero]) parNumero[e] = parNumero[x.numero]; }
     else parNumero[e] = { numero: e, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), attente: true };
   });
-  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, aHeures: aHeures, heuresTapees: heuresTapees, aCdt: aCdt, cdts: cdts, semaines: srSemainesLues_(lignes) };
+  return { sh: sh, lignes: lignes, parNumero: parNumero, etiquettes: etiquettes, aSuivi: aSuivi, aPrecision: aPrecision, aQte: aQte, qtes: qtes, aHeures: aHeures, heuresTapees: heuresTapees, aCdt: aCdt, cdts: cdts, aSuite: aSuite, suites: suites, semaines: srSemainesLues_(lignes) };
 }
 // (planning 1.25, demande de Franck du 17/12/2026) LA DÉSIGNATION SE LIT DANS LA CASE « TYPE » DE SÉRIES : « Huisseries — Bât. A ».
 // La VALEUR de la case reste le type seul (« Huisseries ») : l'appli, les calculs et les listes lisent toujours ce mot-là. La
@@ -952,6 +960,31 @@ function srgSuivi_(ss) {
       } else if (lu !== SR_ORDRE_TITRE) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne AH contient déjà autre chose' + (lu ? ' (« ' + lu.slice(0, 40) + ' »)' : '') + ' : le programme n’y touche pas. Déplace ce contenu dans une colonne plus à droite pour que TOUTE la colonne AH soit vide (titre et cases), puis relance « Vérifier l’atelier » : sans elle, les séries faites ne sont pas rangées sous les autres.');
     }
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne « Ordre » n’a pas pu être ajoutée (' + String(err && err.message).slice(0, 80) + ').'); }
+  // 0 quater (planning 1.32). La colonne AI « Suite (demandée une fois) » : seulement à la suite de AH, et seulement si TOUTE la colonne est vide.
+  try {
+    if (se.getMaxColumns() >= SR_O.ordre && plTexte_(se.getRange(1, SR_O.ordre).getValue()) === SR_ORDRE_TITRE) {
+      if (se.getMaxColumns() < SR_U.suite) se.insertColumnsAfter(se.getMaxColumns(), SR_U.suite - se.getMaxColumns());
+      const lu = plTexte_(se.getRange(1, SR_U.suite).getValue());
+      const libre = !lu && se.getRange(1, SR_U.suite, se.getMaxRows(), 1).getValues().every(r => r[0] === '' || r[0] === null || r[0] === undefined);
+      if (libre) {
+        se.getRange(1, SR_U.suite).setValue(SR_SUITE_TITRE).setFontWeight('bold').setBackground(PL_COULEUR_ENTETE).setWrap(true);
+        se.getRange(2, SR_U.suite, Math.max(1, se.getMaxRows() - 1), 1).setNumberFormat('@');
+        try { srLargeur_(se, SR_U.suite, 200); } catch (err) { /* largeur par défaut */ }
+        faits.push('✅ Onglet ' + SR_ONGLETS.series + ' : colonne AI « ' + SR_SUITE_TITRE + ' » ajoutée tout à droite (ta réponse pour la suite d’une série faite ; une case remplie n’est jamais redemandée).');
+      } else if (lu !== SR_SUITE_TITRE) faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne AI contient déjà autre chose' + (lu ? ' (« ' + lu.slice(0, 40) + ' »)' : '') + ' : le programme n’y touche pas. Déplace ce contenu dans une colonne plus à droite pour que TOUTE la colonne AI soit vide (titre et cases), puis relance « Vérifier l’atelier » : sans elle, la suite d’une série faite n’est pas proposée.');
+    }
+  } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la colonne « Suite » n’a pas pu être ajoutée (' + String(err && err.message).slice(0, 80) + ').'); }
+  // … et son réglage, ligne 12 des réglages de RÉGLAGES ATELIER (colonnes M et N), seulement si les deux cases sont vides
+  try {
+    const re = ss.getSheetByName(SR_ONGLETS.reglages), R = SR_SUITE_REGLAGE;
+    if (re && re.getMaxColumns() >= R.col + 1 && re.getMaxRows() >= R.lig && plTexte_(re.getRange(SR_R.ligTitres, R.col).getValue())) {
+      const la = re.getRange(R.lig, R.col, 1, 2).getValues()[0].map(plTexte_);
+      if (!la[0] && !la[1]) {
+        re.getRange(R.lig, R.col, 1, 2).setValues([[R.titre, R.defaut]]);
+        faits.push('✅ ' + SR_ONGLETS.reglages + ' : réglage « ' + R.debut + ' » ajouté (ligne ' + R.lig + ', colonnes M et N) = ' + R.defaut + '.');
+      } else if (plNorm_(la[0]).indexOf(plNorm_(R.debut)) !== 0) faits.push('⚠ ' + SR_ONGLETS.reglages + ' : la ligne ' + R.lig + ' (colonnes M et N) est déjà occupée (« ' + (la[0] || la[1]).slice(0, 30) + ' ») : le réglage « ' + R.debut + ' » n’y est pas posé. Libère cette ligne, puis relance « Vérifier l’atelier » : sans lui, aucune suite n’est proposée.');
+    }
+  } catch (err) { faits.push('⚠ ' + SR_ONGLETS.reglages + ' : le réglage « ' + SR_SUITE_REGLAGE.debut + ' » n’a pas pu être ajouté (' + String(err && err.message).slice(0, 80) + ').'); }
   let titres = 0;
   try {
     const lus = se.getRange(1, 1, 1, SR_C.nb).getValues()[0];
@@ -975,4 +1008,101 @@ function srgSuivi_(ss) {
       + 'les autres sont grisées, avec un avertissement si on y tape. La colonne « Matériaux » est cachée (elle ne sert plus).');
   } catch (err) { faits.push('⚠ Onglet ' + SR_ONGLETS.series + ' : la présentation du suivi est incomplète (' + String(err && err.message).slice(0, 80) + ').'); }
   return faits;
+}
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.32 (demande de Franck du 18/12/2026) — LA SUITE D'UNE SÉRIE FAITE (« Gaines techniques » → « Vantaux GT »)
+// Quand FRANCK note faite une série dont le type a une suite (réglage de la ligne 12), la colonne AI de SÉRIES reçoit
+// « à demander : Vantaux GT ». La question est montrée en haut de À COMMANDER (Commandes.gs) ; la réponse est écrite ici :
+// « série prévue : Vantaux GT (18/12/2026) », « commande : … », « rien : … ». UNE CASE AI REMPLIE N'EST JAMAIS REDEMANDÉE.
+// Jamais la nuit, jamais à « Vérifier l'atelier », jamais quand l'appli écrit : seuls les gestes de Franck appellent srgSuitesGeste_.
+// ══════════════════════════════════════════════════════════
+// Ce que dit une case AI : null (vide), ou { quoi: 'aDemander' | 'serie' | 'commande' | 'rien' | 'autre', vers (le type suivant), le (ISO) }
+function srSuiteLue_(texte) {
+  const t = plTexte_(texte);
+  if (!t) return null;
+  const x = /^(.+?)\s*:\s*(.+?)(?:\s*\((\d{2})\/(\d{2})\/(\d{4})\))?$/.exec(t);
+  const quoi = x ? Object.keys(SR_SUITE_MOTS).filter(k => plNorm_(SR_SUITE_MOTS[k]) === plNorm_(x[1]))[0] : '';
+  return quoi ? { quoi: quoi, vers: plTexte_(x[2]), le: x[3] ? x[5] + '-' + x[4] + '-' + x[3] : '' } : { quoi: 'autre', vers: '', le: '' };
+}
+function srSuiteTexte_(quoi, vers, iso) { return SR_SUITE_MOTS[quoi] + ' : ' + vers + (iso ? ' (' + iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) + ')' : ''); }
+// Le réglage lu : « Gaines techniques → Vantaux GT ; Autre type → Type suivant ». types = les noms de la liste des types.
+// Rend { regles: [{ de, vers, inconnu }], problemes }. inconnu : le type suivant n'est pas dans la liste (rien n'est inventé).
+function srSuitesRegles_(texte, types) {
+  const regles = [], problemes = [], nom = t => (types || []).filter(y => plNorm_(y) === plNorm_(t))[0] || '';
+  String(texte === null || texte === undefined ? '' : texte).split(/[;\n]/).map(plTexte_).filter(Boolean).forEach(m => {
+    const x = /^(.+?)\s*(?:→|=>|->|>)\s*(.+)$/.exec(m);
+    if (!x) { problemes.push('« ' + m.slice(0, 40) + ' » n’est pas lisible (attendu : ' + SR_SUITE_REGLAGE.defaut + ')'); return; }
+    const de = nom(x[1]), vers = nom(x[2]);
+    if (/\(\d{2}\/\d{2}\/\d{4}\)\s*$/.test(plTexte_(x[2]))) { problemes.push('le type suivant « ' + plTexte_(x[2]).slice(0, 40) + ' » ne peut pas finir par une date entre parenthèses'); return; }
+    if (!de) { problemes.push('le type « ' + plTexte_(x[1]).slice(0, 40) + ' » n’est pas dans la liste des types (colonne E)'); return; }
+    if (regles.some(r => plNorm_(r.de) === plNorm_(de))) { problemes.push('le type « ' + de + ' » est écrit deux fois : seule la première règle compte'); return; }
+    if (vers && plNorm_(vers) === plNorm_(de)) { problemes.push('« ' + de + ' » ne peut pas être sa propre suite'); return; }
+    if (!vers) problemes.push('le type suivant « ' + plTexte_(x[2]).slice(0, 40) + ' » n’est pas dans la liste des types (colonne E) : ajoute-le, sinon la suite de « ' + de + ' » n’est pas proposée');
+    regles.push({ de: de, vers: vers || plTexte_(x[2]).slice(0, 60), inconnu: !vers });
+  });
+  return { regles: regles, problemes: problemes };
+}
+function srgSuitesRegles_(ss) {
+  const vide = { regles: [], problemes: [], pose: false }, R = SR_SUITE_REGLAGE;
+  const sh = ss.getSheetByName(SR_ONGLETS.reglages);
+  if (!sh || sh.getMaxColumns() < R.col + 1 || sh.getMaxRows() < R.lig) return vide;
+  const v = sh.getRange(R.lig, R.col, 1, 2).getValues()[0];
+  if (plNorm_(v[0]).indexOf(plNorm_(R.debut)) !== 0) return vide;
+  const r = srSuitesRegles_(v[1], srgReglages_(ss).types.map(x => x.type));
+  return { regles: r.regles, problemes: r.problemes.map(p => 'réglage « ' + R.debut + ' » (ligne ' + R.lig + ', colonne N) : ' + p), pose: true };
+}
+// UN GESTE DE FRANCK vient de toucher « Faite » sur ces lignes de SÉRIES (numéros de ligne du Sheet). Chaque ligne est relue.
+//   faite, type avec une suite, case AI vide      → « à demander : Vantaux GT » (la question est posée, une seule fois) ;
+//   plus faite, case AI encore « à demander »      → la case est vidée (la question n'a plus lieu d'être ; rien n'avait été créé).
+// Une case AI qui porte une réponse n'est jamais touchée. Rend les messages à dire.
+function srgSuitesGeste_(ss, sh, lignes) {
+  const messages = [];
+  if (!sh || !lignes || !lignes.length) return messages;
+  if (sh.getMaxColumns() < SR_U.suite || plTexte_(sh.getRange(1, SR_U.suite).getValue()) !== SR_SUITE_TITRE) {
+    // la colonne « Suite » n'est pas encore posée (« Vérifier l'atelier » pas lancé depuis le recollage) : le dire, plutôt que de se taire
+    const de = plNorm_(SR_SUITE_REGLAGE.defaut.split('→')[0]), nb = Math.min(sh.getMaxColumns(), Math.max(SR_C.faiteLe, SR_C.etat, SR_C.type));
+    const une = lignes.filter(l => l >= 2).slice(0, 50).some(l => {
+      const r = sh.getRange(l, 1, 1, nb).getValues()[0];
+      return plNorm_(r[SR_C.type - 1]) === de && (plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.faite) || !!srIso_(r[SR_C.faiteLe - 1]));
+    });
+    if (une) messages.push('La suite d’une série faite n’est pas encore en service : lance le menu Planning Loué → Vérifier l’atelier, puis efface et retape « Faite ».');
+    return messages;
+  }
+  const regles = srgSuitesRegles_(ss).regles;
+  lignes.filter((l, k, t) => l >= 2 && t.indexOf(l) === k).slice(0, 50).forEach(l => {
+    const r = sh.getRange(l, 1, 1, SR_U.suite).getValues()[0], lu = srLireNumero_(r[SR_C.numero - 1]);
+    if (!lu || lu.reste) return;
+    const etat = plNorm_(r[SR_C.etat - 1]), cellule = plTexte_(r[SR_U.suite - 1]), s = srSuiteLue_(cellule);
+    if (etat === plNorm_(SR_ETATS.annulee) || etat === plNorm_(SR_ETATS.aValider)) return;
+    const faite = etat === plNorm_(SR_ETATS.faite) || !!srIso_(r[SR_C.faiteLe - 1]);
+    if (!faite) {
+      if (s && s.quoi === 'aDemander') { sh.getRange(l, SR_U.suite).setValue(''); messages.push(lu.numero + ' n’est plus faite : la question de sa suite est retirée.'); }
+      return;
+    }
+    if (cellule) return;                                    // déjà demandée, ou déjà répondue : jamais deux fois
+    const regle = regles.filter(x => plNorm_(x.de) === plNorm_(r[SR_C.type - 1]))[0];
+    if (!regle) return;
+    if (regle.inconnu) { messages.push(lu.numero + ' est faite. Sa suite « ' + regle.vers + ' » n’est pas proposée : ce type n’est pas dans la liste des types de ' + SR_ONGLETS.reglages + ' (colonne E). Ajoute-le, puis efface et retape « Faite ».'); return; }
+    sh.getRange(l, SR_U.suite).setNumberFormat('@').setValue(srSuiteTexte_('aDemander', regle.vers, ''));
+    messages.push(lu.numero + ' est faite : que fait-on de la suite « ' + regle.vers + ' » ? Réponds dans l’onglet À COMMANDER, tout en haut (SUITES À DONNER).');
+  });
+  return messages;
+}
+// Les suites d'après le registre lu : { ouvertes: [{ numero, chantier, type, precision, vers, qte, cdt, semaine, faiteLe }], reponses: { numéro: srSuiteLue_ } }.
+// null si la colonne AI n'est pas posée (rien n'est alors montré ni retiré dans À COMMANDER).
+function srSuitesVues_(reg) {
+  if (!reg || !reg.aSuite) return null;
+  const ouvertes = [], reponses = {};
+  reg.lignes.forEach((r, i) => {
+    const s = srSuiteLue_(reg.suites[i]), lu = s ? srLireNumero_(r[SR_C.numero - 1]) : null;
+    if (!lu || lu.reste) return;
+    if (s.quoi !== 'aDemander') { if (!reponses[lu.numero]) reponses[lu.numero] = s; return; }
+    if (plNorm_(r[SR_C.etat - 1]) === plNorm_(SR_ETATS.annulee) || ouvertes.some(x => x.numero === lu.numero)) return;
+    // la quantité : celle qui est tapée (colonne AE), sinon celle de la fiche (les vitrages et les oculus ne sont pas des pièces)
+    let qte = typeof paQteTapee_ === 'function' ? paQteTapee_((reg.qtes || [])[i]) : '';
+    if (!qte && typeof pvQuantites_ === 'function') { let n = 0; pvQuantites_(r[SR_P.quantites - 1]).morceaux.forEach(m => { if (!m.vitrages && !m.oculus && m.quantite) n += m.quantite; }); qte = n >= 1 && n <= 9999 && Math.round(n) === n ? n : ''; }
+    ouvertes.push({ numero: lu.numero, chantier: plTexte_(r[SR_C.chantier - 1]), type: plTexte_(r[SR_C.type - 1]), precision: plTexte_(r[SR_P.precision - 1]), vers: s.vers, qte: qte || '',
+      cdt: plTexte_((reg.cdts || [])[i]), semaine: plTexte_(r[SR_C.semaine - 1]), faiteLe: srIso_(r[SR_C.faiteLe - 1]) || '' });
+  });
+  return { ouvertes: ouvertes, reponses: reponses };
 }

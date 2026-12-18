@@ -4,6 +4,8 @@
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
+> **Planning 1.32 (18/12)** (elle contient la 1.31) : suis **`docs/essais-1-32.md`**. Empreintes : publication `74781462ae`, puis planning `62a1f89c16`. Lance « Vérifier l'atelier » avant de noter une série faite (il pose la colonne AI de SÉRIES et le réglage de la ligne 12) ; ajoute le type « Vantaux GT » à la liste des types s'il manque. Retour vers la 1.31 : recoller publication `3faaefad19` puis planning `21c52ad568`, sans menu.
+>
 > **Planning 1.31 (18/12)** (elle contient la 1.30) : suis **`docs/essais-1-31.md`**. Empreintes : publication `3faaefad19`, puis planning `21c52ad568`. Lance « Vérifier l'atelier » quand personne ne tape dans SÉRIES (il trie SÉRIES et COMMANDES). Retour vers la 1.30 : recoller publication `4758ecd26d` puis planning `ea4c42c92b`, sans menu.
 >
 > **Planning 1.30 (18/12)** (elle contient la 1.29) : suis **`docs/essais-1-30.md`**. Empreintes : publication `4758ecd26d`, puis planning `ea4c42c92b`. Retour vers la 1.29 : recoller publication `488ab464ba` puis planning `bf950968d8`, sans menu.

@@ -796,7 +796,9 @@ test('aucun programme ne supprime une ligne ni n’envoie quoi que ce soit ; un 
   egal([fois(/deleteSheet\(/g), fois(/deleteSheet\(/g, corps('cdgRetirerRecevoir_'))], [1, 1], 'un seul onglet supprimé : l’ancienne liste CDE À RECEVOIR');
   egal(fois(/\.clear\(\)/g), 0, 'aucun effacement complet');
   // (planning 1.28) des lignes sont insérées ou retirées dans À COMMANDER seulement : cdgAppliquer_ n'est appelée que par cdgDessiner_, et lui par cdgACommander_
-  egal([fois(/deleteRows\(/g), fois(/deleteRows\(/g, corps('cdgAppliquer_')), fois(/insertRowsBefore\(/g), fois(/insertRowsBefore\(/g, corps('cdgAppliquer_')), fois(/insertRowsBefore\(/g, corps('cdgEcrirePage_'))], [1, 1, 2, 1, 1]);
+  egal([fois(/deleteRows\(/g), fois(/deleteRows\(/g, corps('cdgAppliquer_')), fois(/insertRowsBefore\(/g), fois(/insertRowsBefore\(/g, corps('cdgAppliquer_')), fois(/insertRowsBefore\(/g, corps('cdgEcrirePage_'))], [3, 1, 4, 1, 1]);
+  // (planning 1.32) … et dans le bloc « SUITES À DONNER », du même onglet : cdgSuites_ n'est appelée que par cdgDessiner_ et par le retour vers la 1.26
+  egal([fois(/deleteRows\(/g, corps('cdgSuites_')), fois(/insertRowsBefore\(/g, corps('cdgSuites_'))], [2, 2]);
   egal([fois(/cdgAppliquer_\(/g), fois(/cdgAppliquer_\(/g, corps('cdgDessiner_')), fois(/cdgDessiner_\(/g), fois(/cdgDessiner_\(/g, corps('cdgACommander_'))], [2, 1, 2, 1]);
   assert.ok(/getSheetByName\(CD_ONGLETS\.aCommander\)/.test(corps('cdgACommander_')));
   // les effacements de contenu : la date de réception (décochage direct de « Reçu »), une case de commande de SÉRIES, la ligne
@@ -1247,7 +1249,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'Planning Loué 1.31'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.32'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
@@ -2212,6 +2214,282 @@ test('(1.31, relecture) « Rien à commander » n’annule pas une saisie libre 
 test('(1.31, relecture) l’ordre de COMMANDES : un texte illisible dans « Commandée le » (« mardi ») laisse la ligne avec les commandes à commander, comme son état', () => {
   const o = R.cdOrdre_([rangee({ four: 'A' }), rangee({ four: 'B', cmd: 'mardi' }), rangee({ four: 'C', cmd: new Date(2026, 10, 12) }), rangee({ four: 'D', cmd: '05/11/2026' })]);
   egal(o.ordre, [3, 2, 0, 1]);
+});
+
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.32 — la suite d'une série faite (« Gaines techniques » → « Vantaux GT ») : « SUITES À DONNER », en haut de À COMMANDER
+// ══════════════════════════════════════════════════════════
+const SUITE = 35, QUANTITES = 20;
+const gaines = (numero, etat) => { const s = serie(numero, 'LES TILLEULS', 'Gaines techniques', '2026-S47', etat); while (s.length < 26) s.push(''); s[QUANTITES - 1] = '12'; s[PRECISION - 1] = 'BAT B'; return s; };
+const reglagesAT = p => p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
+const ajouterType = (p, nom) => { const re = reglagesAT(p); let k = 5; while ((re.lignes[k] || [])[4]) k++; while (re.lignes.length <= k) re.lignes.push([]); re.lignes[k][4] = nom; re.lignes[k][6] = nom.slice(0, 6); };
+const FAITE_LE = p => p.ctx.lire('SR_C').faiteLe;
+const suiteDe = (p, numero) => { const x = p.serie(numero)[SUITE - 1]; return x === undefined || x === null ? '' : x; };
+// le bloc : les lignes entre la ligne 1 et le titre de PORTES (vide s'il n'y a pas de bloc)
+const rangPortes = p => acLignes(p).findIndex(l => String((l || [])[0] || '').indexOf('PORTES À COMMANDER') === 0) + 1;
+const blocS = p => acLignes(p).slice(1, rangPortes(p) - 1).map(l => Array.from({ length: 11 }, (_, i) => { const x = (l || [])[i]; return x === undefined || x === null ? '' : x; }));
+const questions = p => blocS(p).slice(2, -1);
+const ligneS = (p, numero) => acLignes(p).findIndex((l, i) => i < rangPortes(p) - 1 && (l || [])[10] === numero) + 1;
+const cocherS = (p, numero, col, x) => { const ou = p.ss.getSheetByName('À COMMANDER').getRange(ligneS(p, numero), col); ou.setValue(x); return p.ctx.cdgSurEditionACommander_(p.ss, ou, AUJ, String(x).toUpperCase()); };
+const ORANGE = ['#B45F06', '#FCE5CD'];
+const teinteS = (p, numero) => { const i = ligneS(p, numero), a = ac_(p); return [a.textes[i + ':4'], a.fonds[i + ':4'] || null]; };
+function avecGaines(options) {
+  const p = planning(Object.assign({ series: SERIES().concat([gaines('B0021'), gaines('B0022')]) }, options || {}));
+  p.ctx.plgVerifierAtelier_(p.ss);      // pose le réglage de la ligne 12 (les colonnes M et N existent maintenant)
+  return p;
+}
+const QUESTION = n => [false, false, false, n + ' — LES TILLEULS — BAT B (Gaines techniques)', 'Vantaux GT — qté 12', 'faite le 19/11', '', '', '', '', n];
+
+test('planning 1.32 — la case « Suite » se lit et s’écrit ; le réglage « Gaines techniques → Vantaux GT » : types reconnus sans la casse, un type suivant absent de la liste n’est pas inventé', () => {
+  egal(R.srSuiteLue_(''), null);
+  egal(R.srSuiteLue_('à demander : Vantaux GT'), { quoi: 'aDemander', vers: 'Vantaux GT', le: '' });
+  egal(R.srSuiteLue_('A DEMANDER:Vantaux GT'), { quoi: 'aDemander', vers: 'Vantaux GT', le: '' });
+  egal(R.srSuiteLue_('rien : Vantaux GT (18/12/2026)'), { quoi: 'rien', vers: 'Vantaux GT', le: '2026-12-18' });
+  egal(R.srSuiteLue_('série prévue : Vantaux GT (18/12/2026)').quoi, 'serie');
+  egal(R.srSuiteLue_('commande : Vantaux GT (18/12/2026)').quoi, 'commande');
+  egal(R.srSuiteLue_('vu avec Paul').quoi, 'autre');      // une case remplie autrement : jamais redemandée
+  ['aDemander', 'serie', 'commande', 'rien'].forEach(q => egal(R.srSuiteLue_(R.srSuiteTexte_(q, 'Vantaux GT', q === 'aDemander' ? '' : '2026-11-19')), { quoi: q, vers: 'Vantaux GT', le: q === 'aDemander' ? '' : '2026-11-19' }));
+  const T = ['Huisseries', 'Gaines techniques', 'Vantaux GT', 'Portes intérieures / blocs-portes'];
+  egal(R.srSuitesRegles_('Gaines techniques → Vantaux GT', T), { regles: [{ de: 'Gaines techniques', vers: 'Vantaux GT', inconnu: false }], problemes: [] });
+  egal(R.srSuitesRegles_('gaines techniques -> vantaux gt ; Huisseries > Portes intérieures / blocs-portes', T).regles.map(x => x.de + '>' + x.vers), ['Gaines techniques>Vantaux GT', 'Huisseries>Portes intérieures / blocs-portes']);
+  let r = R.srSuitesRegles_('Gaines techniques → Vantaux GT', ['Huisseries', 'Gaines techniques']);
+  egal([r.regles, r.problemes.length], [[{ de: 'Gaines techniques', vers: 'Vantaux GT', inconnu: true }], 1]);
+  assert.ok(/le type suivant « Vantaux GT » n’est pas dans la liste des types/.test(r.problemes[0]), r.problemes[0]);
+  r = R.srSuitesRegles_('Gaines → Vantaux GT ; n’importe quoi ; Huisseries → Huisseries ; Gaines techniques → Vantaux GT ; Gaines techniques → Huisseries', T);
+  egal([r.regles.map(x => x.de), r.problemes.length], [['Gaines techniques'], 4]);
+  egal(R.srSuitesRegles_('', T), { regles: [], problemes: [] });
+});
+
+test('planning 1.32 — « Vérifier l’atelier » pose la colonne AI et le réglage de la ligne 12 ; sans le type « Vantaux GT » dans la liste, il le dit, et une série de gaines notée faite ne crée aucune question', () => {
+  const p = planning({ series: SERIES().concat([gaines('B0021')]) });
+  const r = p.ctx.plgVerifierAtelier_(p.ss).remarques.join('\n');
+  egal([p.series.lignes[0][SUITE - 1], (reglagesAT(p).lignes[11] || []).slice(12, 14)], ['Suite (demandée une fois)', ['Suite d’une série faite : type → type suivant (plusieurs : séparés par ;)', 'Gaines techniques → Vantaux GT']]);
+  assert.ok(/le type suivant « Vantaux GT » n’est pas dans la liste des types \(colonne E\) : ajoute-le/.test(r), r);
+  // relancé : rien n'est reposé, une valeur changée par Franck est gardée
+  reglagesAT(p).lignes[11][13] = 'Gaines techniques → Huisseries';
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal(reglagesAT(p).lignes[11][13], 'Gaines techniques → Huisseries');
+  reglagesAT(p).lignes[11][13] = 'Gaines techniques → Vantaux GT';
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal([suiteDe(p, 'B0021'), blocS(p).length, p.serie('B0021')[4]], ['', 0, 'faite']);
+  assert.ok(dits(p).some(t => /B0021 est faite\. Sa suite « Vantaux GT » n’est pas proposée : ce type n’est pas dans la liste des types/.test(t)), j(dits(p)));
+  // une ligne 12 déjà occupée par autre chose : rien n'y est écrit, et c'est dit
+  const q = planning({ series: SERIES() });
+  while (reglagesAT(q).lignes.length < 12) reglagesAT(q).lignes.push([]);
+  reglagesAT(q).lignes[11][12] = 'Ma note'; reglagesAT(q).lignes[11][13] = '';
+  const t = q.ctx.plgVerifierAtelier_(q.ss).remarques.join('\n');
+  egal(reglagesAT(q).lignes[11].slice(12, 14), ['Ma note', '']);
+  assert.ok(/la ligne 12 \(colonnes M et N\) est déjà occupée \(« Ma note »\)/.test(t), t);
+});
+
+test('planning 1.32 — une série de gaines notée faite PAR FRANCK : la question est posée une fois, en haut de À COMMANDER, sans rien déplacer d’autre ; rouverte avant la réponse, elle est retirée ; une série d’un autre type, la nuit et « Vérifier l’atelier » ne posent aucune question', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT');
+  p.calculer();
+  const avant = [listeAC(p, 3), listeAC(p, 10), bonsDe(p), plusDe(p)];
+  egal([rangPortes(p), blocS(p)], [2, []]);
+  // un brouillon sur la ligne « ➕ » : il doit suivre
+  remplir(p, { fam: 'Quincaillerie', resume: 'Paumelles', remarque: 'en cours de frappe' });
+  const brouillon = plusDe(p);
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal([suiteDe(p, 'B0021'), p.serie('B0021')[4]], ['à demander : Vantaux GT', 'faite']);
+  assert.ok(dits(p).some(t => /B0021 est faite : que fait-on de la suite « Vantaux GT » \? Réponds dans l’onglet À COMMANDER, tout en haut/.test(t)), j(dits(p)));
+  const b = blocS(p);
+  egal([b.length, String(b[0][0]).indexOf('SUITES À DONNER — '), b[1], b[2], b[3], rangPortes(p)],
+    [4, 0, ['Créer la série', 'Créer la commande', 'Rien', 'Série faite', 'Suite', 'Remarque', '', '', '', '', 'N°'], QUESTION('B0021'), ['', '', '', '', '', '', '', '', '', '', ''], 6]);
+  egal(teinteS(p, 'B0021'), ORANGE);
+  egal([listeAC(p, 3), listeAC(p, 10), bonsDe(p), plusDe(p)], [avant[0], avant[1], avant[2], brouillon], 'les listes et le brouillon de la ligne « ➕ » sont intacts');
+  assert.ok(p.ctx.cdgLirePage_(p.ss.getSheetByName('À COMMANDER')).saine);
+  // un calcul de plus n'écrit rien de plus
+  const photo = j(acLignes(p)); p.calculer(); egal(j(acLignes(p)), photo);
+  // une deuxième série de gaines : sa question s'ajoute sous la première
+  dansSeries(p, 'B0022', FAITE_LE(p), new Date(2026, 10, 19));
+  egal(questions(p), [QUESTION('B0021'), QUESTION('B0022')]);
+  // rouverte avant la réponse (« Faite le » effacé) : la question est retirée ; pendant la journée sa ligne reste, grisée
+  dansSeries(p, 'B0021', FAITE_LE(p), '');
+  egal([suiteDe(p, 'B0021'), p.serie('B0021')[4] !== 'faite', questions(p).map(l => [l[10], l[5]])], ['', true, [['B0021', '✓ plus à demander'], ['B0022', 'faite le 19/11']]]);
+  assert.ok(dits(p).some(t => /B0021 n’est plus faite : la question de sa suite est retirée/.test(t)));
+  // … et renotée faite : la question revient (rien n'avait été créé), une seule fois
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal([suiteDe(p, 'B0021'), questions(p).map(l => l[10])], ['à demander : Vantaux GT', ['B0021', 'B0022']]);
+  // une série d'un autre type : aucune question
+  dansSeries(p, 'B0012', FAITE_LE(p), new Date(2026, 10, 19));
+  egal([suiteDe(p, 'B0012'), questions(p).length], ['', 2]);
+  // la nuit et « Vérifier l'atelier » : une série de gaines faite sans geste de Franck (écrite dans le registre) ne reçoit aucune question
+  const s = gaines('B0023', 'faite'); s[FAITE_LE(p) - 1] = new Date(2026, 10, 18); p.series.lignes.push(s);
+  p.calculer({ masquer: true }); p.ctx.plgVerifierAtelier_(p.ss);
+  egal([suiteDe(p, 'B0023'), questions(p).map(l => l[10]), plusDe(p)], ['', ['B0021', 'B0022'], brouillon]);
+  egal(remplies(p), 0, 'aucune commande n’a été créée');
+});
+
+test('planning 1.32 — « Rien » : noté, la ligne se grise ; décoché le jour même, la question revient ; au moment calme le bloc s’en va en entier et la page est comme avant', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  const page0 = j(acLignes(p).filter(l => (l || []).some(x => x !== '' && x !== null && x !== undefined)).slice(1));
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal(cocherS(p, 'B0021', 3, true), 'rien noté');
+  egal([suiteDe(p, 'B0021'), questions(p)[0].slice(0, 3), questions(p)[0][5], teinteS(p, 'B0021')], ['rien : Vantaux GT (19/11/2026)', [false, false, true], '✓ rien à faire', GRIS]);
+  egal(cocherS(p, 'B0021', 3, false), 'rouverte');
+  egal([suiteDe(p, 'B0021'), questions(p), teinteS(p, 'B0021')], ['à demander : Vantaux GT', [QUESTION('B0021')], ORANGE]);
+  // deux cases cochées coup sur coup : la première compte, la deuxième ne crée rien
+  egal(cocherS(p, 'B0021', 3, true), 'rien noté');
+  egal(cocherS(p, 'B0021', 2, true), 'refus');
+  assert.ok(dits(p).some(t => /B0021 : la suite a déjà sa réponse \(« rien : Vantaux GT \(19\/11\/2026\) »/.test(t)), j(dits(p)));
+  egal([questions(p)[0].slice(0, 3), remplies(p)], [[false, false, true], 0]);
+  // renotée faite après la réponse : pas de deuxième question
+  dansSeries(p, 'B0021', FAITE_LE(p), ''); dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal(suiteDe(p, 'B0021'), 'rien : Vantaux GT (19/11/2026)');
+  // le moment calme : le bloc s'en va, tout remonte
+  p.calculer({ masquer: true });
+  egal([rangPortes(p), blocS(p)], [2, []]);
+  assert.ok(p.ctx.cdgLirePage_(p.ss.getSheetByName('À COMMANDER')).saine);
+  egal(j(acLignes(p).filter(l => (l || []).some(x => x !== '' && x !== null && x !== undefined)).slice(1)), page0, 'la page est celle d’avant la question');
+  // un autre jour, « Rien » ne se décoche plus tout seul : la case AI dit quoi écrire
+  p.serie('B0022')[4] = 'faite'; p.serie('B0022')[SUITE - 1] = 'à demander : Vantaux GT'; p.calculer();
+  cocherS(p, 'B0022', 3, true); p.serie('B0022')[SUITE - 1] = 'rien : Vantaux GT (18/11/2026)';
+  egal(cocherS(p, 'B0022', 3, false), 'refus');
+  egal(suiteDe(p, 'B0022'), 'rien : Vantaux GT (18/11/2026)');
+});
+
+test('planning 1.32 — « Créer la commande » : UNE saisie libre Portes dans COMMANDES (chantier, « Vantaux GT — BAT B — qté 12 », le numéro de la série), en violet dans PORTES À COMMANDER ; jamais deux ; « Créer la série » hors du planning est refusé sans rien perdre', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  // sans le programme de la prévision (cet assemblage) : la série ne peut pas être créée, la question reste, la case est décochée
+  egal(cocherS(p, 'B0021', 1, true), 'refus');
+  egal([suiteDe(p, 'B0021'), questions(p), p.series.lignes.length], ['à demander : Vantaux GT', [QUESTION('B0021')], 1 + SERIES().length + 2]);
+  const n0 = remplies(p);
+  egal(cocherS(p, 'B0021', 2, true), 'commande créée');
+  const l = p.cde.lignes.filter(x => x && x[C.series - 1] === 'B0021')[0];
+  egal([remplies(p), v(l, 'cmd fam chantier series resume'), suiteDe(p, 'B0021')], [n0 + 1, ['', 'Portes', '901 LES TILLEULS', 'B0021', 'Vantaux GT — BAT B — qté 12'], 'commande : Vantaux GT (19/11/2026)']);
+  egal([questions(p)[0].slice(0, 3), questions(p)[0][5], teinteS(p, 'B0021')], [[false, true, false], '✓ ligne à commander créée (dans COMMANDES)', GRIS]);
+  // elle est dans PORTES À COMMANDER, en violet, avec son numéro
+  const libre = libresBrutes(p, 0).filter(x => x[2] === 'B0021')[0];
+  assert.ok(libre, j(libresAC(p, 0)));
+  egal([libre[3], teinteAC(p, libre)], ['901 LES TILLEULS — Vantaux GT — BAT B — qté 12', VIOLET]);
+  // recochée, décochée, renotée faite : aucune deuxième ligne
+  egal(cocherS(p, 'B0021', 2, false), 'refus');
+  egal(cocherS(p, 'B0021', 2, true), 'refus');
+  dansSeries(p, 'B0021', FAITE_LE(p), ''); dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  egal([remplies(p), suiteDe(p, 'B0021'), questions(p)[0].slice(0, 3)], [n0 + 1, 'commande : Vantaux GT (19/11/2026)', [false, true, false]]);
+  // la réponse perdue en route (la case AI est restée « à demander ») : le deuxième geste reconnaît la ligne, il n'en crée pas d'autre
+  p.serie('B0021')[SUITE - 1] = 'à demander : Vantaux GT'; p.calculer();
+  egal(cocherS(p, 'B0021', 2, true), 'commande déjà là');
+  egal([remplies(p), suiteDe(p, 'B0021')], [n0 + 1, 'commande : Vantaux GT (19/11/2026)']);
+  // le moment calme : le bloc s'en va, la saisie libre reste dans sa liste
+  p.calculer({ masquer: true });
+  egal([blocS(p), libresBrutes(p, 0).filter(x => x[2] === 'B0021').length], [[], 1]);
+});
+
+test('planning 1.32 — le bloc abîmé est refait sans rien perdre ; une note à sa droite le garde ; le retour vers la 1.26 le retire ; une case qui a changé de ligne pendant la frappe ne fait rien', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  const sh = feuilleAC(p), listes = () => [listeAC(p, 3), listeAC(p, 10), bonsDe(p), plusDe(p)];
+  remplir(p, { fam: 'Quincaillerie', resume: 'Paumelles' });
+  const avant = listes();
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  dansSeries(p, 'B0022', FAITE_LE(p), new Date(2026, 10, 19));
+  // ses en-têtes supprimés, puis son titre effacé, puis une ligne glissée dedans : la page est refaite, le bloc reposé
+  [() => sh.deleteRows(3, 1), () => sh.getRange(2, 1).setValue(''), () => sh.insertRowsBefore(5, 1)].forEach((casser, k) => {
+    casser(); p.calculer();
+    egal([questions(p), listes(), p.ctx.cdgLirePage_(sh).saine, rangPortes(p)], [[QUESTION('B0021'), QUESTION('B0022')], avant, true, 7], 'casse n° ' + (k + 1));
+  });
+  // la frappe arrive après un dessin qui a changé la ligne de place : la case lue ne dit pas ce qui a été tapé → rien n'est fait
+  const ou = sh.getRange(ligneS(p, 'B0021'), 3);
+  egal(p.ctx.cdgSurEditionACommander_(p.ss, ou, AUJ, 'TRUE'), 'calcul');
+  egal(suiteDe(p, 'B0021'), 'à demander : Vantaux GT');
+  // un texte tapé dans le bloc (pas une case) : remis par le calcul, aucune réponse
+  sh.getRange(ligneS(p, 'B0021'), 5).setValue('autre chose');
+  egal(p.ctx.cdgSurEditionACommander_(p.ss, sh.getRange(ligneS(p, 'B0021'), 5), AUJ, 'autre chose'), 'calcul');
+  egal([questions(p), suiteDe(p, 'B0021')], [[QUESTION('B0021'), QUESTION('B0022')], 'à demander : Vantaux GT']);
+  // une note à droite du bloc : plus de question → le bloc reste, avec « (aucune) », la note n'est pas effacée
+  sh.getRange(4, 13).setValue('ma note');
+  cocherS(p, 'B0021', 3, true); cocherS(p, 'B0022', 3, true);
+  p.calculer({ masquer: true });
+  egal([blocS(p).slice(2, -1).map(l => [l[3], l[10]]), acLignes(p)[3][12], listes()], [[['(aucune)', '—']], 'ma note', avant]);
+  sh.getRange(4, 13).setValue('');
+  p.calculer({ masquer: true });
+  egal([blocS(p), rangPortes(p), listes()], [[], 2, avant]);
+  // le retour vers la 1.26 (listes côte à côte) : le bloc est retiré d'abord, les questions restent dans SÉRIES
+  const q = avecGaines();
+  ajouterType(q, 'Vantaux GT'); q.calculer();
+  dansSeries(q, 'B0021', FAITE_LE(q), new Date(2026, 10, 19));
+  egal(questions(q).length, 1);
+  const r = q.ctx.cdgDispositionAvant_(q.ss);
+  egal([r.fait, acLignes(q).some(l => String((l || [])[0] || '').indexOf('SUITES À DONNER') === 0), suiteDe(q, 'B0021')], [true, false, 'à demander : Vantaux GT']);
+});
+
+// ── après la relecture indépendante de la 1.32 ──
+test('planning 1.32 — un geste des listes dont la ligne vient de descendre parce que le bloc est arrivé (la frappe porte l’ancien numéro de ligne, qui tombe dans le bloc) est pris quand même', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  const sh = feuilleAC(p), rangDe = n => acLignes(p).findIndex((l, i) => i >= rangPortes(p) && (l || [])[2] === n) + 1;
+  const l12 = rangDe('B0012'), l103 = rangDe('B0103'), n0 = remplies(p);
+  egal([l12, l103], [4, 5]);
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));      // le bloc arrive : 4 lignes de plus au-dessus de PORTES
+  egal([rangDe('B0012'), rangDe('B0103'), ligneS(p, 'B0021')], [8, 9, 4]);
+  // « Commandée » cochée sur B0012 pendant ce temps : la case est descendue avec sa ligne, la frappe arrive avec l'ancienne ligne (la question)
+  sh.getRange(8, 1).setValue(true);
+  p.ctx.cdgSurEditionACommander_(p.ss, sh.getRange(l12, 1), AUJ, 'TRUE');
+  egal([remplies(p), p.cde.lignes.some(x => x && x[C.series - 1] === 'B0012' && x[C.cmd - 1]), suiteDe(p, 'B0021'), questions(p)], [n0 + 1, true, 'à demander : Vantaux GT', [QUESTION('B0021')]]);
+  // « Rien à commander » sur B0103 : l'ancienne ligne tombe sur la ligne blanche du bloc
+  sh.getRange(rangDe('B0103'), 2).setValue(true);
+  p.ctx.cdgSurEditionACommander_(p.ss, sh.getRange(l103, 2), AUJ, 'TRUE');
+  egal([p.serie('B0103')[9], suiteDe(p, 'B0021'), remplies(p)], ['sans', 'à demander : Vantaux GT', n0 + 1]);
+});
+
+test('planning 1.32 — plusieurs cases du bloc cochées d’un coup : rien n’est créé, elles sont décochées, un message le dit ; deux calculs qui retirent le bloc en même temps : le second ne supprime rien', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  const sh = feuilleAC(p);
+  dansSeries(p, 'B0021', FAITE_LE(p), new Date(2026, 10, 19));
+  const n0 = remplies(p), nbS = p.series.lignes.length;
+  sh.getRange(4, 1, 1, 3).setValues([[true, true, true]]);
+  p.ctx.cdgSurEditionACommander_(p.ss, sh.getRange(4, 1, 1, 3), AUJ, undefined);
+  egal([questions(p), suiteDe(p, 'B0021'), remplies(p), p.series.lignes.length], [[QUESTION('B0021')], 'à demander : Vantaux GT', n0, nbS]);
+  assert.ok(dits(p).some(t => /SUITES À DONNER : coche une seule case à la fois\. Rien n’est fait\./.test(t)), j(dits(p)));
+  // une série sans chantier : la commande n'est pas créée, le message dit pourquoi
+  dansSeries(p, 'B0022', FAITE_LE(p), new Date(2026, 10, 19));
+  p.serie('B0022')[1] = ''; p.calculer();
+  egal(cocherS(p, 'B0022', 2, true), 'refus');
+  assert.ok(dits(p).some(t => /B0022 n’a pas de chantier dans SÉRIES : écris-le, puis recoche\. Rien n’est créé\./.test(t)), j(dits(p)));
+  egal([remplies(p), suiteDe(p, 'B0022')], [n0, 'à demander : Vantaux GT']);
+  p.serie('B0022')[1] = 'LES TILLEULS';
+  // la page lue AVANT (bloc présent), puis un autre calcul retire le bloc : le calcul en retard ne retire rien de plus
+  remplir(p, { fam: 'Quincaillerie', resume: 'Paumelles' });
+  cocherS(p, 'B0021', 3, true); cocherS(p, 'B0022', 3, true);
+  const vieille = p.ctx.cdgLirePage_(sh), listes = () => [listeAC(p, 3), listeAC(p, 10), bonsDe(p), plusDe(p)], nb = () => acLignes(p).filter(l => (l || []).some(x => x !== '' && x !== null && x !== undefined)).length;
+  p.calculer({ masquer: true });
+  egal(blocS(p), []);
+  const apres = [listes(), nb()];
+  egal(p.ctx.cdgSuites_(p.ss, sh, vieille, { suites: { ouvertes: [], reponses: {} } }, true), false);
+  egal([listes(), nb()], apres, 'rien n’a été supprimé une deuxième fois');
+  // … et la page lue SANS bloc, puis un autre calcul le pose : le calcul en retard n'en pose pas un deuxième
+  p.serie('B0021')[SUITE - 1] = 'à demander : Vantaux GT';
+  const sans = p.ctx.cdgLirePage_(sh);
+  p.calculer();
+  egal(questions(p).map(l => l[10]), ['B0021']);
+  const photo = j(acLignes(p));
+  egal(p.ctx.cdgSuites_(p.ss, sh, sans, { suites: p.ctx.srSuitesVues_(p.ctx.srgRegistre_(p.ss)) }, false), false);
+  egal(j(acLignes(p)), photo);
+});
+
+test('planning 1.32 — « Faite le » collé avec d’autres colonnes pose la question aussi ; avant « Vérifier l’atelier » (colonne « Suite » pas posée), un message le dit ; un type suivant qui finit par une date est refusé', () => {
+  const p = avecGaines();
+  ajouterType(p, 'Vantaux GT'); p.calculer();
+  const se = p.ss.getSheetByName('SÉRIES'), l = p.series.lignes.findIndex(x => x && x[0] === 'B0021') + 1, etat = p.ctx.lire('SR_C').etat;
+  se.getRange(l, FAITE_LE(p)).setValue(new Date(2026, 10, 19));
+  p.ctx.onEdit({ range: se.getRange(l, Math.min(etat, FAITE_LE(p)), 1, Math.abs(FAITE_LE(p) - etat) + 1), source: p.ss });
+  egal([suiteDe(p, 'B0021'), questions(p).map(x => x[10])], ['à demander : Vantaux GT', ['B0021']]);
+  // la colonne « Suite » pas encore posée
+  const q = planning({ series: SERIES().concat([gaines('B0021')]) });
+  q.series.lignes[0][SUITE - 1] = '';      // comme juste après le recollage, avant « Vérifier l'atelier »
+  dansSeries(q, 'B0021', FAITE_LE(q), new Date(2026, 10, 19));
+  assert.ok(dits(q).some(t => /La suite d’une série faite n’est pas encore en service : lance le menu Planning Loué → Vérifier l’atelier/.test(t)), j(dits(q)));
+  dansSeries(q, 'B0012', FAITE_LE(q), new Date(2026, 10, 19));
+  egal(dits(q).filter(t => /pas encore en service/.test(t)).length, 1, 'une série d’un autre type : pas de message');
+  const r = R.srSuitesRegles_('Gaines techniques → Vantaux (01/02/2026)', ['Gaines techniques', 'Vantaux (01/02/2026)']);
+  egal([r.regles, r.problemes.length], [[], 1]);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

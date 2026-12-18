@@ -3352,4 +3352,87 @@ test('(1.27) dans la grille : un « x » grise la ligne sans la déplacer, même
   egal(taperGauche(p, 'B0200', 'colFaite', ''), []);
   egal([ordre(), p.erreurs()], [['B0200', 'B0201', 'B0203', 'B0012', 'B0202', 'B0103'], []]);
 });
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.32 — la suite d'une série faite : « Faite ✎ » dans la grille pose la question, « Créer la série » crée une série prévue
+// ══════════════════════════════════════════════════════════
+const AC132 = 'À COMMANDER';
+const avecSuite = () => {
+  const p = installe();
+  p.ctx.cdgInstaller_(p.ss, p.ctx.plgAujourdhui_());
+  p.ctx.plgVerifierAtelier_(p.ss);      // pose la colonne AI de SÉRIES et le réglage de la ligne 12
+  const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER');
+  let k = 5; while ((re.lignes[k] || [])[4]) k++;
+  while (re.lignes.length <= k) re.lignes.push([]);
+  re.lignes[k][4] = 'Vantaux GT'; re.lignes[k][6] = 'Vant.';
+  const s = SERIE('B0021', 'LES TILLEULS', 'Gaines techniques', '2026-S50');
+  while (s.length < 33) s.push('');
+  s[25] = 'BAT B'; s[30] = 12; s[32] = 'Franck';
+  p.series.lignes.push(s); p.calculer();
+  p.ac = () => p.g.onglet('PLANNING', AC132).lignes;
+  p.rangPortes = () => p.ac().findIndex(l => String((l || [])[0] || '').indexOf('PORTES À COMMANDER') === 0) + 1;
+  p.question = numero => p.ac().findIndex((l, i) => i < p.rangPortes() - 1 && (l || [])[10] === numero) + 1;
+  p.cocher = (numero, col, x) => { p.g.journal.length = 0; const ou = p.ss.getSheetByName(AC132).getRange(p.question(numero), col); ou.setValue(x); p.ctx.onEdit({ range: ou, source: p.ss, value: String(x).toUpperCase() }); return p.toasts(); };
+  p.suite = numero => { const x = p.serie(numero)[34]; return x === undefined || x === null ? '' : x; };
+  return p;
+};
+
+test('planning 1.32 — « Faite ✎ » sur une série de gaines pose la question de sa suite (une fois) ; effacée avant la réponse, la question est retirée ; une autre série n’en pose pas', () => {
+  const p = avecSuite();
+  egal([p.rangPortes(), p.suite('B0021')], [2, '']);
+  let t = taperGauche(p, 'B0021', 'colFaite', 'x');
+  assert.ok(t.some(x => /B0021 est faite : que fait-on de la suite « Vantaux GT » \? Réponds dans l’onglet À COMMANDER, tout en haut/.test(x)), j(t));
+  egal([p.suite('B0021'), p.serie('B0021')[4], p.rangPortes(), p.question('B0021')], ['à demander : Vantaux GT', 'faite', 6, 4]);
+  egal(p.ac()[3].slice(0, 6), [false, false, false, 'B0021 — LES TILLEULS — BAT B (Gaines techniques)', 'Vantaux GT — qté 12', 'faite le 19/11']);
+  // « Faite » effacée : la question s'en va (grisée pendant la journée)
+  t = taperGauche(p, 'B0021', 'colFaite', '');
+  assert.ok(t.some(x => /B0021 n’est plus faite : la question de sa suite est retirée/.test(x)), j(t));
+  egal([p.suite('B0021'), p.ac()[3][5]], ['', '✓ plus à demander']);
+  // une série d'un autre type : rien
+  taperGauche(p, 'B0103', 'colFaite', 'x');
+  egal([p.suite('B0103'), p.serie('B0103')[4]], ['', 'faite']);
+  egal(p.erreurs(), []);
+});
+
+test('planning 1.32 — « Créer la série » : UNE série PRÉVUE « Vantaux GT » dans SÉRIES, avec le chantier, la désignation, le conducteur, la quantité et le délai de la série de gaines ; jamais deux', () => {
+  const p = avecSuite();
+  taperGauche(p, 'B0021', 'colFaite', 'x');
+  const n0 = p.series.lignes.length;
+  const t = p.cocher('B0021', 1, true);
+  egal(p.series.lignes.length, n0 + 1);
+  const s = p.series.lignes[n0];
+  assert.ok(/^prévue [0-9a-f]{4}$/.test(String(s[0])) && /^PLN-/.test(String(s[16])), j(s.slice(0, 17)));
+  egal([s[1], s[2], s[3], s[25], s[30], s[32]], ['LES TILLEULS', 'Vantaux GT', '2026-S50', 'BAT B', 12, 'Franck']);
+  egal([p.suite('B0021'), p.ac()[p.question('B0021') - 1].slice(0, 3), p.ac()[p.question('B0021') - 1][5]], ['série prévue : Vantaux GT (19/11/2026)', [true, false, false], '✓ série prévue créée']);
+  assert.ok(t.some(x => /Série prévue notée \(sans numéro\) : LES TILLEULS — Vantaux GT — BAT B.*Elle arrive dans PRÉVISION ATELIER dans les 10 minutes/.test(x)), j(t));
+  // la série de gaines elle-même n'a pas bougé
+  egal([p.serie('B0021')[1], p.serie('B0021')[2], p.serie('B0021')[4]], ['LES TILLEULS', 'Gaines techniques', 'faite']);
+  // recochée, ou la réponse perdue en route : aucune deuxième série
+  p.cocher('B0021', 1, false); p.cocher('B0021', 1, true);
+  egal(p.series.lignes.length, n0 + 1);
+  p.serie('B0021')[34] = 'à demander : Vantaux GT'; p.ctx.cdgCalculer_(p.ss, p.ctx.plgAujourdhui_());
+  const t2 = p.cocher('B0021', 1, true);
+  assert.ok(t2.some(x => /Série « Vantaux GT » pas créée : la même série \(même chantier, même type, même désignation\) est déjà plus haut dans la grille.*La question reste posée/.test(x)), j(t2));
+  egal([p.series.lignes.length, p.suite('B0021'), p.ac()[p.question('B0021') - 1].slice(0, 3)], [n0 + 1, 'à demander : Vantaux GT', [false, false, false]]);
+  // la grille la montre au dessin suivant
+  p.calculer();
+  assert.ok(p.pa().lignes.some(x => /^prévue /.test(String((x || [])[p.G.colNumero - 1])) && String(x[p.G.colType - 1]).indexOf('Vantaux GT') === 0), 'la série prévue est dans PRÉVISION ATELIER');
+  egal(p.erreurs(), []);
+});
+
+test('planning 1.32 — le type suivant retiré de la liste après la question : « Créer la série » ne l’invente pas ; un chantier dont le nom commence par un numéro n’est pas pris pour un autre chantier', () => {
+  const p = avecSuite();
+  taperGauche(p, 'B0021', 'colFaite', 'x');
+  const re = p.g.onglet('PLANNING', 'RÉGLAGES ATELIER'), k = re.lignes.findIndex(l => (l || [])[4] === 'Vantaux GT'), n0 = p.series.lignes.length;
+  re.lignes[k][4] = '';
+  const t = p.cocher('B0021', 1, true);
+  assert.ok(t.some(x => /Le type « Vantaux GT » n’est pas dans la liste des types de RÉGLAGES ATELIER \(colonne E\) : ajoute-le, puis recoche/.test(x)), j(t));
+  egal([p.series.lignes.length, p.suite('B0021')], [n0, 'à demander : Vantaux GT']);
+  re.lignes[k][4] = 'Vantaux GT';
+  // « 903 logements » n'est pas le chantier n° 903 de la liste (LES LILAS) : il est gardé tel quel
+  p.serie('B0021')[1] = '903 logements';
+  p.ctx.cdgCalculer_(p.ss, p.ctx.plgAujourdhui_());
+  p.cocher('B0021', 1, true);
+  egal([p.series.lignes.length, p.series.lignes[n0][1], p.series.lignes[n0][2]], [n0 + 1, '903 logements', 'Vantaux GT']);
+});
+
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

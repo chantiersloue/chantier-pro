@@ -2,6 +2,7 @@
 
 > Pour Franck, 18/12/2026. Compte 15 à 20 minutes.
 > La 1.31 contient la 1.30.
+> **Depuis la 1.32** (`docs/essais-1-32.md`) : une liste « SUITES À DONNER » peut apparaître en haut de À COMMANDER, au-dessus de PORTES, quand tu notes faite une série de gaines techniques.
 > Ce document est public : aucun vrai nom ici.
 
 ## Ce qui change
