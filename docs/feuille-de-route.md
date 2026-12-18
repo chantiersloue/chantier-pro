@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 quatervicies. 18/12/2026 : planning 1.30 dans ton dossier
+
+- **Planning 1.30** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.29 : dans À COMMANDER, les lignes sont vertes (série faite), bleues (placée), noires (pas placée) ou violettes (saisie libre) ; les saisies libres Portes et Vitrage sont rangées dans la liste de leur famille, sans doublon avec leur série. Empreintes : publication `4758ecd26d`, planning `ea4c42c92b`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
+- **À faire par Franck** : recoller la 1.30 et faire les essais (`docs/essais-1-30.md`). Retour vers la 1.29 ou la 1.28 : recoller leurs deux programmes, sans menu.
+- **Question ouverte** : « Rien à commander » sur une série qui a une saisie libre doit-il aussi annuler la saisie libre ? Aujourd'hui non : elle apparaît en violet.
+
 ## 0 tervicies. 18/12/2026 : planning 1.29 dans ton dossier (urgent)
 
 - **Planning 1.29** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.28 : une série **faite** reste dans À COMMANDER (en orange, « faite le JJ/MM ») tant que sa commande n'est pas partie ; sa case de SÉRIES suit la commande. Empreintes : publication `488ab464ba`, planning `bf950968d8`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
