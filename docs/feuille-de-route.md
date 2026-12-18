@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 sexvicies. 18/12/2026 : planning 1.32 dans ton dossier
+
+- **Planning 1.32** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.31 : la suite d'une série de gaines techniques. Quand tu notes la série faite, une liste « SUITES À DONNER » apparaît en haut de À COMMANDER, avec trois cases : créer la série prévue « Vantaux GT », créer la ligne de portes à commander, ou rien. Une seule question par série (colonne AI de SÉRIES), seulement sur ton geste. Réglage : RÉGLAGES ATELIER, ligne 12, colonnes M et N. Empreintes : publication `74781462ae`, planning `62a1f89c16`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
+- **À faire par Franck** : nommer la version « avant 1.32 », recoller la 1.32, lancer « Vérifier l'atelier », ajouter le type « Vantaux GT » à la liste des types s'il manque, faire les essais (`docs/essais-1-32.md`). Retour vers la 1.31 : recoller ses deux programmes, sans menu.
+- **Pas encore su** : si la 1.31 a été recollée en production. La 1.32 la contient : tu peux passer directement de la 1.30 à la 1.32, en suivant d'abord les précautions de `docs/essais-1-31.md` (le tri de SÉRIES).
+
 ## 0 quinvicies. 18/12/2026 : planning 1.31 dans ton dossier
 
 - **La 1.30 est en production** (Franck, 18/12 : « tout est OK »).
