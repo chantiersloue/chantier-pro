@@ -1249,7 +1249,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.33'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.34'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');

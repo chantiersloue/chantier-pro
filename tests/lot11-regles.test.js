@@ -225,11 +225,11 @@ test('… une demi-journée d’absence vide toute la journée (à ressaisir) pl
   const s = semaine(); s.pose[0].jours[0] = '½ 901 LES TILLEULS\n½ Absent';
   egal(R.plSemaineSuivante_(s, index).pose[0].jours[0], '');
 });
-test('ajouter un gars : à sa place dans l’ordre alphabétique (accents ignorés) ; doublon, nom vide et trop-plein refusés avec un message', () => {
+test('ajouter un gars : à sa place dans son véhicule (planning 1.34 : Plateau 1 avant Fourgon 2 ; accents ignorés) ; doublon, nom vide et trop-plein refusés avec un message', () => {
   let r = R.plAjouterGars_(semaine(), 'Éric A.', 'pose', 'Plateau 1');
   assert.ok(r.ok);
-  egal(r.semaine.pose.map(g => g.nom), ['Bruno M.', 'Éric A.', 'Kévin L.']);
-  egal(r.semaine.pose[1], { nom: 'Éric A.', vehicule: 'Plateau 1', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  egal(r.semaine.pose.map(g => g.nom), ['Éric A.', 'Kévin L.', 'Bruno M.']);
+  egal(r.semaine.pose[0], { nom: 'Éric A.', vehicule: 'Plateau 1', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
   r = R.plAjouterGars_(semaine(), 'Alain Z.', 'atelier', '');
   egal(r.semaine.atelier.map(g => g.nom), ['Alain Z.', 'Thomas R.']);
   assert.ok(!R.plAjouterGars_(semaine(), 'kevin l.', 'pose', '').ok, 'déjà là (majuscules et accents ignorés)');
@@ -250,8 +250,8 @@ test('vérifier la semaine : saisies complétées, gars triés, remarques (hors 
   s.pose[0].jours = ['901', '901 + 903', 'arrêt maladie', '901\n903\n920\n921\n90', 'Mr DUPONT'];
   s.pose.push({ nom: 'bruno m.', vehicule: '', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
   const r = R.plVerifier_(s, index);
-  egal(r.semaine.pose.map(g => g.nom), ['Bruno M.', 'bruno m.', 'Kévin L.']);
-  egal(r.semaine.pose[2].jours.slice(0, 2), ['901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS']);
+  egal(r.semaine.pose.map(g => g.nom), ['Kévin L.', 'Bruno M.', 'bruno m.']);   // planning 1.34 : Plateau 1, Fourgon 2, puis le gars sans véhicule
+  egal(r.semaine.pose[0].jours.slice(0, 2), ['901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS']);
   const tout = r.remarques.join(' | ');
   assert.ok(/Kévin L\., mercredi : le mot « arret » ne doit pas être écrit/.test(tout), tout);
   assert.ok(/Kévin L\., jeudi : plus de 4 chantiers dans la journée/.test(tout), tout);
@@ -819,6 +819,92 @@ test('binôme : si la case du premier change, l’équipier suit — sauf si sa 
   w[5][5] = '903 LES LILAS';
   egal(R.plBinome_(w, 6, 6, index, e2), []);
   egal(w[3][5], '901 LES TILLEULS');
+});
+
+console.log('Planning 1.34 — les gars de la pose rangés par véhicule, le chef d’équipe en premier');
+const equipes = () => {
+  const g = (nom, vehicule, lundi, vj) => ({ nom: nom, vehicule: vehicule, jours: [lundi, '', '', '', ''], vehiculesJour: ['', vj || '', '', '', ''] });
+  return { lundi: '2026-11-23', publier: false, etat: '',
+    pose: [g('Alain B.', 'N°10', '901 LES TILLEULS', 'N°1'), g('Bruno M.', 'N°2', '903 LES LILAS'), g('Denis C.', '', 'Absent'), g('Éric A.', 'N°2', '901 LES TILLEULS'),
+      g('Kévin L.', 'N°1', '903 LES LILAS', 'N°10'), g('Luc D.', 'Kangoo', '901 LES TILLEULS'), g('Marc E.', 'N°10', 'Congés'), g('Noé F.', 'Berlingo', '')],
+    atelier: [{ nom: 'Thomas R.', jours: ['Bureau', '', '', '', ''] }, { nom: 'Alban S.', jours: ['', '', '', '', ''] }] };
+};
+const CHEFS = { 'eric a.': true, 'marc e.': true };
+test('le numéro d’un véhicule : celui qui suit « N° », sinon le premier nombre ; aucun nombre : pas de numéro', () => {
+  egal(['N°1', 'N° 10', 'n°3 Trafic', 'Plateau 2', 'Trafic 12 N°4', 'No 7', 'Kangoo', '', null].map(R.plNumeroVehicule_), [1, 10, 3, 2, 4, 7, null, null, null]);
+});
+test('l’ordre : N°1, N°2, N°10 (l’ordre des nombres), puis les véhicules sans numéro (alphabétique), puis les gars sans véhicule ; dans un véhicule, le chef puis les autres', () => {
+  egal(CHEFS[R.plNorm_('Éric A.')], true, 'les chefs sont donnés sans majuscules ni accents');
+  const s = equipes(), avant = j(s.pose.slice().sort((a, b) => (a.nom < b.nom ? -1 : 1)));
+  const r = R.plTrierPose_(s.pose, CHEFS);
+  egal(r.map(g => g.nom + ' ' + g.vehicule), ['Kévin L. N°1', 'Éric A. N°2', 'Bruno M. N°2', 'Marc E. N°10', 'Alain B. N°10', 'Noé F. Berlingo', 'Luc D. Kangoo', 'Denis C. ']);
+  egal(j(r.slice().sort((a, b) => (a.nom < b.nom ? -1 : 1))), avant, 'chaque gars garde ses cinq jours et ses véhicules du jour');
+  assert.ok(r.every(g => s.pose.indexOf(g) > -1) && r.length === s.pose.length, 'les mêmes gars, ni plus ni moins');
+  // sans chef : alphabétique dans chaque véhicule ; le véhicule du jour ne compte pas (Alain reste dans le N°10)
+  egal(R.plTrierPose_(s.pose).map(g => g.nom), ['Kévin L.', 'Bruno M.', 'Éric A.', 'Alain B.', 'Marc E.', 'Noé F.', 'Luc D.', 'Denis C.']);
+  // deux chefs dans le même véhicule : tous les deux en tête, par ordre alphabétique ; relancé : le même ordre
+  const deux = R.plTrierPose_(s.pose, { 'eric a.': true, 'bruno m.': true, 'marc e.': true });
+  egal(deux.map(g => g.nom).slice(1, 3), ['Bruno M.', 'Éric A.']);
+  egal(R.plTrierPose_(r, CHEFS).map(g => g.nom), r.map(g => g.nom));
+  egal(R.plTrierPose_([], CHEFS), []);
+});
+test('la grille écrite puis relue : la ligne « véhicule du jour » suit son gars', () => {
+  const s = equipes(); s.pose = R.plTrierPose_(s.pose, CHEFS);
+  const grille = R.plGrilleSemaine_(s), k = grille.findIndex(l => l[1] === 'Kévin L.'), a = grille.findIndex(l => l[1] === 'Alain B.');
+  egal([grille[k].slice(0, 3), grille[k + 1].slice(1, 4), grille[a].slice(0, 3), grille[a + 1].slice(1, 4)],
+    [['N°1', 'Kévin L.', '903 LES LILAS'], ['véhicule du jour', '', 'N°10'], ['N°10', 'Alain B.', '901 LES TILLEULS'], ['véhicule du jour', '', 'N°1']]);
+  egal(j(R.plLireSemaine_(grille).pose), j(s.pose));
+});
+test('« Vérifier la semaine » range la pose par véhicule ; l’atelier reste par ordre alphabétique', () => {
+  const r = R.plVerifier_(equipes(), Object.assign({}, index, { chefs: CHEFS }));
+  egal(r.semaine.pose.map(g => g.nom), ['Kévin L.', 'Éric A.', 'Bruno M.', 'Marc E.', 'Alain B.', 'Noé F.', 'Luc D.', 'Denis C.']);
+  egal(r.semaine.atelier.map(g => g.nom), ['Alban S.', 'Thomas R.']);
+  assert.ok(!r.remarques.some(x => /rangés par véhicule/.test(x)), r.remarques.join(' | '));
+});
+test('une semaine publiée et pas changée depuis n’est pas rangée, et c’est dit ; « Publier » cochée, ou « Modifié depuis la publication » : elle est rangée', () => {
+  const idx = Object.assign({}, index, { chefs: CHEFS }), noms = s => s.pose.map(g => g.nom).join(',');
+  const publiee = equipes(); publiee.etat = 'Publié le 20/11 à 10 h 05';
+  const depart = noms(publiee);
+  let r = R.plVerifier_(publiee, idx);
+  egal(noms(r.semaine), depart);
+  egal(r.remarques.filter(x => /rangés par véhicule/.test(x)), ['Les gars de la pose ne sont pas rangés par véhicule : cette semaine est publiée, et la ranger la marquerait « Modifié ». Pour la ranger : coche « Publier », puis relance tout de suite « Vérifier la semaine ».']);
+  egal(r.semaine.atelier.map(g => g.nom), ['Alban S.', 'Thomas R.'], 'l’atelier est rangé comme avant');
+  // « Publier » cochée : elle va être publiée de nouveau, elle est rangée
+  const cochee = equipes(); cochee.etat = 'Publié le 20/11 à 10 h 05'; cochee.publier = true;
+  r = R.plVerifier_(cochee, idx);
+  egal([r.semaine.pose[0].nom, r.remarques.some(x => /rangés par véhicule/.test(x))], ['Kévin L.', false]);
+  // déjà marquée « Modifié » : il faudra la republier de toute façon
+  const modifiee = equipes(); modifiee.etat = '⚠ Modifié depuis la publication du 20/11 à 10 h 05 : les gars voient encore l’ancienne version. Recoche « Publier ».';
+  egal(R.plVerifier_(modifiee, idx).semaine.pose[0].nom, 'Kévin L.');
+  // publiée et déjà dans le bon ordre : rien à dire
+  const rangee = equipes(); rangee.pose = R.plTrierPose_(rangee.pose, CHEFS); rangee.etat = 'Publié le 20/11 à 10 h 05';
+  r = R.plVerifier_(rangee, idx);
+  egal([noms(r.semaine), r.remarques.some(x => /rangés par véhicule/.test(x))], ['Kévin L.,Éric A.,Bruno M.,Marc E.,Alain B.,Noé F.,Luc D.,Denis C.', false]);
+  egal([R.plEstPubliee_(null), R.plEstPubliee_({ etat: 'Pas encore publié' }), R.plEstPubliee_({ etat: '' })], [false, false, false]);
+});
+test('ajouter un gars à la pose : dans son véhicule, après le chef ; un renfort qui revient à la pose aussi', () => {
+  let r = R.plAjouterGars_(equipes(), 'Carl Z.', 'pose', 'N°2', CHEFS);
+  egal(r.semaine.pose.map(g => g.nom).slice(0, 5), ['Kévin L.', 'Éric A.', 'Bruno M.', 'Carl Z.', 'Marc E.']);
+  const s = equipes(); s.atelier.push({ nom: 'Yann G.', jours: ['', '', '', '', ''] });
+  r = R.plAppliquerRenforts_(s, [{ nom: 'Yann G.', de: '2026-S46', a: '2026-S47', pose: true, vehicule: 'N°1' }], false, CHEFS);
+  egal(r.semaine.pose.map(g => g.nom).slice(0, 3), ['Kévin L.', 'Yann G.', 'Éric A.'], j(r));
+});
+
+test('(relecture) « N°1 », « N° 1 » et « N°01 » sont le même véhicule : le chef passe devant ; « N°1 bis » est un autre véhicule', () => {
+  const g = (nom, vehicule) => ({ nom: nom, vehicule: vehicule, jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] });
+  const r = R.plTrierPose_([g('Alain B.', 'N° 1'), g('Bruno M.', 'N°01'), g('Zoé C.', 'N°1'), g('Yann D.', 'N°1 bis'), g('Carl E.', 'n°1')], { 'zoe c.': true });
+  egal(r.map(x => x.nom), ['Zoé C.', 'Alain B.', 'Bruno M.', 'Carl E.', 'Yann D.']);
+});
+test('(relecture) une semaine PASSÉE et publiée : pas rangée, et aucune remarque (elle ne se republie pas)', () => {
+  const s = equipes(); s.etat = 'Publié le 13/11 à 10 h 05';
+  const depart = s.pose.map(g => g.nom).join(','), r = R.plVerifier_(s, Object.assign({}, index, { chefs: CHEFS, semainePassee: true }));
+  egal([r.semaine.pose.map(g => g.nom).join(','), r.remarques.some(x => /rangés par véhicule/.test(x))], [depart, false]);
+});
+test('(relecture) la clé de chaque ligne d’une semaine : le gars, sa ligne « véhicule du jour », le titre ; un nom écrit deux fois est numéroté', () => {
+  const s = equipes(); s.pose = s.pose.slice(0, 2).concat([{ nom: 'alain b.', vehicule: '', jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }]);
+  egal(R.plClesLignes_(R.plGrilleSemaine_(s).slice(3)),
+    ['T|pose|1', 'P|alain b.|1', 'vj|P|alain b.|1', 'P|bruno m.|1', 'vj|P|bruno m.|1', 'P|alain b.|2', 'vj|P|alain b.|2', 'T|atelier|1', 'A|thomas r.|1', 'A|alban s.|1']);
+  egal(R.plClesLignes_([['', 'véhicule du jour', '', '', '', '', '', 'V'], ['', '', '', '', '', '', '', ''], null]), ['', '', '']);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

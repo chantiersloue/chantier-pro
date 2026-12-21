@@ -16,8 +16,8 @@ function test(nom, fn) {
 }
 const LISTES = () => [
   ['N°', 'Chantier', 'Nom court (affiche)', 'Liste de saisie', '', 'Véhicule', 'Couleur', '', 'Autres cas', '', 'Tâches', '', 'Liste des chantiers', 'jamais mise à jour'],
-  ['901', 'LES TILLEULS', 'Tilleuls', '', '', 'Plateau 1', '#FFE0B2', '', 'Absent', '', 'Huisseries', '', 'Mettre à jour maintenant', false],
-  ['903', 'LES LILAS', '', '', '', 'Fourgon 2', '#C8E6C9', '', 'Congés', '', 'Placards', '', '', ''],
+  ['901', 'LES TILLEULS', 'Tilleuls', '', '', 'Plateau 2', '#FFE0B2', '', 'Absent', '', 'Huisseries', '', 'Mettre à jour maintenant', false],
+  ['903', 'LES LILAS', '', '', '', 'Fourgon 1', '#C8E6C9', '', 'Congés', '', 'Placards', '', '', ''],
   ['920', 'MAIRIE', '', '', '', '', '', '', 'École', '', '', '', '', ''],
   ['', '', '', '', '', '', '', '', 'Formation', '', '', '', '', ''],
   ['', '', '', '', '', '', '', '', 'Férié', '', '', '', '', ''],
@@ -25,7 +25,7 @@ const LISTES = () => [
   ['', '', '', '', '', '', '', '', 'Bureau', '', '', '', '', ''],
   ['', '', '', '', '', '', '', '', 'SAV / divers', '', '', '', '', ''],
 ];
-const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’appli'], ['Kévin L.', 'Pose', 'Plateau 1', 'poseur01'], ['Éric A.', 'Pose', 'Fourgon 2', '']];
+const SALARIES = () => [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’appli'], ['Kévin L.', 'Pose', 'Plateau 2', 'poseur01'], ['Éric A.', 'Pose', 'Fourgon 1', '']];
 // Un classeur « Planning Loué » avec une semaine (2026-S47, celle du 16/11/2026 : « aujourd'hui » est le jeudi 19/11/2026)
 function planning(extra) {
   const g = creerFaux(Object.assign({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': LISTES(), 'SALARIÉS': SALARIES() } } }, actif: 'PLANNING' }, extra || {}));
@@ -36,12 +36,13 @@ function planning(extra) {
 function avecSemaine() {
   const p = planning();
   const s = { lundi: '2026-11-16', publier: false, etat: '',
-    pose: [{ nom: 'Bruno M.', vehicule: 'Fourgon 2', jours: ['903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié'], vehiculesJour: ['', '', '', '', ''] },
-      { nom: 'Kévin L.', vehicule: 'Plateau 1', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', 'Absent', 'Congés'], vehiculesJour: ['', '', 'Fourgon 2', '', ''] }],
+    pose: [{ nom: 'Bruno M.', vehicule: 'Fourgon 1', jours: ['903 LES LILAS', 'Mr DUPONT', 'École', 'Formation', 'Férié'], vehiculesJour: ['', '', '', '', ''] },
+      { nom: 'Kévin L.', vehicule: 'Plateau 2', jours: ['901 LES TILLEULS', '901 LES TILLEULS', '901 LES TILLEULS\n903 LES LILAS', 'Absent', 'Congés'], vehiculesJour: ['', '', 'Fourgon 1', '', ''] }],
     atelier: [{ nom: 'Thomas R.', jours: ['Huisseries 901, 903', '', 'Bureau', '', ''] }] };
   const sh = p.ss.insertSheet('2026-S47', 0);
   p.ctx.plgEcrireSemaine_(p.ss, sh, s, p.ctx.plgListes_(p.ss), p.ctx.lire('PL_LARGEURS'));   // un onglet neuf : les largeurs de départ
   p.ss.setActiveSheet(sh);
+  p.ctx.plgInstallerChef_(p.ss);                       // (planning 1.34) SALARIÉS a déjà sa colonne « Chef d'équipe » : pas de message à chaque essai
   p.sh = sh; p.f = p.g.onglet('PLANNING', '2026-S47');
   return p;
 }
@@ -82,7 +83,7 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
   const p = avecSemaine();
   const s = p.ctx.plgLireSemaine_(p.sh);
   egal(s.pose.map(g => g.nom), ['Bruno M.', 'Kévin L.']);
-  egal(s.pose[1].vehiculesJour, ['', '', 'Fourgon 2', '', '']);
+  egal(s.pose[1].vehiculesJour, ['', '', 'Fourgon 1', '', '']);
   egal(p.f.lignes[1].slice(0, 7), ['Publier pour les gars', false, 'Pas encore publié', '', 'Vérifier la semaine ➜', false, '']);
   assert.ok(p.f.cases['2:2'] && p.f.cases['2:6'], 'B2 (« Publier ») et F2 (« Vérifier ») sont de vraies cases à cocher');
   // la semaine et ses dates : en C1, centrées au-dessus des cinq jours (C1 à G1 réunies), plus dans la case B1
@@ -91,8 +92,8 @@ test('écrite puis relue : la même ; case « Publier » à cocher ; colonne H c
   egal(p.f.hauteurs[2], 36, 'la ligne 2 a la place de deux lignes de texte');
   egal(p.f.cachees, [8]);
   assert.ok(p.f.validations.length >= 5 && p.f.validations.every(v => v.v.invalide === true), 'la saisie libre est toujours acceptée');
-  // couleurs par véhicule : la ligne de Kévin en Plateau 1, celle de Bruno en Fourgon 2 ; planning 1.3 : le mercredi, Kévin monte
-  // dans le Fourgon 2 de Bruno → sa case de ce jour prend la couleur de la ligne de Bruno
+  // couleurs par véhicule : la ligne de Kévin en Plateau 2, celle de Bruno en Fourgon 1 ; planning 1.3 : le mercredi, Kévin monte
+  // dans le Fourgon 1 de Bruno → sa case de ce jour prend la couleur de la ligne de Bruno
   egal([p.f.fonds['7:1'], p.f.fonds['7:3'], p.f.fonds['7:5'], p.f.fonds['7:7'], p.f.fonds['5:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#666666', '#C8E6C9']);   // planning 1.4 : le vendredi, « Congés » : gris foncé
   // sa ligne « véhicule du jour » : la même couleur, et la case du mercredi (remplie) de la couleur de ce véhicule
   egal([p.f.fonds['8:2'], p.f.fonds['8:3'], p.f.fonds['8:5']], ['#FFE0B2', '#FFE0B2', '#C8E6C9']);
@@ -170,8 +171,8 @@ test('saisie : un mot à éviter passe en rouge ; un véhicule du jour choisi do
   p.sh.getRange(5, 3).setValue('arrêt maladie'); p.ctx.onEdit({ range: p.sh.getRange(5, 3), source: p.ss });
   egal(p.f.textes['5:3'], '#CC0000');
   egal(p.f.lignes[4][2], 'arrêt maladie', 'jamais refusé ni effacé : seulement signalé');
-  p.sh.getRange(6, 4).setValue('Plateau 1'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
-  egal([p.f.fonds['5:4'], p.f.fonds['5:3']], ['#FFE0B2', '#C8E6C9'], 'le mardi, Bruno monte dans le Plateau 1 de Kévin : sa case du mardi prend la couleur de Kévin ; le reste de sa ligne reste en Fourgon 2');
+  p.sh.getRange(6, 4).setValue('Plateau 2'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
+  egal([p.f.fonds['5:4'], p.f.fonds['5:3']], ['#FFE0B2', '#C8E6C9'], 'le mardi, Bruno monte dans le Plateau 2 de Kévin : sa case du mardi prend la couleur de Kévin ; le reste de sa ligne reste en Fourgon 1');
   egal([p.f.fonds['6:3'], p.f.fonds['6:4']], ['#C8E6C9', '#FFE0B2'], 'la case « véhicule du jour » du mardi aussi');
   p.sh.getRange(6, 4).setValue('Camion de location'); p.ctx.onEdit({ range: p.sh.getRange(6, 4), source: p.ss });
   egal([p.f.fonds['5:4'], p.f.fonds['6:4']], ['#D9D9D9', '#D9D9D9'], 'un camion qui n’est le véhicule de la semaine de personne : gris clair');
@@ -246,8 +247,8 @@ test('ajouter : dans la semaine ouverte ET les suivantes, à sa place ; véhicul
   const r = p.ctx.plgAjouter_(p.ss, 'Éric A.', 'pose');
   assert.ok(r.ok, j(r));
   const noms = n => p.ctx.plLireSemaine_(valeurs(p.g.onglet('PLANNING', n))).pose.map(g => g.nom + ' / ' + g.vehicule);
-  egal(noms('2026-S48'), ['Bruno M. / Fourgon 2', 'Éric A. / Fourgon 2', 'Kévin L. / Plateau 1']);
-  egal(noms('2026-S47'), ['Bruno M. / Fourgon 2', 'Kévin L. / Plateau 1'], 'la semaine passée ne change pas');
+  egal(noms('2026-S48'), ['Bruno M. / Fourgon 1', 'Éric A. / Fourgon 1', 'Kévin L. / Plateau 2']);
+  egal(noms('2026-S47'), ['Bruno M. / Fourgon 1', 'Kévin L. / Plateau 2'], 'la semaine passée ne change pas');
   // les saisies des autres n'ont pas bougé
   egal(p.ctx.plLireSemaine_(valeurs(p.g.onglet('PLANNING', '2026-S48'))).pose[2].jours[0], '901 LES TILLEULS');
 });
@@ -303,19 +304,19 @@ console.log('Lot 11.1 — vérifier la semaine');
 test('saisies complétées, ordre alphabétique rétabli, liste de saisie refaite, remarques affichées', () => {
   const p = avecSemaine();
   // on dérègle : une saisie non complétée (collage), un mot à éviter, un véhicule hors liste
-  p.sh.getRange(7, 3).setValue('901+903'); p.sh.getRange(5, 4).setValue('accident'); p.sh.getRange(5, 1).setValue('Camion X');
+  p.sh.getRange(7, 3).setValue('901+903'); p.sh.getRange(5, 4).setValue('accident'); p.sh.getRange(5, 1).setValue('Camion 0');
   p.g.ui.reponses = ['OK'];
   const r = p.ctx.menuVerifier();
   const s = p.ctx.plLireSemaine_(valeurs(p.f));
   egal(s.pose[1].jours[0], '901 LES TILLEULS\n903 LES LILAS', 'une saisie collée sans passer par la complétion est rattrapée');
   const tout = r.remarques.join(' | ');
   assert.ok(/Bruno M\., mardi : le mot « accident »/.test(tout), tout);
-  assert.ok(/Bruno M\. : le véhicule « Camion X » n’est pas dans la liste/.test(tout), tout);
+  assert.ok(/Bruno M\. : le véhicule « Camion 0 » n’est pas dans la liste/.test(tout), tout);
   egal(p.g.onglet('PLANNING', 'LISTES').lignes.slice(1, 5).map(l => l[3]), ['901 LES TILLEULS', '903 LES LILAS', '920 MAIRIE', 'Absent']);
   assert.ok(/remise d’aplomb/.test(p.g.ui.alertes[0].texte));
   // le résultat est aussi écrit à côté de la case « Vérifier la semaine » (G2), la liste complète dans la note de la case
   assert.ok(/^⚠ \d+ remarques \(19\/11 à 16 h 10\) : passe la souris ici pour les lire$/.test(p.f.lignes[1][6]), p.f.lignes[1][6]);
-  assert.ok(/accident/.test(p.f.notes['2:7']) && /Camion X/.test(p.f.notes['2:7']), p.f.notes['2:7']);
+  assert.ok(/accident/.test(p.f.notes['2:7']) && /Camion 0/.test(p.f.notes['2:7']), p.f.notes['2:7']);
 });
 
 console.log('Lot 11.1 (planning 1.1) — la case « Vérifier la semaine », en haut de la semaine');
@@ -361,7 +362,7 @@ function ancien() {
     ['Publier pour les gars', false, 'Pas encore publié', '', '', '', '', 'Planning Loué 1.0.1'],
     ['Véhicule', 'Nom', 'Lundi 16/11', 'Mardi 17/11', 'Mercredi 18/11', 'Jeudi 19/11', 'Vendredi 20/11', ''],
     ['POSE', '', '', '', '', '', '', 'T'],
-    ['Plateau 1', 'Kévin L.', '½ 901 LES TILLEULS\n½ 903 LES LILAS', '¼ 901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS', '', '', 'P'],
+    ['Plateau 2', 'Kévin L.', '½ 901 LES TILLEULS\n½ 903 LES LILAS', '¼ 901 LES TILLEULS\n¾ Mr DUPONT', '901 LES TILLEULS', '', '', 'P'],
     ['', 'véhicule du jour', '', '', '', '', '', 'V'],
     ['ATELIER', '', '', '', '', '', '', 'T'],
     ['', 'Thomas R.', 'hui 901', '', '', '', '', 'A']];
@@ -485,11 +486,11 @@ test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, ch
   const a = p.g.onglet('PLANNING', 'AFFICHE A3');
   egal(a.lignes[0][0], 'PLANNING LOUÉ — Semaine 47 — du 16 au 20/11/2026');
   egal(a.lignes.slice(1).map(l => l[1]), ['Nom', '', 'Bruno M.', 'Kévin L.', '', 'Thomas R.']);
-  egal(a.lignes[4].slice(0, 7), ['Plateau 1', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls\n903 LES LILAS\nFourgon 2', 'Absent', 'Congés']);
+  egal(a.lignes[4].slice(0, 7), ['Plateau 2', 'Kévin L.', '901 Tilleuls', '901 Tilleuls', '901 Tilleuls\n903 LES LILAS\nFourgon 1', 'Absent', 'Congés']);
   egal([a.fonds['5:6'], a.fonds['5:7'], a.fonds['4:5'], a.fonds['7:5']], ['#666666', '#666666', '#666666', '#FFFFFF'], 'planning 1.4 : les absences sur fond gris foncé (« Bureau », à l’atelier, n’en est pas une)');
   egal([a.textes['5:6'], a.textes['5:5']], ['#FFFFFF', '#000000'], 'texte blanc sur le gris foncé');
   egal(a.lignes[6].slice(1, 3), ['Thomas R.', 'Huisseries 901, 903']);
-  egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#C8E6C9'], 'la ligne a la couleur du véhicule du gars ; le mercredi, Kévin monte dans le Fourgon 2 de Bruno : la case prend sa couleur, et « Fourgon 2 » est écrit en bas de la case');
+  egal([a.fonds['5:1'], a.fonds['5:3'], a.fonds['5:5'], a.fonds['4:3']], ['#FFE0B2', '#FFE0B2', '#C8E6C9', '#C8E6C9'], 'la ligne a la couleur du véhicule du gars ; le mercredi, Kévin monte dans le Fourgon 1 de Bruno : la case prend sa couleur, et « Fourgon 1 » est écrit en bas de la case');
   egal(a.fusions, ['1:1:1:7'], 'le titre (semaine et dates) est centré sur toute la largeur');
   egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.gras, x.taille ? x.taille < r.taille : null]), [[0, 3, false, true], [3, 12, true, null]], 'le numéro du chantier petit et maigre, son nom en gras');
   egal(a.riches['5:5'].map(x => [x.debut, x.fin, x.gras]), [[0, 3, false], [3, 13, true], [13, 16, false], [16, 26, true], [27, 36, false]], 'deux chantiers l’un sous l’autre, puis le véhicule du jour, maigre');
@@ -535,10 +536,10 @@ test('aucun nom réel, aucun identifiant, aucune adresse dans les fichiers du pl
 console.log('\nPlanning 1.3 — par la frappe : le binôme, « +903 » et « -903 », les tâches hors liste');
 test('binôme : la saisie d’un gars se recopie chez son équipier du jour (même véhicule ce jour-là), le suit, et s’arrête dès que la case est changée à la main', () => {
   const p = avecSemaine();
-  // lignes : 5 Bruno (Fourgon 2), 6 son véhicule du jour, 7 Kévin (Plateau 1), 8 son véhicule du jour ; colonne 6 = jeudi
+  // lignes : 5 Bruno (Fourgon 1), 6 son véhicule du jour, 7 Kévin (Plateau 2), 8 son véhicule du jour ; colonne 6 = jeudi
   const taper = (l, c, v, avant) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss, oldValue: avant }); return p.f.lignes[l - 1][c - 1]; };
   taper(7, 6, '');                                   // le jeudi de Kévin est libre…
-  taper(8, 6, 'Fourgon 2');                          // … et ce jour-là il monte dans le Fourgon 2 de Bruno
+  taper(8, 6, 'Fourgon 1');                          // … et ce jour-là il monte dans le Fourgon 1 de Bruno
   taper(5, 6, '');
   egal(taper(5, 6, '920'), '920 MAIRIE');
   egal(p.f.lignes[6][5], '920 MAIRIE', 'Kévin, équipier de Bruno le jeudi, reçoit le chantier');
@@ -622,7 +623,7 @@ test('« Créer la semaine suivante » range les onglets : ACCUEIL, la semaine e
 test('relecture du 09/12 — binôme : une case tapée chez l’équipier pendant le traitement n’est pas écrasée ; un collage sur les deux lignes non plus', () => {
   const p = avecSemaine();
   const taper = (l, c, v, avant) => { p.sh.getRange(l, c).setValue(v); p.ctx.onEdit({ range: p.sh.getRange(l, c), source: p.ss, oldValue: avant }); return p.f.lignes[l - 1][c - 1]; };
-  taper(7, 6, ''); taper(8, 6, 'Fourgon 2'); taper(5, 6, '');
+  taper(7, 6, ''); taper(8, 6, 'Fourgon 1'); taper(5, 6, '');
   // quelqu'un tape « Congés » chez Kévin entre la lecture du programme (lancé par la frappe chez Bruno) et son écriture
   const vrai = p.ctx.plBinome_;
   p.ctx.plBinome_ = function () { const r = vrai.apply(null, arguments); p.sh.getRange(7, 6).setValue('Congés'); return r; };
@@ -647,6 +648,182 @@ test('relecture du 09/12 — « +999 » (numéro hors liste) ne remplace jamais 
   egal(taper(10, 4, 'hui 901'), 'Huisseries\n901 LES TILLEULS');
   egal(taper(10, 4, '+plac 903', 'Huisseries\n901 LES TILLEULS'), 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS');
   egal(taper(10, 4, '+999', 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS'), 'Huisseries\n901 LES TILLEULS\nPlacards\n903 LES LILAS');
+});
+
+console.log('Planning 1.34 — les gars de la pose rangés par véhicule, le chef d’équipe en premier (SALARIÉS, colonne H)');
+// Un classeur avec trois véhicules numérotés, une semaine 2026-S47 dans l'ordre alphabétique (comme avant la 1.34)
+function avecEquipes(options) {
+  const o = options || {};
+  const listes = LISTES(); listes[1][5] = 'N°2'; listes[2][5] = 'N°10'; listes[3][5] = 'N°1'; listes[3][6] = '#BBDEFB';
+  const sal = [['Nom', 'Équipe', 'Véhicule habituel', 'Compte de l’appli'], ['Alain B.', 'Pose', 'N°10', ''], ['Bruno M.', 'Pose', 'N°2', ''], ['Denis C.', 'Pose', '', ''],
+    ['Éric A.', 'Pose', 'N°2', 'poseur02'], ['Kévin L.', 'Pose', 'N°1', 'poseur01'], ['Luc D.', 'Pose', 'Kangoo', ''], ['Marc E.', 'Pose', 'N°10', ''], ['Paul N.', 'Pose', 'N°2', ''], ['Thomas R.', 'Atelier', '', '']];
+  const p = planning({ classeurs: { PLANNING: { nom: 'Planning Loué', onglets: { 'LISTES': listes, 'SALARIÉS': sal } } } });
+  const g = (nom, vehicule, lundi, vj) => ({ nom: nom, vehicule: vehicule, jours: [lundi, '', '', '', ''], vehiculesJour: ['', vj || '', '', '', ''] });
+  const s = { lundi: '2026-11-16', publier: false, etat: o.etat || '',
+    pose: [g('Alain B.', 'N°10', '901 LES TILLEULS', 'N°1'), g('Bruno M.', 'N°2', '903 LES LILAS'), g('Denis C.', '', '920 MAIRIE'), g('Éric A.', 'N°2', '901 LES TILLEULS'),
+      g('Kévin L.', 'N°1', '903 LES LILAS', 'N°10'), g('Luc D.', 'Kangoo', '901 LES TILLEULS'), g('Marc E.', 'N°10', '920 MAIRIE')],
+    atelier: [{ nom: 'Thomas R.', jours: ['Bureau', '', '', '', ''] }] };
+  const sh = p.ss.insertSheet('2026-S47', 0);
+  p.ctx.plgEcrireSemaine_(p.ss, sh, s, p.ctx.plgListes_(p.ss), p.ctx.lire('PL_LARGEURS'));
+  p.ss.setActiveSheet(sh);
+  p.sh = sh; p.f = p.g.onglet('PLANNING', '2026-S47'); p.sal = p.g.onglet('PLANNING', 'SALARIÉS'); p.depart = s;
+  if (!o.sansColonne) {
+    p.ctx.plgInstallerChef_(p.ss);
+    ['Éric A.', 'Marc E.'].forEach(n => { p.sal.lignes[p.sal.lignes.findIndex(l => l[0] === n)][7] = true; });
+  }
+  p.lue = n => p.ctx.plLireSemaine_(valeurs(p.g.onglet('PLANNING', n || '2026-S47')));
+  p.noms = n => p.lue(n).pose.map(x => x.nom);
+  return p;
+}
+const RANGES = ['Kévin L.', 'Éric A.', 'Bruno M.', 'Marc E.', 'Alain B.', 'Luc D.', 'Denis C.'];
+const ALPHA = ['Alain B.', 'Bruno M.', 'Denis C.', 'Éric A.', 'Kévin L.', 'Luc D.', 'Marc E.'];
+const parNom = s => j(s.pose.slice().sort((a, b) => (a.nom < b.nom ? -1 : 1)).map(g => [g.nom, g.vehicule, g.jours, g.vehiculesJour]));
+test('SALARIÉS, colonne H : posée une seule fois sur une colonne vide (titre, une case en face de chaque nom) ; rien d’autre n’est écrit ; une colonne occupée n’est pas touchée', () => {
+  const p = avecEquipes({ sansColonne: true }), avant = j(p.sal.lignes.map(l => Array.from({ length: 7 }, (_, i) => (l[i] === undefined ? '' : l[i]))));
+  egal(p.ctx.plgChefs_(p.ss), {}, 'sans la colonne, personne n’est chef');
+  const dit = p.ctx.plgInstallerChef_(p.ss);
+  assert.ok(/^✅ Onglet SALARIÉS : colonne H « Chef d’équipe \(pose\) » ajoutée\. Coche le chef d’équipe de chaque véhicule/.test(dit), dit);
+  egal([p.sal.lignes[0][7], p.sal.lignes.slice(1).map(l => l[7]), p.sal.lignes.length], ['Chef d’équipe (pose)', [false, false, false, false, false, false, false, false, false], 10]);
+  egal([p.sal.cases['2:8'], p.sal.cases['10:8'], p.sal.cases['11:8'], p.sal.cases['1:8']], [true, true, undefined, undefined], 'des cases à cocher en face des noms seulement');
+  egal(j(p.sal.lignes.map(l => Array.from({ length: 7 }, (_, i) => (l[i] === undefined ? '' : l[i])))), avant, 'les colonnes A à G ne sont pas touchées (le compte de l’appli non plus)');
+  // relancée : rien à dire, rien d'écrit ; une case cochée, un « x » tapé : gardés, et lus
+  p.sal.lignes[4][7] = true; p.sal.lignes[7][7] = 'x'; p.sal.lignes[2][7] = 'non';
+  const ecrits = p.sal.ecritures;
+  egal([p.ctx.plgInstallerChef_(p.ss), p.sal.ecritures], ['', ecrits]);
+  egal(Object.keys(p.ctx.plgChefs_(p.ss)).sort(), ['eric a.', 'marc e.']);
+  // un gars noté à la main sous les autres, sans case : il reçoit la sienne ; une ligne sans nom n'en reçoit pas
+  p.sal.lignes.push(['Zoé Z.', 'Pose', 'N°1', '']); p.sal.lignes.push(['', '', '', '']);
+  egal([p.ctx.plgInstallerChef_(p.ss), p.sal.lignes[10][7], p.sal.lignes[11][7], p.sal.lignes[4][7], p.sal.lignes[7][7]], ['', false, undefined, true, 'x']);
+  // la colonne H porte autre chose : rien n'est écrit, c'est dit, personne n'est chef
+  const q = avecEquipes({ sansColonne: true });
+  q.sal.lignes[3][7] = 'note de Franck';
+  const photo = j(q.sal.lignes), refus = q.ctx.plgInstallerChef_(q.ss);
+  assert.ok(/^⚠ Onglet SALARIÉS : la colonne H porte déjà autre chose \(« note de Franck »\)/.test(refus), refus);
+  egal([j(q.sal.lignes), q.ctx.plgChefs_(q.ss)], [photo, {}]);
+});
+test('« Vérifier la semaine » (menu) : N°1, N°2, N°10, puis le véhicule sans numéro, puis le gars sans véhicule ; le chef en tête ; chaque gars garde ses cases et sa ligne « véhicule du jour » ; l’atelier ne change pas', () => {
+  const p = avecEquipes();
+  egal(p.noms(), ALPHA);
+  const avant = parNom(p.lue()), atelier = j(p.lue().atelier), largeurs = j(p.f.largeurs);
+  p.g.ui.reponses = ['OK'];
+  const r = p.ctx.menuVerifier();
+  egal(p.noms(), RANGES);
+  egal([parNom(p.lue()), j(p.lue().atelier), j(p.f.largeurs)], [avant, atelier, largeurs]);
+  // dans l'onglet : la ligne fine est juste sous son gars, avec SON véhicule du jour
+  const k = p.f.lignes.findIndex(l => l[1] === 'Kévin L.'), a = p.f.lignes.findIndex(l => l[1] === 'Alain B.');
+  egal([p.f.lignes[k].slice(0, 3), p.f.lignes[k + 1].slice(1, 4), p.f.lignes[k + 1][7], p.f.lignes[a].slice(0, 3), p.f.lignes[a + 1].slice(1, 4)],
+    [['N°1', 'Kévin L.', '903 LES LILAS'], ['véhicule du jour', '', 'N°10'], p.ctx.lire('PL_M').vehicule, ['N°10', 'Alain B.', '901 LES TILLEULS'], ['véhicule du jour', '', 'N°1']]);
+  assert.ok(/ordre des gars/.test(p.g.ui.alertes[0].texte) && !/alphabétique/.test(p.g.ui.alertes[0].texte), p.g.ui.alertes[0].texte);
+  assert.ok(!r.remarques.some(x => /Chef d’équipe|rangés par véhicule/.test(x)), r.remarques.join(' | '));
+  // relancée : le même ordre ; un chef décoché : il repasse à sa place dans l'ordre alphabétique de son véhicule
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  egal(p.noms(), RANGES);
+  p.sal.lignes[p.sal.lignes.findIndex(l => l[0] === 'Éric A.')][7] = false;
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  egal([p.noms().slice(0, 3), parNom(p.lue())], [['Kévin L.', 'Bruno M.', 'Éric A.'], avant]);
+});
+test('… par la case « Vérifier la semaine », sur un Sheet qui n’a pas encore la colonne H : elle est posée, c’est dit une seule fois, et la semaine est rangée (sans chef)', () => {
+  const p = avecEquipes({ sansColonne: true });
+  const cocher = () => { p.sh.getRange(2, 6).setValue(true); p.ctx.onEdit({ range: p.sh.getRange(2, 6), source: p.ss }); };
+  cocher();
+  egal(p.noms(), ['Kévin L.', 'Bruno M.', 'Éric A.', 'Alain B.', 'Marc E.', 'Luc D.', 'Denis C.']);
+  assert.ok(/colonne H « Chef d’équipe \(pose\) » ajoutée/.test(p.f.notes['2:7']), p.f.notes['2:7']);
+  egal(p.sal.lignes[0][7], 'Chef d’équipe (pose)');
+  p.sal.lignes[p.sal.lignes.findIndex(l => l[0] === 'Marc E.')][7] = true;
+  cocher();
+  egal(p.noms().slice(3, 5), ['Marc E.', 'Alain B.']);
+  assert.ok(!/Chef d’équipe/.test(p.f.notes['2:7'] || ''), p.f.notes['2:7']);
+});
+test('une semaine publiée (« Publié le … ») n’est pas rangée : rien ne bouge, c’est dit ; « Publier » cochée : elle est rangée', () => {
+  const p = avecEquipes({ etat: 'Publié le 18/11 à 10 h 05' });
+  const avant = j(valeurs(p.f).slice(3));
+  p.g.ui.reponses = ['OK'];
+  let r = p.ctx.menuVerifier();
+  egal([p.noms(), j(valeurs(p.f).slice(3)), p.f.lignes[1][2]], [ALPHA, avant, 'Publié le 18/11 à 10 h 05']);
+  assert.ok(r.remarques.some(x => /ne sont pas rangés par véhicule : cette semaine est publiée/.test(x)), r.remarques.join(' | '));
+  p.sh.getRange(2, 2).setValue(true);
+  p.g.ui.reponses = ['OK']; r = p.ctx.menuVerifier();
+  egal([p.noms(), r.remarques.some(x => /rangés par véhicule/.test(x)), p.f.lignes[1][1]], [RANGES, false, true]);
+});
+test('« Créer la semaine suivante » : la nouvelle semaine est rangée dès sa création, la semaine de départ n’est pas touchée ; « Ajouter un gars » le met dans son véhicule', () => {
+  const p = avecEquipes(), depart = j(valeurs(p.f));
+  const r = p.ctx.plgCreerSuivante_(p.ss);
+  assert.ok(r.ok && /Les gars de la pose sont rangés par véhicule\./.test(r.message), j(r));
+  egal([p.noms('2026-S48'), j(valeurs(p.f))], [RANGES, depart]);
+  egal(p.lue('2026-S48').pose.map(g => g.jours[0]), ['903 LES LILAS', '901 LES TILLEULS', '903 LES LILAS', '920 MAIRIE', '901 LES TILLEULS', '901 LES TILLEULS', '920 MAIRIE'], 'les chantiers de chacun l’ont suivi');
+  // S48 est ouverte : Paul N. (véhicule habituel N°2) y entre après le chef et Bruno ; la semaine passée ne change pas
+  const a = p.ctx.plgAjouter_(p.ss, 'Paul N.', 'pose');
+  assert.ok(a.ok, j(a));
+  egal([p.noms('2026-S48').slice(0, 5), j(valeurs(p.f))], [['Kévin L.', 'Éric A.', 'Bruno M.', 'Paul N.', 'Marc E.'], depart]);
+  // un inconnu : noté dans SALARIÉS, avec sa case « Chef d'équipe » ; sans véhicule, il est à la fin
+  p.ctx.plgAjouter_(p.ss, 'Zoé Z.', 'pose');
+  const z = p.sal.lignes.findIndex(l => l[0] === 'Zoé Z.');
+  egal([p.sal.lignes[z].slice(0, 3), p.sal.lignes[z][7], p.sal.cases[(z + 1) + ':8'], p.noms('2026-S48').slice(-2)], [['Zoé Z.', 'Pose', ''], false, true, ['Denis C.', 'Zoé Z.']]);
+});
+
+console.log('Planning 1.34 — après la relecture : les notes suivent leur gars, la frappe attend la fin d’un rangement');
+test('une note posée à la main sur une case suit son gars (et celle de sa ligne « véhicule du jour ») ; sans changement de place, rien n’est écrit ; un gars retiré : ses notes partent avec lui', () => {
+  const p = avecEquipes();
+  const ligne = n => p.f.lignes.findIndex(l => l[1] === n) + 1;
+  const a = ligne('Alain B.'), k = ligne('Kévin L.'), t = ligne('Thomas R.');
+  p.sh.getRange(a, 3).setNote('note du lundi d’Alain'); p.sh.getRange(a + 1, 4).setNote('note du véhicule du jour d’Alain');
+  p.sh.getRange(k, 2).setNote('note sur le nom de Kévin'); p.sh.getRange(t, 5).setNote('note d’atelier');
+  p.sh.getRange(2, 7).setNote('ancien résultat'); p.sh.getRange(1, 8).setNote('mémoire');
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  egal(p.noms(), RANGES);
+  const a2 = ligne('Alain B.'), k2 = ligne('Kévin L.'), t2 = ligne('Thomas R.');
+  assert.ok(a2 !== a && k2 !== k, 'les lignes ont changé de place');
+  const dansTableau = () => Object.keys(p.f.notes).filter(x => Number(x.split(':')[0]) >= 4 && Number(x.split(':')[1]) <= 7).sort().map(x => x + ' ' + p.f.notes[x]);
+  egal(dansTableau(), [a2 + ':3 note du lundi d’Alain', (a2 + 1) + ':4 note du véhicule du jour d’Alain', k2 + ':2 note sur le nom de Kévin', t2 + ':5 note d’atelier'].sort());
+  egal(p.f.notes['1:8'], 'mémoire', 'la note de H1 (mémoire du binôme) n’est pas touchée');
+  // relancée : rien ne change de place, les notes restent
+  const photo = j(p.f.notes);
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  egal(j(p.f.notes), photo);
+  // Kévin est retiré : ses notes partent avec ses cases, celles des autres les suivent
+  p.g.ui.reponses = ['Kévin L.', 'YES', 'OK'];
+  const r = p.ctx.plgRetirer_(p.ss, 'Kévin L.', false);
+  assert.ok(r.ok, j(r));
+  const a3 = ligne('Alain B.'), t3 = ligne('Thomas R.');
+  egal(dansTableau(), [a3 + ':3 note du lundi d’Alain', (a3 + 1) + ':4 note du véhicule du jour d’Alain', t3 + ':5 note d’atelier'].sort());
+});
+test('une frappe qui croise « Vérifier la semaine » : elle attend la fin du rangement (verrou), et la case d’un autre gars n’est pas touchée', () => {
+  const p = avecEquipes();
+  const a = p.f.lignes.findIndex(l => l[1] === 'Alain B.') + 1;
+  const avant = JSON.parse(parNom(p.lue()));
+  p.sh.getRange(a, 6).setValue('920');                                         // Franck tape « 920 » dans le jeudi d'Alain…
+  p.g.pendantVerrou = () => { p.ctx.plgVerifier_(p.ss, p.sh); };               // … et « Vérifier la semaine » range les lignes juste avant que la frappe soit traitée
+  p.ctx.onEdit({ range: p.sh.getRange(a, 6), source: p.ss, oldValue: '' });
+  egal(p.noms(), RANGES);
+  const apres = JSON.parse(parNom(p.lue()));
+  egal(apres.filter(x => x[0] !== 'Alain B.'), avant.filter(x => x[0] !== 'Alain B.'), 'les autres gars n’ont rien reçu');
+  egal(apres.filter(x => x[0] === 'Alain B.')[0][2], ['901 LES TILLEULS', '', '', '920 MAIRIE', ''], 'la frappe est chez Alain, complétée');
+  assert.ok(p.f.lignes.findIndex(l => l[1] === 'Alain B.') + 1 !== a, 'sa ligne a changé de place');
+});
+test('le verrou n’est pas obtenu (une commande longue tourne) : la frappe est quand même complétée, comme avant', () => {
+  const p = avecEquipes();
+  const a = p.f.lignes.findIndex(l => l[1] === 'Alain B.') + 1;
+  p.g.verrouOccupe = true;
+  p.sh.getRange(a, 6).setValue('920'); p.ctx.onEdit({ range: p.sh.getRange(a, 6), source: p.ss, oldValue: '' });
+  p.g.verrouOccupe = false;
+  egal(p.f.lignes[a - 1][5], '920 MAIRIE');
+});
+test('la colonne H : des cases à cocher déjà là, sans titre, sont adoptées ; la semaine déjà créée : rien n’est posé dans SALARIÉS ; « Ajouter un gars » dit que la colonne est posée', () => {
+  const p = avecEquipes({ sansColonne: true });
+  p.sal.lignes.forEach((l, i) => { if (i) l[7] = i === 4; });
+  const dit = p.ctx.plgInstallerChef_(p.ss);
+  assert.ok(/^✅ Onglet SALARIÉS : colonne H/.test(dit), dit);
+  egal([p.sal.lignes[0][7], p.sal.lignes[4][7], Object.keys(p.ctx.plgChefs_(p.ss))], ['Chef d’équipe (pose)', true, ['eric a.']]);
+  // « Créer la semaine suivante » quand elle existe déjà : SALARIÉS n'est pas touché
+  const q = avecEquipes({ sansColonne: true });
+  q.ctx.plgCreerSuivante_(q.ss);
+  q.sal.lignes.forEach(l => { l.length = 4; }); Object.keys(q.sal.cases).forEach(c => { delete q.sal.cases[c]; });   // comme avant la 1.34
+  q.ss.setActiveSheet(q.sh);
+  const photo = j(q.sal.lignes), r = q.ctx.plgCreerSuivante_(q.ss);
+  egal([r.ok, j(q.sal.lignes)], [false, photo]);
+  // « Ajouter un gars » : la colonne est posée, et c'est dit
+  const a = q.ctx.plgAjouter_(q.ss, 'Paul N.', 'pose');
+  assert.ok(a.ok && /colonne H « Chef d’équipe \(pose\) » ajoutée/.test(a.message), j(a));
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

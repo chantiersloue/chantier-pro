@@ -100,7 +100,19 @@ function plgSurCaseVerifier_(ss, sh) {
   finally { verrou.releaseLock(); }
 }
 // avant : ce que la case contenait (donné par Google quand UNE seule case est tapée ; sinon rien)
+// (planning 1.34, relecture du 21/12) LA FRAPPE EST TRAITÉE SOUS LE VERROU DU DOCUMENT. Depuis que « Vérifier la semaine » range
+// les gars par véhicule, les lignes d'une semaine peuvent changer de place : une frappe qui aurait lu l'onglet AVANT le rangement
+// et écrit APRÈS aurait complété la case d'un autre gars. Sous le verrou (celui des menus et de la case « Vérifier »), la frappe
+// attend la fin du rangement, puis relit l'onglet. Le verrou est rendu avant le calcul des séries (qui prend le sien). S'il n'est
+// pas obtenu en 8 secondes, la frappe est traitée comme avant, sans verrou : elle n'est jamais perdue.
 function plgSurEdition_(ss, sh, plage, avant) {
+  let verrou = null, tenu = false;
+  try { verrou = LockService.getDocumentLock(); tenu = !!verrou && verrou.tryLock(8000) === true; } catch (err) { tenu = false; }
+  const lacher = () => { if (tenu) { tenu = false; try { verrou.releaseLock(); } catch (err) { /* déjà rendu */ } } };
+  try { return plgSurEditionCorps_(ss, sh, plage, avant, lacher); }
+  finally { lacher(); }
+}
+function plgSurEditionCorps_(ss, sh, plage, avant, lacher) {
   const l1 = plage.getRow(), c1 = plage.getColumn(), l2 = l1 + plage.getNumRows() - 1, c2 = c1 + plage.getNumColumns() - 1;
   if (l2 < PL_S.lig1 || c1 > PL_S.colJour1 + 4) return 'hors du tableau';
   const listes = plgListes_(ss);
@@ -158,6 +170,7 @@ function plgSurEdition_(ss, sh, plage, avant) {
   //    puis le calcul des états relit les semaines (un collage, un effacement, une frappe sautée sont rattrapés de la même façon).
   //    Sans l'onglet SÉRIES (lot pas installé), rien de tout cela ne se fait.
   if (atelier) {
+    if (typeof lacher === 'function') lacher();        // (planning 1.34) le calcul des séries et des commandes prend son propre verrou
     try {
       if (reg) {
         if ((l2 - l1 + 1) * (c2 - c1 + 1) <= 300) {
@@ -323,11 +336,37 @@ function plgRefaireChoix_(ss, listes) {
   if (choix.length) sh.getRange(PL_L.lig1, PL_L.colChoix, choix.length, 1).setNumberFormat('@').setValues(choix.map(c => [c]));
 }
 
+// ── (planning 1.34) Les notes des cases d'une semaine suivent leur gars ──
+// Lues AVANT la réécriture de l'onglet (colonnes A à G, à partir de la première ligne du tableau) ; null s'il n'y en a aucune
+// (le cas courant : rien de plus n'est lu ni écrit). La note de G2 (le résultat de « Vérifier ») et celle de H1 (la mémoire du
+// binôme) sont hors de cette zone.
+function plgNotesLues_(sh) {
+  const n = sh.getLastRow();
+  if (n < PL_S.lig1) return null;
+  const nb = n - PL_S.lig1 + 1, notes = sh.getRange(PL_S.lig1, 1, nb, 7).getNotes();
+  if (!notes.some(l => l.some(x => x))) return null;
+  return { nb: nb, notes: notes, cles: plClesLignes_(sh.getRange(PL_S.lig1, 1, nb, PL_S.nbCol).getValues()) };
+}
+// Remises APRÈS : chaque ligne retrouve les notes de la ligne qui portait la même clé (le même gars, sa ligne « véhicule du
+// jour », le même titre). Une ligne qui n'existe plus (un gars retiré) perd les siennes, comme ses cases. Écrites en une seule
+// fois, et seulement si quelque chose a changé de place.
+function plgNotesRemises_(sh, grille, avant) {
+  const apres = plClesLignes_(grille.slice(PL_S.lig1 - 1)), nb = Math.max(avant.nb, apres.length), parCle = {}, vide = () => ['', '', '', '', '', '', ''];
+  avant.cles.forEach((c, i) => { if (c) parCle[c] = avant.notes[i]; });
+  const neuves = Array.from({ length: nb }, (_, i) => (apres[i] && parCle[apres[i]] ? parCle[apres[i]].slice() : vide()));
+  const anciennes = Array.from({ length: nb }, (_, i) => (avant.notes[i] ? avant.notes[i].slice() : vide()));
+  if (JSON.stringify(neuves) === JSON.stringify(anciennes)) return;
+  if (sh.getMaxRows() < PL_S.lig1 + nb - 1) return;
+  sh.getRange(PL_S.lig1, 1, nb, 7).setNotes(neuves);
+}
 // ── Écrire une semaine dans son onglet (valeurs, puis présentation). L'onglet est entièrement refait. ──
 // largeurs : les largeurs des 7 colonnes, données SEULEMENT pour un onglet neuf (première semaine, « Semaine suivante »). Sans
 // elles, les largeurs de l'onglet ne sont pas touchées : celles que Franck règle à la main sont gardées (demande du 08/12/2026).
 function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   const grille = plGrilleSemaine_(s), nb = grille.length;
+  // (planning 1.34, relecture du 21/12) les NOTES posées à la main sur les cases d'un gars sont lues avant, pour le suivre
+  let notesAvant = null;
+  try { notesAvant = plgNotesLues_(sh); } catch (err) { console.error('notes de la semaine (lecture) :', err && err.message); }
   const ancien = sh.getLastRow();
   if (sh.getMaxRows() < nb + 5) sh.insertRowsAfter(sh.getMaxRows(), nb + 5 - sh.getMaxRows());
   if (ancien > nb) sh.getRange(nb + 1, 1, ancien - nb, PL_S.nbCol).clearContent().clearDataValidations().setBackground(PL_COULEUR_DEFAUT);
@@ -343,6 +382,7 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   sh.getRange(PL_S.ligPublier, PL_S.colVerif).setNumberFormat('General');
   sh.getRange(PL_S.ligEntetes, 1, nb - PL_S.ligEntetes + 1, PL_S.nbCol).setNumberFormat('@');
   tout.clearDataValidations().setValues(grille);
+  try { if (notesAvant) plgNotesRemises_(sh, grille, notesAvant); } catch (err) { console.error('notes de la semaine (écriture) :', err && err.message); }
   // Les deux vraies cases à cocher de la ligne 2 : « Publier pour les gars » et « Vérifier la semaine » (toujours décochée ici)
   sh.getRange(PL_S.ligPublier, PL_S.colCase).insertCheckboxes().setValue(s.publier === true);
   sh.getRange(PL_S.ligPublier, PL_S.colVerif).insertCheckboxes().setValue(false);
@@ -521,9 +561,14 @@ function plgCreerSuivante_(ss) {
   const suivante = plSemaineSuivante_(s, indexTitres, reg ? ligne => !!srSerieDe_(ligne, reg.parNumero) || plEstLigneAttente_(ligne) : null), nom = plNomOnglet_(suivante.lundi);
   // planning 1.10 : les renforts à l'atelier (SALARIÉS, colonne G) — celui dont le renfort commence y entre, celui dont il est fini en sort
   let renfort = { faits: [], remarques: [] };
-  try { if (typeof pagSalaries_ === 'function') renfort = plAppliquerRenforts_(suivante, pagRenforts_(pagSalaries_(ss)), true); } catch (err) { console.error('créer la semaine suivante, renforts :', err && err.message); }
+  const chefs = plgChefs_(ss);                                               // (planning 1.34) le chef d'équipe de chaque véhicule (SALARIÉS, colonne H)
+  try { if (typeof pagSalaries_ === 'function') renfort = plAppliquerRenforts_(suivante, pagRenforts_(pagSalaries_(ss)), true, chefs); } catch (err) { console.error('créer la semaine suivante, renforts :', err && err.message); }
+  suivante.pose = plTrierPose_(suivante.pose, chefs);                        // la pose par véhicule, le chef d'équipe en premier
   const deja = ss.getSheetByName(nom);
   if (deja) { try { if (deja.isSheetHidden()) deja.showSheet(); } catch (err) {} ss.setActiveSheet(deja); return { ok: false, message: 'La semaine ' + nom + ' existe déjà : je te l’ai ouverte. Rien n’a été modifié.' }; }
+  // (planning 1.34) la colonne « Chef d'équipe » est posée si elle manque ; une panne ici n'empêche jamais de créer la semaine
+  let chef = '';
+  try { chef = plgInstallerChef_(ss); } catch (err) { console.error('créer la semaine suivante, chef d’équipe :', err && err.message); }
   const sh = ss.insertSheet(nom, depuis.getIndex());
   plgEcrireSemaine_(ss, sh, suivante, listes, plgLargeurs_(depuis));   // mêmes largeurs de colonnes que la semaine d'où l'on part
   // Planning 1.19 : les absences du calendrier, AVANT le versement des placements de l'atelier (une série n'est jamais versée un jour d'absence)
@@ -534,13 +579,14 @@ function plgCreerSuivante_(ss) {
   const calcul = reg ? plgRecalculerAtelier_(ss) : null, verses = calcul && calcul.verses ? calcul.verses : 0;
   const nonVerses = calcul ? (calcul.ecarts || []).filter(x => x.indexOf('pas encore versé') > -1) : [];
   return { ok: true, nom: nom, verses: verses, message: 'La semaine ' + nom + ' (' + plTitre_(suivante.lundi) + ') est créée, avec les mêmes gars' + (renfort.faits.length ? ' (sauf le renfort à l’atelier : ' + renfort.faits.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + ')' : '')
-    + ', les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. '
+    + ', les mêmes véhicules, les chantiers de chacun et les mêmes largeurs de colonnes. Les gars de la pose sont rangés par véhicule. '
     + (calendrier.ecrits ? 'Les absences du calendrier sont écrites (' + calendrier.ecrits + ' jour(s)) ; les autres absences n’ont pas été recopiées : à ressaisir.'
       : 'Les absences, congés, école, formation et fériés n’ont pas été recopiés : à ressaisir.')
     + (reg ? ' Les séries d’atelier de la semaine d’avant (B0012…) non plus.' : '')
     + (renfort.remarques.length ? '\n\n⚠ Renfort à l’atelier : ' + renfort.remarques.map(x => x.replace(/^\S+ : /, '')).join(' ; ') + '.' : '')
     + (verses ? '\n\n' + verses + ' placement(s) prévu(s) dans l’onglet PRÉVISION ATELIER ont été écrits dans les cases de l’atelier.' : '')
-    + (nonVerses.length ? '\n\n⚠ Pas écrit(s) : ' + nonVerses.slice(0, 8).join(' ; ') + '.' : '') };
+    + (nonVerses.length ? '\n\n⚠ Pas écrit(s) : ' + nonVerses.slice(0, 8).join(' ; ') + '.' : '')
+    + (chef ? '\n\n' + chef : '') };
 }
 
 // ── Ajouter / retirer un gars : dans la semaine ouverte ET dans les semaines suivantes déjà créées ──
@@ -557,20 +603,22 @@ function menuAjouterGars() {
 }
 function plgAjouter_(ss, nom, equipe) {
   const depuis = plgSemaineActive_(ss), lundi = plLundiDeNom_(depuis.getName()), listes = plgListes_(ss);
-  const vehicule = plgVehiculeHabituel_(ss, nom);
+  const vehicule = plgVehiculeHabituel_(ss, nom), chefs = plgChefs_(ss);
   let faites = 0, premier = null;
   plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi).forEach(x => {
-    const r = plAjouterGars_(plgLireSemaine_(x.sh), nom, equipe, vehicule);
+    const r = plAjouterGars_(plgLireSemaine_(x.sh), nom, equipe, vehicule, chefs);
     if (!premier) premier = r;
     if (r.ok) { plgEcrireSemaine_(ss, x.sh, r.semaine, listes); faites++; }
   });
   if (!faites) return { ok: false, message: premier ? premier.message : 'Rien à faire.' };
   plgNoterSalarie_(ss, nom, equipe, vehicule);
+  let chef = '';                                                             // (planning 1.34) sa case « Chef d'équipe »
+  try { chef = plgInstallerChef_(ss); } catch (err) { console.error('ajouter un gars, chef d’équipe :', err && err.message); }
   // planning 1.10 : ajouté à l'atelier par ce menu, il y est pour de bon (une ancienne marque de renfort est effacée) ; son initiale et sa couleur sont fixées
   if (equipe === 'atelier') { try { plgMarquerRenfort_(ss, nom, null); plgFixerAtelier_(ss); } catch (err) { console.error('ajouter un gars, initiales :', err && err.message); } }
   if (equipe === 'atelier') plgRecalculerAtelier_(ss);      // planning 1.6 : PRÉVISION ATELIER suit
-  return { ok: true, semaines: faites, message: premier.ok ? premier.message + (faites > 1 ? ' Fait aussi dans les ' + (faites - 1) + ' semaine(s) suivante(s).' : '')
-    : 'Il y était déjà dans cette semaine ; ajouté dans ' + faites + ' semaine(s) suivante(s).' };
+  return { ok: true, semaines: faites, message: (premier.ok ? premier.message + (faites > 1 ? ' Fait aussi dans les ' + (faites - 1) + ' semaine(s) suivante(s).' : '')
+    : 'Il y était déjà dans cette semaine ; ajouté dans ' + faites + ' semaine(s) suivante(s).') + (chef ? '\n\n' + chef : '') };
 }
 function menuRetirerGars() {
   return plgCommande_('Retirer un gars', (ss, ui) => {
@@ -731,12 +779,12 @@ function plgRenfort_(ss, qui, saisie) {
   }
   const inst = plgSalariesAtelier_(ss);
   if (!inst.ok) return { ok: false, message: inst.message };
-  const listes = plgListes_(ss), faits = [], remarques = [], onglets = plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi0);
+  const listes = plgListes_(ss), faits = [], remarques = [], onglets = plgOngletsSemaine_(ss).filter(x => x.lundi >= lundi0), chefs = plgChefs_(ss);
   let vehicule = plTexte_(qui.vehicule);
   onglets.forEach(x => { if (vehicule) return; const g = plgLireSemaine_(x.sh).pose.filter(y => plNorm_(y.nom) === plNorm_(qui.nom))[0]; if (g) vehicule = plTexte_(g.vehicule); });
   onglets.forEach(x => {
     const r = plAppliquerRenforts_(plgLireSemaine_(x.sh), [{ nom: qui.nom, de: marque.de, a: marque.a, pose: marque.pose, vehicule: vehicule,
-      ancien: qui.renfort ? { de: qui.renfort.de, a: qui.renfort.a } : null }], false);     // un renfort raccourci ou déplacé : les semaines qui n'y sont plus sont défaites
+      ancien: qui.renfort ? { de: qui.renfort.de, a: qui.renfort.a } : null }], false, chefs);     // un renfort raccourci ou déplacé : les semaines qui n'y sont plus sont défaites
     if (r.faits.length) plgEcrireSemaine_(ss, x.sh, r.semaine, listes);
     r.faits.forEach(f => faits.push(f)); r.remarques.forEach(f => remarques.push(f));
   });
@@ -751,6 +799,55 @@ function plgRenfort_(ss, qui, saisie) {
     + (remarques.length ? '\n\n⚠ À regarder :\n• ' + remarques.join('\n• ') : '')
     + (lu.fin ? '' : '\n\nLes semaines pas encore créées suivront toutes seules, à « Créer la semaine suivante ». Il ne compte dans la charge de l’atelier que ces semaines-là.'
       + (marque.pose ? ' Pendant son renfort, il n’a plus de ligne de pose : il ne reçoit pas de chantier dans l’appli ces semaines-là.' : '')) };
+}
+// ── Planning 1.34 : SALARIÉS, colonne H « Chef d'équipe (pose) » ──
+// Les chefs d'équipe : { nom sans majuscules ni accents : true }. La case est cochée, ou porte « x », « oui » ou « chef ».
+// Sans la colonne (son titre ne commence pas par « Chef »), personne n'est chef : ordre alphabétique dans chaque véhicule.
+function plgChefs_(ss) {
+  const chefs = {};
+  try {
+    const sh = ss.getSheetByName(PL_ONGLETS.salaries), C = PL_SAL_CHEF;
+    if (!sh || sh.getMaxColumns() < C.col || sh.getLastRow() < 2) return chefs;
+    const v = sh.getRange(1, 1, sh.getLastRow(), C.col).getValues();
+    if (plNorm_(v[0][C.col - 1]).indexOf(C.repere) !== 0) return chefs;
+    for (let i = 1; i < v.length; i++) {
+      const nom = plNorm_(v[i][0]), x = v[i][C.col - 1];
+      if (nom && (x === true || /^(x|oui|o|vrai|true|chef)$/i.test(plTexte_(x)))) chefs[nom] = true;
+    }
+  } catch (err) { console.error('chefs d’équipe :', err && err.message); }
+  return chefs;
+}
+// La colonne H est posée si elle est VIDE (titre, et une case à cocher en face de chaque gars) ; ensuite, un gars ajouté reçoit
+// sa case. Une case n'est posée que sur une case VIDE d'une ligne qui porte un nom : rien n'est jamais réécrit, et la dernière
+// ligne remplie de l'onglet ne change pas. Si la colonne porte autre chose, rien n'est écrit, et c'est dit. La colonne D
+// (« Compte de l'appli ») n'est jamais touchée. Appelée par les menus et la case « Vérifier la semaine », jamais par une frappe
+// dans une case du planning, jamais la nuit. Rend la ligne à dire ('' : rien à dire).
+function plgInstallerChef_(ss) {
+  const sh = ss.getSheetByName(PL_ONGLETS.salaries), C = PL_SAL_CHEF;
+  if (!sh) return '';
+  if (sh.getMaxColumns() < C.col) sh.insertColumnsAfter(sh.getMaxColumns(), C.col - sh.getMaxColumns());
+  const n = Math.max(1, sh.getLastRow()), noms = sh.getRange(1, 1, n, 1).getValues(), v = sh.getRange(1, C.col, n, 1).getValues();
+  const installee = plNorm_(v[0][0]).indexOf(C.repere) === 0;
+  if (!installee) {
+    // des cases à cocher déjà là, sans titre : elles sont adoptées (seul le titre est écrit)
+    const occupe = v.filter(l => typeof l[0] !== 'boolean').map(l => plTexte_(l[0])).filter(Boolean)[0];
+    if (occupe) return '⚠ Onglet ' + PL_ONGLETS.salaries + ' : la colonne H porte déjà autre chose (« ' + occupe.slice(0, 30) + ' »). La case « Chef d’équipe » n’y est pas installée : '
+      + 'dans chaque véhicule, les gars sont rangés par ordre alphabétique. Libère la colonne H, puis relance « Vérifier la semaine ».';
+    // format automatique : une colonne ajoutée à droite d'une colonne au format texte en hérite, et une case à cocher au format
+    // texte afficherait « FALSE » (la colonne ne porte que des cases à cocher ou rien : aucun texte ne change)
+    try { sh.getRange(1, C.col, sh.getMaxRows(), 1).setNumberFormat('General'); } catch (err) { console.error('chef d’équipe, format :', err && err.message); }
+    sh.getRange(1, C.col).setValue(C.titre).setFontWeight('bold');
+  }
+  // une case à cocher sur chaque case VIDE en face d'un nom (par suites de lignes voisines)
+  let debut = 0;
+  const poser = fin => { if (debut) sh.getRange(debut, C.col, fin - debut + 1, 1).insertCheckboxes(); debut = 0; };
+  for (let i = 1; i < n; i++) {
+    const libre = plTexte_(noms[i][0]) && v[i][0] === '';
+    if (libre && !debut) debut = i + 1;
+    if (!libre) poser(i);
+  }
+  poser(n);
+  return installee ? '' : '✅ Onglet ' + PL_ONGLETS.salaries + ' : colonne H « ' + C.titre + ' » ajoutée. Coche le chef d’équipe de chaque véhicule, puis relance « Vérifier la semaine » : il passera en tête de son véhicule.';
 }
 // Le véhicule habituel d'un gars, lu dans SALARIÉS ('' s'il n'y est pas)
 function plgVehiculeHabituel_(ss, nom) {
@@ -776,7 +873,7 @@ function menuVerifier() {
     const texte = r.remarques.length
       ? r.remarques.slice(0, 25).join('\n') + (r.remarques.length > 25 ? '\n… et ' + (r.remarques.length - 25) + ' autre(s).' : '')
       : 'Rien à signaler.';
-    ui.alert('Vérifier la semaine ' + r.nom, 'La semaine a été remise d’aplomb (saisies complétées, couleurs, ordre alphabétique).\n\n' + texte, ui.ButtonSet.OK);
+    ui.alert('Vérifier la semaine ' + r.nom, 'La semaine a été remise d’aplomb (saisies complétées, couleurs, ordre des gars).\n\n' + texte, ui.ButtonSet.OK);
     // planning 1.3 : les tâches de l'atelier qui ne sont pas dans la liste — proposer de les y ajouter
     if (r.horsListe.length) {
       const liste = r.horsListe.slice(0, 15).map(x => '• ' + x).join('\n');
@@ -793,7 +890,13 @@ function plgVerifier_(ss, onglet) {
   plgTachesParDefaut_(ss);
   const listes = plgListes_(ss);
   plgRefaireChoix_(ss, listes);
-  const r = plVerifier_(plgLireSemaine_(sh), listes.index);
+  // (planning 1.34) le chef d'équipe de chaque véhicule : SALARIÉS, colonne H (posée ici si elle manque)
+  let chef = '';
+  const lue = plgLireSemaine_(sh);                       // lue d'abord : un onglet illisible arrête tout ici, avant d'écrire dans SALARIÉS
+  try { chef = plgInstallerChef_(ss); } catch (err) { console.error('vérifier la semaine, chef d’équipe :', err && err.message); }
+  // une semaine PASSÉE et publiée ne se republie pas : la remarque « pas rangée » ne lui est pas faite
+  const r = plVerifier_(lue, Object.assign({}, listes.index, { chefs: plgChefs_(ss), semainePassee: lue.lundi < plLundi_(plgAujourdhui_()) }));
+  if (chef) r.remarques.push(chef);
   // Un onglet resté aux largeurs que posait le programme 1.0 (jamais réglées à la main) prend les nouvelles, plus larges ;
   // dès qu'une largeur a été réglée à la main, aucune n'est touchée
   const anciennes = plgLargeurs_(sh).every((x, i) => x === PL_LARGEURS_1_0[i]);

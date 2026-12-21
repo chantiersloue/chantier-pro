@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.34 (21/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.33) : **dans les onglets de semaine, les gars de la pose sont rangés par véhicule** (N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule), **le chef d'équipe en tête de son véhicule**. Le chef se coche dans SALARIÉS, colonne H « Chef d'équipe (pose) », posée au premier « Vérifier la semaine ». Rangés à « Créer la semaine suivante », « Vérifier la semaine », « Ajouter un gars », « Renfort à l'atelier » ; jamais pendant une frappe, jamais la nuit. Une semaine publiée (« Publié le … ») n'est pas rangée. L'atelier ne change pas.
+- **Pourquoi** : demande de Franck du 21/12 (les équipes se lisent par véhicule).
+- **Relecture** : un tour de relecteur indépendant (le changement touche aux lignes des semaines et à SALARIÉS). Rien de bloquant. Deux points importants corrigés : les notes posées sur une case suivent leur gars ; la frappe est traitée sous le verrou du document, pour ne plus croiser un rangement des lignes. Mineurs corrigés : messages de la colonne H perdus, « N°1 » / « N° 1 », semaine passée publiée, cases à cocher sans titre.
+- **Comment déployer** : `docs/essais-1-34.md`. Les deux programmes, puis « Vérifier la semaine ».
+
 ## Planning 1.33 (21/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.32) : **lisibilité.** Une ligne sur deux sur fond gris très clair dans CDE REÇUES, dans FOURNISSEURS, et dans COMMANDES sur les commandes reçues. Une règle de mise en forme conditionnelle par onglet, posée par « Vérifier l'atelier » ; rien n'est écrit dans les cases, aucune largeur n'est touchée.

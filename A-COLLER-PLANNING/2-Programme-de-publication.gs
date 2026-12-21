@@ -1,5 +1,5 @@
 // PLANNING LOUÉ — programme de publication, à coller dans un projet Apps Script À PART (script.google.com), dans le compte de Loué.
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 5fdbcd19b1
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 5b812ac05b
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22,7 +22,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.33';
+const PL_VERSION = 'Planning Loué 1.34';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -504,6 +504,51 @@ function plGrilleSemaine_(s) {
 }
 // Ordre alphabétique des gars, sans se soucier des accents ni des majuscules
 function plTrier_(gars) { return gars.slice().sort((a, b) => plNorm_(a.nom).localeCompare(plNorm_(b.nom))); }   // tri stable : deux noms égaux gardent leur ordre
+// ── (planning 1.34, demande de Franck du 21/12/2026) L'ORDRE DES GARS DE LA POSE : PAR VÉHICULE ──
+// Les véhicules dans l'ordre de leur NUMÉRO (« N°2 » avant « N°10 » : l'ordre des nombres, pas celui des lettres) ; un véhicule
+// sans numéro vient après, par ordre alphabétique ; les gars sans véhicule sont à la fin. Dans un véhicule : le ou les chefs
+// d'équipe d'abord, puis les autres, par ordre alphabétique. Le véhicule compté est celui de la SEMAINE (colonne A), jamais le
+// « véhicule du jour ». chefs = { nom sans majuscules ni accents : true } (SALARIÉS, colonne H) ; absent : personne n'est chef.
+// Chaque gars est un bloc (son nom, son véhicule, ses cinq jours, ses véhicules du jour) : rien ne passe d'un gars à un autre.
+// La partie ATELIER garde plTrier_.
+const PL_SAL_CHEF = { col: 8, titre: 'Chef d’équipe (pose)', repere: 'chef' };
+function plNumeroVehicule_(vehicule) {
+  const t = plTexte_(vehicule), m = /N\s*[°ºo]\s*(\d+)/i.exec(t) || /(\d+)/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+function plTrierPose_(gars, chefs) {
+  const cle = g => {
+    const v = plTexte_(g.vehicule), n = plNumeroVehicule_(v), nom = plNorm_(g.nom);
+    // (relecture du 21/12) « N°1 », « N° 1 » et « N°01 » sont le même véhicule : sans espaces, sans zéros devant les nombres
+    const groupe = plNorm_(v).replace(/\s+/g, '').replace(/\d+/g, d => String(Number(d)));
+    return { rang: !v ? 2 : (n === null ? 1 : 0), n: n === null ? 0 : n, v: groupe, chef: chefs && chefs[nom] === true ? 0 : 1, nom: nom };
+  };
+  return (gars || []).map((g, i) => ({ g: g, i: i, c: cle(g) }))
+    .sort((a, b) => a.c.rang - b.c.rang || a.c.n - b.c.n || a.c.v.localeCompare(b.c.v) || a.c.chef - b.c.chef || a.c.nom.localeCompare(b.c.nom) || a.i - b.i)
+    .map(x => x.g);
+}
+// Une semaine publiée et pas changée depuis (« Publié le … », case « Publier » décochée) : ses gars ne sont PAS rangés par
+// « Vérifier la semaine » (choix de Franck du 21/12 : la ranger la marquerait « Modifié depuis la publication »).
+function plEstPubliee_(s) { return !!s && s.publier !== true && plTexte_(s.etat).indexOf('Publié le') === 0; }
+// (relecture du 21/12) LA CLÉ DE CHAQUE LIGNE d'un onglet de semaine, à partir de la première ligne du tableau (PL_S.lig1) :
+// « P|nom|1 » (un gars de la pose), « vj|P|nom|1 » (sa ligne « véhicule du jour »), « A|nom|1 » (atelier), « T|texte|1 » (un
+// titre) ; '' : une ligne sans repère. Le dernier chiffre distingue deux lignes de la même clé (un nom écrit deux fois).
+// Sert à remettre sur son gars une NOTE posée à la main, quand les lignes changent de place.
+function plClesLignes_(lignes) {
+  const vus = {}, cles = [];
+  let dernier = '';
+  (lignes || []).forEach(l => {
+    const m = plTexte_((l || [])[PL_S.colMarque - 1]);
+    let base = '';
+    if (m === PL_M.pose || m === PL_M.atelier) { base = m + '|' + plNorm_((l || [])[PL_S.colNom - 1]); dernier = m === PL_M.pose ? base : ''; }
+    else if (m === PL_M.vehicule) { base = dernier ? 'vj|' + dernier : ''; dernier = ''; }
+    else { if (m === PL_M.titre) base = m + '|' + plNorm_((l || [])[0]); dernier = ''; }
+    if (!base) { cles.push(''); return; }
+    vus[base] = (vus[base] || 0) + 1;
+    cles.push(base + '|' + vus[base]);
+  });
+  return cles;
+}
 
 // La semaine SUIVANTE, à partir d'une semaine : mêmes gars, mêmes véhicules de la semaine ; les chantiers de chacun sont
 // recopiés (on ne change que ce qui bouge), SAUF les absences, congés, école, formation et fériés ; le véhicule du jour
@@ -541,8 +586,9 @@ function plSemaineSuivante_(s, index, estSerie) {
     pose: s.pose.map(g => ({ nom: g.nom, vehicule: g.vehicule, jours: g.jours.map(j => garder(j, false)), vehiculesJour: ['', '', '', '', ''] })),
     atelier: s.atelier.map(g => ({ nom: g.nom, jours: g.jours.map(j => garder(sansSeries(j), true)) })) };
 }
-// Ajouter un gars (équipe : 'pose' ou 'atelier'), à sa place dans l'ordre alphabétique. Rend { ok, message, semaine }.
-function plAjouterGars_(s, nom, equipe, vehicule) {
+// Ajouter un gars (équipe : 'pose' ou 'atelier'), à sa place : dans son véhicule à la pose (planning 1.34 ; chefs : voir
+// plTrierPose_), dans l'ordre alphabétique à l'atelier. Rend { ok, message, semaine }.
+function plAjouterGars_(s, nom, equipe, vehicule, chefs) {
   const n = plTexte_(nom);
   if (!n) return { ok: false, message: 'Écris d’abord le nom du gars (prénom et initiale du nom).' };
   if (s.pose.concat(s.atelier).some(g => plNorm_(g.nom) === plNorm_(n))) return { ok: false, message: '« ' + n + ' » est déjà dans cette semaine.' };
@@ -551,7 +597,7 @@ function plAjouterGars_(s, nom, equipe, vehicule) {
     s.atelier = plTrier_(s.atelier.concat([{ nom: n, jours: ['', '', '', '', ''] }]));
   } else {
     if (s.pose.length >= PL_MAX_POSE) return { ok: false, message: 'Déjà ' + PL_MAX_POSE + ' gars à la pose : l’affiche A3 ne serait plus lisible.' };
-    s.pose = plTrier_(s.pose.concat([{ nom: n, vehicule: plTexte_(vehicule), jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }]));
+    s.pose = plTrierPose_(s.pose.concat([{ nom: n, vehicule: plTexte_(vehicule), jours: ['', '', '', '', ''], vehiculesJour: ['', '', '', '', ''] }]), chefs);
   }
   return { ok: true, message: '« ' + n + ' » est ajouté (' + (equipe === 'atelier' ? 'atelier' : 'pose') + ').', semaine: s };
 }
@@ -598,7 +644,7 @@ function plRenfortSaisie_(texte, semaine) {
 // JAMAIS une ligne qui porte quelque chose n'est effacée : elle est laissée, et c'est dit (remarques). Seule exception, creation :
 // la semaine vient d'être recopiée de la précédente — ce que ses lignes portent n'est qu'une recopie, pas une saisie de Franck.
 // Rend { semaine, faits: [texte], remarques: [texte] }.
-function plAppliquerRenforts_(s, renforts, creation) {
+function plAppliquerRenforts_(s, renforts, creation, chefs) {
   const code = plNomOnglet_(s.lundi), faits = [], remarques = [], cinq = () => ['', '', '', '', ''];
   const libre = g => g.jours.every(x => { const t = plNorm_(x); return !t || t === 'atelier'; });
   (renforts || []).forEach(r => {
@@ -621,7 +667,7 @@ function plAppliquerRenforts_(s, renforts, creation) {
       if (r.pose && !aPose && s.pose.length >= PL_MAX_POSE) { remarques.push(code + ' : la pose a déjà ' + PL_MAX_POSE + ' gars ; ' + aAtelier.nom + ' est laissé à l’atelier (libère une ligne de pose, puis relance le menu)'); return; }
       s.atelier = s.atelier.filter(g => g !== aAtelier);
       const retour = !!r.pose && !aPose;
-      if (retour) s.pose = plTrier_(s.pose.concat([{ nom: aAtelier.nom, vehicule: plTexte_(r.vehicule), jours: cinq(), vehiculesJour: cinq() }]));
+      if (retour) s.pose = plTrierPose_(s.pose.concat([{ nom: aAtelier.nom, vehicule: plTexte_(r.vehicule), jours: cinq(), vehiculesJour: cinq() }]), chefs);
       faits.push(code + ' : ' + aAtelier.nom + (retour ? ' revient à la pose' : (avant ? ' n’est plus à l’atelier (avant son renfort)' : ' n’est plus à l’atelier (renfort terminé)')));
     }
   });
@@ -660,7 +706,12 @@ function plVerifier_(s, index) {
   };
   s.pose.forEach(g => voir(g, 'pose'));
   s.atelier.forEach(g => voir(g, 'atelier'));
-  s.pose = plTrier_(s.pose); s.atelier = plTrier_(s.atelier);
+  // (planning 1.34) la pose : par véhicule, le chef d'équipe en premier. Une semaine publiée et pas changée depuis garde son ordre.
+  const rangee = plTrierPose_(s.pose, index && index.chefs);
+  if (!plEstPubliee_(s)) s.pose = rangee;
+  else if (!(index && index.semainePassee) && rangee.some((g, i) => g !== s.pose[i])) remarques.push('Les gars de la pose ne sont pas rangés par véhicule : cette semaine est publiée, et la ranger la marquerait « Modifié ». '
+    + 'Pour la ranger : coche « Publier », puis relance tout de suite « Vérifier la semaine ».');
+  s.atelier = plTrier_(s.atelier);
   // Planning 1.3 : une tâche de l'atelier qui n'est pas dans la liste est acceptée et présentée comme les autres ; « Vérifier »
   // la signale une fois et propose de l'ajouter (menu « Vérifier la semaine »)
   horsListe.forEach(h => remarques.push('Atelier : la tâche « ' + h.tache + ' » (' + h.ou + ') n’est pas dans la liste des tâches. Pour l’ajouter : menu « Vérifier la semaine » (il le propose), ou écris-la dans l’onglet '

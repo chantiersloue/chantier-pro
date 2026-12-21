@@ -31,6 +31,15 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 - **Une absence** (Absent, Congés, RTT, Récupération, École, Formation, Férié) : la case est **gris foncé**, texte blanc, quelle que soit la couleur du véhicule, à la pose comme à l'atelier. Les deux gris se distinguent d'un coup d'œil : gris foncé = il n'est pas là ; gris clair = il a pris un camion qui n'est à personne.
 - **Une demi-journée d'absence avec un chantier dans la même case** (« ½ Congés » et un chantier) : la case **garde la couleur du véhicule**, parce que le gars travaille ce jour-là ; « ½ Congés » reste écrit. Une case qui ne contient **que** des absences (« ½ Congés » seul compris) est gris foncé.
 
+### L'ordre des gars de la pose (planning 1.34)
+
+Les gars de la pose sont **rangés par véhicule** : N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule. Dans chaque véhicule, **le chef d'équipe est en tête**, puis les autres par ordre alphabétique.
+
+- **Le chef d'équipe** se coche dans l'onglet SALARIÉS, colonne H.
+- Les gars sont rangés quand tu lances **« Vérifier la semaine »**, **« Créer la semaine suivante »** ou **« Ajouter un gars »**. Jamais pendant que tu tapes : si tu changes le véhicule d'un gars en colonne A, il rejoint son nouveau véhicule au prochain « Vérifier la semaine ».
+- **Une semaine publiée n'est pas rangée.** Pour la ranger : coche « Publier », puis lance tout de suite « Vérifier la semaine ».
+- La partie ATELIER reste par ordre alphabétique.
+
 ### Le binôme (les gars du même véhicule)
 
 - Les gars qui ont **le même véhicule** forment une équipe. Tu remplis la case de l'un : **le chantier se recopie dans la case du même jour de ses équipiers, si elle est vide**.
@@ -174,7 +183,7 @@ C'est là que se pilote l'atelier : **une ligne par série à faire**, **une col
 | **Placer une série…** | remplit les cases d'un gars de l'atelier pour une série, sur le nombre de jours qui reste à placer ; montre le résultat avant d'écrire (voir « Les séries d'atelier ») |
 | **Comparer prévu / réalisé…** | à la demande : mesure le temps réel par huisserie de chaque tranche d'épaisseur d'après les séries faites, dans l'onglet PRÉVU-RÉALISÉ ; une case « Appliquer » par ligne écrit la valeur dans RÉGLAGES ATELIER (voir « Comparer prévu / réalisé ») |
 | **Créer la semaine suivante** | un nouvel onglet avec les mêmes gars, véhicules et chantiers, **et les mêmes largeurs de colonnes**. Les absences du **calendrier des absences** y sont écrites (planning 1.19) ; les autres absences, congés et fériés ne sont pas recopiés |
-| **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place alphabétique. Les semaines passées ne changent pas |
+| **Ajouter un gars… / Retirer un gars…** | dans la semaine ouverte **et les suivantes**, à sa place (à la pose : dans son véhicule ; à l'atelier : par ordre alphabétique). Les semaines passées ne changent pas |
 | **Calendrier des absences (créer ou compléter)** | crée l'onglet de l'année scolaire (« CALENDRIER 2026-2027 ») avec tous les gars de SALARIÉS ; relancé, il ajoute les gars qui manquent, sans rien retirer. Voir « Le calendrier des absences » |
 | **Calendrier : ajouter l'année suivante** | crée l'onglet de l'année scolaire suivante, vide (les dates changent chaque année : rien n'est recopié) |
 | **Renfort à l'atelier…** | un poseur ou un intérimaire à l'atelier pour quelques semaines (« 3 », « 3 à 5 ») ; « 0 » pour terminer. Voir « L'onglet PRÉVISION ATELIER » |
