@@ -5,11 +5,17 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 novemvicies. 21/12/2026 : planning 1.34 en production ; planning 1.35 dans ton dossier
+
+- **La 1.34 est en production** (Franck, 21/12 : « tout est OK » — SÉRIES rangé et lignes entières, Vantaux GT reconnu, gars rangés par véhicule et chef en tête, frappe normale). Les 1.31 à 1.33 y sont donc aussi.
+- **Planning 1.35** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.34 : le plateau en gras rouge. Le véhicule dont le nom contient « PLATEAU » est écrit en gras rouge dans les onglets de semaine (colonne A et ligne « véhicule du jour »), dans le PDF publié et dans l'affiche A3. Dans les semaines, c'est une règle de couleur de Google : rien n'est écrit dans les cases, une semaine publiée ne passe pas « Modifié ». Empreintes : publication `56098fd303`, planning `272258c038`. Testée sur le faux Google seulement, relue par Claude seul (mise en forme).
+- **À faire par Franck** : recoller la 1.35, lancer « Vérifier l'atelier » (il pose la règle sur toutes les semaines), faire les 6 essais (`docs/essais-1-35.md`). Retour vers la 1.34 : recoller ses deux programmes, sans menu.
+
 ## 0 octovicies. 21/12/2026 : planning 1.34 dans ton dossier
 
 - **Planning 1.34** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.33 : dans les onglets de semaine, les gars de la pose sont rangés par véhicule (N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule), le chef d'équipe en tête de son véhicule. Le chef se coche dans SALARIÉS, colonne H « Chef d'équipe (pose) », ajoutée au premier « Vérifier la semaine ». Rangement à « Créer la semaine suivante », « Vérifier la semaine », « Ajouter un gars » et « Renfort à l'atelier » ; jamais sur une frappe ni la nuit. Une semaine publiée n'est pas rangée (choix de Franck). L'atelier ne change pas. Empreintes : publication `5b812ac05b`, planning `2edd501bee`. Testée sur le faux Google seulement.
 - **Relecture indépendante** : rien de bloquant. Deux points importants corrigés : une note posée sur une case suit son gars ; la frappe dans une semaine passe par le verrou du document, pour ne jamais croiser un rangement.
-- **À faire par Franck** : recoller la 1.34, lancer « Vérifier la semaine », cocher les chefs d'équipe dans SALARIÉS, faire les 8 essais (`docs/essais-1-34.md`). Retour vers la 1.33 : recoller ses deux programmes, sans menu.
+- **Fait par Franck le 21/12** : la 1.34 est recollée, « tout est OK » (voir au-dessus).
 
 ## 0 septvicies. 21/12/2026 : planning 1.33 dans ton dossier
 
