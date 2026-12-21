@@ -5,11 +5,17 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 octovicies. 21/12/2026 : planning 1.34 dans ton dossier
+
+- **Planning 1.34** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.33 : dans les onglets de semaine, les gars de la pose sont rangés par véhicule (N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule), le chef d'équipe en tête de son véhicule. Le chef se coche dans SALARIÉS, colonne H « Chef d'équipe (pose) », ajoutée au premier « Vérifier la semaine ». Rangement à « Créer la semaine suivante », « Vérifier la semaine », « Ajouter un gars » et « Renfort à l'atelier » ; jamais sur une frappe ni la nuit. Une semaine publiée n'est pas rangée (choix de Franck). L'atelier ne change pas. Empreintes : publication `5b812ac05b`, planning `2edd501bee`. Testée sur le faux Google seulement.
+- **Relecture indépendante** : rien de bloquant. Deux points importants corrigés : une note posée sur une case suit son gars ; la frappe dans une semaine passe par le verrou du document, pour ne jamais croiser un rangement.
+- **À faire par Franck** : recoller la 1.34, lancer « Vérifier la semaine », cocher les chefs d'équipe dans SALARIÉS, faire les 8 essais (`docs/essais-1-34.md`). Retour vers la 1.33 : recoller ses deux programmes, sans menu.
+
 ## 0 septvicies. 21/12/2026 : planning 1.33 dans ton dossier
 
 - **Planning 1.33** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.32 : lisibilité. Une ligne sur deux sur fond gris très clair dans CDE REÇUES, dans FOURNISSEURS, et dans COMMANDES sur les commandes reçues. C'est une règle de couleur de Google par onglet, posée par « Vérifier l'atelier » : rien n'est écrit dans les cases, aucune largeur ne change, les couleurs d'alerte passent avant. Empreintes : publication `5fdbcd19b1`, planning `a607613937`. Testée sur le faux Google seulement.
 - **À faire par Franck** : recoller la 1.33, lancer « Vérifier l'atelier », faire les 5 essais (`docs/essais-1-33.md`). Retour vers la 1.32 : recoller ses deux programmes, sans menu ; les lignes pâles restent, la fiche dit comment les retirer.
-- **Demande en attente (21/12)** : ranger les gars de la pose par véhicule dans les onglets de semaine (chef d'équipe en premier). Rien n'est codé : la façon de faire est à valider.
+- La demande du 21/12 (gars de la pose par véhicule) est livrée en 1.34, voir au-dessus.
 
 ## 0 sexvicies. 18/12/2026 : planning 1.32 dans ton dossier
 
