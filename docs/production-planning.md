@@ -4,6 +4,8 @@
 > Elle remplace, pour cette mise en production, l'ordre de `docs/production-atelier.md` (qui reste la référence détaillée).
 > Ce document est dans GitHub (dépôt public) : il ne contient aucun vrai nom ni identifiant. Les vraies données sont dans `_prive\jour1-atelier\` du dossier principal.
 
+> **Planning 1.35 (21/12)** (elle contient la 1.34) : suis **`docs/essais-1-35.md`**. Empreintes : publication `56098fd303`, puis planning `272258c038`. Le plateau (le véhicule dont le nom contient « PLATEAU ») est en gras rouge dans les semaines, le PDF publié et l'affiche A3. Après le recollage : « Vérifier l'atelier » pose la règle de couleur sur toutes les semaines. Retour vers la 1.34 : recoller ses deux programmes, sans menu.
+>
 > **Planning 1.34 (21/12)** (elle contient la 1.33) : suis **`docs/essais-1-34.md`**. Empreintes : publication `5b812ac05b`, puis planning `2edd501bee`. Les gars de la pose sont rangés par véhicule, le chef d'équipe en tête (SALARIÉS, colonne H) ; une semaine publiée n'est pas rangée. Retour vers la 1.33 : recoller publication `5fdbcd19b1` puis planning `a607613937`.
 >
 > **Planning 1.33 (21/12)** (elle contient la 1.32) : suis **`docs/essais-1-33.md`**. Empreintes : publication `5fdbcd19b1`, puis planning `a607613937`. « Vérifier l'atelier » pose une ligne sur deux sur fond gris très clair dans COMMANDES (commandes reçues), CDE REÇUES et FOURNISSEURS. Retour vers la 1.32 : recoller publication `74781462ae` puis planning `62a1f89c16`.

@@ -495,7 +495,7 @@ test('onglet « AFFICHE A3 » : une ligne par gars, pose et atelier ensemble, ch
   egal(a.riches['5:3'].map(x => [x.debut, x.fin, x.gras, x.taille ? x.taille < r.taille : null]), [[0, 3, false, true], [3, 12, true, null]], 'le numéro du chantier petit et maigre, son nom en gras');
   egal(a.riches['5:5'].map(x => [x.debut, x.fin, x.gras]), [[0, 3, false], [3, 13, true], [13, 16, false], [16, 26, true], [27, 36, false]], 'deux chantiers l’un sous l’autre, puis le véhicule du jour, maigre');
   assert.ok(a.riches['5:5'][4].taille < a.tailles['5:5'], 'le véhicule du jour est écrit plus petit que le reste de la case');
-  egal([a.gras['5:1'], a.gras['5:2'], a.gras['5:3'], a.gras['7:2'], a.gras['7:3']], ['normal', 'bold', 'bold', 'bold', 'bold'], 'le nom du gars et ses chantiers en gras, à la pose comme à l’atelier');
+  egal([a.gras['4:1'], a.gras['4:2'], a.gras['5:2'], a.gras['5:3'], a.gras['7:2'], a.gras['7:3']], ['normal', 'bold', 'bold', 'bold', 'bold', 'bold'], 'le nom du gars et ses chantiers en gras, à la pose comme à l’atelier (le véhicule reste maigre ; planning 1.35 : sauf le plateau, voir plus bas)');
   egal(a.hauteurs[5], a.hauteurs[4], 'planning 1.3 : la ligne de Kévin (deux chantiers le mercredi) a la même hauteur que celle de Bruno');
   assert.ok(a.tailles['5:3'] === r.taille && a.tailles['5:5'] <= r.taille, 'c’est la taille du texte qui change, case par case : un chantier seul ' + a.tailles['5:3'] + ', deux ' + a.tailles['5:5'] + ', base ' + r.taille);
   assert.ok(Math.abs(Object.keys(a.hauteurs).slice(0, 7).reduce((s, l) => s + a.hauteurs[l], 0) - Math.round(281 * 3.7795)) <= 7, 'les sept lignes remplissent la feuille A3');
@@ -824,6 +824,93 @@ test('la colonne H : des cases à cocher déjà là, sans titre, sont adoptées 
   // « Ajouter un gars » : la colonne est posée, et c'est dit
   const a = q.ctx.plgAjouter_(q.ss, 'Paul N.', 'pose');
   assert.ok(a.ok && /colonne H « Chef d’équipe \(pose\) » ajoutée/.test(a.message), j(a));
+});
+
+console.log('Planning 1.35 — le plateau en gras rouge (une règle de couleur par semaine, rien d’écrit dans les cases)');
+const reglePlateau = f => f.regles.filter(x => typeof x.getBooleanCondition === 'function');
+const plagesVoulues = f => {
+  const P = [], V = [];
+  f.lignes.forEach((l, i) => { if (i >= 3 && l && l[7] === 'P') P.push(i + 1); if (i >= 3 && l && l[7] === 'V') V.push(i + 1); });
+  return (P.length ? [[P[0], 1, P[P.length - 1] - P[0] + 1, 1]] : []).concat(V.map(l => [l, 3, 1, 5]));
+};
+test('une semaine écrite par le programme porte LA règle : « le texte contient PLATEAU » → gras rouge, sur la colonne A des gars de la pose et sur leurs lignes « véhicule du jour » ; jamais sur les chantiers ni sur l’atelier', () => {
+  const p = avecSemaine();
+  const r = reglePlateau(p.f);
+  egal(p.f.regles.length, 1);
+  egal([r[0].getBooleanCondition().getCriteriaValues(), r[0].style], [['PLATEAU'], { couleur: '#CC0000', gras: true }]);
+  // lignes : 4 POSE, 5 Bruno, 6 son véhicule du jour, 7 Kévin, 8 son véhicule du jour, 9 ATELIER, 10 Thomas
+  egal(r[0].plages, [[5, 1, 3, 1], [6, 3, 1, 5], [8, 3, 1, 5]]);
+  egal(r[0].plages, plagesVoulues(p.f));
+});
+test('relancée, une frappe, « Vérifier la semaine » sans changement : la règle n’est pas réécrite ; rangée par véhicule : elle suit les lignes ; une règle de Franck reste, après la nôtre', () => {
+  const p = avecEquipes();
+  const avant = reglePlateau(p.f)[0], valeursAvant = j(p.f.lignes);
+  egal(p.ctx.plgPlateau_(p.sh), '', 'déjà la bonne : rien à faire');
+  p.sh.getRange(5, 4).setValue('901'); p.ctx.onEdit({ range: p.sh.getRange(5, 4), source: p.ss, oldValue: '' });
+  assert.ok(reglePlateau(p.f)[0] === avant, 'une frappe ne touche pas à la règle');
+  // la règle de Franck, posée à la main
+  p.sh.setConditionalFormatRules(p.sh.getConditionalFormatRules().concat([p.ctx.SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$B5="x"').setRanges([p.sh.getRange(5, 2, 3, 1)]).build()]));
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  egal(p.noms(), RANGES);
+  const r = reglePlateau(p.f);
+  egal([r.length, p.f.regles.length, p.f.regles[0] === r[0], p.f.regles[1].formule], [1, 2, true, '=$B5="x"']);
+  egal(r[0].plages, plagesVoulues(p.f), 'la règle est sur les lignes « véhicule du jour » d’après le rangement');
+  egal(r[0].plages.length, 8, 'la colonne A, et une ligne « véhicule du jour » par gars');
+  // sans changement de place : pas réécrite
+  const la = r[0];
+  p.g.ui.reponses = ['OK']; p.ctx.menuVerifier();
+  assert.ok(reglePlateau(p.f)[0] === la, 'rien n’a bougé : la règle n’est pas réécrite');
+  assert.ok(valeursAvant !== j(p.f.lignes));
+});
+test('une semaine publiée : la règle est posée sans rien écrire dans les cases ; l’état reste « Publié le … » et son contenu (ce que compare la publication) est le même', () => {
+  const p = avecEquipes({ etat: 'Publié le 13/11 à 10 h 05' });
+  p.f.regles = [];                                                             // comme une semaine d'avant la 1.35
+  const valeursAvant = j(p.f.lignes), contenu = p.ctx.plContenu_(p.lue()), notes = j(p.f.notes);
+  egal(p.ctx.plgPlateauPartout_(p.ss, '2026-11-16'), 1);
+  egal([reglePlateau(p.f).length, j(p.f.lignes) === valeursAvant, p.ctx.plContenu_(p.lue()) === contenu, j(p.f.notes) === notes, p.f.lignes[1][2]], [1, true, true, true, 'Publié le 13/11 à 10 h 05']);
+  egal(reglePlateau(p.f)[0].plages, plagesVoulues(p.f));
+  egal(p.ctx.plgPlateauPartout_(p.ss, '2026-11-16'), 0, 'relancé : plus rien à faire');
+});
+test('toutes les semaines : une semaine passée qui a déjà la règle n’est pas relue ; sans la règle, elle la reçoit ; la semaine en cours est remise sur les bonnes lignes ; « Créer la semaine suivante » la pose dès la création', () => {
+  const p = avecSemaine();
+  const cree = p.ctx.plgCreerSuivante_(p.ss);
+  assert.ok(cree.ok, j(cree));
+  const f48 = p.g.onglet('PLANNING', '2026-S48');
+  egal([reglePlateau(f48).length, reglePlateau(f48)[0].plages], [1, plagesVoulues(f48)], 'la nouvelle semaine a la règle');
+  // S47 est passée (on est en S48) : sa règle, même sur d'anciennes lignes, n'est pas relue
+  const vieille = reglePlateau(p.f)[0]; vieille.plages = [[5, 1, 1, 1]];
+  const lectures = () => (p.g.appels['Range.getValues'] || 0);
+  const n0 = lectures();
+  egal(p.ctx.plgPlateauPartout_(p.ss, '2026-11-25'), 0);
+  assert.ok(reglePlateau(p.f)[0] === vieille && lectures() - n0 === 1, 'une seule semaine relue (celle en cours) : ' + (lectures() - n0));
+  // S47 sans la règle : posée ; S48 sur d'anciennes lignes : refaite
+  p.f.regles = []; reglePlateau(f48)[0].plages = [[5, 1, 1, 1]];
+  egal(p.ctx.plgPlateauPartout_(p.ss, '2026-11-25'), 2);
+  egal([reglePlateau(p.f)[0].plages, reglePlateau(f48)[0].plages], [plagesVoulues(p.f), plagesVoulues(f48)]);
+});
+test('plus aucun gars à la pose : la règle est retirée ; un onglet qui n’est pas une semaine n’est pas touché', () => {
+  const p = avecSemaine();
+  const s = p.ctx.plLireSemaine_(valeurs(p.f)); s.pose = [];
+  p.ctx.plgEcrireSemaine_(p.ss, p.sh, s, p.ctx.plgListes_(p.ss), null);
+  egal(p.f.regles.length, 0);
+  egal(p.g.onglet('PLANNING', 'LISTES').regles.length, 0);
+});
+test('AFFICHE A3 (et le PDF publié, écrit par la même fonction) : le véhicule de la semaine « Plateau » en gras rouge, les autres véhicules inchangés ; le véhicule du jour « Plateau », en bas de la case, en gras rouge', () => {
+  const p = avecSemaine();
+  p.ctx.plgAffiche_(p.ss);
+  let a = p.g.onglet('PLANNING', 'AFFICHE A3');
+  // lignes de l'affiche : 4 Bruno (Fourgon 1), 5 Kévin (Plateau 2)
+  egal([a.textes['5:1'], a.gras['5:1'], a.textes['4:1'], a.gras['4:1'], a.textes['5:2']], ['#CC0000', 'bold', '#000000', 'normal', '#000000']);
+  const pied = a.riches['5:5'][a.riches['5:5'].length - 1];
+  egal([pied.gras, pied.couleur], [false, undefined], 'le véhicule du jour « Fourgon 1 » reste maigre et noir');
+  // Bruno prend le plateau le lundi
+  p.sh.getRange(6, 3).setValue('Plateau 2'); p.ctx.onEdit({ range: p.sh.getRange(6, 3), source: p.ss, oldValue: '' });
+  p.ctx.plgAffiche_(p.ss);
+  a = p.g.onglet('PLANNING', 'AFFICHE A3');
+  const runs = a.riches['4:3'], dernier = runs[runs.length - 1];
+  egal(a.lignes[3][2], '903 LES LILAS\nPlateau 2');
+  egal([dernier.gras, dernier.couleur, dernier.debut, dernier.fin], [true, '#CC0000', 14, 23], 'le véhicule du jour « Plateau 2 » en gras rouge');
+  assert.ok(runs.slice(0, -1).every(x => !x.couleur), 'le chantier reste noir');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

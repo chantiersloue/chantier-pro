@@ -431,7 +431,46 @@ function plgEcrireSemaine_(ss, sh, s, listes, largeurs) {
   plgColorer_(sh, grille, listes);
   // En dernier (un réglage de taille posé après l'effacerait) : le numéro du chantier en petit, la tâche de l'atelier en gras
   if (nb >= PL_S.lig1) plgEcrireRiches_(sh, grille, listes.index, PL_S.lig1, nb);
+  // (planning 1.35) le plateau en gras rouge : la règle de couleur suit les lignes de la semaine telle qu'elle vient d'être écrite
+  try { plgPlateau_(sh, grille); } catch (err) { console.error('le plateau en rouge :', err && err.message); }
   // (planning 1.6 : plus rien n'est posé à droite du planning ; les séries et la charge sont dans l'onglet PRÉVISION ATELIER)
+}
+// ── (planning 1.35) Le plateau en gras rouge dans un onglet de semaine (voir PL_PLATEAU dans Regles.gs) ──
+// Une règle de couleur est « la nôtre » quand sa condition porte le mot (quelle que soit la sorte de condition)
+function plgEstReglePlateau_(regle) {
+  try { const c = regle.getBooleanCondition(); return !!c && plNorm_((c.getCriteriaValues() || [])[0]) === plNorm_(PL_PLATEAU); } catch (err) { return false; }
+}
+// Pose, refait ou retire la règle d'UN onglet. valeurs : celles de l'onglet (lignes depuis la 1re), relues ici si absentes.
+// La règle est la PREMIÈRE de l'onglet (elle passe devant une règle que Franck aurait ajoutée). Si elle est déjà la bonne,
+// rien n'est écrit. Rend '' (rien à faire), 'posée', 'refaite' ou 'retirée' (plus aucun gars de la pose).
+function plgPlateau_(sh, valeurs) {
+  const n = sh.getLastRow();
+  const v = valeurs || (n >= PL_S.lig1 ? sh.getRange(1, 1, n, PL_S.nbCol).getValues() : []);
+  const voulues = plPlagesPlateau_(v), regles = sh.getConditionalFormatRules(), la = regles.filter(plgEstReglePlateau_), autres = regles.filter(x => !plgEstReglePlateau_(x));
+  const cle = l => JSON.stringify(l.map(x => x.join(':')).sort());
+  const lues = x => { try { return x.getRanges().map(y => [y.getRow(), y.getColumn(), y.getNumRows(), y.getNumColumns()]); } catch (err) { return null; } };
+  if (!voulues.length) { if (la.length) { sh.setConditionalFormatRules(autres); return 'retirée'; } return ''; }
+  if (la.length === 1 && regles[0] === la[0]) { const l = lues(la[0]); if (l && cle(l) === cle(voulues)) return ''; }
+  const neuve = SpreadsheetApp.newConditionalFormatRule().whenTextContains(PL_PLATEAU).setFontColor(PL_ROUGE).setBold(true)
+    .setRanges(voulues.map(x => sh.getRange(x[0], x[1], x[2], x[3]))).build();
+  sh.setConditionalFormatRules([neuve].concat(autres));
+  return la.length ? 'refaite' : 'posée';
+}
+// AU MENU « VÉRIFIER L'ATELIER » : la règle est posée sur TOUTES les semaines existantes (les nouvelles la reçoivent à leur
+// création, et chaque semaine écrite par le programme la retrouve à jour). Rien n'est écrit dans les cases.
+//   - une semaine PASSÉE qui a déjà la règle n'est pas relue (une seule lecture par onglet : ses lignes ne bougent plus) ;
+//   - la semaine en cours et les suivantes sont relues : la règle y est remise sur les bonnes lignes si elles ont bougé.
+// Rend le nombre d'onglets où la règle a été posée ou refaite.
+function plgPlateauPartout_(ss, aujourdhui) {
+  const courant = plLundi_(aujourdhui);
+  let faites = 0;
+  plgOngletsSemaine_(ss).forEach(x => {
+    try {
+      if (x.lundi < courant && x.sh.getConditionalFormatRules().some(plgEstReglePlateau_)) return;
+      if (plgPlateau_(x.sh)) faites++;
+    } catch (err) { console.error('le plateau en rouge, ' + x.sh.getName() + ' :', err && err.message); }
+  });
+  return faites;
 }
 // Les largeurs des 7 colonnes d'un onglet de semaine (celles que Franck a réglées), pour les redonner à la semaine suivante
 function plgLargeurs_(sh) {
@@ -1145,6 +1184,11 @@ function plgVerifierAtelier_(ss) {
     }
   } catch (err) { console.error('vérifier l’atelier, séries en attente :', err && err.message); }
   if (typeof pagNettoyerSemaine_ === 'function') ss.getSheets().forEach(sh => { try { if (pagNettoyerSemaine_(sh)) posees++; } catch (err) { console.error('vérifier l’atelier, zones :', err && err.message); } });
+  // (planning 1.35) le plateau en gras rouge : la règle de couleur est posée sur toutes les semaines qui ne l'ont pas
+  try {
+    const n = plgPlateauPartout_(ss, plgAujourdhui_());
+    if (n) installe.push('✅ Semaines : le véhicule dont le nom contient « ' + PL_PLATEAU + ' » est écrit en gras rouge (règle de couleur posée dans ' + n + ' onglet(s) ; rien n’est écrit dans les cases).');
+  } catch (err) { console.error('vérifier l’atelier, le plateau en rouge :', err && err.message); }
   if (typeof pagInstaller_ === 'function') { try { pagInstaller_(ss).forEach(x => installe.push(x)); } catch (err) { installe.push('⚠ La prévision d’atelier n’a pas pu être installée (' + String(err && err.message).slice(0, 100) + ').'); } }
   plgRangerApresCreation_(ss, actif, installe).forEach(x => installe.push(x));
   // planning 1.9 : les titres de tâche restés seuls dans les semaines après une recopie (« Huisseries » sans sa série) sont retirés

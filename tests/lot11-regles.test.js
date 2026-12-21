@@ -473,7 +473,7 @@ test('planning 1.2 — l’affiche en page à imprimer : une feuille A3 en paysa
   assert.ok(/<div style="font-size:[\d.]+em"><span class="n">901<\/span> Tilleuls<br><span class="n">903<\/span> LES LILAS<\/div><div class="p">Fourgon 2<\/div>/.test(html), 'deux chantiers : l’un sous l’autre, le numéro en petit ; planning 1.4 : le véhicule du jour en petit, en bas');
   assert.ok(html.indexOf('[') < 0, 'plus de marque entre crochets');
   assert.ok(/<td class="j" style="[^"]*background:#666666;color:#FFFFFF">Absent<\/td>/.test(html), 'planning 1.4 : une absence sur fond gris foncé, texte blanc');
-  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFE0B2"><td class="v">Plateau 1<\/td><td>Kévin L\.<\/td>/.test(html), 'la ligne a la couleur du véhicule');
+  assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFE0B2"><td class="v" style="color:#CC0000;font-weight:bold">Plateau 1<\/td><td>Kévin L\.<\/td>/.test(html), 'la ligne a la couleur du véhicule (planning 1.35 : le plateau en gras rouge)');
   assert.ok(/<tr class="pose" style="height:[\d.]+mm;background:#FFFFFF"><td class="v">Fourgon 2/.test(html), 'une couleur mal écrite dans LISTES n’entre pas dans la page');
   assert.ok(html.indexOf('<tr class="section" style="height:') > -1 && html.indexOf('<td colspan="7">ATELIER</td>') > -1);
   const somme = (html.match(/<tr [^>]*height:([\d.]+)mm/g) || []).map(x => Number(/height:([\d.]+)mm/.exec(x)[1])).reduce((s, x) => s + x, 0);
@@ -905,6 +905,32 @@ test('(relecture) la clé de chaque ligne d’une semaine : le gars, sa ligne «
   egal(R.plClesLignes_(R.plGrilleSemaine_(s).slice(3)),
     ['T|pose|1', 'P|alain b.|1', 'vj|P|alain b.|1', 'P|bruno m.|1', 'vj|P|bruno m.|1', 'P|alain b.|2', 'vj|P|alain b.|2', 'T|atelier|1', 'A|thomas r.|1', 'A|alban s.|1']);
   egal(R.plClesLignes_([['', 'véhicule du jour', '', '', '', '', '', 'V'], ['', '', '', '', '', '', '', ''], null]), ['', '', '']);
+});
+
+console.log('Planning 1.35 — le plateau en gras rouge');
+test('le plateau est reconnu au MOT « plateau » dans le nom du véhicule (majuscules et accents ignorés), pas au numéro', () => {
+  egal(['N°11 PLATEAU', 'n°3 plateau', 'Plateau 1', 'Le Plâteau', 'N°11', 'Fourgon 2', '', null, undefined].map(R.plEstPlateau_), [true, true, true, true, false, false, false, false, false]);
+});
+test('les plages de la règle d’une semaine : la colonne A du premier au dernier gars de la pose, puis les cinq jours de chaque ligne « véhicule du jour » ; rien sans gars à la pose', () => {
+  egal(R.plPlagesPlateau_(R.plGrilleSemaine_(semaine())), [[5, 1, 3, 1], [6, 3, 1, 5], [8, 3, 1, 5]]);
+  const s = semaine(); s.pose = [];
+  egal(R.plPlagesPlateau_(R.plGrilleSemaine_(s)), []);
+  egal([R.plPlagesPlateau_(null), R.plPlagesPlateau_([])], [[], []]);
+});
+test('affiche : le véhicule du jour « plateau », en bas de la case, est en gras rouge ; un autre véhicule reste maigre', () => {
+  const rouge = R.plRunsAffiche_('901 Tilleuls\nN°11 PLATEAU', index, 8, 7), noir = R.plRunsAffiche_('901 Tilleuls\nFourgon 2', index, 8, 7);
+  egal(rouge[rouge.length - 1], { debut: 13, fin: 25, taille: 7, gras: true, couleur: '#CC0000' });
+  egal(noir[noir.length - 1], { debut: 13, fin: 22, taille: 7, gras: false });
+  // un chantier qui porterait le mot « plateau », sans véhicule du jour : rien en rouge
+  assert.ok(R.plRunsAffiche_('Mr PLATEAU', index, 8, 0).every(x => !x.couleur));
+});
+test('affiche à imprimer : le véhicule de la semaine « plateau » et le véhicule du jour « plateau » sont en gras rouge ; les autres ne changent pas', () => {
+  const s = semaine(); s.pose[1].vehiculesJour = ['Plateau 1', '', '', '', ''];
+  const html = R.plHtmlAffiche_(R.plAffiche_(s, index), [{ nom: 'Plateau 1', couleur: '#FFE0B2' }, { nom: 'Fourgon 2', couleur: '#C8E6C9' }], index);
+  assert.ok(html.indexOf('<td class="v" style="color:#CC0000;font-weight:bold">Plateau 1</td>') > -1, 'le véhicule de la semaine');
+  assert.ok(html.indexOf('<td class="v">Fourgon 2</td>') > -1, 'un autre véhicule');
+  assert.ok(html.indexOf('<div class="p" style="color:#CC0000;font-weight:bold">Plateau 1</div>') > -1, 'le véhicule du jour');
+  assert.ok(html.indexOf('<div class="p">Fourgon 2</div>') > -1, 'un autre véhicule du jour');
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));

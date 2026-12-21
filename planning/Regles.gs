@@ -18,7 +18,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.34';
+const PL_VERSION = 'Planning Loué 1.35';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -525,6 +525,29 @@ function plTrierPose_(gars, chefs) {
 }
 // Une semaine publiée et pas changée depuis (« Publié le … », case « Publier » décochée) : ses gars ne sont PAS rangés par
 // « Vérifier la semaine » (choix de Franck du 21/12 : la ranger la marquerait « Modifié depuis la publication »).
+// ── (planning 1.35) LE PLATEAU EN GRAS ROUGE (demande de Franck du 21/12/2026) ──
+// Le véhicule dont le nom contient ce mot (« N°11 PLATEAU ») : on voit tout de suite qui l'a. Reconnu au MOT, pas au numéro.
+//   - dans les onglets de semaine : une RÈGLE DE COULEUR de Google (« le texte contient PLATEAU » → gras rouge), posée sur la
+//     colonne A des gars de la pose et sur leurs lignes « véhicule du jour ». Rien n'est écrit dans les cases : une semaine
+//     publiée ne passe pas « Modifié ». La condition est celle de Google, sans formule : aucun séparateur d'arguments, qui
+//     change avec la langue du Sheet ;
+//   - dans le PDF publié et l'affiche A3 (refaits à chaque fois) : le gras rouge est écrit avec le reste de la mise en forme.
+const PL_PLATEAU = 'PLATEAU';
+function plEstPlateau_(vehicule) { return plNorm_(vehicule).indexOf(plNorm_(PL_PLATEAU)) >= 0; }
+// Les plages de la règle d'un onglet de semaine, d'après ses valeurs (lignes depuis la 1re) : [[ligne, colonne, lignes, colonnes]].
+// D'abord la colonne A, du premier au dernier gars de la pose (sur une ligne « véhicule du jour », la colonne A est vide) ;
+// puis les cinq jours de chaque ligne « véhicule du jour ». Les cases des chantiers et l'atelier n'y sont jamais : un chantier
+// ou une tâche qui porterait le mot « plateau » reste écrit normalement.
+function plPlagesPlateau_(valeurs) {
+  const v = valeurs || [], jours = [];
+  let premier = 0, dernier = 0;
+  for (let l = PL_S.lig1; l <= v.length; l++) {
+    const m = plTexte_((v[l - 1] || [])[PL_S.colMarque - 1]);
+    if (m === PL_M.pose) { if (!premier) premier = l; dernier = l; }
+    else if (m === PL_M.vehicule) jours.push([l, PL_S.colJour1, 1, 5]);
+  }
+  return (premier ? [[premier, PL_S.colVehicule, dernier - premier + 1, 1]] : []).concat(jours);
+}
 function plEstPubliee_(s) { return !!s && s.publier !== true && plTexte_(s.etat).indexOf('Publié le') === 0; }
 // (relecture du 21/12) LA CLÉ DE CHAQUE LIGNE d'un onglet de semaine, à partir de la première ligne du tableau (PL_S.lig1) :
 // « P|nom|1 » (un gars de la pose), « vj|P|nom|1 » (sa ligne « véhicule du jour »), « A|nom|1 » (atelier), « T|texte|1 » (un
@@ -933,7 +956,9 @@ function plRunsAffiche_(texte, index, petit, taillePied) {
     runs.push(x); pos = x.fin;
   });
   if (t.length > pos) runs.push({ debut: pos, fin: t.length, gras: true });
-  if (coupe >= 0) runs.push({ debut: coupe + 1, fin: tout.length, taille: taillePied, gras: false });
+  // (planning 1.35) le véhicule du jour est le plateau : en gras rouge
+  if (coupe >= 0) runs.push(plEstPlateau_(tout.slice(coupe + 1)) ? { debut: coupe + 1, fin: tout.length, taille: taillePied, gras: true, couleur: PL_ROUGE }
+    : { debut: coupe + 1, fin: tout.length, taille: taillePied, gras: false });
   return runs;
 }
 
@@ -1173,12 +1198,14 @@ function plHauteur_(marque, ligne, largeurs) {
 // Le texte d'une case en HTML : les sauts de ligne gardés, le numéro du chantier dans <span class="n"> (petit et maigre).
 // Planning 1.4 — pied (vrai) : la dernière ligne est le véhicule du jour, dans <div class="p"> (petit, maigre, en bas), à la
 // même taille dans toutes les cases : c'est le reste de la case qui porte sa taille à elle (rapport, en « em »).
+// (planning 1.35) le plateau, dans l'affiche imprimée : en gras rouge (colonne du véhicule, et véhicule du jour en bas de la case)
+const PL_STYLE_PLATEAU = ' style="color:#CC0000;font-weight:bold"';
 function plHtmlCase_(texte, index, pied, rapport) {
   const tout = texte === null || texte === undefined ? '' : String(texte), brut = x => plHtml_(x).replace(/\n/g, '<br>');
   const coupe = pied ? tout.lastIndexOf('\n') : -1;
   if (coupe >= 0) {
     const corps = plHtmlCase_(tout.slice(0, coupe), index);
-    return (rapport && rapport !== 1 ? '<div style="font-size:' + rapport + 'em">' + corps + '</div>' : corps) + '<div class="p">' + plHtml_(tout.slice(coupe + 1)) + '</div>';
+    return (rapport && rapport !== 1 ? '<div style="font-size:' + rapport + 'em">' + corps + '</div>' : corps) + '<div class="p"' + (plEstPlateau_(tout.slice(coupe + 1)) ? PL_STYLE_PLATEAU : '') + '>' + plHtml_(tout.slice(coupe + 1)) + '</div>';
   }
   const t = tout;
   let html = '', pos = 0;
@@ -1206,7 +1233,7 @@ function plHtmlAffiche_(a, vehicules, index) {
         if (rapport !== 1 && !pied) styles.push('font-size:' + rapport + 'em');
         if (absent) styles.push('background:' + PL_COULEUR_ABSENCE, 'color:' + PL_TEXTE_ABSENCE);          // il n'est pas là : gris foncé
         else if (autre) styles.push('background:' + plCouleurJour_(autre, a.deLaSemaine, vehicules));   // le jour où il change de véhicule
-        const attributs = gars && c === 0 ? ' class="v"' : (jour ? ' class="j"' + (styles.length ? ' style="' + styles.join(';') + '"' : '') : '');
+        const attributs = gars && c === 0 ? ' class="v"' + (sorte === 'pose' && plEstPlateau_(t) ? PL_STYLE_PLATEAU : '') : (jour ? ' class="j"' + (styles.length ? ' style="' + styles.join(';') + '"' : '') : '');
         return '<td' + attributs + '>' + (jour ? plHtmlCase_(t, index, pied, rapport) : plHtml_(t)) + '</td>';
       }).join('');
     lignes.push('<tr class="' + sorte + '" style="height:' + mm(m.hauteursMm[i + 1] * reduit) + (fond ? ';background:' + fond : '') + '">' + cases + '</tr>');

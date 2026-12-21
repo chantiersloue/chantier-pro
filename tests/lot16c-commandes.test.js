@@ -26,7 +26,7 @@ const v = (ligne, noms) => noms.split(' ').map(n => { const x = ligne[C[n] - 1];
 const aDroite = f => ({
   cases: [].concat(...f.lignes.map((l, i) => (l || []).map((x, k) => (k >= 8 && x !== '' && x !== undefined && x !== null ? (i + 1) + ':' + (k + 1) + '=' + x : null)).filter(Boolean))),
   formules: Object.keys(f.formules).filter(k => Number(k.split(':')[1]) > 8).sort(),
-  regles: f.regles.map(x => x.formule),
+  regles: f.regles.filter(x => typeof x.getBooleanCondition !== 'function').map(x => x.formule),   // (planning 1.35) sans la règle « plateau en gras rouge » du programme (colonnes A à G)
   protections: f.protections.map(x => x.description),
 });
 const RIEN_A_DROITE = { cases: [], formules: [], regles: [], protections: [] };
@@ -1249,7 +1249,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.34'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.35'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');

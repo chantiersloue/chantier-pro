@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.35 (21/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.34) : **le plateau en gras rouge**. Le véhicule dont le nom contient « PLATEAU » est écrit en gras rouge dans les onglets de semaine (colonne A et ligne « véhicule du jour »), dans le PDF publié pour les gars et dans l'affiche A3 (onglet et page à imprimer). Dans les semaines, c'est une règle de couleur de Google (« le texte contient PLATEAU »), posée sur toutes les semaines par « Vérifier l'atelier », sur chaque nouvelle semaine à sa création, et remise sur les bonnes lignes à chaque écriture de la semaine. Rien n'est écrit dans les cases : une semaine publiée ne passe pas « Modifié ». Les chantiers et l'atelier ne sont pas concernés.
+- **Pourquoi** : demande de Franck du 21/12 (voir tout de suite qui a le plateau).
+- **Relecture** : par Claude seul (mise en forme seulement, aucune donnée touchée), selon la règle d'économie du 16/11. Aller-retour 1.34 → 1.35 → 1.34 → 1.35 essayé avec le vrai programme 1.34.
+- **Comment déployer** : `docs/essais-1-35.md`. Les deux programmes, puis « Vérifier l'atelier ».
+
 ## Planning 1.34 (21/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.33) : **dans les onglets de semaine, les gars de la pose sont rangés par véhicule** (N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule), **le chef d'équipe en tête de son véhicule**. Le chef se coche dans SALARIÉS, colonne H « Chef d'équipe (pose) », posée au premier « Vérifier la semaine ». Rangés à « Créer la semaine suivante », « Vérifier la semaine », « Ajouter un gars », « Renfort à l'atelier » ; jamais pendant une frappe, jamais la nuit. Une semaine publiée (« Publié le … ») n'est pas rangée. L'atelier ne change pas.

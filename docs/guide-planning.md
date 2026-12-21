@@ -31,6 +31,14 @@ Pour Franck et le chef d'atelier. Le planning est un Google Sheets : **un onglet
 - **Une absence** (Absent, Congés, RTT, Récupération, École, Formation, Férié) : la case est **gris foncé**, texte blanc, quelle que soit la couleur du véhicule, à la pose comme à l'atelier. Les deux gris se distinguent d'un coup d'œil : gris foncé = il n'est pas là ; gris clair = il a pris un camion qui n'est à personne.
 - **Une demi-journée d'absence avec un chantier dans la même case** (« ½ Congés » et un chantier) : la case **garde la couleur du véhicule**, parce que le gars travaille ce jour-là ; « ½ Congés » reste écrit. Une case qui ne contient **que** des absences (« ½ Congés » seul compris) est gris foncé.
 
+### Le plateau en rouge (planning 1.35)
+
+Le véhicule dont le nom contient **« PLATEAU »** est écrit en **gras rouge** : on voit tout de suite qui l'a.
+
+- Dans la semaine : en colonne A (le véhicule de la semaine) et sur la ligne fine « véhicule du jour ». Le rouge arrive dès que tu choisis le véhicule.
+- Dans le PDF des gars et dans l'affiche A3 : dans la colonne du véhicule, et en bas de la case le jour où un gars prend le plateau.
+- C'est une règle de couleur : rien n'est écrit dans les cases, et une semaine publiée ne passe pas « Modifié ».
+
 ### L'ordre des gars de la pose (planning 1.34)
 
 Les gars de la pose sont **rangés par véhicule** : N°1, N°2… N°10, puis les véhicules sans numéro, puis les gars sans véhicule. Dans chaque véhicule, **le chef d'équipe est en tête**, puis les autres par ordre alphabétique.

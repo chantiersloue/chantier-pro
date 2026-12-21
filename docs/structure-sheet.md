@@ -476,6 +476,8 @@ Le détail (cotes de chaque huisserie) n'est pas dans le Sheet : il est dans le 
 
 ## Ajouts du planning 1.10, du serveur v11.11 (11/12/2026)
 
+**Onglets de semaine, règle de mise en forme « plateau »** *(planning 1.35)* : une règle « le texte contient PLATEAU » → gras rouge, la première de l'onglet, sur la colonne A des gars de la pose et sur les colonnes C à G de chaque ligne « véhicule du jour ». Posée par le programme (à chaque écriture de la semaine, et par « Vérifier l'atelier » sur toutes les semaines). Elle n'écrit rien dans les cases. Une règle ajoutée à la main reste, après elle.
+
 **Onglet SALARIÉS du planning, colonne H « Chef d'équipe (pose) »** *(planning 1.34)* : une case à cocher par gars (« x », « oui », « chef » acceptés). Posée par « Vérifier la semaine », « Créer la semaine suivante » ou « Ajouter un gars », seulement si la colonne est vide ; une case n'est posée qu'en face d'un nom. Lue pour ranger les gars de la pose dans les onglets de semaine : par véhicule, le chef d'équipe en tête. La publication ne la lit pas.
 
 **Onglet SALARIÉS du planning, colonnes E à G** (posées par le menu « Vérifier l'atelier », seulement si les trois colonnes sont vides ; la colonne D « Compte de l'appli » n'est jamais écrite) :

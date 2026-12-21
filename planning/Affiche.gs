@@ -30,6 +30,8 @@ function plEcrireAffiche_(sh, a, vehicules, index) {
         // planning 1.3 : le jour où il change de véhicule, la case a la couleur de CE véhicule (gris s'il n'est à personne)
         const autre = c >= 2 ? ((a.duJour || [])[i - 1] || [])[c - 2] : '';
         if (autre) f = plCouleurJour_(autre, a.deLaSemaine, vehicules);
+        // planning 1.35 : le véhicule de la semaine est le plateau : son nom en gras rouge
+        if (c === 0 && plEstPlateau_(a.lignes[i - 1][0])) { t = PL_ROUGE; b = 'bold'; }
       }
       else if (sorte === 'atelier') b = 'bold';
       // planning 1.4 : le jour où le gars n'est pas là (la case ne contient que des absences) : gris foncé, texte blanc
@@ -72,6 +74,7 @@ function plRiche_(texte, runs) {
     let style = SpreadsheetApp.newTextStyle();
     if (r.taille) style = style.setFontSize(r.taille);
     if (r.gras === true || r.gras === false) style = style.setBold(r.gras);
+    if (r.couleur) style = style.setForegroundColor(r.couleur);          // planning 1.35 : le plateau en rouge
     b.setTextStyle(r.debut, r.fin, style.build());
   });
   return b.build();

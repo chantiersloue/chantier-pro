@@ -326,7 +326,7 @@ function creerFaux(options = {}) {
     // Planning 1.3 (onglets) : un lien sur tout le texte (« #gid=1234 » : un onglet du même classeur), gardé dans f.liens
     setLinkUrl: (a, b, u) => { v.lien = u === undefined ? a : u; return api; },
     build: () => ({ getText: () => v.texte, runs: v.runs.slice(), lien: v.lien || '', getLinkUrl: () => v.lien || null }) }; return api; };
-  const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, build: () => Object.assign({}, s) }; return api; };
+  const styleTexte = () => { const s = {}; const api = { setFontSize: n => { s.taille = n; return api; }, setBold: b => { s.gras = b; return api; }, setForegroundColor: c => { s.couleur = c; return api; }, build: () => Object.assign({}, s) }; return api; };
   // g.pendantVerrou (planning 1.9) : une fonction, appelée une seule fois, qui joue ce qui se passe pendant qu'une frappe attend son tour
   const verrou = () => ({ tryLock: () => { if (g.pendantVerrou) { const fn = g.pendantVerrou; g.pendantVerrou = null; fn(); } return !g.verrouOccupe; }, releaseLock: () => {}, waitLock: () => {} });
   g.contexte = {
@@ -343,6 +343,10 @@ function creerFaux(options = {}) {
       newConditionalFormatRule: () => { const r = { formule: '', plages: [] };
         Object.defineProperty(r, 'getRanges', { value: () => r.plages.map(x => ({ getRow: () => x[0], getColumn: () => x[1], getNumRows: () => x[2], getNumColumns: () => x[3] })), enumerable: false });
         const api = tolerant({ whenFormulaSatisfied: t => { r.formule = t; return api; }, build: () => r }, 'ConditionalFormatRuleBuilder');
+        // (planning 1.35) « le texte contient » : la condition se relit comme sur Google ; le style est gardé hors du JSON de la règle
+        api.whenTextContains = t => { Object.defineProperty(r, 'style', { value: {}, enumerable: false });
+          Object.defineProperty(r, 'getBooleanCondition', { value: () => ({ getCriteriaType: () => 'TEXT_CONTAINS', getCriteriaValues: () => [t] }), enumerable: false });
+          api.setFontColor = c => { r.style.couleur = c; return api; }; api.setBold = b => { r.style.gras = b; return api; }; return api; };
         api.setRanges = l => { r.plages = l.map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]); return api; }; return api; },
     },
     DriveApp: DriveApp,

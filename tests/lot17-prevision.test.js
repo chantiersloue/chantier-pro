@@ -232,7 +232,7 @@ test('planning 1.6 — plus aucune formule « À planifier » ni zone à droite 
   p.ecrireSerie('B0012', 20, '10x75');
   p.taper('2026-S48', 'Paul M.', 0, 'B0012');
   const s = p.sem('2026-S48');
-  egal([p.aDroite('2026-S47'), p.aDroite('2026-S48'), Object.keys(s.formules).filter(k => Number(k.split(':')[1]) > 8), s.regles.length, s.protections.length, s.maxColonnes], [[], [], [], 0, 0, 26]);
+  egal([p.aDroite('2026-S47'), p.aDroite('2026-S48'), Object.keys(s.formules).filter(k => Number(k.split(':')[1]) > 8), s.regles.filter(x => typeof x.getBooleanCondition !== 'function').length, s.protections.length, s.maxColonnes], [[], [], [], 0, 0, 26]);   // (planning 1.35) la règle « plateau en gras rouge » est dans les colonnes A à G
   // ce qui est tapé à droite du planning n'est ni effacé ni « reposé » par « Vérifier l'atelier »
   p.ss.getSheetByName('2026-S48').getRange(3, 14).setValue('oups');
   egal(p.ctx.plgVerifierAtelier_(p.ss).posees, 0);

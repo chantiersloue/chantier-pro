@@ -62,7 +62,8 @@ const R = () => { const g = creerFaux({ classeurs: { P: { onglets: {} } }, actif
 const aDroite = f => ({
   cases: [].concat(...f.lignes.map((l, i) => (l || []).map((v, k) => (k >= 8 && v !== '' && v !== undefined && v !== null ? (i + 1) + ':' + (k + 1) + '=' + v : null)).filter(Boolean))),
   formules: Object.keys(f.formules).filter(k => Number(k.split(':')[1]) > 8).sort(),
-  regles: f.regles.map(x => x.formule),
+  // (planning 1.35) la règle « plateau en gras rouge » du programme (colonnes A à G, « le texte contient ») n'est pas comptée
+  regles: f.regles.filter(x => typeof x.getBooleanCondition !== 'function').map(x => x.formule),
   protections: f.protections.map(x => x.description),
 });
 const RIEN_A_DROITE = { cases: [], formules: [], regles: [], protections: [] };
@@ -565,6 +566,23 @@ test('relecture du 09/12 — à la frappe, « b12 » n’est une série que si e
   egal(r.plAjouterRetirer_('+b99', '901 LES TILLEULS', index), null);
   egal(r.plSigneInconnu_('+b99', '901 LES TILLEULS', true, index).valeur, '901 LES TILLEULS');
   egal([r.plCompleterAtelier_('hui 901 bât. B2', index), r.plCompleterAtelier_('hui b99', index)], ['Huisseries\n901 bât. B2', 'hui b99'], 'aucune série écrite');
+});
+
+console.log('Planning 1.35 — « Vérifier l’atelier » pose la règle « plateau en gras rouge » sur les semaines qui ne l’ont pas');
+test('des semaines d’avant la 1.35 (sans la règle) : « Vérifier l’atelier » la pose et le dit, sans rien écrire dans les 8 colonnes ; relancé : plus rien, plus de message', () => {
+  const p = installe();
+  const noms = ['2026-S47', '2026-S48'], laRegle = n => p.sem(n).regles.filter(x => typeof x.getBooleanCondition === 'function');
+  const avecPose = noms.filter(n => p.sem(n).lignes.some(l => l && l[7] === 'P'));
+  assert.ok(avecPose.length > 0, 'au moins une semaine a des gars à la pose');
+  egal(avecPose.map(n => laRegle(n).length), avecPose.map(() => 1), 'écrites par le programme : elles ont la règle');
+  avecPose.forEach(n => { p.sem(n).regles = []; });
+  const valeursAvant = j(noms.map(n => p.sem(n).lignes));
+  let r = p.ctx.plgVerifierAtelier_(p.ss);
+  assert.ok(new RegExp('« PLATEAU » est écrit en gras rouge \\(règle de couleur posée dans ' + avecPose.length + ' onglet').test(r.message), r.message);
+  egal(avecPose.map(n => laRegle(n).length), avecPose.map(() => 1));
+  egal(j(noms.map(n => p.sem(n).lignes)), valeursAvant, 'aucune case n’a changé');
+  r = p.ctx.plgVerifierAtelier_(p.ss);
+  assert.ok(r.message.indexOf('PLATEAU') < 0, r.message);
 });
 
 console.log('\n' + reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
