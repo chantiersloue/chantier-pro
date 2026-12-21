@@ -5,6 +5,12 @@
 > **04/12/2026 : le lot 15 (réception support : relevé des huisseries banche) est ajouté au groupe A.** Les numéros de version ne changent pas ; **les empreintes des trois livraisons ont changé** (celles de ce document sont les bonnes).
 > Tout est construit et testé contre un faux Google et dans Chrome. Rien n'a tourné chez le vrai Google, et rien sur un vrai téléphone.
 
+## 0 septvicies. 21/12/2026 : planning 1.33 dans ton dossier
+
+- **Planning 1.33** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.32 : lisibilité. Une ligne sur deux sur fond gris très clair dans CDE REÇUES, dans FOURNISSEURS, et dans COMMANDES sur les commandes reçues. C'est une règle de couleur de Google par onglet, posée par « Vérifier l'atelier » : rien n'est écrit dans les cases, aucune largeur ne change, les couleurs d'alerte passent avant. Empreintes : publication `5fdbcd19b1`, planning `a607613937`. Testée sur le faux Google seulement.
+- **À faire par Franck** : recoller la 1.33, lancer « Vérifier l'atelier », faire les 5 essais (`docs/essais-1-33.md`). Retour vers la 1.32 : recoller ses deux programmes, sans menu ; les lignes pâles restent, la fiche dit comment les retirer.
+- **Demande en attente (21/12)** : ranger les gars de la pose par véhicule dans les onglets de semaine (chef d'équipe en premier). Rien n'est codé : la façon de faire est à valider.
+
 ## 0 sexvicies. 18/12/2026 : planning 1.32 dans ton dossier
 
 - **Planning 1.32** (branche `lot-30`, dans `chantier-pro-lot16`), elle contient la 1.31 : la suite d'une série de gaines techniques. Quand tu notes la série faite, une liste « SUITES À DONNER » apparaît en haut de À COMMANDER, avec trois cases : créer la série prévue « Vantaux GT », créer la ligne de portes à commander, ou rien. Une seule question par série (colonne AI de SÉRIES), seulement sur ton geste. Réglage : RÉGLAGES ATELIER, ligne 12, colonnes M et N. Empreintes : publication `74781462ae`, planning `62a1f89c16`. Relecture indépendante faite, corrigée. Pas d'essai sur TEST, à ta demande.
