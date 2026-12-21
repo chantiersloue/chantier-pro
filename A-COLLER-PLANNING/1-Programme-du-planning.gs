@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  */
 // PLANNING LOUÉ — programme du planning, à coller dans le Sheet « Planning Loué » (Extensions → Apps Script).
-// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte 62a1f89c16
+// NE PAS MODIFIER ICI : fichier fabriqué par outils/construire-planning.js — empreinte a607613937
 
 // ─────────────── Regles.gs ───────────────
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -25,7 +25,7 @@
 //   - la colonne H (cachée) dit ce qu'est chaque ligne : c'est elle que lisent les programmes.
 // Aucun nom réel, aucun identifiant dans ce fichier : le dépôt est public.
 // ═══════════════════════════════════════════════════════════════════════════════
-const PL_VERSION = 'Planning Loué 1.32';
+const PL_VERSION = 'Planning Loué 1.33';
 const PL_JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
 // Les « autres cas » (décision de Franck du 18/11/2026). « Absent » pour toute absence dont le motif ne se dit pas.
 const PL_CAS = ['Absent', 'Congés', 'RTT', 'Récupération', 'École', 'Formation', 'Férié', 'Atelier', 'Bureau', 'SAV / divers'];
@@ -4349,6 +4349,62 @@ function cdgNeuf_(ss) {
   });
   essai('À COMMANDER', () => { const x = cdgConvertirACommander_(ss); if (x) faits.push(x); });
   essai('CDE À RECEVOIR', () => { const x = cdgRetirerRecevoir_(ss); if (x) faits.push(x); });
+  // (planning 1.33) en dernier : la règle des lignes pâles doit rester APRÈS les règles d'alerte de COMMANDES (elles passent avant elle)
+  essai('Une ligne sur deux sur fond pâle', () => { cdgBandes_(ss).forEach(x => faits.push(x)); });
+  return faits;
+}
+
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.33 (demande de Franck du 21/12/2026) — LISIBILITÉ : UNE LIGNE SUR DEUX SUR FOND PÂLE
+//   CDE REÇUES, FOURNISSEURS, et dans COMMANDES les commandes reçues (celles qui sont grisées).
+// Une RÈGLE de mise en forme conditionnelle par onglet, d'après le NUMÉRO de la ligne (les lignes impaires : 3, 5, 7…) : elle suit
+// toute seule une liste qui s'allonge, se raccourcit ou se retrie, et rien n'est écrit dans les cases (ni contenu, ni largeur, ni
+// couleur de case). Écarté : les « couleurs en alternance » de Google (impossibles à limiter aux commandes reçues, et une deuxième
+// pose est refusée par Google) ; un fond écrit ligne par ligne (il ne suivrait pas un tri fait à la main dans FOURNISSEURS).
+// Dans COMMANDES la règle est la DERNIÈRE de la liste : une règle d'alerte posée avant elle garde sa couleur (« N° BL » à remplir).
+// La colonne « Reçu » (fond vert, écrit dans les cases) est laissée hors de la règle : une règle passerait devant ce vert.
+// La formule est un produit, pas ET() : aucun séparateur, qui change avec la langue du Sheet.
+// ══════════════════════════════════════════════════════════
+const CD_FOND_BANDE = '#F3F3F3';      // gris très clair
+function cdFormuleBande_(condition) { return '=(' + condition + ')*ISODD(ROW())'; }
+// Les plages d'une règle, en [ligne, colonne, lignes, colonnes] (une règle lue dans le Sheet, ou la règle du faux Google des tests)
+function cdgPlagesRegle_(regle) {
+  try {
+    if (regle && regle.plages !== undefined) return regle.plages.map(x => x.slice());
+    return regle.getRanges().map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]);
+  } catch (err) { return null; }
+}
+// La règle est posée si elle manque ; si ses plages ne couvrent plus l'onglet (des lignes ajoutées en bas), elle est reposée.
+// Les autres règles de l'onglet ne sont ni retirées ni changées. Rend 'posée', 'étendue' ou ''.
+function cdgBande_(sh, formule, plages) {
+  const regles = sh.getConditionalFormatRules(), voulue = cdgFormuleNormale_(formule), est = x => cdgFormuleNormale_(cdgFormuleRegle_(x)) === voulue;
+  const la = regles.filter(est), cle = l => JSON.stringify(l);
+  const voulues = plages.map(x => [x.getRow(), x.getColumn(), x.getNumRows(), x.getNumColumns()]);
+  if (la.length === 1 && cle(cdgPlagesRegle_(la[0])) === cle(voulues) && est(regles[regles.length - 1])) return '';
+  const neuve = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formule).setBackground(CD_FOND_BANDE).setRanges(plages).build();
+  sh.setConditionalFormatRules(regles.filter(x => !est(x)).concat([neuve]));
+  return la.length ? 'étendue' : 'posée';
+}
+// Les trois onglets. Un onglet absent, ou qui n'est pas celui du programme, n'est pas touché. Rend les lignes du bilan.
+function cdgBandes_(ss) {
+  const faits = [], dit = (nom, quoi) => { faits.push('✅ Onglet ' + nom + ' : une ligne sur deux ' + quoi + 'est sur fond gris très clair, pour mieux suivre une ligne des yeux.'); };
+  const co = cdgOnglet_(ss);
+  if (co) {
+    const n = Math.max(1, co.getMaxRows() - 1), plages = [];
+    if (CD_C.recu > 1) plages.push(co.getRange(2, 1, n, CD_C.recu - 1));
+    if (CD_C.ref > CD_C.recu) plages.push(co.getRange(2, CD_C.recu + 1, n, CD_C.ref - CD_C.recu));
+    if (cdgBande_(co, cdFormuleBande_('$' + cdCol_(CD_C.etat) + '2="' + CD_ETATS.recue + '"'), plages) === 'posée') dit(CD_ONGLETS.commandes, 'des commandes reçues (les lignes grisées) ');
+  }
+  const re = ss.getSheetByName(CD_ONGLETS.recues), liste = cdListes_().filter(o => o.onglet === CD_ONGLETS.recues)[0];
+  if (re && liste && liste.listes.length === 1 && plTexte_(re.getRange(CD_L.ligEntetes, liste.listes[0].col).getValue()) === liste.listes[0].entetes[0]) {
+    const l = liste.listes[0], n = Math.max(1, re.getMaxRows() - CD_L.ligFormule + 1);
+    if (cdgBande_(re, cdFormuleBande_('$' + cdCol_(l.col) + CD_L.ligFormule + '<>""'), [re.getRange(CD_L.ligFormule, l.col, n, l.entetes.length)]) === 'posée') dit(CD_ONGLETS.recues, '');
+  }
+  const fo = typeof frgOnglet_ === 'function' ? frgOnglet_(ss) : null;
+  if (fo) {
+    const n = Math.max(1, fo.getMaxRows() - 1);
+    if (cdgBande_(fo, cdFormuleBande_('$' + cdCol_(FR_C.nom) + '2<>""'), [fo.getRange(2, 1, n, FR_C.nb)]) === 'posée') dit(CD_ONGLETS.fournisseurs, '');
+  }
   return faits;
 }
 // CDE À RECEVOIR : supprimé, seulement s'il est bien la liste par formule du programme (son titre et sa formule sont là)

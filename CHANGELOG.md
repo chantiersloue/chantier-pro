@@ -2,6 +2,13 @@
 
 Chaque lot : **quoi**, **pourquoi**, **comment déployer**. Procédures détaillées dans `docs/lotN-procedure.md`.
 
+## Planning 1.33 (21/12) — testé contre le faux Google ; rien sur TEST ni en production
+
+- **Quoi** (elle contient la 1.32) : **lisibilité.** Une ligne sur deux sur fond gris très clair dans CDE REÇUES, dans FOURNISSEURS, et dans COMMANDES sur les commandes reçues. Une règle de mise en forme conditionnelle par onglet, posée par « Vérifier l'atelier » ; rien n'est écrit dans les cases, aucune largeur n'est touchée.
+- **Pourquoi** : demande de Franck du 21/12.
+- **Relecture** : relue par Claude seulement (mise en forme, aucune donnée : règle d'économie du 16/11).
+- **Comment déployer** : `docs/essais-1-33.md`. Les deux programmes, puis « Vérifier l'atelier ».
+
 ## Planning 1.32 (18/12) — testé contre le faux Google ; rien sur TEST ni en production
 
 - **Quoi** (elle contient la 1.31) : **la suite d'une série faite.** Quand Franck note faite une série « Gaines techniques », une liste « SUITES À DONNER » apparaît en haut de À COMMANDER, avec trois cases : « Créer la série » (une série prévue « Vantaux GT » avec le chantier, la désignation, le conducteur, la quantité et le délai), « Créer la commande » (une saisie libre Portes dans COMMANDES, qui porte le numéro de la série), « Rien ». La question n'est posée qu'une fois par série (réponse gardée dans SÉRIES, nouvelle colonne AI « Suite (demandée une fois) »), et seulement sur un geste de Franck. Réglable par type : RÉGLAGES ATELIER, ligne 12, colonnes M et N (« Gaines techniques → Vantaux GT »).

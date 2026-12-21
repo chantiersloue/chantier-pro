@@ -313,7 +313,7 @@ test('quatre onglets créés (À COMMANDER juste avant COMMANDES ; planning 1.9 
   assert.ok(/^19\/11\/2026 à \d\d h \d\d$/.test(p.cde.lignes[0][25]), p.cde.lignes[0][25]);
   egal([p.cde.cases['2:14'], p.cde.cases['2:19'], p.cde.cases['1000:14'], p.cde.cases['2:15']], [true, true, true, undefined], 'cases à cocher : Reçu et Annulée');
   // planning 1.11 : le retard seul colore (la case « État » en rouge gras, la ligne en rouge) ; quatre colonnes cachées ; « Reçu » large, en vert
-  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"', '=($L2="reçue")*($P2="")']);
+  egal(p.cde.regles.map(r => r.formule), ['=$L2="annulée"', '=$L2="reçue"', '=($M2="en retard")+($M2="délai habituel dépassé")', '=($M2="en retard")+($M2="délai habituel dépassé")', '=$L2="reçue partiellement"', '=($L2="reçue")*($P2="")', '=($L2="reçue")*ISODD(ROW())']);
   egal([p.cde.cachees.slice().sort((a, b) => a - b), p.cde.largeurs[14]], [[7, 13, 18], 90], '« N° devis », « Alerte », « Bon » : cachées, jamais supprimées ; « Besoin » visible (planning 1.25)');
   egal(p.cde.validations.map(x => x.c).sort(), [2, 3, 4], 'trois listes de choix : fournisseur, famille, chantier');
   assert.ok(p.cde.validations.every(x => x.v.invalide === true), 'des avertissements seulement : rien n’est jamais refusé');
@@ -1249,7 +1249,7 @@ test('SÉRIES sans ses colonnes de suivi (planning 1.9 pas encore vérifié) : l
 test('les deux programmes à coller portent le planning 1.9 (cases à cocher, rangement) ; rien n’y envoie quoi que ce soit à un fournisseur', () => {
   ['1-Programme-du-planning.gs', '2-Programme-de-publication.gs'].forEach(f => {
     const code = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', f), 'utf8');
-    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.32'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
+    ['function cdgCase_(', 'function cdgRanger_(', 'function cdgNeuf_(', 'function cdOrdre_(', 'function srgRanger_(', 'function srOrdre_(', 'function cdgSuites_(', 'function srgSuitesGeste_(', 'Planning Loué 1.33'].forEach(m => assert.ok(code.indexOf(m) > -1, f + ' : ' + m));
   });
   const un = fs.readFileSync(path.join(__dirname, '..', 'A-COLLER-PLANNING', '1-Programme-du-planning.gs'), 'utf8');
   assert.ok(un.indexOf('function menuRangerCommandes(') > -1 && !/MailApp|GmailApp/.test(un.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')), 'le programme du planning n’envoie aucun mail');
@@ -2490,6 +2490,43 @@ test('planning 1.32 — « Faite le » collé avec d’autres colonnes pose la q
   egal(dits(q).filter(t => /pas encore en service/.test(t)).length, 1, 'une série d’un autre type : pas de message');
   const r = R.srSuitesRegles_('Gaines techniques → Vantaux (01/02/2026)', ['Gaines techniques', 'Vantaux (01/02/2026)']);
   egal([r.regles, r.problemes.length], [[], 1]);
+});
+
+// ══════════════════════════════════════════════════════════
+// PLANNING 1.33 — lisibilité : une ligne sur deux sur fond pâle (CDE REÇUES, FOURNISSEURS, commandes reçues de COMMANDES)
+// ══════════════════════════════════════════════════════════
+test('planning 1.33 — une règle « une ligne sur deux » par onglet : la dernière de COMMANDES (les alertes passent avant), hors de la colonne « Reçu » ; relancée, rien n’est doublé ni écrit ; retirée ou devenue trop courte, elle est reposée ; les règles de Franck sont gardées', () => {
+  const p = planning({ fournisseurs: true });
+  const rec = p.g.onglet('PLANNING', 'CDE REÇUES'), bande = f => f.regles.filter(r => /ISODD\(ROW\(\)\)/.test(r.formule));
+  const co = p.ss.getSheetByName('COMMANDES'), re = p.ss.getSheetByName('CDE REÇUES'), fo = p.ss.getSheetByName('FOURNISSEURS');
+  const n = co.getMaxRows() - 1;
+  egal(p.cde.regles.map(r => r.formule).slice(-2), ['=($L2="reçue")*($P2="")', '=($L2="reçue")*ISODD(ROW())']);
+  egal(bande(p.cde).map(r => r.plages), [[[2, 1, n, 13], [2, 15, n, 7]]], 'toutes les colonnes de A à « Réf », sauf « Reçu » (la 14e, sur fond vert)');
+  egal(bande(rec).map(r => [r.formule, r.plages]), [['=($A4<>"")*ISODD(ROW())', [[4, 1, re.getMaxRows() - 3, 11]]]]);
+  egal(bande(p.four).map(r => [r.formule, r.plages]), [['=($A2<>"")*ISODD(ROW())', [[2, 1, fo.getMaxRows() - 1, 9]]]]);
+  // relancée : rien de plus, aucune largeur ni aucun contenu touché
+  const photo = () => j([p.cde.regles, rec.regles, p.four.regles, p.cde.largeurs, rec.largeurs, p.four.largeurs, p.four.lignes, p.cde.lignes.slice(1), rec.formules]);
+  const avant = photo(), ecrits = [rec.ecritures, p.four.ecritures];
+  egal(p.ctx.cdgBandes_(p.ss), []);
+  p.ctx.plgVerifierAtelier_(p.ss);
+  egal([photo(), rec.ecritures, p.four.ecritures], [avant, ecrits[0], ecrits[1]]);
+  // une règle de Franck dans FOURNISSEURS, la règle retirée dans CDE REÇUES, une règle d'alerte ajoutée APRÈS la bande dans COMMANDES
+  const perso = { formule: '=$F2="mail"', plages: [[2, 6, 10, 1]] };
+  p.four.regles.unshift(perso);
+  rec.regles.splice(rec.regles.indexOf(bande(rec)[0]), 1);
+  p.cde.regles.push({ formule: '=$M2="autre alerte"', plages: [[2, 1, n, 21]] });
+  const dit = p.ctx.cdgBandes_(p.ss);
+  egal(dit.length, 1, j(dit));
+  assert.ok(/Onglet CDE REÇUES : une ligne sur deux est sur fond gris très clair/.test(dit[0]), dit[0]);
+  egal([p.four.regles.map(r => r.formule), bande(rec).length, p.cde.regles.map(r => r.formule).slice(-2)],
+    [['=$F2="mail"', '=($A2<>"")*ISODD(ROW())'], 1, ['=$M2="autre alerte"', '=($L2="reçue")*ISODD(ROW())']]);
+  // des lignes ajoutées en bas de FOURNISSEURS : la règle est étendue, sans message
+  fo.insertRowsAfter(fo.getMaxRows(), 20);
+  egal([p.ctx.cdgBandes_(p.ss), bande(p.four).map(r => r.plages)], [[], [[[2, 1, fo.getMaxRows() - 1, 9]]]]);
+  // un onglet FOURNISSEURS qui n'est pas celui du programme (ses titres changés) : pas touché
+  p.four.regles.splice(p.four.regles.indexOf(bande(p.four)[0]), 1);
+  p.four.lignes[0][0] = 'Autre titre';
+  egal([p.ctx.cdgBandes_(p.ss), bande(p.four).length], [[], 0]);
 });
 
 console.log(reussis + ' test(s) réussi(s)' + (process.exitCode ? ' — DES TESTS ONT ÉCHOUÉ' : ''));
